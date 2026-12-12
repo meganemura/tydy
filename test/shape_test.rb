@@ -258,6 +258,13 @@ class ShapeTest < Minitest::Test
     assert_equal ["STAMP may name another constant from ::Parcel"], kind(lines, "blocker").map { _1["reason"] }
   end
 
+  def test_refuses_to_pull_up_a_body_that_calls_what_only_the_subclass_has
+    status, lines, = tydy("pull-up", "Packet#flap")
+
+    assert_equal 1, status
+    assert_equal ["the body calls fold, which ::Parcel does not have"], kind(lines, "blocker").map { _1["reason"] }
+  end
+
   def test_pushes_a_method_down_to_the_subclass_every_receiver_is_typed_as
     status, lines, = tydy("push-down", "Parcel#seal", "Envelope", "--write")
 
@@ -375,7 +382,7 @@ class ShapeTest < Minitest::Test
 
     assert_equal 0, status, lines.inspect
     assert_includes file("lib/shop.rb"), "  before_close :neaten\n"
-    assert_equal 1, kind(lines, "assumption").size
+    assert_equal 1, kind(lines, "assumption").count { _1["path"] == "lib/shop.rb" }
   end
 
   def test_renames_a_callback_named_in_a_block_of_the_class_body
@@ -454,4 +461,33 @@ class ShapeTest < Minitest::Test
     assert_equal 1, status
     assert_equal ["const_get(:REDUCED) names REDUCED by a literal"], kind(lines, "blocker").map { _1["reason"] }
   end
+  def test_renames_a_def_in_the_block_of_class_methods_as_a_method_of_class_methods
+    status, lines, = tydy("rename", "Opening::ClassMethods#open_to", "admit", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file("lib/kiosk.rb"), "    def admit(name) = \"open to \#{name}\"\n"
+    assert_includes file("lib/kiosk.rb"), "  def self.sign = admit(\"guests\")\n"
+  end
+
+  def test_refuses_to_delete_a_def_in_a_block_as_a_method_of_the_module
+    status, lines, = tydy("delete", "Opening#open_to")
+
+    assert_equal 1, status
+    assert_equal ["::Opening#open_to has no def in the project"], kind(lines, "blocker").map { _1["reason"] }
+  end
+
+  def test_refuses_an_instance_method_a_class_level_method_missing_may_reach
+    status, lines, = tydy("delete", "ReceiptNotice#receipt")
+
+    assert_equal 1, status
+    assert_equal ["::Notice.method_missing may pass a class-level call of receipt to the instance method"], kind(lines, "blocker").map { _1["reason"] }
+  end
+
+  def test_refuses_a_def_in_a_block_that_may_define_it_elsewhere
+    status, lines, = tydy("delete", "Opening#hours")
+
+    assert_equal 1, status
+    assert_includes kind(lines, "blocker").map { _1["reason"] }, "def hours is inside a block, which may define it on another class or module"
+  end
+
 end

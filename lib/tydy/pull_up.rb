@@ -107,6 +107,14 @@ module Tydy
           if super_moves?
             return !!refuse(@def_path, node.location.start_line, "super would start from #{@to}'s superclass", "pull up by hand")
           end
+        when Prism::CallNode
+          # A call on self to what only the subclass has, such as its private
+          # helper, would find nothing on the superclass. The check after the
+          # write puts that back; saying so here names the call.
+          name = node.name.to_s
+          if (node.receiver.nil? || node.receiver.is_a?(Prism::SelfNode)) && name != @name && !@hierarchy.answers?(@to, :instance, name)
+            return !!refuse(@def_path, node.location.start_line, "the body calls #{name}, which #{@to} does not have", "pull up #{name} first, or declare it in #{@to}")
+          end
         when Prism::ConstantReadNode
           a = resolver.resolve(node.name, context: here)&.name
           b = resolver.resolve(node.name, context: there)&.name

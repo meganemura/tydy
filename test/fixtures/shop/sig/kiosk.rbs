@@ -1,0 +1,39 @@
+module Mixin : Module
+  def class_methods: () { () -> void } -> Module
+  def included: (Module base) -> void
+end
+
+module Opening
+  extend Mixin
+  HOURS: Module
+  def hours: () -> Integer
+end
+
+module Opening::ClassMethods
+  def open_to: (String name) -> String
+end
+
+class Kiosk
+  include Opening
+  extend Opening::ClassMethods
+  def self.sign: () -> String
+end
+
+class Notice
+  def self.method_missing: (Symbol name, *untyped args) -> untyped
+  def self.respond_to_missing?: (Symbol name, ?bool include_private) -> bool
+end
+
+class ReceiptNotice < Notice
+  def receipt: (String name) -> String
+  def self.receipt: (String name) -> String
+end
+
+class Checkout
+  def finish: () -> String
+end
+
+class Packet < Parcel
+  def flap: () -> String
+  private def fold: () -> String
+end

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- A def in `class_methods do` is read as the method of the module `ClassMethods`, as ActiveSupport::Concern builds it. Before, tydy read it as the method of the module around the block, and a delete removed a method still in use.
+- A rename, and every step on top of it, refuses a def inside another block of the class body, which may define the method on another class, and an instance method that a `self.method_missing` of the class or an ancestor may reach, as ActionMailer does.
+- `tydy pull-up` refuses a body that calls on self a method the superclass does not have, and names the call. Before, the check after the write put it back.
 - `tydy extract` moves a `return` in the middle of a method when the lines set nothing read later and the method never returns nil: the new method returns nil when the lines run to their end, and the call returns its value unless it is nil.
 - `tydy pull-up` no longer refuses for a literal, a template, or a call on an untyped receiver that names the method: the name and self stay, so they reach it as before. It lists an assumption that every subclass of the superclass answers the name, which a framework that looks methods up by name, such as Rails routing, sees.
 - A rename refuses a name that a gem of the bundle looks up with `respond_to?`, `send`, `try`, or `method`, because the gem may call it on the project's objects as a hook. Before, renaming an ActionText hook broke the app.

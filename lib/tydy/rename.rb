@@ -297,7 +297,18 @@ module Tydy
         if n.name.to_s == "method_missing" && @owners.include?(v.owner)
           refuse(path, line, "#{v.owner} defines method_missing, which may answer the old name", "rename by hand")
         end
+        # ActionMailer passes a class-level call to the instance method of
+        # that name through self.method_missing, and the RBS then declares
+        # the class-level method with no def behind it.
+        if n.name.to_s == "method_missing" && (v.singleton || n.receiver) && target.kind == :instance && @owners.any? { @hierarchy.under?(_1, v.owner) }
+          refuse(path, line, "#{v.owner}.method_missing may pass a class-level call of #{target.name} to the instance method", "rename by hand, with the class-level calls")
+        end
         return unless n.name.to_s == target.name
+        # Ruby defines a def in a block on whatever class the block runs in
+        # (`included do`, `Module.new do`), which the nesting does not say.
+        if @owners.include?(v.owner) && v.scopes.any? { _1.is_a?(Prism::BlockNode) || _1.is_a?(Prism::LambdaNode) }
+          return refuse(path, line, "def #{n.name} is inside a block, which may define it on another class or module", "move the def out of the block, or change it by hand")
+        end
         kind = (v.singleton || n.receiver) ? :singleton : :instance
         both = ["#{v.owner}##{n.name}", "#{v.owner}.#{n.name}"]
         # `def self?.x` in the RBS makes the two one family; two separate

@@ -112,6 +112,17 @@ module Tydy
         node.body && visit(node.body, nesting, true, [], &block)
       when Prism::DefNode
         node.compact_child_nodes.each { visit(_1, nesting, singleton || !node.receiver.nil?, [node], &block) }
+      when Prism::CallNode
+        # ActiveSupport::Concern builds a module named ClassMethods from the
+        # block of `class_methods`, so a def there is that module's method,
+        # not one of the module the block is written in.
+        if node.name == :class_methods && node.receiver.nil? && scopes.empty? && !singleton && !nesting.empty? && (given = node.block).is_a?(Prism::BlockNode)
+          node.compact_child_nodes.each { _1.equal?(given) || visit(_1, nesting, singleton, scopes, &block) }
+          body = given.body
+          body && visit(body, nesting + ["ClassMethods"], false, [], &block)
+        else
+          node.compact_child_nodes.each { visit(_1, nesting, singleton, scopes, &block) }
+        end
       when Prism::BlockNode, Prism::LambdaNode
         node.compact_child_nodes.each { visit(_1, nesting, singleton, scopes + [node], &block) }
       else
