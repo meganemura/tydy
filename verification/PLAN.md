@@ -10,24 +10,25 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The driver probe](rename/cli_prefix.rb)
-showed a different constructor receiver after extraction with a
-prepended prefix check. The parsed type name stayed the same. The
-conditional proof remains valid and its stability hypothesis fails
-in this run.
+**What changed.** [Independent replay](rename/verify_prefix.rb)
+links the actual edit to the six recorded runs. It reports a
+conditional theorem and a concrete violation of one assumption
+separately. While checking the next receiver extraction we found
+a real change in exception behavior under safe navigation.
 
-**Next action.** Connect the source comparison to the recorded driver
-observations. Let a reviewer recheck both from supplied evidence
-without executing any supplied files. Report an observed violation
-separately from a successful conditional proof.
+**Next action.** Correct the shared evaluation-order check for
+`extract-local` and `inline-local` on `&.`. A receiver runs first,
+but its arguments can be skipped. Expose this distinction in the
+model and both product commands.
 
-**Exit test.** Bind both versions to the observations. Reject stale
-files, inconsistent observations and swapped directions. Distinguish
-a recorded counterexample from a broken proof or missing evidence.
+**Exit test.** Reproduce the written changes in both directions for
+a raising argument and a nil receiver. Require refusal without writes
+after the fix. Keep a receiver extraction and its inverse working.
+Compare nil and non-nil outcomes and check effects and exceptions.
 
-**Then decide.** Identify which claims rely on trusted measurements
-and what can be checked solely from the supplied program bytes. Do
-not infer all-input safety from passing samples.
+**Then decide.** Return to the indexed `cache[context] ||= {}` in
+the real RBS type name resolver. Only recognize its receiver when
+the surrounding expression preserves the first, single evaluation.
 
 ## Route to stronger guarantees
 

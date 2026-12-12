@@ -2,7 +2,7 @@
 
 # Private experiment for selector_roundtrip.rb. Only the pinned original
 # and exact internally generated edit can run. The verifier never calls it.
-require_relative "direct_shop"
+require_relative "verify_prefix"
 
 module CliPrefix
   module_function
@@ -75,46 +75,16 @@ module CliPrefix
   def sample(code, version, setup)
     out, err, status = Open3.capture3(RbConfig.ruby, "-e", CHILD, version, setup, stdin_data: code)
     abort err unless status.success?
-    copied, owner, name, stable, original = JSON.parse(out)
-    abort "unexpected driver observation" unless [copied, stable, original].all? { [true, false].include?(_1) } &&
-                                                  %w[hook string].include?(owner) && name == "::Foo"
-    "⟨#{copied}, .#{owner}, #{name.dump}, #{stable}, #{original}⟩"
+    JSON.parse(out)
   end
 
-  def replay(before, after)
-    proof = +"import CliPrefix\nopen CliPrefix\n"
-    %w[ordinary singleton prepended].each do |setup|
-      a = sample(before, "original", setup)
-      b = sample(after, "extracted", setup)
-      proof << <<~LEAN
-        namespace #{setup.capitalize}
-        def direct : Sample := #{a}
-        def extracted : Sample := #{b}
-        theorem consistent : check .#{setup} direct extracted = true := by decide
-        example : direct.copied = true ∧ direct.stable = #{setup != "prepended"} := by decide
-        example : check .#{setup} direct { extracted with originalReceiver := !extracted.originalReceiver } = false := by decide
-        end #{setup.capitalize}
-      LEAN
+  def record(dir, before, after)
+    runs = PrefixEvidence::SETUPS.to_h do |setup|
+      [setup, [sample(before, "original", setup), sample(after, "extracted", setup)]]
     end
-    proof << <<~LEAN
-      example : Singleton.direct.owner = .string ∧ first .singleton false = .hook := by decide
-      example : check .prepended Ordinary.direct Prepended.extracted = false := by decide
-      theorem changed : Prepended.direct.name = Prepended.extracted.name ∧
-          Prepended.direct.originalReceiver ≠ Prepended.extracted.originalReceiver := by decide
-
-      -- A model matching this successful run fails the universal constructor test.
-      open Receiver CliConstructor
-      theorem counterexample {V S E : Type}
-          (m : Model V S E) (env : String → V) (s t : S) (lookup : S → V)
-          (pureRead : PureLookup m lookup) (value : V)
-          (success : eval m env s compute = (.ok value, t))
-          (matchesRun : lookup s = lookup t ↔ Prepended.direct.stable = true) :
-          ¬ ∀ ctor, observe m env s ctor .direct =
-            observe m env s ctor (.saved "absolute_name" "absolute_name") := by
-        rw [criterion_iff _ _ _ Prepended.consistent m env s t lookup pureRead value success matchesRun]
-        exact changed.2
-    LEAN
-    DirectShop.replay(proof, true)
-    proof
+    source = dir.join("ConstructorExtract.lean").binread
+    raw = PrefixEvidence.record(before, after, source, runs)
+    dir.join("Prefix.json").binwrite(raw)
+    dir.join("Prefix.lean").binwrite(PrefixEvidence.render(source, raw, runs))
   end
 end

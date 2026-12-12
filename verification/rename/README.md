@@ -621,6 +621,51 @@ remain assumptions. The hook is introduced deliberately in the
 experiment. The result says nothing about other inputs, other versions
 of option parsing or the eventual output of the command.
 
+## Check a recorded counterexample against the exact edit
+
+Use [verify_prefix.rb](verify_prefix.rb) to review the files saved by
+`selector_roundtrip.rb` without running the driver. The example expects
+exit status 3 for the counterexample.
+
+```sh
+status=0
+bundle exec ruby verify_prefix.rb "$d/Before.rb" "$d/Before.rbs" \
+  "$d/Constructor.rb" "$d/Constructor.rbs" "$d/ConstructorExtract.lean" \
+  "$d/Prefix.json" "$d/Prefix.lean" || status=$?
+test "$status" -eq 3
+```
+
+There are two independent results on standard output.
+
+| Scope | Expected status | Meaning |
+| --- | --- | --- |
+| `rbs_diff_constructor` | `verified` | The edit satisfies the conditional theorem. The response lists its two lookup assumptions. |
+| `rbs_diff_observations` | `counterexample` | The recorded prepended hook violates receiver stability in that execution. |
+
+The first check reads the Ruby and RBS files and regenerates the
+constructor proof. The second checks the exact JSON encoding emitted
+by the experiment. It binds the observations to both Ruby digests and
+the digest of the regenerated proof, which includes the shared RBS
+digest. Each setup has a pair of arrays in original then extracted
+order. The fields record whether the string was copied, the first
+owner, the parsed name, whether the class stayed the same, and
+whether the original class received the constructor call.
+
+The observation proof includes the regenerated theorem for this
+exact change. Its `stability_refuted` theorem applies `Source.preserves`
+to the observed counterexample. It rejects the stability hypothesis
+for a model of that successful run, assuming pure lookup and faithful
+identity observations. A conditional proof and a recorded violation
+of one condition can therefore both be valid.
+
+Only byte-matched regeneration goes to Lean. Exit 1 indicates
+`mismatch` or `proof_failed`, and exit 2 indicates `unsupported`
+including missing evidence. A failed first check stops before the
+second. The reader recognizes only this experiment. The recording is
+trusted evidence of the six runs. The digests check consistency. Reviewers must still establish
+who recorded it. To repeat the experiment itself, generate a fresh
+directory and compare `Prefix.json`.
+
 ## JSON Lines
 
 From this directory run `.lake/build/bin/rename-check`. Send one object per

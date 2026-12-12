@@ -82,6 +82,53 @@ def check_constructor(dir, before, after)
   tampered.delete
 end
 
+# Check the evidence reader out of process. Only a validated pair of
+# proofs may report a counterexample. Early failure gives one result.
+def check_report(files, code, *statuses)
+  reader = File.join(__dir__, "verify_prefix.rb")
+  out, err, status = Open3.capture3(RbConfig.ruby, reader, *files.map(&:to_s))
+  rows = out.lines.map { JSON.parse(_1) }
+  scopes = %w[rbs_diff_constructor rbs_diff_observations].take(statuses.size)
+  unless status.exitstatus == code && rows.map { _1["scope"] } == scopes && rows.map { _1["status"] } == statuses
+    abort "unexpected observation replay: #{out} #{err}"
+  end
+  if code == 3
+    require_shape(rows.last.values_at("condition", "setup", "before", "after") ==
+                  %w[stable_receiver prepended original replacement])
+  end
+end
+
+def check_observations(dir, before, after)
+  original = before.first.binread
+  edited = after.first.binread
+  CliPrefix.record(dir, original, edited)
+  proof = dir.join("ConstructorExtract.lean")
+  recording = dir.join("Prefix.json")
+  runs = dir.join("Prefix.lean")
+  inputs = [*before, *after, proof]
+  check_report([*inputs, recording, runs], 3, "verified", "counterexample")
+  check_report([*before, *after, runs, recording, proof], 1, "mismatch")
+  check_report([*after, *before, dir.join("ConstructorInline.lean"), recording, runs], 1, "verified", "mismatch")
+  check_report([*inputs, recording, proof], 1, "verified", "mismatch")
+  check_report([*inputs, dir.join("missing.json"), runs], 2, "verified", "unsupported")
+
+  # Even a matching regeneration from internally contradictory facts
+  # must fail Lean checking. Stale hashes alone cannot catch this.
+  samples = JSON.parse(recording.binread).fetch("runs")
+  samples.fetch("prepended").last[4] = true
+  source = proof.binread
+  raw = PrefixEvidence.record(original, edited, source, samples)
+  tampered = dir.join("tampered.json")
+  tampered.binwrite(raw)
+  bad = dir.join("tampered.lean")
+  bad.binwrite(PrefixEvidence.render(source, raw, samples))
+  check_report([*inputs, tampered, bad], 1, "verified", "proof_failed")
+  tampered.binwrite(recording.binread.sub("{", '{"before":"duplicate",'))
+  check_report([*inputs, tampered, runs], 1, "verified", "mismatch")
+  tampered.delete
+  bad.delete
+end
+
 # Small independent CRuby controls. No code from the supplied files runs.
 module ConstructorProbe
   EVENTS = []
@@ -191,7 +238,7 @@ Dir.mktmpdir("selector") do |tmp|
   apply_edit(root, ["inline-local", "#{DRIVER}:49"], "written", "checked")
   require_shape(pair.map(&:binread) == before.map(&:binread))
   check_constructor(dir, before, constructor)
-  dir.join("Prefix.lean").binwrite(CliPrefix.replay(before.first.binread, constructor.first.binread))
+  check_observations(dir, before, constructor)
   check_lookup
   contrast_rename(root, pair, inputs)
   unless ARGV.empty?
@@ -199,5 +246,6 @@ Dir.mktmpdir("selector") do |tmp|
     FileUtils.cp(dir.children, ARGV.first)
   end
 end
+puts "Separated a verified conditional edit from a recorded counterexample. Rejected six invalid reports."
 puts "Compared six driver runs. The prepended prefix check changed the constructor receiver."
 puts "Replayed both round trips. Rejected ten stale or unsupported inputs. Observed class replacement and autoload. Strict rename blocked. Normal rename lost the diff handler."

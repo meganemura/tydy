@@ -136,12 +136,16 @@ module DirectShop
     refusal ? proposed : actual
   end
 
+  def check_lean(proof)
+    Open3.capture3("lake", "env", "lean", "-DwarningAsError=true", "--stdin",
+                   stdin_data: proof, chdir: __dir__)
+  end
+
   # Replay both the genuine proof and the mutated proofs. A setup failure
   # must never count as a rejected rename.
   #: (String proof, bool accepted) -> void
   def replay(proof, accepted)
-    out, err, status = Open3.capture3("lake", "env", "lean", "-DwarningAsError=true", "--stdin",
-                                      stdin_data: proof, chdir: __dir__)
+    out, err, status = check_lean(proof)
     return if accepted && status.success?
     return if !accepted && !status.success? && out.include?("check batch original rewritten = true\nis false")
 

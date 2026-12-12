@@ -86,6 +86,14 @@ module CliSelector
     [proof, "rbs_diff_selector"]
   end
 
+  def verified(proof, scope)
+    result = { status: "verified", scope: scope, sha256: Digest::SHA256.hexdigest(proof) }
+    if scope == "rbs_diff_constructor"
+      result[:assumptions] = ["RBS::Diff lookup is pure and total", "the type name computation preserves its target on success"]
+    end
+    result
+  end
+
   #: (Array[String] argv) -> Integer
   def cli(argv)
     mode, *paths = argv
@@ -100,11 +108,7 @@ module CliSelector
     end
     DirectShop.replay(proof, true)
     if verify
-      result = { status: "verified", scope: scope, sha256: Digest::SHA256.hexdigest(proof) }
-      if scope == "rbs_diff_constructor"
-        result[:assumptions] = ["RBS::Diff lookup is pure and total", "the type name computation preserves its target on success"]
-      end
-      puts JSON.generate(result)
+      puts JSON.generate(verified(proof, scope))
     else
       $stdout.write(proof)
     end

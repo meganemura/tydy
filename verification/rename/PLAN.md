@@ -850,3 +850,22 @@ The source comparison and the observation proof currently replay
 separately. The child checks each fixture's digest before execution.
 For a reviewer given only the files, connect the recordings to the
 same source pairs and keep their provenance explicit.
+
+## Forty-eighth review • 2026-12-13
+
+[The evidence reader](verify_prefix.rb) ties all six run records to
+the source pair and its regenerated conditional proof. It emits
+`verified` for the theorem and `counterexample` for stability in the
+prepended run on separate lines. Exit 3 distinguishes this outcome
+from stale, missing or invalid evidence. Six invalid reports failed,
+including a contradictory record with a matching regenerated proof
+that failed Lean checking. The records are trusted observations.
+Consistency alone cannot establish their provenance.
+
+The next real example is the `cache` receiver in the indexed
+initialization at `lib/rbs/resolver/type_name_resolver.rb:33`. The
+current guard refuses this receiver. Before relaxing any check, fix
+an existing omission in the same evaluation-order test. In
+`str&.include?(probe)`, extracting a raising `probe` changed a nil
+return to an exception for a nil receiver. Inlining reversed the
+change. Both writes reported `proof: checked`.
