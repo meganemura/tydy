@@ -7,37 +7,41 @@ module Tydy
   # method's signature. It writes only when there is no blocker, and the
   # command then checks that every call of the project keeps its types.
   class Extract
-    @bare_returns: Array[Integer]
-
-    @early_return: bool
-
-    @tail_return: bool
-
-    @return_lines: Array[Integer]
-
-    @value_used: bool
-
-    @order: Array[String]
-
-    @writes: Array[String]
-
-    @reads: Array[String]
-
-    @statements: Array[Prism::Node]
-
-    @ancestors: Array[Prism::Node]
-
-    @def: Prism::DefNode?
-
-    @last: Integer
-
-    @first: Integer
-
-    @types: SteepCalls
+    @source: Source
 
     @hierarchy: Hierarchy
 
-    @source: Source
+    @types: SteepCalls
+
+    @first: Integer
+
+    @last: Integer
+
+    @def: Prism::DefNode?
+
+    @ancestors: Array[Prism::Node]
+
+    @statements: Array[Prism::Node]
+
+    @reads: Array[String]
+
+    @writes: Array[String]
+
+    @order: Array[String]
+
+    @value_used: bool
+
+    @return_lines: Array[Integer]
+
+    @tail_return: bool
+
+    @early_return: bool
+
+    @returns_in_cut: Array[Prism::ReturnNode]
+
+    @flagged: bool
+
+    @nested_return: bool
 
     # Calls that read the method around them, which a new method changes.
     AROUND: Array[Symbol]
@@ -54,8 +58,10 @@ module Tydy
 
     attr_reader returns: String
 
-    # Whether the call returns what the new method gives unless it is nil.
     def early_return?: () -> bool
+
+    # Only the non-nullable form adds a call to nil?.
+    def nil_check?: () -> bool
 
     attr_reader edits: Array[Rename::Edit]
 
@@ -147,6 +153,12 @@ module Tydy
     def rbs: (untyped type, String what) -> String
 
     def plan_edits: () -> void
+
+    # A return of nil must leave the caller too. The flag distinguishes
+    # that path from falling through, without testing the value itself.
+    # @rbs code: String
+    # @rbs base: Integer
+    def tag_returns: (String code, Integer base) -> bool?
 
     # @rbs type: RBS::Types::t
     def may_be_nil?: (RBS::Types::t type) -> bool

@@ -25,7 +25,9 @@ module Tydy
     # @rbs @return_lines: Array[Integer]
     # @rbs @tail_return: bool
     # @rbs @early_return: bool
-    # @rbs @bare_returns: Array[Integer]
+    # @rbs @returns_in_cut: Array[Prism::ReturnNode]
+    # @rbs @flagged: bool
+    # @rbs @nested_return: bool
 
 
     # Calls that read the method around them, which a new method changes.
@@ -38,10 +40,15 @@ module Tydy
     attr_reader :outputs #: Array[[String, String]]
     attr_reader :returns #: String
 
-    # Whether the call returns what the new method gives unless it is nil.
     def early_return? #: bool
       @early_return
     end
+
+    # Only the non-nullable form adds a call to nil?.
+    def nil_check? #: bool
+      early_return? && !@flagged
+    end
+
     attr_reader :edits #: Array[Rename::Edit]
     attr_reader :blockers #: Array[Rename::Blocker]
     attr_reader :assumptions #: Array[Rename::Assumption]
@@ -76,7 +83,9 @@ module Tydy
       @return_lines = []
       @tail_return = false
       @early_return = false
-      @bare_returns = []
+      @returns_in_cut = []
+      @flagged = false
+      @nested_return = false
       locate or return
       check_name
       check_nodes
@@ -206,7 +215,8 @@ module Tydy
       case node
       when Prism::ReturnNode
         @return_lines << line
-        @bare_returns << line if node.arguments.nil?
+        @returns_in_cut << node
+        @nested_return = true if scopes.positive?
       when Prism::YieldNode then refuse("yield calls the block of the method around the lines", nil, line)
       when Prism::SuperNode, Prism::ForwardingSuperNode then refuse("super calls the method the method around the lines overrides", nil, line)
       when Prism::BreakNode, Prism::NextNode, Prism::RedoNode
@@ -279,9 +289,8 @@ module Tydy
       if @return_lines.any?
         if tail? && outs.empty?
           @tail_return = true
-        elsif outs.empty? && !@value_used && @bare_returns.empty?
-          # The new method returns what a return gave, or nil when the lines
-          # run to their end, and the call returns that unless it is nil.
+        elsif outs.empty? && !@value_used
+          # The return type decides whether falling through needs a flag.
           @early_return = true
         else
           @return_lines.each { refuse("return leaves the method around the lines", "choose lines that run to the end of the method, or that set nothing read later and return a value", _1) }
@@ -384,8 +393,15 @@ module Tydy
         type = overloads.fetch(0).method_type.type.return_type
         @returns = type.to_s
         if @early_return
-          return refuse("#{owner}##{definition.name} may return nil, which the new method gives when the lines run to their end") if may_be_nil?(type)
-          @returns = type.is_a?(RBS::Types::Union) || type.is_a?(RBS::Types::Intersection) || type.is_a?(RBS::Types::Proc) ? "(#{type})?" : "#{type}?"
+          if may_be_nil?(type)
+            return refuse("a void return has no value type", "declare a nullable return type") if type.is_a?(RBS::Types::Bases::Void)
+            return refuse("a return inside a block could leave a different scope", "extract the guard outside the block") if @nested_return
+            @flagged = true
+            @returns = "[bool, #{type}]"
+          else
+            return refuse("a bare return can return nil", "declare a nullable return type") if @returns_in_cut.any? { !_1.arguments }
+            @returns = type.is_a?(RBS::Types::Union) || type.is_a?(RBS::Types::Intersection) || type.is_a?(RBS::Types::Proc) ? "(#{type})?" : "#{type}?"
+          end
         end
       end
       text = @source.text(path)
@@ -398,7 +414,13 @@ module Tydy
       if @early_return
         held = early_name(definition) or return
         column = text.byteslice(@source.offset(path, first.location.start_line, 0), first.location.start_column).to_s
-        call = "#{held} = #{call}\n#{column}return #{held} unless #{held}.nil?"
+        if @flagged
+          flag = "#{held}_returned"
+          return refuse("#{flag} is already in use", "choose another name for the new method") if definition.slice.match?(/\b#{Regexp.escape(flag)}\b/)
+          call = "#{flag}, #{held} = #{call}\n#{column}return #{held} if #{flag}"
+        else
+          call = "#{held} = #{call}\n#{column}return #{held} unless #{held}.nil?"
+        end
       end
       @edits << Rename::Edit.new(path: path, from: first.location.start_offset, to: last.location.end_offset, text: call, why: "call")
 
@@ -410,17 +432,39 @@ module Tydy
       if outputs.size == 1 && last.is_a?(Prism::LocalVariableWriteNode) && last.name.to_s == outputs[0][0]
         code = text.byteslice(first.location.start_offset, last.location.start_offset - first.location.start_offset).to_s + last.value.slice
       end
+      return if @flagged && !tag_returns(code, first.location.start_offset)
       body = reindent(code, first.location.start_column, indent + "  ") or return
       unless outputs.empty? || (outputs.size == 1 && last.is_a?(Prism::LocalVariableWriteNode) && last.name.to_s == outputs[0][0])
         body += "\n#{indent}  #{outputs.size == 1 ? outputs[0][0] : "[#{outputs.map(&:first).join(', ')}]"}"
       end
-      body += "\n#{indent}  nil" if @early_return
+      body += "\n#{indent}  #{@flagged ? '[false, nil]' : 'nil'}" if @early_return
       head = args.empty? ? "private def #{name}" : "private def #{name}(#{args.join(', ')})"
       comment = text.include?("rbs_inline: enabled") ? "#{indent}#: #{signature}\n" : ""
       added = "\n\n#{comment}#{indent}#{head}\n#{body}\n#{indent}end"
       @edits << Rename::Edit.new(path: path, from: definition.location.end_offset, to: definition.location.end_offset, text: added, why: "def")
       relative, stop, rbs_indent, = member
       @edits << Rename::Edit.new(path: relative, from: stop, to: stop, text: "\n#{rbs_indent}private def #{name}: #{signature}", why: "signature")
+    end
+
+    # A return of nil must leave the caller too. The flag distinguishes
+    # that path from falling through, without testing the value itself.
+    # @rbs code: String
+    # @rbs base: Integer
+    def tag_returns(code, base) #: bool?
+      stop = base + code.bytesize
+      @returns_in_cut.reverse_each do |node|
+        args = Array(node.arguments&.arguments)
+        if args.size > 1 || args.first.is_a?(Prism::SplatNode) || args.first.is_a?(Prism::KeywordHashNode) || node.location.end_offset > stop
+          return refuse("the return has no single independent value", "return one expression on its own")
+        end
+        value = args.first&.slice || "nil"
+        arg = args.first
+        value = "(#{value})" if arg.is_a?(Prism::CallNode) && !arg.opening_loc && arg.arguments
+        start = node.location.start_offset
+        code[start - base...node.location.end_offset - base] = "return [true, #{value}]"
+        stop = start
+      end
+      true
     end
 
     # @rbs type: RBS::Types::t

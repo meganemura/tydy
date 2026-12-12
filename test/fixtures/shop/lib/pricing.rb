@@ -41,3 +41,11 @@ class Estimate
     payable(30)
   end
 end
+
+class Discount
+  def price(amount)
+    return nil if amount < 0
+    return 0 if amount == 0
+    amount + 1
+  end
+end

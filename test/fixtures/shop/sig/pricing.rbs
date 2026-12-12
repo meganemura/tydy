@@ -17,3 +17,7 @@ class Estimate
   def payable: (Integer, ?tax: Integer?) -> Integer
   def amount: () -> Integer
 end
+
+class Discount
+  def price: (Integer) -> Integer?
+end

@@ -59,6 +59,20 @@ METHOD is `Owner#name` or `Owner.name`, as RBS names it.
 4. Run the plan again until it has no blocker, then add `--write`.
 5. Exit 3 means the checker saw a different program after the write; tydy put the files back. Read the `difference` lines.
 
+Extract two guards from a method returning `Integer?`. The flag lets the caller return nil or zero immediately and keep going only when neither guard matched.
+
+```sh
+tydy extract lib/pricing.rb:47-48 special_price --write
+```
+
+```json
+{"edit":{"path":"lib/pricing.rb","line":47,"kind":"call","text":"special_price_value_returned, special_price_value = special_price(amount)\n    return special_price_value if special_price_value_returned"}}
+{"edit":{"path":"lib/pricing.rb","line":50,"kind":"def","text":"\n\n  private def special_price(amount)\n    return [true, nil] if amount < 0\n    return [true, 0] if amount == 0\n    [false, nil]\n  end"}}
+{"edit":{"path":"sig/pricing.rbs","line":22,"kind":"signature","text":"\n  private def special_price: (::Integer amount) -> [bool, Integer?]"}}
+{"result":{"method":"::Discount#special_price","from":"lib/pricing.rb:47-48","signature":"(::Integer amount) -> [bool, Integer?]","parameters":["amount"],"returns":[],"blockers":0,"verdict":"written","proof":"checked","command":"tydy extract lib/pricing.rb:47-48 special_price"}}
+```
+
+
 An included RBS interface can still require a method that has no callers. With the interface fixture and Steep, deleting its implementation restores the file. The independent RBS check also runs when the checker hides missing definitions.
 
 ```sh
@@ -358,4 +372,4 @@ It does not block. Read each one; if it can reach the method, stop and do the st
 
 ## What tydy does not do
 
-Moving a method into a `Data.define` or `Struct.new` block is not supported. Extracting lines with a `return` in the middle of a method works only when the method never returns nil and the lines set nothing read later; otherwise it is not supported. Do them by hand, and treat them as a behavior change.
+Moving a method into a `Data.define` or `Struct.new` block is not supported. Extracting lines with a `return` in the middle requires that the surrounding code ignore the value of the lines and that the lines set nothing read later. For nullable results keep the return outside nested blocks and return one expression at a time.

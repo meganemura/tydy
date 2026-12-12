@@ -858,8 +858,13 @@ module Tydy
         return 0
       end
       before = plan.write
-      after_calls = SteepCalls.new(root).calls
-      kept = Kept.new(before_calls, after_calls, plan.method, early: plan.early_return?)
+      begin
+        after_calls = SteepCalls.new(root).calls
+        kept = Kept.new(before_calls, after_calls, plan.method, early: plan.nil_check?)
+      rescue StandardError
+        before.each { |file, text| File.binwrite(File.join(root, file), text) }
+        raise
+      end
       if kept.same?
         line(result: result.merge(verdict: "written", proof: "checked", command: ["tydy", "extract", args[0], args[1]].join(" ")))
         0
