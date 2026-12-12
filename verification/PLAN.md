@@ -24,7 +24,9 @@ that cannot be verified stop the edit.
 **Next action.** Identify the source line of each moved and
 retained observation. Compare project stack queries that actually
 reach shifted calls with an unrelated query in an independent
-method.
+method. Include `Method#source_location`. Extracting the unrelated
+`use(1)` moved a later method declaration from line 7 to line 8,
+and its reported location changed with no Steep diagnostic.
 
 **Exit test.** Keep the earlier `__LINE__` control and distinguish
 direct, cross-file, and externally supplied stack observations.
