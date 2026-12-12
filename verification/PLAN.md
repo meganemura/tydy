@@ -10,27 +10,25 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The inline verifier](rename/check_inline.rb) covers
-a fresh local assigned a call chain and read once immediately as a
-receiver. It checks either a direct inline or a preliminary String
-assertion removal and an inline. The real PriceTag transformation
-preserved order and exceptional exits in the model and the CRuby probes.
+**What changed.** [The nested-call proof](rename/LineOf.lean)
+preserves the state and first exception for a real library edit with
+one immediate read. The real inline planner also permits duplicating a
+mutable string literal. Appending to that string and then returning it
+changed the result even though the edit passed Steep's recheck.
 
-**Next action.** Count the two-statement, immediate-receiver pattern in
-the library and shop. Try the real CLI#line_of inline in a temporary
-copy. Model evaluation of nested arguments left to right, retaining the
-state and first exception. Represent every local read explicitly before
-considering a broader extraction policy.
+**Next action.** Model allocation and aliasing. Show what goes wrong
+when two uses of one local become two evaluations of a string literal.
+Compare the model with CRuby and the real CLI before and after a guard.
 
-**Exit test.** Check that an exception in a receiver prevents argument
-evaluation. An exception in an argument must skip later arguments and
-the send itself. The real edit must preserve the order, and moving or
-dropping a call must fail. Keep the existing read-only file verifier
-restricted while exploring the broader expression model.
+**Exit test.** A mutation must be visible through the original alias.
+Prove a concrete difference in the result or object identity after
+duplication. Check that the guarded planner leaves the files unchanged.
+Include one syntactic read evaluated twice and a safe immediate-use
+control. Rerun the previous proofs and the repository example.
 
-**Then decide.** Compare the remaining scope assumptions and coverage
-with the existing proof. Keep reflection, blocks and nonlocal exits out
-until there is evidence that they can be checked safely.
+**Then decide.** Examine which other purportedly inert expressions can
+change when evaluated again or later. Require a concrete counterexample
+or a checkable stability condition before adjusting the boundary.
 
 ## Route to stronger guarantees
 

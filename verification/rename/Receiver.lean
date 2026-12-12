@@ -1,0 +1,165 @@
+/-!
+Inlining a single temporary at the first receiver evaluated in a call tree.
+Arguments can perform calls of their own. All local reads are explicit.
+-/
+namespace Receiver
+
+inductive Atom where
+  | const (name : String)
+  | sym (name : String)
+  | str (text : String)
+  | int (n : Int)
+  deriving DecidableEq
+
+mutual
+  inductive Expr where
+    | read (name : String)
+    | atom (a : Atom)
+    | call (receiver : Expr) (name : String) (args : Args)
+    deriving DecidableEq
+
+  inductive Args where
+    | nil
+    | cons (head : Expr) (tail : Args)
+    deriving DecidableEq
+end
+
+abbrev Result (S E A : Type) := Except E A × S
+
+structure Model (V S E : Type) where
+  atom : Atom → S → Result S E V
+  send : V → String → List V → S → Result S E V
+
+variable {V S E A B : Type}
+
+def step (out : Result S E A) (k : A → S → Result S E B) : Result S E B :=
+  match out with
+  | (.ok value, state) => k value state
+  | (.error e, state) => (.error e, state)
+
+mutual
+  def eval (m : Model V S E) (env : String → V) (s : S) : Expr → Result S E V
+    | .read x => (.ok (env x), s)
+    | .atom a => m.atom a s
+    | .call r name args =>
+      step (eval m env s r) fun v state =>
+        step (arguments m env state args) fun vs next => m.send v name vs next
+
+  def arguments (m : Model V S E) (env : String → V) (s : S) : Args → Result S E (List V)
+    | .nil => (.ok [], s)
+    | .cons x xs =>
+      step (eval m env s x) fun v state =>
+        step (arguments m env state xs) fun vs next => (.ok (v :: vs), next)
+end
+
+theorem receiver_error (m : Model V S E) (env : String → V) (s : S) (r name args e state)
+    (failed : eval m env s r = (.error e, state)) :
+    eval m env s (.call r name args) = (.error e, state) := by
+  simp [eval, step, failed]
+
+theorem argument_error (m : Model V S E) (env : String → V) (s : S) (r name x xs v state e finalState)
+    (receiver : eval m env s r = (.ok v, state)) (failed : eval m env state x = (.error e, finalState)) :
+    eval m env s (.call r name (.cons x xs)) = (.error e, finalState) := by
+  simp [eval, step, receiver, arguments, failed]
+
+/-- An earlier argument may already have changed the state before a later one fails. -/
+theorem later_error (m : Model V S E) (env : String → V) (s : S) (x xs v state e finalState)
+    (first : eval m env s x = (.ok v, state)) (failed : arguments m env state xs = (.error e, finalState)) :
+    arguments m env s (.cons x xs) = (.error e, finalState) := by
+  simp [arguments, step, first, failed]
+
+theorem send_skipped (m : Model V S E) (env : String → V) (s : S) (r name xs v state e finalState)
+    (receiver : eval m env s r = (.ok v, state)) (failed : arguments m env state xs = (.error e, finalState)) :
+    eval m env s (.call r name xs) = (.error e, finalState) := by
+  simp [eval, step, receiver, failed]
+
+mutual
+  def inScope (params : List String) : Expr → Bool
+    | .read x => decide (x ∈ params)
+    | .atom _ => true
+    | .call r _ args => inScope params r && scopedArgs params args
+
+  def scopedArgs (params : List String) : Args → Bool
+    | .nil => true
+    | .cons x xs => inScope params x && scopedArgs params xs
+end
+
+def bind (env : String → V) (tmp : String) (value : V) (name : String) : V :=
+  if name = tmp then value else env name
+
+variable (m : Model V S E) (env : String → V) (params : List String) (tmp : String)
+
+-- The unchanged arguments must not depend on the eliminated binding.
+mutual
+  private theorem same (fresh : tmp ∉ params) (v : V) (s : S) (x : Expr)
+      (ok : inScope params x = true) :
+      eval m (bind env tmp v) s x = eval m env s x := by
+    cases x with
+    | atom => rfl
+    | read name =>
+      simp [inScope] at ok
+      have ne : name ≠ tmp := by intro eq; exact fresh (eq ▸ ok)
+      simp [eval, bind, ne]
+    | call r name args =>
+      simp only [inScope, Bool.and_eq_true] at ok
+      simp only [eval, same fresh v s r ok.1, sameArgs fresh v _ args ok.2]
+
+  private theorem sameArgs (fresh : tmp ∉ params) (v : V) (s : S) (args : Args)
+      (ok : scopedArgs params args = true) :
+      arguments m (bind env tmp v) s args = arguments m env s args := by
+    cases args with
+    | nil => rfl
+    | cons x xs =>
+      simp only [scopedArgs, Bool.and_eq_true] at ok
+      simp only [arguments, same fresh v s x ok.1, sameArgs fresh v _ xs ok.2]
+end
+
+def firstUse (rhs : Expr) : Expr → Expr → Bool
+  | .read x, after => decide (x = tmp ∧ after = rhs)
+  | .call r name args, .call r' name' args' =>
+    decide (name = name' ∧ args = args') && scopedArgs params args && firstUse rhs r r'
+  | _, _ => false
+
+def check (rhs body after : Expr) : Bool :=
+  decide (tmp ∉ params) && inScope params rhs && firstUse params tmp rhs body after
+
+def run (tmp : String) (rhs body : Expr) (s : S) : Result S E V :=
+  step (eval m env s rhs) fun v state => eval m (bind env tmp v) state body
+
+theorem validated (rhs body after : Expr) (s : S) (ok : check params tmp rhs body after = true) :
+    run m env tmp rhs body s = eval m env s after := by
+  simp only [check, Bool.and_eq_true, decide_eq_true_eq] at ok
+  obtain ⟨⟨fresh, valid⟩, h⟩ := ok
+  cases body with
+  | atom => cases after <;> contradiction
+  | read name =>
+    simp [firstUse] at h
+    obtain ⟨rfl, rfl⟩ := h
+    unfold run
+    cases eval m env s after with
+    | mk result state => cases result <;> simp [step, eval, bind]
+  | call r name args =>
+    cases after with
+    | read | atom => contradiction
+    | call r' name' args' =>
+      simp only [firstUse, Bool.and_eq_true, decide_eq_true_eq] at h
+      obtain ⟨⟨⟨rfl, rfl⟩, independent⟩, recurse⟩ := h
+      have hr := validated rhs r r' s (by simp [check, fresh, recurse, valid])
+      rw [eval, ← hr]
+      unfold run
+      cases eval m env s rhs with
+      | mk result state =>
+        cases result with
+        | error => rfl
+        | ok v => simp only [step, eval, sameArgs m env params tmp fresh v _ args independent]
+
+-- Even a second read that appears unchanged in a later argument is unsafe.
+example : check ["x"] "t" (.read "x")
+    (.call (.read "t") "f" (.cons (.read "t") .nil))
+    (.call (.read "x") "f" (.cons (.read "t") .nil)) = false := by decide
+
+-- Reject undeclared inputs and temporary names that shadow parameters.
+example : check ["x"] "t" (.read "z") (.read "t") (.read "z") = false := by decide
+example : check ["x"] "x" (.read "x") (.read "x") (.read "x") = false := by decide
+
+end Receiver

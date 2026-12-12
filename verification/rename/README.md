@@ -25,6 +25,7 @@ bundle exec ruby verification/rename/split_local.rb --guard
 bundle exec ruby verification/rename/catalog.rb
 bundle exec ruby verification/rename/split_files.rb
 bundle exec ruby verification/rename/price_tag.rb
+bundle exec ruby verification/rename/line_of.rb
 ```
 
 - `Audit.lean` checks the named theorems and walks declarations in the
@@ -638,4 +639,51 @@ Regenerate the shop proof from the actual edits with
 ```sh
 bundle exec ruby verification/rename/price_tag.rb --certificate > /tmp/PriceTag.lean
 diff -u verification/rename/PriceTag.lean /tmp/PriceTag.lean
+```
+
+## Inlining a receiver with nested arguments
+
+The survey's `first_receiver` count finds two-statement methods where
+the first statement assigns a local and the second starts a receiver
+chain at that local. One example is `Tydy::CLI#line_of`.
+
+```ruby
+text = File.binread(File.join(options[:root], edit.path))
+text.byteslice(0, edit.from).to_s.count("\n") + 1
+```
+
+[Receiver.lean](Receiver.lean) models a tree of local reads, constants,
+literals and calls. A call evaluates its receiver, then its arguments
+left to right, then sends the message. The first exception keeps the
+state at that point and prevents all subsequent work. The model permits
+stateful interpretation of constants and literals as well as sends.
+
+[LineOf.lean](LineOf.lean) checks that the assignment uses only the
+declared parameters, that the temporary is fresh and that the assigned
+expression replaces precisely the receiver evaluated first. All other
+arguments must be unchanged and independent of the temporary. A second
+read of that local inside an argument fails even if the argument text
+is unchanged. `Receiver.validated` proves equal outcomes for any shared
+interpretation and input environment. The same assumptions about
+termination and observation of local variables apply here.
+
+[line_of.rb](line_of.rb) runs the library's inline planner on a copy,
+checks the enclosing source and the generated signature, and reconstructs
+the proof. It tests seven observed operations, injecting an exception
+at each in turn. It executes the repository's method with an instrumented
+file reader in an isolated class. It never reads the path named in the
+example. Swapping arguments to `File.join` and dropping `to_s` both
+preserve the example's line number but change the trace. Swapping the
+arguments to `byteslice` changes the line number.
+
+This reader is limited to the trusted repository example and its call
+grammar. It leaves the separate file verifier's restrictions intact.
+The regular run uses the same planner directly to keep the test fast.
+The optional full run copies the library, RBS and Steepfile and invokes
+the real CLI with `--write --checker steep`.
+
+```sh
+bundle exec ruby verification/rename/line_of.rb --steep
+bundle exec ruby verification/rename/line_of.rb --certificate > /tmp/LineOf.lean
+diff -u verification/rename/LineOf.lean /tmp/LineOf.lean
 ```

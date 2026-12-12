@@ -23,3 +23,5 @@ echo "Surveying local assignments"
 ruby -S bundle exec ruby verification/rename/survey.rb
 echo "Checking PriceTag#print_label"
 ruby -S bundle exec ruby verification/rename/price_tag.rb
+echo "Checking Tydy::CLI#line_of"
+ruby -S bundle exec ruby verification/rename/line_of.rb

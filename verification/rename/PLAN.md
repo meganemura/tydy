@@ -308,3 +308,22 @@ an immediate use, but the method calls have nested argument expressions
 and multiple parameters. Moving to arbitrary opaque Ruby expressions
 would hide the evaluation order of those arguments. First measure this
 shape across the library and test a model of left-to-right evaluation.
+
+## Nineteenth review • 2026-12-13
+
+At `eae945b` the immediate-receiver shape occurred twice in 739
+library methods and once in 117 shop methods. InlineLocal#own_argument?
+uses a block, outside the model. CLI#line_of and PriceTag#print_label
+now have proofs. In a temporary copy, the CLI wrote the line_of inline
+with a successful Steep recheck. The fast planner test produced the
+same proof. Seven exception probes stopped at the expected operations.
+Three changed programs failed, including two with the original result
+and a different trace.
+
+The rule requires exactly one evaluation. Testing the boundary of that
+assumption uncovered an unsafe real inline. A mutable string assigned
+once, appended to and returned was rewritten as two separate string
+literals. The planner reported a checked edit, but the return changed
+from Tea! to Tea. Treating a string literal as an inert expression loses
+the identity of the allocated object. Address that concrete failure
+before widening the reader to cover blocks.
