@@ -119,7 +119,7 @@ module Typeshift
     # @rbs line: Integer
     # @rbs reason: String
     # @rbs fix: String?
-    def block: (String path, Integer line, String reason, ?String? fix) -> void
+    def refuse: (String path, Integer line, String reason, ?String? fix) -> void
 
     # @rbs path: String
     # @rbs line: Integer

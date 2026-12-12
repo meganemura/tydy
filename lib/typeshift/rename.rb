@@ -102,7 +102,7 @@ module Typeshift
     # @rbs line: Integer
     # @rbs reason: String
     # @rbs fix: String?
-    def block(path, line, reason, fix = nil) #: void
+    def refuse(path, line, reason, fix = nil) #: void
       @blockers << Blocker.new(path: path, line: line, reason: reason, fix: fix)
     end
 
@@ -111,7 +111,7 @@ module Typeshift
     # @rbs reason: String
     def assume(path, line, reason) #: void
       if @strict
-        block(path, line, reason, "--strict blocks a literal; leave out --strict to take it as data")
+        refuse(path, line, reason, "--strict blocks a literal; leave out --strict to take it as data")
       else
         @assumptions << Assumption.new(path: path, line: line, reason: reason)
       end
@@ -131,17 +131,17 @@ module Typeshift
 
     def check_name #: void
       unless new_name.match?(/\A[a-z_][A-Za-z0-9_]*[?!=]?\z/)
-        block("", 0, "#{new_name} is not a method name typeshift writes")
+        refuse("", 0, "#{new_name} is not a method name typeshift writes")
       end
       if target.name.end_with?("=") != new_name.end_with?("=")
-        block("", 0, "a writer is renamed to a writer, and a reader to a reader")
+        refuse("", 0, "a writer is renamed to a writer, and a reader to a reader")
       end
       @hierarchy.outside(target, family).each do |decl|
-        block("", 0, "#{decl} is declared by a library, which typeshift does not change", "rename only methods the project declares")
+        refuse("", 0, "#{decl} is declared by a library, which typeshift does not change", "rename only methods the project declares")
       end
       @owners.each do |owner|
         next unless @hierarchy.answers?(owner, target.kind, new_name)
-        block("", 0, "#{target.in(owner).delete_suffix(target.name)}#{new_name} already exists", "choose another name")
+        refuse("", 0, "#{target.in(owner).delete_suffix(target.name)}#{new_name} already exists", "choose another name")
       end
     end
 
@@ -156,21 +156,21 @@ module Typeshift
             inside = decls & family
             interface = decls.find { _1.split(/[#.]/).first.to_s.split("::").last.to_s.start_with?("_") }
             if inside.empty? && interface
-              block(call.path, call.line, "the call goes through the interface #{interface}, and an object of #{target.owner} may stand behind it",
+              refuse(call.path, call.line, "the call goes through the interface #{interface}, and an object of #{target.owner} may stand behind it",
                 "give the receiver a class type, or rename the interface member too")
             elsif inside.empty?
               @left += 1
             elsif inside.size < decls.size
-              block(call.path, call.line, "the call reaches #{inside.join(", ")} and also #{(decls - inside).join(", ")}",
+              refuse(call.path, call.line, "the call reaches #{inside.join(", ")} and also #{(decls - inside).join(", ")}",
                 "narrow the receiver's type to one side")
             elsif !%w[super zsuper].include?(call.node) && !call.built?
               rewrite_call(call)
             end
           elsif call.kind == "typed" || call.kind == "no_method" || call.kind == "error"
             @left += 1 if call.kind == "typed"
-            block(call.path, call.line, "the type checker could not resolve the call (#{call.kind}) on #{call.receiver_type}", "fix the type error first") unless call.kind == "typed"
+            refuse(call.path, call.line, "the type checker could not resolve the call (#{call.kind}) on #{call.receiver_type}", "fix the type error first") unless call.kind == "typed"
           else
-            block(call.path, call.line, "the receiver is untyped, so the call may reach #{target}", lost_hint(call))
+            refuse(call.path, call.line, "the receiver is untyped, so the call may reach #{target}", lost_hint(call))
           end
         end
       end
@@ -246,7 +246,7 @@ module Typeshift
         edit(call.path, loc, new_bare, "call") if loc
         capture_check(call, visit)
       else
-        block(call.path, call.line, "a typed call with no name in the source to rewrite", "rename this call by hand")
+        refuse(call.path, call.line, "a typed call with no name in the source to rewrite", "rename this call by hand")
       end
     end
 
@@ -258,7 +258,7 @@ module Typeshift
       return unless node.is_a?(Prism::CallNode) && node.receiver.nil?
       locals = v.scopes.flat_map { scope_locals(_1) }
       return unless locals.include?(new_bare.to_sym)
-      block(call.path, call.line, "the call has no receiver and a local variable is named #{new_bare}", "choose another name")
+      refuse(call.path, call.line, "the call has no receiver and a local variable is named #{new_bare}", "choose another name")
     end
 
     # Definitions, members, and literals in Ruby files.
@@ -288,7 +288,7 @@ module Typeshift
       case n
       when Prism::DefNode
         if n.name.to_s == "method_missing" && @owners.include?(v.owner)
-          block(path, line, "#{v.owner} defines method_missing, which may answer the old name", "rename by hand")
+          refuse(path, line, "#{v.owner} defines method_missing, which may answer the old name", "rename by hand")
         end
         return unless n.name.to_s == target.name
         kind = (v.singleton || n.receiver) ? :singleton : :instance
@@ -296,18 +296,18 @@ module Typeshift
         if @owners.include?(v.owner)
           edit(path, n.name_loc, new_name, "def")
         elsif !checked
-          block(path, line, "def #{target.name} in a file the type checker did not read", "add the file to the Steepfile's check")
+          refuse(path, line, "def #{target.name} in a file the type checker did not read", "add the file to the Steepfile's check")
         end
       when Prism::AliasMethodNode
         if [n.new_name, n.old_name].any? { _1.is_a?(Prism::SymbolNode) && names.include?(_1.unescaped.to_s) }
-          block(path, line, "alias names the method", "rename the alias by hand")
+          refuse(path, line, "alias names the method", "rename the alias by hand")
         end
       when Prism::CallNode
         ruby_call(path, v, n, checked)
       when Prism::HashPatternNode
         n.elements.each do |e|
           next unless e.is_a?(Prism::AssocNode) && e.key.is_a?(Prism::SymbolNode) && e.key.unescaped == target.bare && member?
-          block(path, e.location.start_line, "a pattern reads the member #{target.bare} by name, and the type checker does not check patterns", "rename the key by hand")
+          refuse(path, e.location.start_line, "a pattern reads the member #{target.bare} by name, and the type checker does not check patterns", "rename the key by hand")
         end
       when Prism::SymbolNode, Prism::StringNode
         literal(path, v, n, checked)
@@ -333,13 +333,13 @@ module Typeshift
         note_member(path, a.location.start_offset)
         next unless @owners.include?(owner) && target.kind == :instance
         if value.receiver.slice.end_with?("Struct") || target.name.end_with?("=")
-          block(path, a.location.start_line, "a Struct member is a reader and a writer together", "rename the member by hand")
+          refuse(path, a.location.start_line, "a Struct member is a reader and a writer together", "rename the member by hand")
         else
           loc = a.value_loc
           edit(path, loc, new_bare, "member") if loc
           @member = true
           unless @members
-            block(path, a.location.start_line, "#{target.bare} is a member, and to_h, members, inspect, and pattern matching show its name",
+            refuse(path, a.location.start_line, "#{target.bare} is a member, and to_h, members, inspect, and pattern matching show its name",
               "pass --members if no code reads the member's name; the rename is then checked, not proven")
           end
         end
@@ -363,7 +363,7 @@ module Typeshift
     def ruby_call(path, v, n, checked) #: void
       line = n.location.start_line
       if !checked && names.include?(n.name.to_s)
-        block(path, line, "a call of #{n.name} in a file the type checker did not read", "add the file to the Steepfile's check")
+        refuse(path, line, "a call of #{n.name} in a file the type checker did not read", "add the file to the Steepfile's check")
       end
       args = Array(n.arguments&.arguments)
       if %i[attr_reader attr_writer attr_accessor].include?(n.name) && n.receiver.nil?
@@ -376,7 +376,7 @@ module Typeshift
             loc = a.value_loc
             edit(path, loc, new_bare, "attr") if loc
           else
-            block(path, line, "#{n.name} :#{target.bare} declares more than #{target.name}", "split the attribute, or rename by hand")
+            refuse(path, line, "#{n.name} :#{target.bare} declares more than #{target.name}", "split the attribute, or rename by hand")
           end
         end
       end
@@ -385,7 +385,7 @@ module Typeshift
       end
       keyword_labels(path, n) if member?
       if n.block.is_a?(Prism::BlockArgumentNode) && n.block.expression.is_a?(Prism::SymbolNode) && names.include?(n.block.expression.unescaped)
-        block(path, line, "&:#{target.bare} calls the method by name", "write the block out so the type checker sees the call")
+        refuse(path, line, "&:#{target.bare} calls the method by name", "write the block out so the type checker sees the call")
       end
     end
 
@@ -403,9 +403,9 @@ module Typeshift
       hash.elements.each do |e|
         next unless e.is_a?(Prism::AssocNode) && e.key.is_a?(Prism::SymbolNode) && e.key.unescaped == target.bare
         if !reaches
-          block(path, n.location.start_line, "#{n.name}(#{target.bare}: ...) may build an object of #{target.owner}, and the receiver's type does not say", "give the receiver a type") if call.nil? || call.kind != "typed"
+          refuse(path, n.location.start_line, "#{n.name}(#{target.bare}: ...) may build an object of #{target.owner}, and the receiver's type does not say", "give the receiver a type") if call.nil? || call.kind != "typed"
         elsif e.value.is_a?(Prism::ImplicitNode)
-          block(path, n.location.start_line, "#{target.bare}: without a value reads a local of that name", "write the value out")
+          refuse(path, n.location.start_line, "#{target.bare}: without a value reads a local of that name", "write the value out")
         else
           loc = e.key.value_loc
           edit(path, loc, new_bare, "keyword") if loc
@@ -424,9 +424,9 @@ module Typeshift
       line = n.location.start_line
       parent = dispatch_parent(path, n)
       if parent
-        block(path, line, "#{parent}(:#{n.unescaped}) names the method by a literal", "rename by hand, or call the method directly")
+        refuse(path, line, "#{parent}(:#{n.unescaped}) names the method by a literal", "rename by hand, or call the method directly")
       elsif !checked
-        block(path, line, "#{n.is_a?(Prism::SymbolNode) ? "the symbol :#{n.unescaped}" : "the string #{n.unescaped.inspect}"} in a file the type checker did not read", "add the file to the Steepfile's check")
+        refuse(path, line, "#{n.is_a?(Prism::SymbolNode) ? "the symbol :#{n.unescaped}" : "the string #{n.unescaped.inspect}"} in a file the type checker did not read", "add the file to the Steepfile's check")
       else
         assume(path, line, "a literal #{n.unescaped.inspect} spells the name")
       end
@@ -499,11 +499,11 @@ module Typeshift
           loc = m.location&.[](:name)
           @edits << Edit.new(path: path, from: byte(text, loc.start_pos), to: byte(text, loc.end_pos), text: new_bare, why: "signature") if loc
         else
-          block(path, m.location&.start_line.to_i, "#{m.class.name.to_s.split("::").last} #{m.name} in RBS declares more than #{target.name}", "split the attribute")
+          refuse(path, m.location&.start_line.to_i, "#{m.class.name.to_s.split("::").last} #{m.name} in RBS declares more than #{target.name}", "split the attribute")
         end
       when RBS::AST::Members::Alias
         if [m.new_name.to_s, m.old_name.to_s].include?(target.name)
-          block(path, m.location&.start_line.to_i, "an RBS alias names the method", "rename the alias by hand")
+          refuse(path, m.location&.start_line.to_i, "an RBS alias names the method", "rename the alias by hand")
         end
       end
     end
@@ -539,7 +539,7 @@ module Typeshift
       word = /(?<![A-Za-z0-9_@$:])#{Regexp.escape(target.bare)}(?![A-Za-z0-9_])/
       @source.template_paths.each do |path|
         @source.text(path).each_line.with_index(1) do |l, i|
-          block(path, i, "a template names #{target.bare}, and the type checker does not read templates", "rename it in the template by hand") if l.match?(word)
+          refuse(path, i, "a template names #{target.bare}, and the type checker does not read templates", "rename it in the template by hand") if l.match?(word)
         end
       end
     end
