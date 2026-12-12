@@ -1163,3 +1163,16 @@ for the same lookup comparison is literal extraction. Under
 `Tea::Integer`, writing `NUM: Integer` can describe the wrong
 type. With an untyped method result Scarp 0.1.0 accepted this
 edit while Steep 2.1.0 rolled it back.
+
+### Follow-up on regenerated constant types
+
+The original Ruby `#: Integer | Exception` referred to the root
+exception type. After moving it to `Jam`, Scarp accepted the edit
+but rbs-inline regenerated a different type. Resolving the trailing
+annotation in its original Ruby context and writing its qualified
+type preserved the declaration through regeneration. The replay
+rejects the old relative annotation when it binds to `Jam::Exception`.
+A string containing `#:` also received its own generated annotation.
+Source annotations that rely on `@rbs use` currently require explicit
+type names. Reuse the effective import map from the class deletion
+experiment before accepting those relative names.

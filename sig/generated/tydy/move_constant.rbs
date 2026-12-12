@@ -54,12 +54,23 @@ module Tydy
     # autoloader loads.
     def destination: () -> [ String, Prism::ClassNode | Prism::ModuleNode ]?
 
+    # Resolve a trailing Ruby type assertion in the assignment's original
+    # lexical context before moving it. Read the tail after the AST node
+    # so a literal containing "#:" is not mistaken for an assertion.
+    # @rbs path: String
+    # @rbs assignment: Prism::ConstantWriteNode
+    def inline_annotation: (String path, Prism::ConstantWriteNode assignment) -> [ String, String ]?
+
+    # @rbs type: RBS::Types::t
+    def contextual_type?: (RBS::Types::t type) -> bool
+
     # The assignment, with its comments, on the lines after the header of
     # the class body, with a `#:` type when that file is rbs-inline's.
     # @rbs body: [String, Prism::ClassNode | Prism::ModuleNode]
     # @rbs moved_text: String
     # @rbs type: String
-    def insert: ([ String, Prism::ClassNode | Prism::ModuleNode ] body, String moved_text, String type) -> void
+    # @rbs annotation: [String, String]?
+    def insert: ([ String, Prism::ClassNode | Prism::ModuleNode ] body, String moved_text, String type, [ String, String ]? annotation) -> void
 
     # @rbs path: String
     # @rbs node: Prism::Node

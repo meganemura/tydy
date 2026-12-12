@@ -95,12 +95,56 @@ module ConstantMetadata
     LEAN
   end
 
+  def inline_transfer
+    Dir.mktmpdir("tydy-inline-constant") do |dir|
+      root = Pathname(dir)
+      root.join("lib").mkpath
+      root.join("sig").mkpath
+      FileUtils.cp(File.join(__dir__, "../../test/fixtures/shop/Steepfile"), root)
+      ruby = root.join("lib/items.rb")
+      sig = root.join("sig/items.rbs")
+      ruby.write(<<~RUBY)
+        # rbs_inline: enabled
+        class Jam
+          class Exception
+          end
+        end
+        class Tea
+          NUM = 3 #: Integer | Exception
+        end
+      RUBY
+      generate = -> do
+        out, status = Open3.capture2e(Gem.ruby, Gem.bin_path("rbs-inline", "rbs-inline"), "--output=sig", "lib", chdir: root)
+        abort out unless status.success?
+        sig.read
+      end
+      before = generate.call
+      EarlySymbol.edit(root, "move-constant", "Tea::NUM", "Jam")
+      written = sig.read
+      after = generate.call
+      ruby.write(ruby.read.sub("#: ::Integer | ::Exception", "#: Integer | Exception"))
+      wrong = generate.call
+      <<~LEAN
+        namespace GeneratedContract
+        def original : List Member := #{contract(before, "::Tea::NUM")}
+        def edited : List Member := #{contract(written, "::Jam::NUM")}
+        def regenerated : List Member := #{contract(after, "::Jam::NUM")}
+        def misbound : List Member := #{contract(wrong, "::Jam::NUM")}
+        example : check "::Tea::NUM" (some "::Jam::NUM") original edited = true := by decide
+        example : check "::Tea::NUM" (some "::Jam::NUM") original regenerated = true := by decide
+        example : check "::Tea::NUM" (some "::Jam::NUM") original misbound = false := by decide
+        end GeneratedContract
+      LEAN
+    end
+  end
+
   def run
     evidence = +"import ConstantMetadata\nopen ConstantMetadata\nopen ReaderMetadata (Member selected)\n"
     [false, true].repeated_permutation(2).each_with_index do |(move, same_line), i|
       evidence << proof(move, same_line, i)
     end
     evidence << type_transfer
+    evidence << inline_transfer
     DirectShop.replay(evidence, true)
     evidence
   end
@@ -109,5 +153,5 @@ end
 if $PROGRAM_NAME == __FILE__
   abort "usage: constant_metadata.rb [--emit]" unless [[], ["--emit"]].include?(ARGV)
   proof = ConstantMetadata.run
-  puts ARGV.empty? ? "Checked four constant edits and a resolved type transfer. Rejected eight metadata or type mutations." : proof
+  puts ARGV.empty? ? "Checked four constant edits and two resolved type transfers, including regeneration. Rejected nine metadata or type mutations." : proof
 end

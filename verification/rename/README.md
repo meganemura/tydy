@@ -978,6 +978,16 @@ both a name shortened to `Exception` and the altered literal
 `"Tea"`. Name resolution is supplied by RBS. The planner prints
 the resolved type and refuses any remaining relative type names.
 
+Another replay runs rbs-inline before the move and again on the
+edited Ruby. Both generated signatures and the edited RBS agree
+on the resolved constant type. Leaving the original relative
+`#:` annotation in place makes the regenerated signature
+resolve to `Jam::Exception`, which the replay rejects. The
+planner uses the original Ruby lexical scope to resolve a trailing
+assertion. It requires explicit names for relative annotations in
+files with rbs-inline imports, and refuses contextual types such as
+`self`. The replay relies on the parser, resolver and generator.
+
 The planner takes the comment and annotation ranges from the actual
 declaration. Only whitespace may separate them. A comment inside
 a gap can be unattached, so the planner leaves such cases alone.

@@ -81,13 +81,15 @@ module Tydy
       end
       return unless destination_free?
       body = destination or return
+      annotation = inline_annotation(path, assignment)
+      return unless blockers.empty?
       remove_statement(path, assignment)
       moved_text = @edits.last&.then { File.binread(File.join(@source.root, _1.path)).byteslice(_1.from, _1.to - _1.from).to_s } or return
       header_gap(path)
       # Keep the resolved names and literal values when the declaration
       # enters a new scope. A short name there can refer to another type.
       type = declared_type.to_s
-      insert(body, moved_text, type)
+      insert(body, moved_text, type, annotation)
       return unless blockers.empty?
       @references.each { |file, node| reference_edit(file, node) }
       if value.is_a?(Prism::StringNode) && !preserves_literal?(body.first, value)
@@ -157,12 +159,55 @@ module Tydy
       refuse("", 0, "#{@to} has no body in a file the type checker read")
     end
 
+    # Resolve a trailing Ruby type assertion in the assignment's original
+    # lexical context before moving it. Read the tail after the AST node
+    # so a literal containing "#:" is not mistaken for an assertion.
+    # @rbs path: String
+    # @rbs assignment: Prism::ConstantWriteNode
+    def inline_annotation(path, assignment) #: [String, String]?
+      ending = assignment.location.end_offset
+      text = @source.text(path)
+      newline = text.index("\n", ending) || text.bytesize
+      tail = text.byteslice(ending, newline - ending).to_s
+      previous = tail.strip
+      return unless previous.start_with?("#:")
+      input = previous.delete_prefix("#:").strip.force_encoding(assignment.slice.encoding)
+      parsed = RBS::Parser.parse_type(input, require_eof: true)
+      unless parsed && parsed.location&.source == input && !contextual_type?(parsed)
+        return refuse(path, assignment.location.end_line, "the inline type of #{@old} cannot be carried to a different class",
+          "use an annotation with explicit type names")
+      end
+
+      resolver = RBS::Resolver::TypeNameResolver.build(@env)
+      imports = @source.tree(path).comments.any? { _1.location.slice.match?(/\A#\s*@rbs\s+use\b/) }
+      resolved = parsed.map_type_name do |type_name, _, _|
+        next type_name if type_name.absolute?
+        target = imports ? nil : resolver.resolve(type_name, context: @contexts[assignment])
+        return refuse(path, assignment.location.end_line, "the inline type name #{type_name} has no verified binding for the move",
+          "qualify the type name before moving the constant") unless target&.absolute?
+        target
+      end
+      [previous, "#: #{resolved}"]
+    rescue RBS::ParsingError
+      refuse(path, assignment.location.end_line, "the inline type of #{@old} could not be parsed")
+    end
+
+    # @rbs type: RBS::Types::t
+    def contextual_type?(type) #: bool
+      return true if type.is_a?(RBS::Types::Bases::Self) || type.is_a?(RBS::Types::Bases::Instance) ||
+        type.is_a?(RBS::Types::Bases::Class) || type.is_a?(RBS::Types::Variable)
+      contextual = false
+      type.each_type { contextual ||= contextual_type?(_1) }
+      contextual
+    end
+
     # The assignment, with its comments, on the lines after the header of
     # the class body, with a `#:` type when that file is rbs-inline's.
     # @rbs body: [String, Prism::ClassNode | Prism::ModuleNode]
     # @rbs moved_text: String
     # @rbs type: String
-    def insert(body, moved_text, type) #: void
+    # @rbs annotation: [String, String]?
+    def insert(body, moved_text, type, annotation) #: void
       path, klass = body
       text = @source.text(path)
       header = klass.is_a?(Prism::ClassNode) && klass.superclass ? klass.superclass : klass.constant_path
@@ -177,7 +222,12 @@ module Tydy
       end
       out = lines.map { indent + _1.lstrip }
       last = out.last.to_s.chomp
-      last += " #: #{type}" if text.include?("rbs_inline: enabled") && !last.include?("#:")
+      if annotation
+        previous, replacement = annotation
+        last = last.rstrip.delete_suffix(previous) + replacement.b
+      elsif text.include?("rbs_inline: enabled")
+        last += " #: #{type}"
+      end
       out[-1] = last + "\n"
       blank = text.byteslice(stop + 1, 1) == "\n" ? "" : "\n"
       # Class bodies execute while loading. A method body can run later,
