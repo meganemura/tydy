@@ -10,26 +10,25 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The survey](rename/README.md#reflection-in-the-repository-and-installed-gems)
-found 58 private lookup candidates. Literal names covered 37.
-Tracing local assignments added no resolved sites in the three trees.
-RBS has a finite dispatch at `lib/rbs/cli.rb:151` where the command
-selects a method whose name starts with `run_`.
+**What changed.** [The CLI proof](rename/CliDispatch.lean)
+checks both positional arguments for every listed command. The real
+RBS 4.3.0 inventory passes. A real helper outside the list takes two
+arguments of the wrong types. Adding its command name passed the shape
+check but failed the contract.
 
-**Next action.** Connect all 16 RBS 4.3.0 CLI command names to the
-actual Ruby definitions and `sig/cli.rbs` contracts. Compare a fixed
-pair of positional arguments with every reachable signature. Check
-the argument order and the origin of each value separately from the
-name and arity. Keep the gem read-only.
+**Next action.** Follow the `diff` command across the next two calls.
+`RBS::CLI#run_diff` takes two positional arguments, then calls
+`RBS::CLI::Diff#run` with two keywords. That method dispatches to a
+one-argument `run_diff` or `run_markdown` on the nested receiver.
+Check the receiver, argument labels and prepared diff object separately.
 
-**Exit test.** Replay the evidence in Lean. Adding `:prototype_file`
-should pass a name and arity check but fail the signature contract.
-Also change argument preparation or order and require a rejection.
-State the assumptions about argument parsing, namespace resolution,
-runtime dispatch and mutation. Do not execute the commands.
+**Exit test.** Use the real Ruby and RBS from both owners. Keep
+`RBS::Diff` distinct from `RBS::CLI::Diff`. Reject an owner swap, a
+lost or mistyped keyword and an unsupported format. Preserve the
+earlier theorem and controls. State the assumptions linking the calls.
 
-**Then decide.** Check which other finite dispatch sites admit a
-similar contract and where receiver information is still missing.
+**Then decide.** Measure whether the inferred receiver and input
+contracts translate to a reusable check for a proposed refactoring.
 
 ## Route to stronger guarantees
 

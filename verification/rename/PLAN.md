@@ -725,3 +725,20 @@ At `lib/rbs/cli.rb:151` a finite command list selects one of 16
 with a different contract. Check the prepared argument values against
 each selected signature next. This can expose a change that preserves
 both the existence of a method and its positional arity.
+
+## Forty-second review • 2026-12-13
+
+The RBS 4.3.0 CLI has 16 command names and 17 methods prefixed with `run_`
+with two positional arguments. [The proof](CliDispatch.lean) checks
+each supplied argument domain against every selected contract.
+The real inventory passed. Adding a command for `run_prototype_file`,
+swapping arguments and overwriting the options value passed arity
+but failed type acceptance. A missing target, a changed arity and
+an additional incompatible candidate also failed.
+
+The runtime handler must be covered. The result is about input types
+at dispatch and leaves implementation behavior open. The next useful
+case has the same method name on two owners. The outer `run_diff`
+forwards to a keyword call on `RBS::CLI::Diff`. Inside that class,
+`run_diff` takes just one `RBS::Diff`. Check the receiver and the
+values across this boundary next.

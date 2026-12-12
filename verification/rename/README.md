@@ -353,6 +353,50 @@ was resolved by the limited assignment model. The name in
 a finite list. This offers a way to check real dispatch targets and
 their signatures with explicit assumptions.
 
+## Checking the RBS CLI's finite dispatch
+
+At `lib/rbs/cli.rb:151` in RBS 4.3.0, a case arm for `*COMMANDS`
+sends a method whose name is `run_` followed by the chosen command.
+[cli_dispatch.rb](cli_dispatch.rb) reads the pinned Ruby and RBS files,
+checks their digests and uses Prism and RBS name resolution to pair
+17 direct definitions with their declarations. It never invokes the
+commands or writes into the gem.
+
+From the repository root, generate and replay the evidence with
+
+```sh
+cd verification/rename
+lake build CliDispatch
+bundle exec ruby cli_dispatch.rb --emit > /tmp/RbsCli.lean
+lake env lean -DwarningAsError=true /tmp/RbsCli.lean
+```
+
+[CliDispatch.lean](CliDispatch.lean) checks the two positional arguments
+independently. The `compatible_iff` theorem proves that slot inclusion
+is equivalent to accepting all calls from the supplied argument domains.
+`check_iff` requires a nonempty target list for each command and checks
+every candidate. The generated `dispatch_accepts` theorem covers all 16
+selected commands, any remaining list of strings and any instance of
+`RBS::CLI::LibraryOptions`, provided the actual handler is represented.
+
+Three mutations retain the name and arity checks but fail the contracts.
+Adding `:prototype_file` selects a real helper expecting `String` and
+`Array[String]`. Swapping arguments or overwriting `options` with a
+string also fails. An absent target and a changed Ruby arity fail
+earlier. A conflicting additional runtime candidate fails even though
+the direct definition still passes. The declarations for `run_annotate`
+and `run_subtract` accept `top` in the second slot, so checking just
+those two would permit the string replacement.
+
+The model assumes the listed commands stay fixed, argument parsing
+leaves an array of strings, the usual `shift` and `to_sym` run and
+`LibraryOptions.new` produces an instance of the resolved class.
+The certificate covers direct definitions from the pinned source.
+Overrides, reopens or a different runtime receiver can invalidate
+coverage. Handler execution, array mutation after the call and actual
+return values are outside the proof. A declared Integer result is
+checked as part of the supported signature shape.
+
 ## JSON Lines
 
 From this directory run `.lake/build/bin/rename-check`. Send one object per
