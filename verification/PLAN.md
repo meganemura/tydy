@@ -10,23 +10,26 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** The reader now refuses ambiguous certificates.
-Integer returns are proved for a decoded batch. The current test
-uses the original RBS inventory and a transient request. A person
-reviewing this particular change still has to trust the test driver
-for the rewritten signatures and the concrete proof inputs.
+**What changed.** A concrete [Lean certificate](rename/Shop.lean)
+now replays independently for the closed shop. A fresh rename must
+reconstruct it, including the same inventory after checking the edited
+signatures. This proves equal integer returns on the extracted data.
+The extraction is still a trusted step.
 
-**Next action.** Make the small actual rename independently replayable.
-Check the rewritten RBS. Reconstruct the proof inputs on a fresh rename
-and run the Lean kernel on a concrete instance of the return theorem.
+**Next action.** Let the called method accept an integer and return its
+parameter. Start with a direct forwarding site. Extract both the formal
+parameter and the actual argument from Ruby and check arity against RBS.
+Prove preservation for arbitrary input values. Keep the zero-argument
+case and the previous certificate as controls.
 
-**Exit test.** A stale signature or a stale certificate must fail.
-Changing a body from 100 to 0 must fail to establish the same theorem.
-Replay without invoking the refactoring engine after generation.
+**Exit test.** Replace a forwarded variable by a literal that happens to
+match the test input. Even if that CRuby run agrees, the validator must
+refuse the edit and a second input must expose the difference. Regenerate
+and independently replay a certificate for a correct rename.
 
-**Then decide.** Once the example is reproducible, move to argument
-forwarding. Keep evaluation order as a separate observable even if the
-returned integer is unchanged.
+**Then decide.** Once argument identity is checked, use two expressions
+with equal values and different effects to isolate evaluation order.
+If extraction loses a binding, fix that before modelling effects.
 
 ## Route to stronger guarantees
 

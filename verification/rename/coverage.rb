@@ -6,6 +6,7 @@ require "stringio"
 require "tmpdir"
 require_relative "../../lib/tydy"
 require_relative "literal_shop"
+require_relative "certificate"
 
 # The closed shop has exactly one literal item.total in each Cart method.
 # Enumerate sites and receivers from source without consulting trace results.
@@ -144,7 +145,7 @@ end
   end
 end
 
-rewritten = Dir.mktmpdir("tydy-coverage") do |dir|
+rewritten, rewritten_signature = Dir.mktmpdir("tydy-coverage") do |dir|
   Dir.mkdir("#{dir}/lib")
   Dir.mkdir("#{dir}/sig")
   File.write("#{dir}/lib/shop.rb", SOURCE)
@@ -154,8 +155,19 @@ rewritten = Dir.mktmpdir("tydy-coverage") do |dir|
   args = ["rename", "Item#total", "price_total", "--write", "--root", dir, "--checker", "steep"]
   status = Tydy::CLI.new(out, $stderr).run(args)
   abort out.string unless status.zero? && JSON.parse(out.string.lines.last).dig("result", "verdict") == "written"
-  File.read("#{dir}/lib/shop.rb")
+  [File.read("#{dir}/lib/shop.rb"), File.read("#{dir}/sig/shop.rbs")]
 end
+
+# All signatures in this fixture have fixed arity, parameter and return types.
+# No other text change is part of this particular rename.
+#: (String rewritten) -> bool
+def signature_matches?(rewritten)
+  rewritten == SIGNATURE.gsub("def total:", "def price_total:") && declared(rewritten) == declared(SIGNATURE)
+end
+
+abort "unexpected rewritten RBS" unless signature_matches?(rewritten_signature)
+abort "accepted stale RBS" if signature_matches?(rewritten_signature.sub("price_total", "total"))
+abort "accepted stale parameter" if signature_matches?(rewritten_signature.sub("(Item)", "(Gift)"))
 
 LiteralShop.reject_unsupported(SOURCE)
 changed = rewritten.sub("100", "0")
@@ -163,6 +175,13 @@ original_bodies = LiteralShop.bodies(SOURCE, :total)
 written_bodies = LiteralShop.bodies(rewritten, :price_total)
 changed_bodies = LiteralShop.bodies(changed, :price_total)
 good = evidence(SOURCE, rewritten)
+written = good.merge(beforeBodies: original_bodies, afterBodies: written_bodies)
+certificate = Certificate.render(written)
+if ARGV == ["--certificate"]
+  print certificate
+  exit
+end
+abort "stale Shop.lean" unless certificate == File.read(File.join(__dir__, "Shop.lean"))
 changed_paths = evidence(SOURCE, changed)
 expected_values = [100, 100, 0, 0]
 abort "unexpected original result" unless LiteralShop.run(SOURCE) == expected_values
@@ -208,8 +227,8 @@ puts out
 
 # Reuse exactly the paths checked above. Missing values on both sides must
 # never provide a successful comparison.
-written = good.merge(beforeBodies: original_bodies, afterBodies: written_bodies)
 mutation = changed_paths.merge(beforeBodies: original_bodies, afterBodies: changed_bodies)
+abort "certificate missed changed price" if Certificate.render(mutation) == certificate
 checks = [
   ["written", written.merge(afterBodies: written_bodies.reverse), []],
   ["changed-literal", mutation, ["return"]],

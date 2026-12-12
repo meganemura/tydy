@@ -134,3 +134,17 @@ The next gap appears when trying to replay the actual rename independently.
 The fixture previously used only the original RBS and checked a transient
 request. Check the rewritten signature and materialize a Lean theorem for
 the actual data before adding more program forms.
+
+## Ninth review • 2026-12-12
+
+The real rename produced Shop.lean. Its concrete proof replayed without
+Ruby or the refactoring engine. Changing only the rewritten Item price
+from 100 to 0 made Lean decide that the acceptance proposition was false.
+The normal fixture run now compares the reconstructed certificate with
+the committed one. It also checks the rewritten signatures and rejects a
+stale method name or a changed parameter. The kernel checks the supplied
+facts, while the link from source to those facts remains tested in Ruby.
+
+The constant bodies leave no dependence on input values. Next make that
+dependence explicit. A forwarding error can preserve every example using
+a single test value, so the next theorem needs to quantify over inputs.

@@ -204,3 +204,37 @@ All input modes reject repeated JSON object keys, including escape-equivalent
 spellings. Duplicate request IDs within an object yield a null ID. The
 reader checks before constructing the maps. This is a tested safeguard
 outside the Lean theorems.
+
+## Replay a concrete proof
+
+[Shop.lean](Shop.lean) contains the four paths, signatures' receiver
+inventory, method tables and integer bodies for an actual rename.
+From `verification/rename`, replay with Lean alone.
+
+```sh
+lake build
+lake env lean Shop.lean
+echo 'import Shop
+#print axioms Rename.Shop.preserves' | lake env lean --stdin
+```
+
+`Rename.Shop.accepted` uses kernel reduction to check this batch.
+`Rename.Shop.preserves` applies the general return theorem to it.
+Changing only the rewritten Item price to 0 makes the first proof fail.
+
+To reconstruct the evidence from a fresh rename, run these commands
+from the repository root with the development bundle installed.
+
+```sh
+bundle exec ruby verification/rename/coverage.rb --certificate > /tmp/Shop.lean
+diff -u verification/rename/Shop.lean /tmp/Shop.lean
+```
+
+The normal `coverage.rb` run checks the same comparison. It requires the
+exact intended RBS edit in the closed example and rereads the resulting
+receiver inventory. A stale method name or changed parameter fails.
+[The renderer](certificate.rb) writes data and a fixed proof script.
+The proof concerns those data. Checking that the data describe this
+particular source tree still relies on Ruby, Prism, the RBS parser,
+reflection and the fixture restrictions. No certificate is attached to
+the public CLI verdict.

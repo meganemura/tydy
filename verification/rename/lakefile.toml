@@ -1,9 +1,9 @@
 name = "rename"
-defaultTargets = ["rename-check"]
+defaultTargets = ["Rename", "rename-check"]
 
 [[lean_lib]]
 name = "Rename"
-roots = ["Rename", "Coverage", "Returns"]
+roots = ["Rename", "Coverage", "Returns", "Shop"]
 
 [[lean_exe]]
 name = "rename-check"
