@@ -62,6 +62,12 @@ module Tydy
     # @rbs typing: untyped
     def find: (untyped node, untyped first, Integer last, untyped typing) -> untyped
 
+    # A Ruby typing can survive an invalid RBS edit, for example when
+    # an included module loses a method required by its self type.
+    # Run signature validation separately, as Steep does in its worker.
+    # @rbs path: Pathname
+    def signature_file: (Pathname path) -> Hash[String, untyped]
+
     # @rbs path: Pathname
     def file: (Pathname path) -> Hash[String, untyped]
 

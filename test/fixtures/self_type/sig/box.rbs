@@ -1,0 +1,11 @@
+interface _Counter
+  def count: () -> Integer
+end
+
+module Counted : _Counter
+end
+
+class Box
+  include Counted
+  def count: () -> Integer
+end

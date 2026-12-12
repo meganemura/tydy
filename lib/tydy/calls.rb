@@ -120,7 +120,7 @@ module Tydy
       fresh = signature_diagnostics.reject { seen.include?(_1.to_s) }
       if (first = fresh.first)
         path, diagnostic = first
-        return "the signatures do not load after the write: #{path}:#{diagnostic.dig("start", "line")}: #{diagnostic["code"]}: #{diagnostic["message"]}"
+        return "signature error after the write: #{path}:#{diagnostic.dig("start", "line")}: #{diagnostic["code"]}: #{diagnostic["message"]}"
       end
       lost = untyped_paths - before.untyped_paths
       return if lost.empty? || lost.size < ruby_paths.size - before.untyped_paths.size

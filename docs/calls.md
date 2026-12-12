@@ -10,12 +10,14 @@ Another checker that prints these fields can stand in for both.
             "calls": [{"method_name": "total", "node": "send", "start": {"line": 33, "column": 22},
                        "kind": "typed", "receiver_type": "::Item", "return_type": "::Integer",
                        "method_decls": ["::Item#total"]}],
-            "diagnostics": [{"code": "Ruby::NoMethod", "start": {"line": 3, "column": 4}, "message": "..."}]}],
+            "diagnostics": [{"code": "Ruby::NoMethod", "start": {"line": 3, "column": 4}, "message": "..."}]},
+           {"path": "sig/shop.rbs", "kind": "signature", "diagnostics": []}],
  "targets": [{"signature_files": ["sig/shop.rbs"], "libraries": [{"name": "core", "path": "..."}]}]}
 ```
 
 | Field | What tydy reads it for |
 | --- | --- |
+| `files[].kind` | A `ruby` file supplies calls and diagnostics. A `signature` file supplies RBS diagnostics, even when the checker can still type the Ruby files. |
 | `files[].status` | `typed` means the checker read the file. A name in any other Ruby file blocks a rename. |
 | `calls[].method_name`, `start` | Where the call is. The column counts characters. |
 | `calls[].kind` | `typed` calls are sorted by `method_decls`. Any other kind on a call with the name blocks. |

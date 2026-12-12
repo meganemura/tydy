@@ -96,7 +96,7 @@ METHOD は RBS の書き方で `Owner#name` か `Owner.name` です。
 
 | オプション | |
 | --- | --- |
-| `--checker CMD` | calls JSON を出すコマンドです。`steep` なら tydy の中で Steep を動かします。指定しなければ、PATH に `scarp` があれば scarp を、なければ Steep を使います。 |
+| `--checker CMD` | calls JSON を出すコマンドです。`steep` なら tydy の中で Steep を動かします。指定しなければ、PATH に `scarp` があれば scarp を、なければ Steep を使います。Steep を使う場合は、Ruby の呼び出しに加えて RBS ファイルに新しい診断が出ていないかも確認します。 |
 | `--calls FILE` | calls JSON をファイルから読みます。 |
 | `--members` | Data の項目も変えます。`to_h` や `inspect` に新しい名前が出るので、結果は `proven` でなく `checked` です。 |
 | `--strict` | 名前と同じ文字の値(`{total: 1}` など)も止める理由にします。 |

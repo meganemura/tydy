@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- The Steep checker now validates RBS files too. A new signature diagnostic restores the files even when every Ruby file still has a typing.
 - `pull-up` refuses to expose public methods on sibling Rails controllers. Keep the action where it is and share a private helper.
 - `extract` can move an early return out of a method with a nullable return type. A flag distinguishes returning nil from continuing.
 - `delete` checks whether RBS still requires an implementation. `encapsulate` verifies the new reader and refuses split bodies checked against a single declaration. Both checks run even when the checker hides missing definitions.

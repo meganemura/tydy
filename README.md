@@ -83,7 +83,7 @@ METHOD is `Owner#name` or `Owner.name`, as RBS names it.
 
 | Option | |
 | --- | --- |
-| `--checker CMD` | The command that prints the calls JSON. `steep` runs Steep in the tydy process. By default tydy runs `scarp` when it is on the PATH, and Steep otherwise. |
+| `--checker CMD` | The command that prints the calls JSON. `steep` runs Steep in the tydy process. By default tydy runs `scarp` when it is on the PATH, and Steep otherwise. Steep checks RBS files for new diagnostics as well as checking Ruby calls. |
 | `--calls FILE` | Read the calls JSON from a file. |
 | `--members` | Rename a Data member too. `to_h` and `inspect` show the new name, so the result is `checked`, not `proven`. |
 | `--strict` | A literal that spells the name (`{total: 1}`) blocks too. |

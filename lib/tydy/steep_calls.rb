@@ -52,6 +52,7 @@ module Tydy
       end
       @service.update(changes: changes)
       files = sources.map { file(_1) }
+      files.concat(signatures.map { signature_file(_1) })
       env = @project.targets.map { @service.signature_services.fetch(_1.name).latest_env }.first
       # The environment comes with the calls, so the targets need no library paths.
       target = { "signature_files" => signatures.map(&:to_s), "libraries" => [] } #: Hash[String, untyped]
@@ -166,6 +167,23 @@ module Tydy
         return hit if hit
       end
       nil
+    end
+
+    # A Ruby typing can survive an invalid RBS edit, for example when
+    # an included module loses a method required by its self type.
+    # Run signature validation separately, as Steep does in its worker.
+    # @rbs path: Pathname
+    def signature_file(path) #: Hash[String, untyped]
+      diagnostics = @project.targets.flat_map do |target|
+        next [] unless target.possible_signature_file?(path)
+        @service.validate_signature(path: path, target: target).map do |error|
+          loc = error.location
+          start = { "line" => loc.start_line, "column" => loc.start_column }
+          message = [error.header_line, error.detail_lines].compact.join("\n")
+          { "code" => error.diagnostic_code, "start" => start, "message" => message }
+        end
+      end
+      { "path" => path.to_s, "kind" => "signature", "diagnostics" => diagnostics.uniq }
     end
 
     # @rbs path: Pathname

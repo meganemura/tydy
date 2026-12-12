@@ -59,6 +59,19 @@ METHOD is `Owner#name` or `Owner.name`, as RBS names it.
 4. Run the plan again until it has no blocker, then add `--write`.
 5. Exit 3 means the checker saw a different program after the write; tydy put the files back. Read the `difference` lines.
 
+The self_type fixture has a module whose self type requires `count`. Deleting the method leaves the Ruby code typed but breaks the signature. Exit 3 restores both files.
+
+```sh
+tydy delete 'Box#count' --write --checker steep
+```
+
+```json
+{"edit":{"path":"lib/box.rb","line":6,"kind":"def","text":""}}
+{"edit":{"path":"sig/box.rbs","line":10,"kind":"signature","text":""}}
+{"result":{"method":"::Box#count","edits":2,"blockers":0,"verdict":"not the same, put back","differences":1,"reason":"signature error after the write: sig/box.rbs:9: RBS::ModuleSelfTypeError: Module self type constraint in type `::Box` doesn't satisfy: `::Box <: ::_Counter`\n  ::Box <: ::_Counter\n    Method `count` is missing"}}
+```
+
+
 For the controllers fixture, pulling up a public action would expose it on sibling controllers. Leave the route on its current controller and move only the shared work into a private helper.
 
 ```sh

@@ -26,6 +26,7 @@ module Steep
     class TypeCheckService
       def initialize: (project: Project) -> void
       def update: (changes: Hash[Pathname, Array[untyped]]) -> untyped
+      def validate_signature: (path: Pathname, target: untyped) -> Array[untyped]
       def typecheck_source: (path: Pathname, target: untyped) -> Array[untyped]?
       def source_files: () -> Hash[Pathname, untyped]
       def signature_services: () -> Hash[Symbol, untyped]
