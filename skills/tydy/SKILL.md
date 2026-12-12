@@ -25,6 +25,7 @@ Your job is to choose the step, read what blocks it, fix the types, and run it a
 | A method that must take something new, before any caller passes it | `tydy add METHOD NAME DEFAULT [--type TYPE]` |
 | A constant whose name says how, not what | `tydy constant OLD NEW` |
 | A local that only names a value once, read on the next line | `tydy inline-local FILE:LINE` |
+| An expression a reader has to work out (`items.sum(&:price) * (100 + tax) / 100`) | `tydy extract-local FILE:LINE TEXT NAME` |
 | A signature that returns `untyped` where the code knows the type | `tydy annotate METHOD` |
 
 A method in the wrong class is the common case. When its body reads another object's facts and nothing of its own, move it to that object. When it reads both, extract the part that reads the other object first, then move that.

@@ -30,6 +30,7 @@ module Tydy
         tydy add METHOD NAME DEFAULT [--type TYPE] [options] add a keyword parameter with a default; calls stay
         tydy constant OLD NEW [options] rename a constant that holds a value, at every reference
         tydy inline-local FILE:LINE [options] put a local's value where it is read, and remove the assignment
+        tydy extract-local FILE:LINE TEXT NAME [options] name an expression on that line, before its statement
         tydy annotate METHOD [options]      write the return type Steep infers where the signature says untyped
 
       METHOD is Owner#name or Owner.name, as RBS names it (Room#score, Room.find).
@@ -73,6 +74,7 @@ module Tydy
       when "annotate" then annotate(args, options)
       when "constant" then constant(args, options)
       when "inline-local" then inline_local(args, options)
+      when "extract-local" then extract_local(args, options)
       else
         @err.puts USAGE
         2
@@ -285,6 +287,20 @@ end
       plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
       result = { local: plan.name, at: args.fetch(0), edits: plan.edits.size, blockers: plan.blockers.size } #: Hash[Symbol, untyped]
       written(plan, result, before_calls, options, ["tydy", "inline-local", *args].join(" "))
+    end
+
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def extract_local(args, options) #: Integer
+      raise ArgumentError, "extract-local takes FILE:LINE, TEXT, and NAME" unless args.size == 3
+      match = args.fetch(0).match(/\A(.+):(\d+)\z/) or raise ArgumentError, "the place is FILE:LINE, not #{args[0]}"
+      root = options[:root].to_s
+      before_calls = load_calls(options)
+      plan = ExtractLocal.new(Source.new(root, before_calls.ruby_paths), match[1].to_s, match[2].to_i, text: args.fetch(1), name: args.fetch(2))
+      plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
+      plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
+      result = { local: plan.name, at: args.fetch(0), edits: plan.edits.size, blockers: plan.blockers.size } #: Hash[Symbol, untyped]
+      written(plan, result, before_calls, options, ["tydy", "extract-local", *args].map { quoted(_1) }.join(" "))
     end
 
     # @rbs plan: InlineLocal | Constant

@@ -1,0 +1,34 @@
+# Generated from lib/tydy/extract_local.rb with RBS::Inline
+
+module Tydy
+  # An expression on one line given a name: `name = expression` goes before
+  # the statement that holds it, and the expression becomes the name. The
+  # expression then runs before the rest of the statement, so tydy writes
+  # it only when that cannot be told apart: the expression is the first
+  # thing in the statement that runs code, and nothing on the way to it may
+  # skip or repeat it. It shares that rule with an inline of a local.
+  class ExtractLocal < InlineLocal
+    @text: String
+
+    @new: String
+
+    # @rbs source: Source
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs text: String
+    # @rbs name: String
+    def initialize: (Source source, String path, Integer line, text: String, name: String) -> void
+
+    private
+
+    def plan: () -> void
+
+    # The one node on the line whose text is the given text, the statement
+    # it is in, and the scope of that statement.
+    def expression: () -> [ Prism::Node, Prism::Node, Prism::Node ]?
+
+    # A call without a receiver, or a parameter, by the new name.
+    # @rbs scope: Prism::Node
+    def calls_named?: (Prism::Node scope) -> bool
+  end
+end

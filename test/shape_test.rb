@@ -182,6 +182,27 @@ class ShapeTest < Minitest::Test
     assert_equal ["base is read 3 times, and its value runs code"], kind(lines, "blocker").map { _1["reason"] }
   end
 
+  def test_extracts_an_expression_that_runs_first_into_a_local
+    status, lines, = tydy("extract-local", "lib/shop.rb:71", "100 + tax", "rate", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file("lib/shop.rb"), "    subtotal = @cart.sum\n    rate = 100 + tax\n    taxed = subtotal * (rate) / 100\n"
+  end
+
+  def test_extracts_the_condition_of_an_if_which_runs_first
+    status, lines, = tydy("extract-local", "lib/shop.rb:95", "base > 100", "large", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file("lib/shop.rb"), "    large = base > 100\n    return base if large\n"
+  end
+
+  def test_refuses_to_extract_a_whole_statement
+    status, lines, = tydy("extract-local", "lib/shop.rb:172", "STANDARD", "full")
+
+    assert_equal 1, status
+    assert_equal ["the expression is the whole statement"], kind(lines, "blocker").map { _1["reason"] }
+  end
+
   def test_writes_the_return_type_steep_infers_where_the_signature_says_untyped
     status, lines, = tydy("annotate", "Tally#heavy?", "--write")
 

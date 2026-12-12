@@ -17,7 +17,7 @@ The design records are in `docs/decisions/`. Read them before you change the sha
 - `lib/tydy/extract.rb` plans an extract from Prism (which locals cross the cut) and Steep (their types at the cut); `kept.rb` checks the calls after it. `inline.rb` plans an inline on top of a rename plan, which finds every place the name occurs.
 - `lib/tydy/plan.rb` is what a change of one method's shape shares on top of a rename plan; `delete.rb`, `privatize.rb`, `drop.rb`, `keyword.rb`, `param.rb`, `reorder.rb`, `add.rb` (on top of `param.rb`), and `annotate.rb` are such changes.
 - `lib/tydy/constant.rb` plans a constant's rename on its own: the calls JSON holds no constants, so it resolves each reference through the nesting and the RBS.
-- `lib/tydy/inline_local.rb` plans an inline of a local variable from Prism alone: when the value may run later or more often, and when that cannot be told apart.
+- `lib/tydy/inline_local.rb` plans an inline of a local variable from Prism alone: when the value may run later or more often, and when that cannot be told apart. `extract_local.rb` is the same rule the other way.
 - `docs/refactorings.md` is the catalog: what other languages' tools do, and which tydy does.
 - `lib/tydy/move.rb` plans a move to the class of a parameter on top of a rename plan; `moved.rb` checks the calls after it.
 - `lib/tydy/cli.rb` is the `tydy` command; it prints JSON Lines.

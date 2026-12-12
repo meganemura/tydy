@@ -1,0 +1,96 @@
+# frozen_string_literal: true
+# rbs_inline: enabled
+
+module Tydy
+  # An expression on one line given a name: `name = expression` goes before
+  # the statement that holds it, and the expression becomes the name. The
+  # expression then runs before the rest of the statement, so tydy writes
+  # it only when that cannot be told apart: the expression is the first
+  # thing in the statement that runs code, and nothing on the way to it may
+  # skip or repeat it. It shares that rule with an inline of a local.
+  class ExtractLocal < InlineLocal
+    # @rbs @text: String
+    # @rbs @new: String
+
+    # @rbs source: Source
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs text: String
+    # @rbs name: String
+    def initialize(source, path, line, text:, name:) #: void
+      @text = text
+      @new = name
+      super(source, path, line)
+    end
+
+    private
+
+    def plan #: void
+      @name = @new
+      return refuse("#{@new} is not a local variable name") unless @new.match?(/\A[a-z_][A-Za-z0-9_]*\z/) && !Move::KEYWORDS.include?(@new)
+      found = expression or return
+      node, statement, scope = found
+      if uses(scope, @new.to_sym).any?(&:any?) || calls_named?(scope)
+        return refuse("#{@new} is already a local or a call in this scope", "choose another name")
+      end
+      return refuse("the expression holds a heredoc, whose body cannot move with it") if heredoc?(node)
+      return refuse("the expression is the whole statement") if node.equal?(statement)
+      unless first_to_run?(statement, node)
+        return refuse("other code runs before the expression in its statement, or may skip or repeat it", "extract the code that runs first, or extract by hand")
+      end
+      text = @source.text(@path)
+      start = statement.location.start_offset
+      line_start = (text.byteslice(0, start).to_s.rindex("\n") || -1) + 1
+      indent = text.byteslice(line_start, start - line_start).to_s
+      return refuse("the statement shares its line with other code", "put it on a line of its own") unless indent.strip.empty?
+      edit(line_start, line_start, "#{indent}#{@new} = #{node.slice}\n", "assignment")
+      edit(node.location.start_offset, node.location.end_offset, @new, "read")
+    end
+
+    # The one node on the line whose text is the given text, the statement
+    # it is in, and the scope of that statement.
+    def expression #: [Prism::Node, Prism::Node, Prism::Node]?
+      hits = [] #: Array[[Prism::Node, Prism::Node, Prism::Node]]
+      walk = ->(node, statement, scope) do
+        if statement && node.location.start_line == @line && node.slice == @text && !node.is_a?(Prism::StatementsNode) &&
+           !node.is_a?(Prism::ArgumentsNode) && hits.none? { _1[0].location.start_offset == node.location.start_offset }
+          hits << [node, statement, scope]
+        end
+        inner = node.is_a?(Prism::DefNode) || node.is_a?(Prism::BlockNode) || node.is_a?(Prism::LambdaNode) ? node : scope
+        body = node.is_a?(Prism::ParenthesesNode) ? node.body : nil
+        if body.is_a?(Prism::StatementsNode)
+          # Parentheses group an expression; they do not start statements.
+          body.body.each { walk.call(_1, statement, inner) }
+        elsif node.is_a?(Prism::StatementsNode)
+          node.body.each { walk.call(_1, _1, inner) }
+        else
+          node.compact_child_nodes.each { walk.call(_1, inner.equal?(scope) ? statement : nil, inner) }
+        end
+      end
+      tree = @source.tree(@path).value
+      walk.call(tree, nil, tree)
+      return refuse("no expression on line #{@line} reads #{@text}", "give the expression's text exactly as written") if hits.empty?
+      return refuse("#{@text} occurs #{hits.size} times on line #{@line}", "extract by hand") if hits.size > 1
+      hits.fetch(0)
+    end
+
+    # A call without a receiver, or a parameter, by the new name.
+    # @rbs scope: Prism::Node
+    def calls_named?(scope) #: bool
+      stack = [scope] #: Array[Prism::Node]
+      while (node = stack.pop)
+        case node
+        when Prism::CallNode
+          return true if node.receiver.nil? && node.name.to_s == @new
+        when Prism::RequiredParameterNode, Prism::OptionalParameterNode, Prism::RequiredKeywordParameterNode,
+             Prism::OptionalKeywordParameterNode, Prism::BlockLocalVariableNode
+          return true if node.name.to_s == @new
+        when Prism::RestParameterNode, Prism::KeywordRestParameterNode, Prism::BlockParameterNode
+          return true if node.name.to_s == @new
+        end
+        node.compact_child_nodes.each { stack << _1 }
+      end
+      false
+    end
+  end
+end

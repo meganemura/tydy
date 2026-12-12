@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `tydy extract-local FILE:LINE TEXT NAME` names an expression on a line: `NAME = TEXT` goes before its statement, when the expression is the first thing in the statement that runs code. It is checked like a constant.
+- `tydy inline-local` puts a value that runs code into the condition of an `if` or an `unless`, which runs first.
 - `tydy inline-local FILE:LINE` puts the value of a local set once where it is read, and removes the assignment. A value that runs code is inlined only when it is read once, in the next statement, before anything else runs. It is checked like a constant.
 - `tydy constant OLD NEW` renames a constant that holds a value, at its assignment, every reference that resolves to it, its RBS declaration, and `private_constant`. It is checked: no call loses its type and every diagnostic stays.
 - `tydy add METHOD NAME DEFAULT [--type TYPE]` adds a keyword parameter with a default to the def and the signature, and leaves every call as it is. It is checked like a move.

@@ -157,10 +157,13 @@ module Tydy
     def first_to_run?(statement, read) #: bool
       node = statement
       until node.equal?(read)
-        return false if FLOW.any? { node.is_a?(_1) }
         children = node.compact_child_nodes
         child = children.find { _1.location.start_offset <= read.location.start_offset && read.location.end_offset <= _1.location.end_offset }
         return false unless child
+        # The condition of an if or an unless runs first and once; only the
+        # branches may be skipped.
+        condition = (node.is_a?(Prism::IfNode) || node.is_a?(Prism::UnlessNode)) && child.equal?(node.predicate)
+        return false if FLOW.any? { node.is_a?(_1) } && !condition
         before = children.take_while { !_1.equal?(child) }
         return false unless before.all? { inert_tree?(_1) }
         node = child
