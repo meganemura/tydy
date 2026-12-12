@@ -148,3 +148,18 @@ facts, while the link from source to those facts remains tested in Ruby.
 The constant bodies leave no dependence on input values. Next make that
 dependence explicit. A forwarding error can preserve every example using
 a single test value, so the next theorem needs to quantify over inputs.
+
+## Tenth review • 2026-12-12
+
+A direct Cart#bill forwarded price to Item#total, whose parameter was
+called amount. After the actual rename, the certificate proved that
+both the argument and the result equal the arbitrary integer input.
+The two variable names are resolved in separate scopes. RBS and Prism
+supply the arities, types and expressions. This experiment fixes the
+classes, site and family to the checked fixture shape.
+
+Changing the argument to 100 agreed at 100 but returned 100 at 7.
+The checker rejected that change, a constant body and a wrong variable.
+The extractor also rejected thirteen unsupported inputs. A return theorem
+alone cannot distinguish reordering two evaluations of the same value.
+Make their effects visible next.

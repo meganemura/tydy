@@ -10,26 +10,25 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** A concrete [Lean certificate](rename/Shop.lean)
-now replays independently for the closed shop. A fresh rename must
-reconstruct it, including the same inventory after checking the edited
-signatures. This proves equal integer returns on the extracted data.
-The extraction is still a trusted step.
+**What changed.** The [forwarding certificate](rename/ForwardShop.lean)
+now proves the argument and result equal every input integer at a single
+direct site. The validator catches a change that returns the right value
+on the only sample input. A second CRuby call confirms the difference.
+This example still uses pure expressions, so it cannot see effect order.
 
-**Next action.** Let the called method accept an integer and return its
-parameter. Start with a direct forwarding site. Extract both the formal
-parameter and the actual argument from Ruby and check arity against RBS.
-Prove preservation for arbitrary input values. Keep the zero-argument
-case and the previous certificate as controls.
+**Next action.** Extract two labelled argument evaluations in a closed
+fixture. Use distinct labels with identical integer values. Model
+left-to-right evaluation and its trace separately from the returned value.
+Require a trace-preserving rename, with an independent CRuby comparison.
 
-**Exit test.** Replace a forwarded variable by a literal that happens to
-match the test input. Even if that CRuby run agrees, the validator must
-refuse the edit and a second input must expose the difference. Regenerate
-and independently replay a certificate for a correct rename.
+**Exit test.** A real rename must pass. Swapping the argument expressions
+must change the trace even when both the argument values and the return
+value agree. Dropping or repeating an evaluation must also fail. Refuse
+effects whose observations cannot be reconstructed.
 
-**Then decide.** Once argument identity is checked, use two expressions
-with equal values and different effects to isolate evaluation order.
-If extraction loses a binding, fix that before modelling effects.
+**Then decide.** If traces separate these changes, model an exception in
+the first argument and the resulting absence of later effects. Keep the
+existing literal and forwarding certificates as controls.
 
 ## Route to stronger guarantees
 

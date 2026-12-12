@@ -15,6 +15,7 @@ existing development bundle. From the root of the repository run
 bundle exec ruby verification/rename/shop.rb
 bundle exec ruby verification/rename/hierarchies.rb
 bundle exec ruby verification/rename/coverage.rb
+bundle exec ruby verification/rename/forward.rb
 ```
 
 - `protocol.rb` checks inherited calls, accidental shadowing, stale names,
@@ -43,6 +44,9 @@ bundle exec ruby verification/rename/coverage.rb
   two concrete receivers each. It also loads a Ruby-only subclass, removes
   paths, swaps in duplicates and corrupts the evidence for a single site.
   It checks integer returns on the same rewrite and on a changed price.
+- `forward.rb` checks a second fixture that forwards one integer. It
+  reconstructs a Lean proof from the rename and challenges it with three
+  mutations that must fail.
 
 The generated cart takes an `Item`. Its one call can reach different methods
 when the cart receives a `Gift` or a `BoxedGift`. In particular, a subclass
@@ -238,3 +242,48 @@ The proof concerns those data. Checking that the data describe this
 particular source tree still relies on Ruby, Prism, the RBS parser,
 reflection and the fixture restrictions. No certificate is attached to
 the public CLI verdict.
+
+## Forwarding an integer
+
+A cart calls `item.total(price)`. The item implements `total(amount)` by
+returning `amount`. Renaming the method to `price_total` should leave both
+the argument and the result equal to the original input. Testing with
+100 misses a rewrite to `item.price_total(100)`. With 7 that edit returns
+100 and the original returns 7.
+
+[Forward.lean](Forward.lean) evaluates a local read in the caller's scope,
+then binds the result to the callee's own formal. It also models integer
+literals, so the constant mutation is a valid expression the checker can
+reject. A read of another name has no value in this one-integer model.
+`Forward.preserves` combines the coverage theorem with the binding checks.
+[ForwardShop.lean](ForwardShop.lean) proves that for **every integer** the
+actual argument and the result in both extracted programs equal the input.
+
+From `verification/rename`, replay the forwarding proof and the original
+zero-argument control with Lean alone.
+
+```sh
+lake build
+lake env lean -DwarningAsError=true ForwardShop.lean
+lake env lean -DwarningAsError=true Shop.lean
+```
+
+From the repository root, regenerate the forwarding evidence.
+
+```sh
+bundle exec ruby verification/rename/forward.rb --certificate > /tmp/ForwardShop.lean
+diff -u verification/rename/ForwardShop.lean /tmp/ForwardShop.lean
+```
+
+The normal run of [forward.rb](forward.rb) compares the regenerated proof
+and replays it. It requires Lean to reject a constant argument, a constant
+callee body and an argument that reads the receiver instead of the integer.
+CRuby runs independently on inputs 100 and 7.
+
+The extractor accepts one known site and receiver. It checks the fixed
+class and method layout with Prism, reads the actual parameter names and
+expressions, and checks the parsed RBS signatures against both versions.
+Only ordinary required positional parameters are supported. The fixture
+requires matching RBS parameter names. Blocks, default arguments,
+additional expressions and effects are outside the proof. The extracted
+bindings and the Ruby-to-Lean translation remain trusted.
