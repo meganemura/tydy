@@ -757,3 +757,33 @@ In a disposable copy, extracting the selector into a local and inlining
 it again restored the original bytes. Renaming the selected method
 instead left an explicit dynamic dispatch assumption in normal mode.
 Use both examples to test independently replayable evidence next.
+
+## Forty-fourth review • 2026-12-13
+
+On the RBS 4.3.0 diff driver at line 57, tydy with Steep extracted
+`"run_#{format}"` into `handler` and inlined it with exact byte
+recovery. Both edits reported `proof: checked`. [Separate replay](cli_selector.rb)
+regenerated both proofs from the Ruby and RBS files.
+[The theorem](CliSelector.lean) covers both guarded formats and equality
+of results, exceptions and state. The new local must be unobservable.
+Three stale or modified proofs failed comparison. Four changes to the
+selector, local read, surrounding file or signature were unsupported.
+
+Renaming the inner `run_diff` to `render_diff` instead was refused
+under `--strict`. The ordinary write reported `proof: proven` with
+a dynamic dispatch assumption. Checking the actual edited declarations
+showed an empty candidate list for `diff` and a surviving candidate for
+`markdown`. None of these checks establishes whole-command behavior.
+
+A separate reporting defect remains. Add `lib/rbs/cli.rb` to the
+[temporary project](selector_roundtrip.rb) before any edits and run
+`tydy rename 'RBS::CLI::Diff#run' dispatch --checker steep --strict --write`
+there. With the incomplete signatures, Steep 2.1.0 reports missing
+types including `OptionParser`. In `SteepCalls#start_of_location`,
+calling `line` on an `RBS::Location` raises before an edit can be
+assessed. Keep this reproduction separate from the selector proof.
+
+A second extraction in the same real driver also round-trips.
+Moving `TypeName.parse(type_name).absolute!` to its own assignment
+at line 49 puts a method call ahead of the `RBS::Diff` constant lookup.
+Make the assumption on that lookup explicit in the next proof.

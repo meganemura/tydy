@@ -92,49 +92,62 @@ def route(outer, inner, keys, outputs)
     "#{Certificate.names(formats)}, #{override}, #{payload}, [#{endpoints.join(', ')}]⟩"
 end
 
-abort "usage: cli_diff.rb [--emit]" unless [[], ["--emit"]].include?(ARGV)
-root, source, contracts = cli_files
-{
-  "lib/rbs/cli/diff.rb" => "5db1fc44e1b33f4b3d8768769f68d0c3a73f67c6239e50fa2f1d03218e335824",
-  "sig/cli/diff.rbs" => "486a153de8b1956ce20edd84dd36735730a9df77d2a20747b9953deadeb83033",
-  "sig/diff.rbs" => "f166afedc8e7767c29a52d16509cf9f331fc98922b64364692782abddd01cd15"
-}.each { |path, digest| abort "unexpected #{path}" unless Digest::SHA256.file(root.join(path)).hexdigest == digest }
-inner = root.join("lib/rbs/cli/diff.rb").read
-keys, outputs = diff_contract(root)
-proof = <<~LEAN
-  import CliDiff
-  open CliDispatch CliDiff
-  def cli : Plan := #{plan(source, contracts)}
-  def route : Route := #{route(source, inner, keys, outputs)}
-  theorem route_checked : checkRoute cli route = true := by decide
-  def outer : Handler := ⟨"run_diff", 2, (.strings, .options)⟩
-  theorem forwarded_values (rest : List String) (id : Nat) :
-      (bindKeywords route rest id).Perm [("argv", .strings rest), ("library_options", .options id)] :=
-    (forwarded cli route route_checked outer (by decide) rfl rest id).2.2.2.2
-  theorem accepted_keywords (rest : List String) (id : Nat) (key : String) (value : Value)
-      (supplied : (key, value) ∈ bindKeywords route rest id) :
-      key ∈ route.parameters ∧ ∃ d, (key, d) ∈ route.signature ∧ Accepts d value :=
-    keywords_accepted cli route route_checked rest id key value supplied
-  theorem handler (format : String) (allowed : format ∈ route.formats) (e : Endpoint)
-      (covered : e ∈ candidates route format) :
-      e.owner = .driver ∧ e.name = "run_" ++ format ∧ e.visible = true ∧
-      e.arity = 1 ∧ e.input = .payload ∧ route.payload = .payload :=
-    (resolved cli route route_checked format allowed).2.2 e covered
-LEAN
-keywords = "argv: argv, library_options: library_options"
-site = 'public_send("run_#{format}", diff)'
-[
-  [source.sub(keywords, "library_options: library_options, argv: argv"), inner, true],
-  [source.sub(keywords, "argv: argv"), inner, false],
-  [source.sub(keywords, "argv: argv, argv: library_options"), inner, false],
-  [source.sub(keywords, "argv: library_options, library_options: argv"), inner, false],
-  [source.sub("Diff.new(stdout:", "RBS::CLI.new(stdout:"), inner, false],
-  [source, inner.sub("RBS::Diff.new(", "Diff.new("), false],
-  [source, inner.sub('["markdown", "diff"]', '["markdown", "diff", "other"]'), false],
-  [source, inner.sub(site, "format = \"diff\"\n        #{site}"), false]
-].each do |outer, nested, safe|
-  abort "missing mutation" if outer == source && nested == inner
-  proof << "example : checkRoute cli #{route(outer, nested, keys, outputs)} = #{safe} := by decide\n"
+#: () -> [Pathname, String, Hash[Symbol, Array[String]], String, Array[String], Array[Symbol]]
+def diff_files
+  root, source, contracts = cli_files
+  {
+    "lib/rbs/cli/diff.rb" => "5db1fc44e1b33f4b3d8768769f68d0c3a73f67c6239e50fa2f1d03218e335824",
+    "sig/cli/diff.rbs" => "486a153de8b1956ce20edd84dd36735730a9df77d2a20747b9953deadeb83033",
+    "sig/diff.rbs" => "f166afedc8e7767c29a52d16509cf9f331fc98922b64364692782abddd01cd15"
+  }.each { |path, digest| abort "unexpected #{path}" unless Digest::SHA256.file(root.join(path)).hexdigest == digest }
+  inner = root.join("lib/rbs/cli/diff.rb").read
+  keys, outputs = diff_contract(root)
+  [root, source, contracts, inner, keys, outputs]
 end
-DirectShop.replay(proof, true)
-puts ARGV == ["--emit"] ? proof : "Checked both diff formats. Preserved keyword reordering. Refused seven changes to binding, owner or dispatch."
+
+#: (String source, Hash[Symbol, Array[String]] contracts, String inner, Array[String] keys, Array[Symbol] outputs) -> String
+def diff_proof(source, contracts, inner, keys, outputs)
+  <<~LEAN
+    import CliDiff
+    open CliDispatch CliDiff
+    def cli : Plan := #{plan(source, contracts)}
+    def route : Route := #{route(source, inner, keys, outputs)}
+    theorem route_checked : checkRoute cli route = true := by decide
+    def outer : Handler := ⟨"run_diff", 2, (.strings, .options)⟩
+    theorem forwarded_values (rest : List String) (id : Nat) :
+        (bindKeywords route rest id).Perm [("argv", .strings rest), ("library_options", .options id)] :=
+      (forwarded cli route route_checked outer (by decide) rfl rest id).2.2.2.2
+    theorem accepted_keywords (rest : List String) (id : Nat) (key : String) (value : Value)
+        (supplied : (key, value) ∈ bindKeywords route rest id) :
+        key ∈ route.parameters ∧ ∃ d, (key, d) ∈ route.signature ∧ Accepts d value :=
+      keywords_accepted cli route route_checked rest id key value supplied
+    theorem handler (format : String) (allowed : format ∈ route.formats) (e : Endpoint)
+        (covered : e ∈ candidates route format) :
+        e.owner = .driver ∧ e.name = "run_" ++ format ∧ e.visible = true ∧
+        e.arity = 1 ∧ e.input = .payload ∧ route.payload = .payload :=
+      (resolved cli route route_checked format allowed).2.2 e covered
+  LEAN
+end
+
+if $PROGRAM_NAME == __FILE__
+  abort "usage: cli_diff.rb [--emit]" unless [[], ["--emit"]].include?(ARGV)
+  _, source, contracts, inner, keys, outputs = diff_files
+  proof = diff_proof(source, contracts, inner, keys, outputs)
+  keywords = "argv: argv, library_options: library_options"
+  site = 'public_send("run_#{format}", diff)'
+  [
+    [source.sub(keywords, "library_options: library_options, argv: argv"), inner, true],
+    [source.sub(keywords, "argv: argv"), inner, false],
+    [source.sub(keywords, "argv: argv, argv: library_options"), inner, false],
+    [source.sub(keywords, "argv: library_options, library_options: argv"), inner, false],
+    [source.sub("Diff.new(stdout:", "RBS::CLI.new(stdout:"), inner, false],
+    [source, inner.sub("RBS::Diff.new(", "Diff.new("), false],
+    [source, inner.sub('["markdown", "diff"]', '["markdown", "diff", "other"]'), false],
+    [source, inner.sub(site, "format = \"diff\"\n        #{site}"), false]
+  ].each do |outer, nested, safe|
+    abort "missing mutation" if outer == source && nested == inner
+    proof << "example : checkRoute cli #{route(outer, nested, keys, outputs)} = #{safe} := by decide\n"
+  end
+  DirectShop.replay(proof, true)
+  puts ARGV == ["--emit"] ? proof : "Checked both diff formats. Preserved keyword reordering. Refused seven changes to binding, owner or dispatch."
+end

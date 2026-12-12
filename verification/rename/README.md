@@ -24,6 +24,7 @@ bundle exec ruby verification/rename/reflection.rb
 bundle exec ruby verification/rename/reflection_survey.rb
 bundle exec ruby verification/rename/cli_dispatch.rb
 bundle exec ruby verification/rename/cli_diff.rb
+bundle exec ruby verification/rename/selector_roundtrip.rb
 bundle exec ruby verification/rename/dispatch.rb
 bundle exec ruby verification/rename/local_dispatch.rb
 bundle exec ruby verification/rename/hierarchies.rb
@@ -441,6 +442,56 @@ Successful option parsing and construction, conventional lexical
 constant lookup, no mutation of the selected format through aliases
 and coverage of the actual runtime methods are assumptions. The
 proof does not establish handler body behavior or output equivalence.
+
+## Replay a real edit to the diff selector
+
+[selector_roundtrip.rb](selector_roundtrip.rb) copies the pinned RBS
+4.3.0 driver and signatures into a temporary project. It runs tydy with
+Steep to extract `"run_#{format}"` into `handler` at line 57, then inline
+it again. Both writes report `proof: checked`. The original Ruby and RBS
+bytes must be recovered. The separate Lean check covers each direction.
+
+From this directory, save both pairs and proofs to a new directory.
+Verify them against those exact bytes. To regenerate a proof, run
+`issue` with the same four input paths.
+
+```sh
+lake build CliSelector
+d=$(mktemp -d)/driver
+bundle exec ruby selector_roundtrip.rb "$d"
+bundle exec ruby cli_selector.rb verify "$d/Before.rb" "$d/Before.rbs" "$d/After.rb" "$d/After.rbs" "$d/Extract.lean"
+bundle exec ruby cli_selector.rb verify "$d/After.rb" "$d/After.rbs" "$d/Before.rb" "$d/Before.rbs" "$d/Inline.lean"
+bundle exec ruby cli_selector.rb issue "$d/Before.rb" "$d/Before.rbs" "$d/After.rb" "$d/After.rbs" > "$d/Rebuilt.lean"
+cmp "$d/Extract.lean" "$d/Rebuilt.lean"
+```
+
+[cli_selector.rb](cli_selector.rb) recognizes just this change with a
+fresh ASCII local. One side must be the pinned driver and both signatures
+must match the pinned RBS file. All other bytes must stay intact. Prism
+checks the binding and single read. The regenerated proof includes the
+source digests. Verification compares the entire proof before passing
+only the regenerated text to Lean. It never runs the supplied Ruby or
+Lean. Exit status 0 reports success, 1 with `mismatch` reports stale or
+altered proof bytes, and 2 with `unsupported` reports a file or shape
+error. A Lean failure is a separate diagnostic. Running Lean alone on
+a trusted proof file skips the source comparison.
+
+[CliSelector.lean](CliSelector.lean) models construction of the selector
+and the public send as stateful operations that can raise. For every
+guarded format, the route has a candidate and both forms give the same
+value or exception and final state. This includes a trace when the model
+records one. It assumes pure local and self reads, unobservable local
+writes, and the same selector construction and send semantics on both
+sides. Observing the new local via `binding`, `eval` or `TracePoint` is
+outside the claim. The route assumptions above still apply. The proof
+does not execute the handlers or check whole-command output.
+
+For contrast, the experiment renames the driver's `run_diff` to
+`render_diff`. With `--strict`, tydy refuses without writing because
+`public_send` names a method at runtime. In normal mode it writes with
+`proof: proven` and that explicit assumption. Lean checks the resulting
+Ruby and RBS inventory separately. The `diff` candidate is missing
+while `markdown` still has one. The product verdict is unchanged.
 
 ## JSON Lines
 

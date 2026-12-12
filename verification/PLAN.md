@@ -10,26 +10,25 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The diff route proof](rename/CliDiff.lean)
-connects both positional arguments to their keyword values and checks
-the public handler for each selected format. A reassignment after the
-guard changed the selected endpoint even when the new name was valid.
+**What changed.** [Selector replay](rename/cli_selector.rb) verified
+both directions of a real extraction and caught stale evidence. A
+normal rename had an explicit dynamic assumption. The separate check
+found no candidate for one of the two formats after the write.
 
-**Next action.** Verify a real round trip on the RBS 4.3.0 diff driver.
-Extract `"run_#{format}"` to `handler` at line 57 and inline it again
-using tydy in an isolated copy. Reuse the route evidence. Offer a
-standalone proof file and replay against the exact original and edited
-sources without loading either program.
+**Next action.** Reuse the same source comparison and replay for
+`TypeName.parse(type_name).absolute!` at line 50 of the RBS diff
+driver. Extract it into a fresh local and inline it again. Account for
+the changed order of computing the type name and reading `RBS::Diff`.
 
-**Exit test.** Compare both directions for every admitted format.
-Require an exact round trip. Reject stale evidence and a changed
-selector. Compare the normal and strict rename of the dynamically
-selected `run_diff` handler. Keep tydy's existing CLI proof fields
-separate from the independent Lean check.
+**Exit test.** Under a stable, pure constant lookup, show preservation
+for all results, exceptions and state transitions of the moved
+expression. Exhibit a concrete observation that differs when lookup
+can change or have effects. Reject a wrong argument or stale proof.
+Require both real writes and an exact round trip.
 
-**Then decide.** Identify the next real rewrite that can benefit from
-source-bound evidence. Keep failures in diagnostic reporting separate
-from behavioral claims about an edit.
+**Then decide.** Identify which assumptions can be checked from source
+and which must remain visible conditions on replay. Track the separate
+Steep diagnostic failure in the review log.
 
 ## Route to stronger guarantees
 
