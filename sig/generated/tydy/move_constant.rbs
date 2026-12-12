@@ -59,7 +59,8 @@ module Tydy
     # so a literal containing "#:" is not mistaken for an assertion.
     # @rbs path: String
     # @rbs assignment: Prism::ConstantWriteNode
-    def inline_annotation: (String path, Prism::ConstantWriteNode assignment) -> [ String, String ]?
+    # @rbs groups: Array[[Prism::Location, String]]
+    def inline_annotation: (String path, Prism::ConstantWriteNode assignment, Array[[ Prism::Location, String ]] groups) -> [ Integer, Integer, String ]?
 
     # @rbs type: RBS::Types::t
     def contextual_type?: (RBS::Types::t type) -> bool
@@ -69,8 +70,8 @@ module Tydy
     # @rbs body: [String, Prism::ClassNode | Prism::ModuleNode]
     # @rbs moved_text: String
     # @rbs type: String
-    # @rbs annotation: [String, String]?
-    def insert: ([ String, Prism::ClassNode | Prism::ModuleNode ] body, String moved_text, String type, [ String, String ]? annotation) -> void
+    # @rbs annotated: bool
+    def insert: ([ String, Prism::ClassNode | Prism::ModuleNode ] body, String moved_text, String type, bool annotated) -> void
 
     # @rbs path: String
     # @rbs node: Prism::Node

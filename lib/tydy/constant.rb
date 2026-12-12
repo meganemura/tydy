@@ -79,6 +79,21 @@ module Tydy
 
     private
 
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs body: String
+    def inline_import(path, line, body) #: RBS::AST::Directives::Use?
+      source = TypeImports.inline_source(body) or return
+      directive = TypeImports.parse_inline(source)
+      return directive if directive
+
+      refuse(path, line, "an rbs-inline use annotation could not be read", "put each use directive on its own annotation")
+      nil
+    rescue RBS::ParsingError
+      refuse(path, line, "an rbs-inline use annotation could not be read", "fix the use annotation first")
+      nil
+    end
+
     def name #: String
       @old.name.to_s
     end

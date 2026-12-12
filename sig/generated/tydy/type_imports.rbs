@@ -1,0 +1,19 @@
+# Generated from lib/tydy/type_imports.rb with RBS::Inline
+
+module Tydy
+  # Parse inline use directives and build the same ordered map used by RBS.
+  module TypeImports
+    # @rbs body: String
+    def self?.inline_source: (String body) -> String?
+
+    # @rbs source: String
+    def self?.parse_inline: (String source) -> RBS::AST::Directives::Use?
+
+    # @rbs env: RBS::Environment
+    def self?.table: (RBS::Environment env) -> RBS::Environment::UseMap::Table
+
+    # @rbs uses: Array[RBS::AST::Directives::Use]
+    # @rbs table: RBS::Environment::UseMap::Table
+    def self?.map: (Array[RBS::AST::Directives::Use] uses, RBS::Environment::UseMap::Table table) -> RBS::Environment::UseMap
+  end
+end

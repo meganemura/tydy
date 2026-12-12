@@ -14,7 +14,7 @@
 - `tydy class` preserves RBS type references when a wildcard loses the old name or starts shadowing an existing alias with the new name. Update explicit imports of the renamed class first.
 - `extract-constant` uses root-qualified built-in types in both the RBS declaration and the Ruby inline annotation so nested classes cannot shadow a literal's type.
 - `delete-class` checks RBS imports before deleting a class. A wildcard can hide a different class with the same name. Even an unused explicit import must be updated before deletion.
-- `move-constant` also resolves a trailing Ruby `#:` type annotation before moving it, so rbs-inline can regenerate the same type in its new class. Qualify relative annotations that depend on file imports before moving.
+- `move-constant` also resolves a trailing Ruby `#:` type annotation before moving it, so rbs-inline can regenerate the same type in its new class. The move preserves the bindings of imported names and reads continuation lines in the same annotation.
 - `extract-constant` and `move-constant` insert RBS declarations after the complete header, including multiline type parameters, superclasses and module self types. They refuse to take an annotation from the next member on a shared line.
 - `delete-class` removes only the deleted class's RBS metadata, accounts for multibyte text and avoids cutting a shared blank line twice when the class is reopened.
 - `move-constant` emits fully qualified RBS type names and preserves string literal types. Unresolved relative type names block the move.

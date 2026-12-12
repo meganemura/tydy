@@ -116,7 +116,8 @@ module Tydy
 
     # @rbs path: String
     # @rbs node: Prism::ConstantWriteNode
-    def remove_statement(path, node) #: void
+    # @rbs annotation_end: Integer?
+    def remove_statement(path, node, annotation_end = nil) #: void
       text = @source.text(path)
       from = start_of_line(text, node.location.start_offset)
       to = text.index("\n", node.location.end_offset)
@@ -124,7 +125,7 @@ module Tydy
       unless text.byteslice(from, node.location.start_offset - from).to_s.strip.empty? && text.byteslice(node.location.end_offset, to - node.location.end_offset).to_s.strip.then { _1.empty? || _1.start_with?("#") }
         return refuse(path, node.location.start_line, "the assignment shares its line with other code")
       end
-      remove_lines(path, from, to, "def")
+      remove_lines(path, from, [to, annotation_end || to].max, "def")
     end
 
     # RBS positions count characters. Whole-line removal uses bytes and

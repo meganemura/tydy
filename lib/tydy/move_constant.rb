@@ -81,15 +81,27 @@ module Tydy
       end
       return unless destination_free?
       body = destination or return
-      annotation = inline_annotation(path, assignment)
+      groups = @source.comment_groups(path)
+      annotation = inline_annotation(path, assignment, groups)
       return unless blockers.empty?
-      remove_statement(path, assignment)
-      moved_text = @edits.last&.then { File.binread(File.join(@source.root, _1.path)).byteslice(_1.from, _1.to - _1.from).to_s } or return
+      remove_statement(path, assignment, annotation&.[](1))
+      removal = @edits.last or return
+      if groups.any? { |location, body| removal.from <= location.start_offset &&
+          location.start_offset < removal.to && TypeImports.inline_source(body) }
+        @edits.clear
+        return refuse(path, assignment.location.start_line, "moving #{@old} would also move an rbs-inline use annotation",
+          "separate the use annotation from the assignment with a blank line")
+      end
+      moved_text = @source.text(path).byteslice(removal.from...removal.to).to_s
+      if annotation
+        first, last, replacement = annotation
+        moved_text[(first - removal.from)...(last - removal.from)] = replacement.b
+      end
       header_gap(path)
       # Keep the resolved names and literal values when the declaration
       # enters a new scope. A short name there can refer to another type.
       type = declared_type.to_s
-      insert(body, moved_text, type, annotation)
+      insert(body, moved_text, type, !annotation.nil?)
       return unless blockers.empty?
       @references.each { |file, node| reference_edit(file, node) }
       if value.is_a?(Prism::StringNode) && !preserves_literal?(body.first, value)
@@ -164,14 +176,18 @@ module Tydy
     # so a literal containing "#:" is not mistaken for an assertion.
     # @rbs path: String
     # @rbs assignment: Prism::ConstantWriteNode
-    def inline_annotation(path, assignment) #: [String, String]?
+    # @rbs groups: Array[[Prism::Location, String]]
+    def inline_annotation(path, assignment, groups) #: [Integer, Integer, String]?
       ending = assignment.location.end_offset
       text = @source.text(path)
       newline = text.index("\n", ending) || text.bytesize
       tail = text.byteslice(ending, newline - ending).to_s
-      previous = tail.strip
-      return unless previous.start_with?("#:")
-      input = previous.delete_prefix("#:").strip.force_encoding(assignment.slice.encoding)
+      return unless tail.lstrip.start_with?("#:")
+      first = ending + tail.bytesize - tail.lstrip.bytesize
+      group = groups.find { |location, _| location.start_offset == first }
+      return refuse(path, assignment.location.end_line, "the inline type of #{@old} could not be read") unless group
+      body = group.last
+      input = body.delete_prefix("#:").strip.force_encoding(assignment.slice.encoding)
       parsed = RBS::Parser.parse_type(input, require_eof: true)
       unless parsed && parsed.location&.source == input && !contextual_type?(parsed)
         return refuse(path, assignment.location.end_line, "the inline type of #{@old} cannot be carried to a different class",
@@ -179,15 +195,17 @@ module Tydy
       end
 
       resolver = RBS::Resolver::TypeNameResolver.build(@env)
-      imports = @source.tree(path).comments.any? { _1.location.slice.match?(/\A#\s*@rbs\s+use\b/) }
+      uses = groups.filter_map { |location, body| inline_import(path, location.start_line, body) }
+      imports = TypeImports.map(uses, TypeImports.table(@env).compute_children) unless uses.empty?
       resolved = parsed.map_type_name do |type_name, _, _|
         next type_name if type_name.absolute?
-        target = imports ? nil : resolver.resolve(type_name, context: @contexts[assignment])
+        imported = imports&.resolve?(type_name)
+        target = resolver.resolve(imported || type_name, context: @contexts[assignment])
         return refuse(path, assignment.location.end_line, "the inline type name #{type_name} has no verified binding for the move",
           "qualify the type name before moving the constant") unless target&.absolute?
         target
       end
-      [previous, "#: #{resolved}"]
+      [first, first + body.bytesize, "#: #{resolved}"]
     rescue RBS::ParsingError
       refuse(path, assignment.location.end_line, "the inline type of #{@old} could not be parsed")
     end
@@ -206,8 +224,8 @@ module Tydy
     # @rbs body: [String, Prism::ClassNode | Prism::ModuleNode]
     # @rbs moved_text: String
     # @rbs type: String
-    # @rbs annotation: [String, String]?
-    def insert(body, moved_text, type, annotation) #: void
+    # @rbs annotated: bool
+    def insert(body, moved_text, type, annotated) #: void
       path, klass = body
       text = @source.text(path)
       header = klass.is_a?(Prism::ClassNode) && klass.superclass ? klass.superclass : klass.constant_path
@@ -222,12 +240,7 @@ module Tydy
       end
       out = lines.map { indent + _1.lstrip }
       last = out.last.to_s.chomp
-      if annotation
-        previous, replacement = annotation
-        last = last.rstrip.delete_suffix(previous) + replacement.b
-      elsif text.include?("rbs_inline: enabled")
-        last += " #: #{type}"
-      end
+      last += " #: #{type}" if !annotated && text.include?("rbs_inline: enabled")
       out[-1] = last + "\n"
       blank = text.byteslice(stop + 1, 1) == "\n" ? "" : "\n"
       # Class bodies execute while loading. A method body can run later,

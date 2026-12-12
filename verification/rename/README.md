@@ -2297,3 +2297,13 @@ without an early lookup failure. Offsets refer to the original file.
 The planner conservatively checks earlier reads outside method bodies,
 including class initializers. Method bodies may run later. Their actual
 invocation times and dependencies between files remain assumptions.
+
+## Constant moves across inline imports
+
+[constant_move.rb](constant_move.rb) moves a constant whose trailing
+annotation continues on a second line. The same short type names
+select different classes in the two files. The move resolves the
+original annotation with the original file's ordered imports and
+writes absolute names in the destination. Lean compares the resolved
+type before the move, after the move, and after regenerating RBS. A
+control with the stale short names resolves to a different type.

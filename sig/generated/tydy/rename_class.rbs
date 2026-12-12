@@ -83,12 +83,6 @@ module Tydy
     # @rbs first_line: Integer?
     def imports_allow_edit?: (String path, Array[RBS::AST::Directives::Use] uses, ?Integer? first_line) -> bool
 
-    def use_table: () -> RBS::Environment::UseMap::Table
-
-    # @rbs uses: Array[RBS::AST::Directives::Use]
-    # @rbs table: RBS::Environment::UseMap::Table
-    def use_map: (Array[RBS::AST::Directives::Use] uses, RBS::Environment::UseMap::Table table) -> RBS::Environment::UseMap
-
     # @rbs uses: Array[RBS::AST::Directives::Use]
     # @rbs table: RBS::Environment::UseMap::Table
     def import_for: (Array[RBS::AST::Directives::Use] uses, RBS::Environment::UseMap::Table table) -> RBS::TypeName?
@@ -169,14 +163,6 @@ module Tydy
     # the class the comment sits in, so a name in a comment resolves in the
     # nesting of that class, the way the RBS resolves it.
     def comments: () -> void
-
-    # @rbs body: String
-    def inline_use: (String body) -> String?
-
-    # @rbs path: String
-    # @rbs line: Integer
-    # @rbs body: String
-    def inline_imports: (String path, Integer line, String body) -> Array[RBS::AST::Directives::Use]
 
     # Parsed type names come with their byte ranges. Use the lexical
     # ranges for older annotation forms the RBS parser cannot project.

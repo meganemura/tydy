@@ -152,7 +152,7 @@ module Tydy
         return
       end
       return unless imports_allow_edit?(path, uses)
-      table = use_table
+      table = TypeImports.table(@env)
       _, resolved = @env.resolve_signature(resolver, table.compute_children, directives, decls)
       if destination = rename_destination
         @prior_import[path] = import_for(uses, table)
@@ -187,27 +187,10 @@ module Tydy
       true
     end
 
-    def use_table #: RBS::Environment::UseMap::Table
-      table = RBS::Environment::UseMap::Table.new
-      table.known_types.merge(@env.class_decls.keys)
-      table.known_types.merge(@env.class_alias_decls.keys)
-      table.known_types.merge(@env.type_alias_decls.keys)
-      table.known_types.merge(@env.interface_decls.keys)
-      table
-    end
-
-    # @rbs uses: Array[RBS::AST::Directives::Use]
-    # @rbs table: RBS::Environment::UseMap::Table
-    def use_map(uses, table) #: RBS::Environment::UseMap
-      map = RBS::Environment::UseMap.new(table: table)
-      uses.each { |directive| directive.clauses.each { map.build_map(_1) } }
-      map
-    end
-
     # @rbs uses: Array[RBS::AST::Directives::Use]
     # @rbs table: RBS::Environment::UseMap::Table
     def import_for(uses, table) #: RBS::TypeName?
-      use_map(uses, table).resolve?(RBS::TypeName.parse(@new))
+      TypeImports.map(uses, table).resolve?(RBS::TypeName.parse(@new))
     end
 
     # MethodType#each_type omits parameter bounds. Resolve these in
@@ -463,9 +446,12 @@ module Tydy
         entries = @source.tree(path).comments.grep(Prism::InlineComment)
         next unless entries.any? { _1.location.slice.chomp == "# rbs_inline: enabled" }
         groups = @source.comment_groups(path)
-        use_groups, annotations = groups.partition { inline_use(_1.last) }
-        uses = use_groups.flat_map { |location, body| inline_imports(path, location.start_line, body) }
-        imports = use_map(uses, use_table.compute_children) unless uses.empty?
+        use_groups, annotations = groups.partition { TypeImports.inline_source(_1.last) }
+        uses = use_groups.filter_map do |location, body|
+          directive = inline_import(path, location.start_line, body)
+          directive if directive && imports_allow_edit?(path, [directive], location.start_line)
+        end
+        imports = TypeImports.map(uses, TypeImports.table(@env).compute_children) unless uses.empty?
         annotations.each do |location, annotation|
           trailing = !location.start_line_slice.byteslice(0, location.start_column).to_s.strip.empty?
           marker = trailing ? /\A#:\s/ : /\A#\s*(?:[:\[]|@rbs\b)/
@@ -479,28 +465,6 @@ module Tydy
           end
         end
       end
-    end
-
-    # @rbs body: String
-    def inline_use(body) #: String?
-      body[/\A#[ \t]*@rbs[ \t]+(use\b.*)/m, 1]
-    end
-
-    # @rbs path: String
-    # @rbs line: Integer
-    # @rbs body: String
-    def inline_imports(path, line, body) #: Array[RBS::AST::Directives::Use]
-      source = inline_use(body) or return []
-      _, directives, declarations = RBS::Parser.parse_signature(source)
-      uses = directives.filter_map { |dir| dir if dir.is_a?(RBS::AST::Directives::Use) }
-      if uses.size != 1 || !declarations.empty?
-        refuse(path, line, "an rbs-inline use annotation could not be read", "put each use directive on its own annotation")
-        return []
-      end
-      imports_allow_edit?(path, uses, line) ? uses : []
-    rescue RBS::ParsingError
-      refuse(path, line, "an rbs-inline use annotation could not be read", "fix the use annotation first")
-      []
     end
 
     # Parsed type names come with their byte ranges. Use the lexical

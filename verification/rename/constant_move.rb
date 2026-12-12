@@ -74,5 +74,60 @@ def certificate(frozen)
   end
 end
 
-DirectShop.replay("import ConstantMove\nopen ConstantMove\n" + certificate(true) + certificate(false), true)
-puts "Checked two actual string moves, an append and a FrozenError. Rejected four altered certificates."
+def regenerate(dir)
+  out, status = Open3.capture2e(Gem.ruby, Gem.bin_path("rbs-inline", "rbs-inline"),
+    "--output=sig", "lib", chdir: dir.to_s)
+  abort out unless status.success?
+end
+
+def resolved_type(dir, path)
+  loader = RBS::EnvironmentLoader.new
+  loader.add(path: dir.join("sig"))
+  env = RBS::Environment.from_loader(loader).resolve_type_names
+  env.constant_decls.fetch(RBS::TypeName.parse(path)).decl.type.to_s
+end
+
+def imported_type_replay
+  Dir.mktmpdir("tydy-constant-move-import") do |tmp|
+    dir = Pathname(tmp)
+    dir.join("lib").mkdir
+    FileUtils.cp(File.join(__dir__, "../../test/fixtures/shop/Steepfile"), dir)
+    dir.join("lib/source.rb").write(<<~RUBY)
+      # rbs_inline: enabled
+      # @rbs use Numeric as Integer,
+      #   Comparable as String
+
+      class Tea
+        NUM = 3 #: Integer
+                #   | String
+      end
+    RUBY
+    destination = dir.join("lib/destination.rb")
+    destination.write(<<~RUBY)
+      # rbs_inline: enabled
+      # @rbs use Symbol as Integer, Range as String
+
+      class Jam
+      end
+    RUBY
+    regenerate(dir)
+    before = resolved_type(dir, "::Tea::NUM")
+    out = StringIO.new
+    status = Tydy::CLI.new(out, $stderr).run(%W[move-constant Tea::NUM Jam --write --root #{dir} --checker steep])
+    abort out.string unless status.zero? && JSON.parse(out.string.lines.last).dig("result", "verdict") == "written"
+    updated = resolved_type(dir, "::Jam::NUM")
+    regenerate(dir)
+    regenerated = resolved_type(dir, "::Jam::NUM")
+    destination.write(destination.read.sub("#: ::Numeric | ::Comparable", "#: Integer | String"))
+    regenerate(dir)
+    stale = resolved_type(dir, "::Jam::NUM")
+    <<~LEAN
+      example : (#{before.inspect} : String) = #{updated.inspect} := by decide
+      example : (#{before.inspect} : String) = #{regenerated.inspect} := by decide
+      example : (#{before.inspect} : String) ≠ #{stale.inspect} := by decide
+    LEAN
+  end
+end
+
+DirectShop.replay("import ConstantMove\nopen ConstantMove\n" + certificate(true) + certificate(false) + imported_type_replay, true)
+puts "Checked two string moves and one regenerated imported annotation. Rejected four changed traces and a captured type."

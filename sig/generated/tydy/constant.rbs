@@ -55,6 +55,11 @@ module Tydy
 
     private
 
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs body: String
+    def inline_import: (String path, Integer line, String body) -> RBS::AST::Directives::Use?
+
     def name: () -> String
 
     def plan: () -> void

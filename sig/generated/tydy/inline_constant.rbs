@@ -43,7 +43,8 @@ module Tydy
 
     # @rbs path: String
     # @rbs node: Prism::ConstantWriteNode
-    def remove_statement: (String path, Prism::ConstantWriteNode node) -> void
+    # @rbs annotation_end: Integer?
+    def remove_statement: (String path, Prism::ConstantWriteNode node, ?Integer? annotation_end) -> void
 
     # RBS positions count characters. Whole-line removal uses bytes and
     # must leave any adjacent declaration intact, even if no Ruby reads it.

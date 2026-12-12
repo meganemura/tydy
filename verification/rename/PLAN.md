@@ -1499,3 +1499,21 @@ real generated signatures. A direct import of a removed alias
 would itself need an edit. Keep that case separate, and check
 whether Steep and rbs-inline read each annotation in the same
 context before accepting an expansion.
+
+### Moving a constant across inline imports
+
+A trailing type assertion can use both file imports and a
+continuation line. The move now resolves the complete annotation
+at the origin and replaces it with one qualified assertion at the
+destination. The rbs-inline replay starts with `Numeric | Comparable`.
+Keeping the short names at the destination produces `Symbol | Range`.
+The shared import parser also serves class renames. The move refuses
+to carry a file-wide import attached directly to the assignment.
+
+Steep can resolve a trailing assertion differently from the separate
+rbs-inline generator. With an alias unknown to Steep, a diagnostic
+disappeared after the move and the existing write check rolled it back.
+Keep this check and compare both interpretations before extending the
+coverage of trailing annotations. For `inline-type`, start with
+declaration annotations whose regenerated type references can be
+checked independently.
