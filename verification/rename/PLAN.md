@@ -1333,8 +1333,37 @@ and scope of each use next.
 
 A separate `inline-type tea` case also leaves a reference behind.
 With `type tea = String`, `type cup[X > tea] = X` and a method
-returning `tea?`, both checkers allowed removing the alias while
+returning `tea?`, the Steep-backed command removed the alias while
 the lower bound still named it. An upper bound in a Ruby method
 annotation also survived. Revisit the alias scanner after checking
 the type parameter scopes. Check both actual type references and
 unchanged record keys.
+
+## Sixty-fifth review • 2026-12-13
+
+A method sees the parameters of its own overload. An instance
+method also sees the enclosing class's parameters, while a
+singleton method can have parameters of its own. A single
+replacement spelling for the full method can therefore be wrong.
+
+[Eight renames](type_variable.rb) preserved ten references to
+the class and one existing variable. Using the bare name
+everywhere would have turned six references into method variables
+and one into an owner variable. The [proof](TypeVariable.lean)
+identifies precisely the scopes requiring qualification under
+the stated lookup assumption. The CLI tests also cover the
+bound of another parameter.
+
+The next issue occurs when removing a type alias. With matching
+handwritten RBS and Ruby annotations for `[X < tea] () -> X?`,
+`inline-type tea` replaced the bound only in the handwritten
+signature. Running rbs-inline again produced a reference to
+the missing alias. Compare parsed type positions across both
+sources and verify the regenerated output. Track record keys in
+class rename annotations as a separate follow-up.
+
+The `inline-type` command uses Steep for both checks regardless
+of `--checker`. In separate `check --severity-level=hint` runs,
+Steep 2.1.0 and Scarp 0.1.0 both accepted the original, the
+dangling lower bound and the correctly expanded lower bound.
+Use direct inspection of the bound to distinguish those results.

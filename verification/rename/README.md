@@ -42,6 +42,7 @@ bundle exec ruby verification/rename/rename_sites.rb
 bundle exec ruby verification/rename/parameter_sites.rb
 bundle exec ruby verification/rename/declaration_owner.rb
 bundle exec ruby verification/rename/alias_capture.rb
+bundle exec ruby verification/rename/type_variable.rb
 bundle exec ruby verification/rename/dispatch.rb
 bundle exec ruby verification/rename/local_dispatch.rb
 bundle exec ruby verification/rename/hierarchies.rb
@@ -1250,6 +1251,37 @@ are tested separately in Ruby.
 cd verification/rename
 bundle exec ruby alias_capture.rb --emit > /tmp/TydyAliasCapture.lean
 lake env lean -DwarningAsError=true /tmp/TydyAliasCapture.lean
+```
+
+## When a class name becomes a type variable
+
+[type_variable.rb](type_variable.rb) checks eight actual renames
+of `Lib::Gone` to `Lib::New`. For the method signature
+`[New] () -> Gone?`, spelling the result as `New?` would now
+refer to the method's type parameter. Both versions accept a nil
+body. Writing `::Lib::New?` keeps the reference to the class.
+
+The experiment pairs each overload and tuple element with its
+counterpart from DefinitionBuilder. All ten class references
+keep the intended target. A separate occurrence already bound to
+a parameter stays a variable. Forcing every reference to use the
+bare spelling changes seven of the ten classes to variables.
+The three unaffected sites include a singleton method where the
+owner's parameter is out of scope.
+
+[TypeVariable.lean](TypeVariable.lean) proves exactly when a
+bare name denotes a class and verifies the qualification rule
+against the observed bindings. It assumes the supplied parameter
+lists, method kind and the class that lexical lookup would return
+without a binder. The experiment uses optional returns, one tuple,
+distinct binders and the two possible overload orders. The
+binding rule alone makes no claim about arbitrary Ruby behavior
+or the exhaustiveness of the RBS traversal.
+
+```sh
+cd verification/rename
+bundle exec ruby type_variable.rb --emit > /tmp/TydyTypeVariable.lean
+lake env lean -DwarningAsError=true /tmp/TydyTypeVariable.lean
 ```
 
 ## JSON Lines

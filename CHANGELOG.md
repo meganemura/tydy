@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `class` keeps class references distinct from type variables with the new name. It respects the parameters of each overload and the different scopes of instance and singleton methods.
 - `class` qualifies an outer RBS alias when the new name would shadow it. A class or module alias already at the destination blocks the rename.
 - `class` and `delete-class` scan parsed inline comments for type-name references. Renaming preserves Ruby strings, heredocs and RBS literal types that contain text matching a class name.
 - `class` and `delete-class` check the namespace of qualified RBS class and module aliases, constants, type aliases and interfaces. Renaming an owner updates the declaration even if its target stays the same.

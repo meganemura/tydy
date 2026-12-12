@@ -13,6 +13,8 @@ module Tydy
 
     @import_capture: Hash[String, bool?]
 
+    @new_is_parameter: bool
+
     @defined: bool
 
     @calls: Calls

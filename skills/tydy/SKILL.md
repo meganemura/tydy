@@ -531,6 +531,16 @@ From the same original files, change the first line of `sig/consumer.rbs` to `cl
 {"result":{"class":"::Lib::Gone","edits":0,"moves":0,"blockers":1,"verdict":"refused"}}
 ```
 
+A type parameter can also capture the new name. Return to the shop fixture with `Lib::Gone`, `Lib::Other`, `::Gone` and `Lib::Kept#value` returning nil. In `sig/consumer.rbs`, write `module Lib`, `  class Kept`, `    def value: () -> Gone? | [New] () -> Gone?` and two closing `end` lines. Running `tydy class Lib::Gone New --write --checker steep` qualifies only the second overload. A bare `New` there would refer to the method's type parameter.
+
+```jsonl
+{"edit":{"path":"sig/consumer.rbs","line":3,"kind":"signature","text":"New"}}
+{"edit":{"path":"sig/consumer.rbs","line":3,"kind":"signature","text":"::Lib::New"}}
+{"edit":{"path":"sig/items.rbs","line":2,"kind":"signature","text":"New"}}
+{"edit":{"path":"lib/items.rb","line":2,"kind":"reference","text":"New"}}
+{"result":{"class":"::Lib::Gone","edits":4,"moves":0,"blockers":0,"verdict":"written","proof":"proven","command":"tydy class Lib::Gone New"}}
+```
+
 In a copy of the shop, add `class TeaHolder` with `BASE = "Tea"` and a matching `BASE: String` declaration. Add an empty `TeaShelf` class to Ruby and RBS. Only `lib/tea_shelf.rb` begins with `# frozen_string_literal: true`. Running `tydy move-constant TeaHolder::BASE TeaShelf --write --checker steep` would turn a mutable string into a frozen one.
 
 ```jsonl

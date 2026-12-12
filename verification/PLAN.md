@@ -10,25 +10,24 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The alias capture experiment](rename/alias_capture.rb)
-compares the first matching declaration with the normalized type.
-Both can change, or a captured alias can still normalize to the
-expected class.
+**What changed.** [The type parameter experiment](rename/type_variable.rb)
+verified class references and an existing variable across
+overloads and two different method scopes. A nil return let a
+change from class to variable pass both type checkers.
 
-**Next action.** Check capture by a type parameter. Under
-`module Lib`, renaming `Lib::Gone` to `Lib::New` can turn the
-class in `[New] () -> Gone?` into the type variable `New`.
+**Next action.** Check every reference when inlining a type alias.
+A lower bound in `type cup[X > tea] = X` can still name the
+removed alias. A matching method annotation can also put a stale
+reference back into RBS during regeneration.
 
-**Exit test.** Observe the kind of each affected type and its
-actual declaration or binder. Test class and method parameters,
-an existing absolute path and another overload or singleton method
-where the parameter is out of scope. Compare both checkers and
-the result from DefinitionBuilder.
+**Exit test.** Compare upper bounds, lower bounds and defaults
+before and after actual inline edits. Include an alias mentioned
+in a Ruby method annotation and inspect the regenerated signature.
+Confirm that unrelated keys, literals and bound names stay intact.
 
-**Then decide.** Check nested type positions, including references
-under type applications or in the bounds of other parameters.
-Retain source positions and type roles when matching repeated
-occurrences.
+**Then decide.** Use parsed type positions to distinguish a class
+from a similarly spelled record key in inline comments. Keep that
+change separate from inlining a type alias.
 
 ## Route to stronger guarantees
 

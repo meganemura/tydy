@@ -16,6 +16,7 @@ module Tydy
     # @rbs @renames: Array[[String, String]]
     # @rbs @calls: Calls
     # @rbs @defined: bool
+    # @rbs @new_is_parameter: bool
     # @rbs @import_capture: Hash[String, bool?]
     # @rbs @prior_import: Hash[String, RBS::TypeName?]
 
@@ -31,6 +32,7 @@ module Tydy
       @move = move
       @renames = []
       @defined = false
+      @new_is_parameter = false
       @import_capture = {}
       @prior_import = {}
       @calls = calls
@@ -223,6 +225,17 @@ module Tydy
     # @rbs context: RBS::Resolver::context
     # @rbs resolver: RBS::Resolver::TypeNameResolver
     def declaration(path, decl, context, resolver) #: void
+      owner_parameter = @new_is_parameter
+      case decl
+      when RBS::AST::Declarations::Class, RBS::AST::Declarations::Module,
+           RBS::AST::Declarations::Interface, RBS::AST::Declarations::TypeAlias
+        @new_is_parameter = decl.type_params.any? { _1.name.to_s == @new }
+      when RBS::AST::Declarations::Constant, RBS::AST::Declarations::Global,
+           RBS::AST::Members::ClassInstanceVariable, RBS::AST::Members::ClassVariable, RBS::AST::Members::Extend
+        @new_is_parameter = false
+      when RBS::AST::Members::AttrReader, RBS::AST::Members::AttrWriter, RBS::AST::Members::AttrAccessor
+        @new_is_parameter = false unless decl.kind == :instance
+      end
       case decl
       when RBS::AST::Declarations::Class, RBS::AST::Declarations::Module
         full = declaration_name(path, decl.name, decl.location&.[](:name), context)
@@ -260,6 +273,9 @@ module Tydy
         type(path, decl.type, context, resolver)
       when RBS::AST::Members::MethodDefinition
         decl.overloads.each do |overload|
+          # A singleton method has its own method parameters. Only
+          # instance methods also see the enclosing declaration's.
+          @new_is_parameter = (owner_parameter && decl.kind == :instance) || overload.method_type.type_params.any? { _1.name.to_s == @new }
           parameter_types(path, overload.method_type.type_params, context, resolver)
           overload.method_type.each_type { type(path, _1, context, resolver) }
         end
@@ -270,6 +286,8 @@ module Tydy
         declaration_name(path, decl.new_name, decl.location&.[](:new_name), context)
         type_name(path, decl.old_name, decl.location&.[](:old_name), context, resolver)
       end
+    ensure
+      @new_is_parameter = owner_parameter
     end
 
     # @rbs path: String
@@ -317,6 +335,11 @@ module Tydy
       unless resolved
         return unless name.name == @old.name
         return refuse(path, location&.start_line || 0, "the RBS cannot resolve #{name}")
+      end
+      # A bare replacement could parse as a type variable. Write
+      # the full path only at a site exposed to that binder.
+      if @new_is_parameter && !name.absolute? && written.first == @old.name && resolved.split.first(@old.split.size) == @old.split
+        return imported_type(path, resolved, location)
       end
       return name_at(path, location) if resolved == @old
       prefix_at(path, location, resolved)
