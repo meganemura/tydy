@@ -2548,6 +2548,33 @@ before output. The `extract` and `inline` comparisons should
 preserve the pairs. The `collapse` and `swap` comparisons should
 report differences.
 
+[same_name_type_arguments.rb](same_name_type_arguments.rb) repeats
+that comparison for two calls to `pick`. The first positional
+symbols identify the roles, so source order and method name
+alone cannot identify the calls. A duplicate role blocks the
+observation.
+
+The script also checks a case with two identical `pick(:same)`
+expressions. With `--transport-json` it exports the measured byte
+intervals and the two replacements, in application order. The
+unchanged selector can be followed across both replacements. The
+copied selector crosses an edited interval and needs separate
+evidence. This fixture observes it as the value of the generated
+assignment and checks the copied call text.
+
+To emit the Lean replay, run this from the Tydy root.
+
+```sh
+bundle exec ruby verification/rename/same_name_type_arguments.rb --emit-lean > /tmp/TydySameNameArguments.lean
+```
+
+Run the next command from a Lean project that has built
+`Rbs.EditTransport` and `Rbs.TypeArgumentPairs`.
+
+```sh
+lake env lean -DwarningAsError=true /tmp/TydySameNameArguments.lean
+```
+
 [block_type_arguments.rb](block_type_arguments.rb) compares the
 type argument lists observed by Steep around two symbol-to-block
 edits. The attached type argument stays attached and the detached

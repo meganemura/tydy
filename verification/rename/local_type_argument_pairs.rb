@@ -60,24 +60,27 @@ module LocalTypeArgumentPairs
     [location.line, location.column]
   end
 
-  # The fixture gives each call a unique method name. Use the Prism
-  # selector coordinates only after checking that uniqueness.
-  def identities(text)
+  # The fixture supplies a stable role for each call. Check uniqueness
+  # before correlating the Prism and Steep selector coordinates.
+  def identities(text, expected_sites)
     result = {}
     parsed = Prism.parse(text)
     raise parsed.errors.inspect unless parsed.success?
     each_node(parsed.value) do |node|
-      next unless node.is_a?(Prism::CallNode) && SITES.include?(node.name.to_s)
+      next unless node.is_a?(Prism::CallNode) && (site = yield(node))
       loc = node.message_loc
-      result[[loc.start_line, loc.start_character_column]] = node.name.to_s
+      coordinate = [loc.start_line, loc.start_character_column]
+      raise "duplicate selector coordinate" if result.key?(coordinate)
+      result[coordinate] = site
     end
-    raise result.inspect unless result.values.sort == SITES
+    raise "expected one selector per site: #{result.values.inspect}" unless result.values.sort == expected_sites.sort
     result
   end
 
-  def observations(dir, path)
+  def observations(dir, path, expected_sites = SITES, &identity)
     text = path.read
-    sites = identities(text)
+    identity ||= ->(node) { node.name.to_s if expected_sites.include?(node.name.to_s) }
+    sites = identities(text, expected_sites, &identity)
     factory = Steep::AST::Types::Factory.new(builder: RBS::DefinitionBuilder.new(env: RBS::Environment.new))
     attached = []
     parsed = Steep::Source.parse(text, path: path, factory: factory)
@@ -126,13 +129,18 @@ module LocalTypeArgumentPairs
     [tray.value, tray.events]
   end
 
-  def report
+  def project(signature)
     Dir.mktmpdir("tydy-local-type-argument-pairs") do |tmp|
       dir = Pathname(tmp)
       %w[lib sig].each { dir.join(_1).mkdir }
       dir.join("Steepfile").write("target :lib do\n  signature 'sig'\n  check 'lib'\nend\n")
-      dir.join("sig/items.rbs").write(SIGNATURE)
-      path = dir.join("lib/items.rb")
+      dir.join("sig/items.rbs").write(signature)
+      yield dir, dir.join("lib/items.rb")
+    end
+  end
+
+  def report
+    project(SIGNATURE) do |dir, path|
       path.write(SOURCE)
       before = observations(dir, path)
       call_line = SOURCE.lines.index { _1.include?("pick() # $ String") } + 1
@@ -166,10 +174,12 @@ module LocalTypeArgumentPairs
   end
 end
 
-abort "usage: local_type_argument_pairs.rb [--json]" unless [[], ["--json"]].include?(ARGV)
-rows = LocalTypeArgumentPairs.report
-if ARGV.empty?
-  puts "Kept both sites through extraction and inlining. The collapsed and swapped controls change the attachment or type."
-else
-  rows.each { puts JSON.generate(_1) }
+if $PROGRAM_NAME == __FILE__
+  abort "usage: local_type_argument_pairs.rb [--json]" unless [[], ["--json"]].include?(ARGV)
+  rows = LocalTypeArgumentPairs.report
+  if ARGV.empty?
+    puts "Kept both sites through extraction and inlining. The collapsed and swapped controls change the attachment or type."
+  else
+    rows.each { puts JSON.generate(_1) }
+  end
 end

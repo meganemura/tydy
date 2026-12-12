@@ -10,22 +10,23 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** The [paired replay](rename/local_type_argument_pairs.rb)
-records both calls through extraction and inlining. It accepts a
-change in source order while the arguments follow the same calls.
-It also exports controls with a moved comment and exchanged types.
+**What changed.** The [same-name replay](rename/same_name_type_arguments.rb)
+pairs calls with distinct literal roles and rejects a duplicate
+role. A second example checks the bytes and observed arguments of
+two identical call spellings by using their places in the Ruby
+tree. It exports the two edits and both selector intervals.
 
-**Next action.** Identify corresponding calls when the two
-selectors have the same method name. Compare a stable positional
-or structural label with a caller that duplicates the label.
+**Next action.** Try the corresponding observations for a type
+assertion. Measure the value expression, the local read and the
+argument seen by the outer call separately.
 
-**Exit test.** Check that distinct roles preserve their resolved
-arguments despite the edit. Reject an ambiguous label or a missing
-observation before describing the argument correspondence.
+**Exit test.** Distinguish an edit that leaves an assertion on the
+local read from one that carries it with the expression. Check
+what Steep infers for each site and compare CRuby effects.
 
-**Then decide.** Use the smallest supported correspondence in the
-planner after the checker evidence distinguishes absent arguments
-from an incomplete observation.
+**Then decide.** State which static observations the edit should
+preserve. Keep the runtime claim tied to observed execution and
+the checked source fragment.
 
 ## Route to stronger guarantees
 

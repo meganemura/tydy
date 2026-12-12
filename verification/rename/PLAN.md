@@ -2029,3 +2029,26 @@ preserve reordered rows while detecting both wrong associations.
 Next try a fixture with two calls of the same name. It will need
 an independently validated role or a conservative refusal when
 the call sites cannot be paired.
+
+## Eighty-third review
+
+The [same-name replay](same_name_type_arguments.rb) compares
+`pick(:outer)` with `pick(:inner)`. Extraction changes their
+source order, inlining restores the bytes, and the type arguments
+stay with their original roles. The collapsed and exchanged
+controls still change the type arguments. The replay rejects
+using the same literal role for both calls.
+
+The duplicate-spelling example uses two `pick(:same)` calls and
+checks their roles separately from the type arguments. One call
+is copied from a positional argument to the generated assignment.
+The later call stays in the unchanged part of the source.
+The replay reconstructs the actual edited bytes with two verified
+replacements. It exposes each role's measured byte interval for
+independent checking of the unchanged selector across both edits.
+A multibyte comment before the calls distinguishes the byte
+positions from character positions.
+
+Next measure attachment and inferred values for a trailing
+type assertion, using separate observations of the initial
+expression, the resulting local read and the outer call.
