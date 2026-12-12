@@ -270,6 +270,16 @@ keeps the assertion on the array.
 {"result":{"local":"saved","at":"lib/tray.rb:5","edits":2,"blockers":0,"verdict":"written","proof":"checked","command":"tydy extract-local lib/tray.rb:5 [1] saved"}}
 ```
 
+Moving a local can shift the line seen by `__LINE__` or a stack
+query. In a copy with `__LINE__` on a separate argument line, run
+`tydy extract-local lib/tray.rb:6 __LINE__ saved --write --checker steep`.
+The command refuses before writing the shifted lines.
+
+```jsonl
+{"blocker":{"path":"lib/tray.rb","line":6,"reason":"__LINE__ could change when source lines move","fix":"keep the source line positions unchanged"}}
+{"result":{"local":"saved","at":"lib/tray.rb:6","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
 Check the enclosing method before choosing a name in a block. In a shop copy, `PriceBook#price` sets `chosen = :before`, iterates over `rows` and returns `chosen`. Line 5 contains `entry&.fetch(:after)`. The assignment `chosen = :after` would overwrite the method's local even when `entry` is nil. Running `tydy extract-local lib/price_book.rb:5 :after chosen --write --checker steep` reports the following.
 
 ```jsonl

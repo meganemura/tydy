@@ -42,6 +42,11 @@ module Tydy
 
     def plan: () -> void
 
+    # A line insertion or removal can change a later __LINE__ in this
+    # file. A stack query elsewhere in the project can read these lines.
+    # @rbs start_offset: Integer
+    def line_observation: (Integer start_offset) -> String?
+
     # The assignment that is the one statement on the line, with its list of
     # statements and the scope (def, block, or file) whose local it sets.
     def assignment: () -> [ Prism::LocalVariableWriteNode, Prism::StatementsNode, Prism::Node ]?

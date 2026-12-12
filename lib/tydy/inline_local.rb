@@ -82,6 +82,9 @@ module Tydy
       if reads.any? { skipped_by_nil?(statements, _1, value) }
         return refuse("&. may skip the value of #{@name} when the receiver is nil", "keep the assignment before the call")
       end
+      if (hazard = line_observation(write_node.location.start_offset))
+        return refuse(hazard, "keep the source line positions unchanged")
+      end
       if inert?(value, scope)
         reads.each { replace(_1, value) }
       else
@@ -111,6 +114,28 @@ module Tydy
         replace(read, value, suffix: suffix)
       end
       remove(write_node, through: annotation&.end_offset)
+    end
+
+    # A line insertion or removal can change a later __LINE__ in this
+    # file. A stack query elsewhere in the project can read these lines.
+    # @rbs start_offset: Integer
+    def line_observation(start_offset) #: String?
+      line = @source.tree(@path).value.breadth_first_search do |node|
+        node.is_a?(Prism::SourceLineNode) && node.location.start_offset >= start_offset
+      end
+      return "__LINE__ could change when source lines move" if line
+
+      @source.ruby_paths.each do |path|
+        text = @source.text(path)
+        next unless InlineCall::STACK.any? { text.include?(_1.to_s) }
+        observer = @source.tree(path).value.breadth_first_search do |node|
+          node.is_a?(Prism::CallNode) && InlineCall::STACK.include?(node.name)
+        end
+        if observer.is_a?(Prism::CallNode)
+          return "#{observer.name} in #{path} can observe a moved source line"
+        end
+      end
+      nil
     end
 
     # The assignment that is the one statement on the line, with its list of

@@ -2069,3 +2069,22 @@ attachment check, so the editor leaves those cases in place.
 
 Next test the inverse edit and independently check whether an
 assertion applies to the selected expression in enclosing syntax.
+
+## Local edits that can change a source line
+
+The [line replay](line_sensitive_local.rb) observes three cases
+in CRuby. Moving `__LINE__` or the call to a stack observer shifts
+the reported line. Deleting an assignment shifts a later
+`__LINE__`. All three accepted-source versions keep the original
+bytes because the command refuses the changed line observation.
+
+The guard reads the whole Prism tree of the edited file, including
+the receiver of a singleton class. An earlier `__LINE__` control
+can still be edited after that observation. It checks explicit
+stack queries in project Ruby files, including a callee in a
+separate file. Dependencies outside the project inventory and
+dynamic dispatch remain assumptions for stronger runtime claims.
+
+Next compare the inverse inline edit for a carried type assertion.
+Keep the type and attachment observations distinct from the
+runtime line check.

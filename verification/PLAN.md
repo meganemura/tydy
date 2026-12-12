@@ -10,26 +10,22 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** The [type assertion replay](rename/extract_type_assertion.rb)
-shows that the old extraction changed the array's inferred type and
-moved the assertion to a local read. Carrying the comment keeps both
-observations. All three Ruby results agree.
+**What changed.** The [line replay](rename/line_sensitive_local.rb)
+reproduces three changed source lines in CRuby and checks their
+byte positions in Lean. The editor refuses when a later `__LINE__`
+or an explicit project stack query could read a shifted line.
 
-**Next action.** Address the line-sensitive runtime cases first.
-Extracting the direct argument `__LINE__` changed its CRuby value
-from 6 to 5. Extracting a call to a method that reads
-`caller_locations(1, 1).first.lineno` did the same. Both edits were
-reported as checked with no Steep diagnostics.
+**Next action.** Exercise the inverse inline-local edit with a
+trailing type assertion. Observe the expression type and where
+the assertion attaches independently of the line check.
 
-**Exit test.** Reproduce both changes and check the source-line
-effects of insertion and removal, including an unrelated
-`__LINE__` later in the same file. Keep a control whose line
-observation is unaffected.
+**Exit test.** Restore the original bytes for an accepted round
+trip. Distinguish a stale assertion, an assertion already attached
+to the outer call, and a CRLF comment whose attachment is uncertain.
 
-**Then decide.** Resume the inverse inline-local test with
-independent observations of the assertion target and inferred type.
-When describing an accepted rewrite, state which observations
-the checker has evidence for.
+**Then decide.** Use those observations to select the next
+supported syntax. Continue tracking external or indirect
+stack observations as a runtime assumption.
 
 ## Route to stronger guarantees
 

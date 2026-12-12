@@ -2527,6 +2527,12 @@ refuses both, although CRuby's result and effects agree. Lean
 compares Steep's observed argument lists. The two other edits
 keep their attachment behavior.
 
+[line_sensitive_local.rb](line_sensitive_local.rb) compares
+the original source with an unchecked candidate and the actual
+command's refusal. CRuby observes a changed location through
+`__LINE__` or `caller_locations`. The Lean replay checks the
+observed line numbers against the original and candidate bytes.
+
 [extract_type_assertion.rb](extract_type_assertion.rb) compares
 the array type and the assertion's subject before and after the
 real `extract-local` edit. The old shape moved the assertion to a
