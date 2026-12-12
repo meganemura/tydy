@@ -2,6 +2,21 @@
 
 These operations need Steep's live view of the project. Work from the configured `Steepfile`, omit `--calls` and plan without `--write`. JSON Lines below come from independent fixture copies and include selected edits.
 
+## drop-assertion
+
+Select a single assignment in a method body, such as `text = label.strip #: String`. The line must end with just the assertion. Plan one removal at a time. Steep checks an isolated copy of the source and compares the expression, the new binding, every read, calls and diagnostics. Keep assertions that supply a type to an empty collection or widen a variable for a later assignment.
+
+```sh
+tydy drop-assertion lib/price_tag.rb:4 --write
+```
+
+```jsonl
+{"edit":{"path":"lib/price_tag.rb","line":4,"kind":"assertion","text":""}}
+{"result":{"local":"text","at":"lib/price_tag.rb:4","edits":1,"blockers":0,"verdict":"written","proof":"checked","command":"tydy drop-assertion lib/price_tag.rb:4"}}
+```
+
+The assignment now reads `text = label.strip`. The public signature stays the same. For files with `# rbs_inline: enabled` or projects with checked signatures in `sig/generated/`, make `rbs-inline` available on `PATH` so tydy can compare the generated output.
+
 ## annotate
 
 Use `annotate` when the return position is `untyped` and the body supplies a concrete result. Here Steep infers `bool` from the comparison in `heavy?`.

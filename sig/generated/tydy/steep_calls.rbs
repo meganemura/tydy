@@ -6,6 +6,8 @@ module Tydy
   # type check service, which is not a public API, so this file is the one
   # place that touches it. scarp prints the same fields about 20 times faster.
   class SteepCalls
+    @overrides: Hash[String, String]
+
     @service: untyped
 
     @project: untyped
@@ -18,7 +20,8 @@ module Tydy
     def self.check: (String root) -> Calls
 
     # @rbs root: String
-    def initialize: (String root) -> void
+    # @rbs overrides: Hash[String, String]
+    def initialize: (String root, ?overrides: Hash[String, String]) -> void
 
     def calls: () -> Calls
 
@@ -77,6 +80,10 @@ module Tydy
     def same_file_typing?: (String path, String text) -> bool
 
     private
+
+    # Cursor queries must see the same isolated edit as the type check.
+    # @rbs path: String
+    def content: (String path) -> String
 
     # @rbs node: untyped
     # @rbs first: Integer

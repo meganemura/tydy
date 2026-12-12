@@ -36,6 +36,7 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 | Remove an unused parameter | IntelliJ (safe delete parameter), rust-analyzer, Rope (change signature) | `drop` | checked |
 | Turn positional parameters into keywords | TS (convert parameters to destructured object), Rope (change signature) | `keyword` | checked |
 | Rename a parameter, and a keyword's label at calls | all | `param` | checked |
+| Remove a redundant type assertion | TypeScript (no-unnecessary-type-assertion), Kotlin (detekt) | `drop-assertion` (a method local assigned once) | checked |
 | Write the inferred return type | TS (infer function return type), rust-analyzer | `annotate` | checked |
 | Reorder parameters | IntelliJ, ReSharper, Rope (change signature) | `reorder` | checked |
 | Introduce a parameter object | IntelliJ, ReSharper | `group` (a `Data.define` for required positional parameters next to each other) | checked |

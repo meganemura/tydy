@@ -86,6 +86,7 @@ When something might reach the method and the types do not say, tydy refuses and
 | `tydy rename-ivar CLASS @OLD @NEW` | Renames a variable in the class's instance methods and handwritten RBS, keeping the public methods. Requires a direct subclass of Object without subclasses or mixins. Check for outside reflection and stored objects first. |
 | `tydy encapsulate CLASS @NAME` | Plans a private reader `def NAME` for the instance variable, with its signature, and turns each read in the class's own instance methods into a call of it. Writes stay. Checks the new def and signature even when missing definitions are hidden. |
 | `tydy block FILE:LINE NAME` | Plans to write `&:NAME` on that line out as `{ _1.NAME }`, so the type checker sees the call and a rename of NAME can follow it. Every declaration the call reaches must yield one value in the RBS, because a symbol's proc passes the rest as arguments. |
+| `tydy drop-assertion FILE:LINE` | Removes a trailing `#: Type` from a single local assignment when Steep infers the same type at the assignment and every read. Projects with generated signatures also need `rbs-inline`. |
 | `tydy annotate METHOD` | Plans to write the return type Steep infers where the signature returns `untyped`. |
 | `tydy move METHOD PARAM` | Plans to move the method to the class of PARAM, which becomes `self`: `r.m(x, a)` becomes `x.m(a)`. `--as NAME` names it there. `--write` writes it. |
 

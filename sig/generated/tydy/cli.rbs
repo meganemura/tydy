@@ -119,6 +119,10 @@ module Tydy
     # @rbs word: String
     def quoted: (String word) -> String
 
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def drop_assertion: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
+
     # A local has no calls of its own, so the check after the write is the
     # one a constant gets: no call loses its type and every diagnostic stays.
     # @rbs args: Array[String]

@@ -1,0 +1,54 @@
+# Generated from lib/tydy/drop_assertion.rb with RBS::Inline
+
+module Tydy
+  # An assertion can change a variable's type even if no call uses it.
+  # Compare the value, the binding and each read in an isolated Steep run.
+  class DropAssertion < InlineLocal
+    @steep: SteepCalls
+
+    @before: Calls
+
+    @locations: Array[Prism::Location]
+
+    @types: Array[String]
+
+    @removed: Integer
+
+    # @rbs source: Source
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs steep: SteepCalls
+    # @rbs before: Calls
+    def initialize: (Source source, String path, Integer line, SteepCalls steep, Calls before) -> void
+
+    # @rbs after: Calls
+    # @rbs steep: SteepCalls
+    def differences: (Calls after, SteepCalls steep) -> Array[[ String, Integer, Integer ]]
+
+    private
+
+    def plan: () -> void
+
+    # @rbs scope: Prism::DefNode
+    # @rbs statements: Prism::StatementsNode
+    def direct?: (Prism::DefNode scope, Prism::StatementsNode statements) -> bool
+
+    # @rbs scope: Prism::DefNode
+    # @rbs name: Symbol
+    def parameter?: (Prism::DefNode scope, Symbol name) -> bool
+
+    # The RBS parser accepts a trailing comment. Its location must cover
+    # all the text we would remove, including any putative explanation.
+    # @rbs tail: String
+    def assertion?: (String tail) -> bool
+
+    # @rbs steep: SteepCalls
+    def types: (SteepCalls steep) -> Array[String]?
+
+    # The generator can consume comments that Steep regards as assertions.
+    # Run it on the same scratch path so the generated headers compare too.
+    # @rbs text: String
+    # @rbs changed: String
+    def signatures_match?: (String text, String changed) -> bool
+  end
+end

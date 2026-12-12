@@ -10,6 +10,7 @@ module Tydy
     # @rbs @root: String
     # @rbs @project: untyped
     # @rbs @service: untyped
+    # @rbs @overrides: Hash[String, String]
 
     KINDS = {
       "Steep::TypeInference::MethodCall::Typed" => "typed",
@@ -26,7 +27,9 @@ module Tydy
     end
 
     # @rbs root: String
-    def initialize(root) #: void
+    # @rbs overrides: Hash[String, String]
+    def initialize(root, overrides: {}) #: void
+      @overrides = overrides
       require "steep"
       @root = File.expand_path(root)
       steepfile = File.join(@root, "Steepfile")
@@ -48,7 +51,7 @@ module Tydy
         next unless source || signature
         sources << path if source
         signatures << path if signature
-        changes[path] = [Steep::Services::ContentChange.string(File.read(File.join(@root, file), encoding: "UTF-8"))]
+        changes[path] = [Steep::Services::ContentChange.string(content(file))]
       end
       @service.update(changes: changes)
       files = sources.map { file(_1) }
@@ -72,7 +75,7 @@ module Tydy
     def locals_at(path, line, column) #: Hash[Symbol, untyped]?
       target = @project.target_for_source_path(Pathname(path)) or return nil
       subtyping = @service.signature_services.fetch(target.name).current_subtyping or return nil
-      source = Steep::Source.parse(File.read(File.join(@root, path), encoding: "UTF-8"), path: Pathname(path), factory: subtyping.factory)
+      source = Steep::Source.parse(content(path), path: Pathname(path), factory: subtyping.factory)
       resolver = ::RBS::Resolver::ConstantResolver.new(builder: subtyping.factory.definition_builder)
       cursor = source.buffer.loc_to_pos([line, column])
       typing = Steep::Services::TypeCheckService.type_check(source: source, subtyping: subtyping, constant_resolver: resolver, cursor: cursor)
@@ -216,6 +219,12 @@ module Tydy
     end
 
     private
+
+    # Cursor queries must see the same isolated edit as the type check.
+    # @rbs path: String
+    def content(path) #: String
+      @overrides.fetch(path) { File.read(File.join(@root, path), encoding: "UTF-8") }
+    end
 
     # @rbs node: untyped
     # @rbs first: Integer
