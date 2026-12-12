@@ -92,6 +92,7 @@ bundle exec tydy rename 'Item#total' price_total
 | `tydy extract-local FILE:LINE TEXT NAME` | その行で TEXT と書かれた式に名前を付ける計画を出します。文の前に `NAME = TEXT` を置き、式を `NAME` にします。 |
 | `tydy pull-up METHOD` | public なメソッドをコメントとシグネチャごと親クラスへ移し、呼び出しはそのままにします。移動先が `ApplicationController`、`ActionController::Base`、`ActionController::API` またはその子孫の場合、ほかのコントローラにアクションが増えるおそれがあるため移動を拒否します。 |
 | `tydy push-down METHOD SUBCLASS` | すべての呼び出しの受け手がその子クラスかその下の型だと型検査器が決めたとき、public なメソッドをその直接の子クラスへ移す計画を出します。 |
+| `tydy instance METHOD PARAM` | 先頭の引数が自分のクラスのインスタンスなら、その引数をレシーバーにして公開クラスメソッドをインスタンスメソッドに変えます。定義と呼び出しが 1 つの Ruby ファイルにあり、手書きの RBS が必要です。すべての呼び出しで先頭の実引数がそのクラスの型のローカル変数であることを Steep で確認します。外部から呼ばれるクラスメソッドは残してください。 |
 | `tydy static METHOD` | オブジェクトの中身を読まない public なインスタンスメソッドを、クラスメソッドにする計画を出します。`def self.x` にして、呼び出し `r.x(a)` を `Owner.x(a)` に、RBS を `def self.x:` にします。 |
 | `tydy rename-ivar CLASS @OLD @NEW` | 公開メソッドの名前を保ったまま、インスタンスメソッドと手書きの RBS で変数名を変更します。対象は Object を直接継承し、子クラスもミックスインもないクラスです。外部からのリフレクションや保存済みのオブジェクトへの影響を事前に確認してください。 |
 | `tydy encapsulate CLASS @NAME` | インスタンス変数の private な読み取りメソッド `def NAME` をシグネチャごと足し、クラス自身のインスタンスメソッドでの読み取りをその呼び出しにする計画を出します。代入はそのままです。定義漏れの診断が非表示でも、追加した定義とシグネチャを確認します。 |

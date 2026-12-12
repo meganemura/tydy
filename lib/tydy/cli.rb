@@ -42,6 +42,7 @@ module Tydy
         tydy extract-local FILE:LINE TEXT NAME [options] name an expression on that line, before its statement
         tydy pull-up METHOD [options] move a public method to the superclass, with its signature
         tydy push-down METHOD SUBCLASS [options] move a public method to the one subclass every call's receiver is typed as
+        tydy instance METHOD PARAM          make the first argument the receiver of a class method using Steep
         tydy static METHOD [options]        make an instance method that reads nothing of its object a method of its class
         tydy rename-ivar CLASS @OLD @NEW [options] rename an instance variable and its handwritten declaration
         tydy encapsulate CLASS @NAME [options] read an instance variable through a private reader in the class's methods
@@ -108,6 +109,10 @@ module Tydy
       when "reorder" then change(args, options, "reorder", %w[ORDER]) { |r, s, h, a| Reorder.new(r, s, h, order: a.fetch(0).split(",")) }
       when "keyword" then change(args, options, "keyword", %w[PARAM]) { |r, s, h, a| Keyword.new(r, s, h, param: a.fetch(0)) }
       when "param" then change(args, options, "param", %w[OLD NEW]) { |r, s, h, a| Param.new(r, s, h, from: a.fetch(0), to: a.fetch(1)) }
+      when "instance"
+        raise ArgumentError, "instance needs Steep to type the first argument, so it does not take --calls" if options[:calls]
+        steep = SteepCalls.new(options[:root].to_s)
+        change(args, options, command, ["PARAM"], steep.calls) { |r, s, h, a| Instance.new(r, s, h, types: steep, param: a.fetch(0)) }
       when "annotate" then annotate(args, options)
       when "block" then block(args, options)
       when "data-keywords" then data_keywords(args, options)
@@ -450,7 +455,7 @@ module Tydy
       begin
         after_calls = calls ? SteepCalls.new(root).calls : Calls.check(root, command: options[:checker])
         differences = case plan
-        when InlineCall, UseMethod, InlineParam, RequireKeyword, OmitDefault
+        when InlineCall, UseMethod, InlineParam, RequireKeyword, OmitDefault, Instance
           plan.differences(after_calls)
         else
           unchanged(before_calls, after_calls, target, plan.removed)

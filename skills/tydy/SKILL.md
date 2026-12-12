@@ -75,6 +75,7 @@ Start with the row that matches the goal. Open just that group's guide for prere
 | When | Plan |
 | --- | --- |
 | A parameter's class owns the behavior and that parameter can become `self` | `tydy move METHOD PARAM [--as NAME]` |
+| All callers of a class method pass a local of that class first | `tydy instance METHOD PARAM` (Steep) |
 | A public method needs no instance state or behavior | `tydy static METHOD` |
 | The parent can provide the public method to all subclasses outside Rails controller hierarchies | `tydy pull-up METHOD` |
 | Every caller uses one direct subclass or its descendants | `tydy push-down METHOD SUBCLASS` |
@@ -110,7 +111,7 @@ Start with the row that matches the goal. Open just that group's guide for prere
 
 - Replace uppercase placeholders, omit the brackets around optional flags, and pass comma lists as one argument without spaces. Quote exact Ruby text, defaults and RBS types. Lines and the `fits` and `extract-type` columns start at 1. Recheck positions after every edit.
 - `refs`, `fits` and `fill-case` only report findings. For everything else, inspect the plan's JSON Lines, including each `edit`, file operation, `blocker` and `assumption`. An edit line can appear in a refused plan. Read the final `result` and the process exit status.
-- By default tydy uses scarp on `PATH`, otherwise Steep. `--checker CMD` selects a checker. Use `--checker steep` for Steep in process. `extract`, `annotate`, `fits`, `fill-case`, `merge-when`, `unify-overloads`, `extract-type`, `rename-type` and `inline-type` need Steep even if scarp is installed. For repeated planning on an unchanged snapshot, `--calls FILE` can reuse calls JSON from `scarp check --format=json --calls`. Omit it for these Steep operations and all writes.
+- By default tydy uses scarp on `PATH`, otherwise Steep. `--checker CMD` selects a checker. Use `--checker steep` for Steep in process. `extract`, `annotate`, `instance`, `fits`, `fill-case`, `merge-when`, `unify-overloads`, `extract-type`, `rename-type` and `inline-type` need Steep even if scarp is installed. For repeated planning on an unchanged snapshot, `--calls FILE` can reuse calls JSON from `scarp check --format=json --calls`. Omit it for these Steep operations and all writes.
 - Treat assumptions as review items. Check framework dispatch, callbacks, serialization and callers outside the project. `--strict` can turn rename assumptions into blockers. If a route or dynamic call depends on the old name, resolve it before proceeding. Never weaken a type to force a plan through.
 
 | Exit | Next action |

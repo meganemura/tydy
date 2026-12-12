@@ -1,0 +1,15 @@
+class Money
+  @amount: Integer
+  def initialize: (Integer) -> void
+  def amount: () -> Integer
+  def self.price_tag: (Money money, String unit) -> String
+end
+
+class Label
+  def self.price_tag: (String, String) -> String
+end
+
+class Receipt
+  def price: (Money, String) -> String
+  def label: () -> String
+end

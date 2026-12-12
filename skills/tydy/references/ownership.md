@@ -29,6 +29,27 @@ tydy move 'Shelf#caption' cart
 
 Look for a smaller operation that depends only on the parameter. [Extract it first](expressions.md), inspect its inferred inputs, then plan the move separately. Check that changing the receiver preserves evaluation order. Moving into a `Data.define` or `Struct.new` block is unsupported.
 
+## instance
+
+Choose a public class method used only within the application. Its first required parameter must have the same class as its owner. Keep an externally published class method. The check requires handwritten RBS and a single Ruby file containing the definition and all calls.
+
+In the `instance` fixture, Steep confirms that the first argument of `Money.price_tag(money, unit)` is a local of type `Money`. The call becomes `money.price_tag(unit)`. The body now reads `self.amount` and calls to `Label.price_tag` stay unchanged.
+
+```sh
+tydy instance Money.price_tag money --write
+```
+
+```jsonl
+{"edit":{"path":"sig/money.rbs","line":5,"kind":"signature","text":"  def price_tag: (::String unit) -> ::String\n"}}
+{"edit":{"path":"lib/money.rb","line":11,"kind":"read","text":"self"}}
+{"edit":{"path":"lib/money.rb","line":10,"kind":"def","text":"price_tag(unit)"}}
+{"edit":{"path":"lib/money.rb","line":23,"kind":"call","text":"money.price_tag("}}
+{"assumption":{"path":"lib/money.rb","line":10,"reason":"all callers of ::Money.price_tag are in this application"}}
+{"result":{"method":"::Money.price_tag","edits":4,"blockers":0,"verdict":"written","proof":"checked","command":"tydy instance Money.price_tag money"}}
+```
+
+A subclass can change which method runs, and removing a constant lookup can skip an autoload. Both stop the move. An inherited private method also counts as a collision, including `Kernel#format`. Review any existing use of `self` and implicit calls before attempting the change.
+
 ## static
 
 For a public instance method that uses only its arguments, check for an existing class method and overrides. Dropping an effectful receiver or `&.` could change behavior.

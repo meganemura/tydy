@@ -1,0 +1,54 @@
+# Generated from lib/tydy/instance.rb with RBS::Inline
+
+module Tydy
+  # A class method whose first argument becomes its receiver. Removing a
+  # constant lookup and changing self are safe only under separate checks.
+  class Instance < Plan
+    @types: SteepCalls
+
+    @param: String
+
+    @expected: RBS::MethodType?
+
+    @params: Array[String]
+
+    @reads: Array[Integer]
+
+    # @rbs rename: Rename
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs types: SteepCalls
+    # @rbs param: String
+    def initialize: (Rename rename, Source source, Hierarchy hierarchy, types: SteepCalls, param: String) -> void
+
+    # No lines move. At calls only the destination and receiver change.
+    # A call on the former parameter inside the method now has type self.
+    # @rbs after: Calls
+    def differences: (Calls after) -> Array[[ String, Integer, Integer ]]
+
+    private
+
+    def destination: () -> Target
+
+    def plan: () -> void
+
+    # A direct definition in one class body avoids both visibility
+    # changes and inheritance dispatch. A second body can install methods
+    # without declaring them in RBS.
+    # @rbs definition: Prism::DefNode
+    def isolated?: (Prism::DefNode definition) -> bool?
+
+    def signature: () -> bool?
+
+    # @rbs definition: Prism::DefNode
+    def body: (Prism::DefNode definition) -> bool?
+
+    # Keep the rest of the arguments byte for byte, including nested
+    # calls. The constant lookup must be the only evaluation we remove.
+    # @rbs found: Rename::Edit
+    def redirect: (Rename::Edit found) -> void
+
+    # @rbs after: Calls
+    def defined_after?: (Calls after) -> bool
+  end
+end
