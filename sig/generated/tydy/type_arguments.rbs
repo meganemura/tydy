@@ -1,0 +1,17 @@
+# Generated from lib/tydy/type_arguments.rb with RBS::Inline
+
+module Tydy
+  # Steep reads each explicit type argument separately and looks for
+  # a comma at the end of its RBS location. An outer pair of parentheses
+  # can leave the closing parenthesis there and hide the next argument.
+  module TypeArguments
+    # @rbs text: String
+    def self?.payload: (String text) -> String?
+
+    # Keep every location relative to the complete payload. Reject an
+    # unconsumed suffix even if Steep would accept the shorter list.
+    # @rbs code: String
+    # @rbs variables: Array[Symbol]
+    def self?.parse: (String code, ?Array[Symbol] variables) -> Array[RBS::Types::t]?
+  end
+end

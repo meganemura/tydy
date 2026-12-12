@@ -10,25 +10,25 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [Inline imports](rename/inline_imports.rb)
-now select the alias to expand in leading declarations.
-Independent regeneration preserved five edits. A direct
-import of a removed alias still requires a separate change.
+**What changed.** [Explicit arguments](rename/type_arguments.rb)
+revealed two changes hidden by the same nil return. An old
+annotation could select a different alias. Parenthesizing an
+expanded first argument could hide the second one from Steep.
 
-**Next action.** Check explicit type arguments in Steep's `# $`
-comments. With a root alias for Integer and a nested alias for
-String, an unchanged `pick() # $ tea` can select the other alias
-when `Lib::tea` is expanded. The method returns nil either way.
+**Next action.** Apply the same observation to `class` and
+`delete-class`. A surviving `pick() # $ Old` may silently
+switch to a root class when `Lib::Old` disappears.
 
-**Exit test.** Observe the arguments resolved by Steep on both
-sides of a real edit. Compare each position, including another
-type argument, and check the unchanged root alias. Preserve
-literal values and labels. Keep uncertain parses out of writes.
+**Exit test.** Observe every explicit argument returned by
+Steep before and after a rename. Require the intended class at
+the same positions and retain the root class where intended.
+Refuse deletion if an argument still names the removed class.
+Check qualified names, nested types and unparsed input.
 
-**Then decide.** Revisit handwritten RBS files with `use`
-directives. The resolved declarations may contain enough
-information to distinguish a safe wildcard from a dangling
-direct import.
+**Then decide.** Extend alias expansion to handwritten RBS
+with imports. Check a wildcard, overlapping directives and a
+direct import whose target would disappear. Keep signatures
+owned by generators outside the writable scope.
 
 ## Route to stronger guarantees
 

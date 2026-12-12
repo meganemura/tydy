@@ -296,7 +296,7 @@ module Tydy
         continuation = 0
         @source.tree(file).comments.each do |comment|
           loc = comment.location
-          next unless loc.start_line == continuation || loc.slice.match?(/\A#\s*(?::|@rbs|@type|\[|\|)/)
+          next unless loc.start_line == continuation || loc.slice.match?(/\A#\s*(?::|@rbs|@type|\[|\||\$)/)
           continuation = loc.end_line + 1
           next unless loc.slice.match?(names)
           refuse(file, loc.start_line, "a type comment may refer to either name", "move its type to a checked handwritten signature")
@@ -470,9 +470,11 @@ module Tydy
     # @rbs loc: RBS::Location
     # @rbs base: Integer
     # @rbs why: String
-    def replace(path, loc, base, why) #: void
+    # @rbs bare: bool
+    def replace(path, loc, base, why, bare = false) #: void
       from = base + loc.buffer.content[0, loc.start_pos].to_s.bytesize
-      edits << Rename::Edit.new(path: path, from: from, to: from + loc.source.bytesize, text: @replacement, why: why)
+      value = bare ? @replacement.delete_prefix("(").delete_suffix(")") : @replacement
+      edits << Rename::Edit.new(path: path, from: from, to: from + loc.source.bytesize, text: value, why: why)
     end
 
     # A removed alias must not remain in a direct import, even if a
@@ -512,7 +514,12 @@ module Tydy
       return if !uses.empty? && !imports
       enabled = comments.any? { _1.last.chomp == "# rbs_inline: enabled" }
       comments.each do |loc, text|
-        next unless text.match?(/\A#\s*(?::|@rbs|@type|\[)/) && text.match?(/\b#{Regexp.escape(@name.name.to_s)}\b/)
+        next unless text.match?(/\b#{Regexp.escape(@name.name.to_s)}\b/)
+        if (args = TypeArguments.payload(text))
+          application(path, loc, args)
+          next
+        end
+        next unless text.match?(/\A#\s*(?::|@rbs|@type|\[)/)
         match = text.match(/\A#(?:\s*:|\s*@rbs\s+@?\w+:|\s*@type\s+var\s+\w+:)\s*(.+)\z/m)
         unless match && @before.ruby_paths.include?(path)
           refuse(path, loc.start_line, "cannot resolve the type comment", "use a checked, single-line type annotation")
@@ -540,11 +547,38 @@ module Tydy
       end
     end
 
+    # Steep resolves # $ in its lexical context, independently of
+    # rbs-inline imports. An argument at the root needs no parentheses
+    # but nested replacements must keep the original precedence.
+    # @rbs path: String
+    # @rbs loc: Prism::Location
+    # @rbs code: String
+    def application(path, loc, code) #: void
+      args = TypeArguments.parse(code)
+      if !args || !@before.ruby_paths.include?(path) || loc.start_line_slice.byteslice(0, loc.start_column).to_s.strip.empty?
+        return refuse(path, loc.start_line, "cannot read the explicit type arguments", "write a complete # $ list after a checked call")
+      end
+      base = loc.end_offset - code.bytesize
+      start = edits.size
+      args.each do |arg|
+        uses = [] #: Array[RBS::Types::Alias]
+        collect_aliases(arg, uses)
+        uses.sort_by { _1.location&.start_pos || 0 }.each { comment_type(path, _1, base, nil, _1.equal?(arg)) }
+      end
+      return if start == edits.size
+      updated = code.b
+      edits.drop(start).reverse_each { |e| updated[(e.from - base)...(e.to - base)] = e.text.b }
+      unless TypeArguments.parse(updated.force_encoding(code.encoding))&.size == args.size
+        refuse(path, loc.start_line, "the explicit type argument list would change shape", "expand the type arguments first")
+      end
+    end
+
     # @rbs path: String
     # @rbs type: RBS::Types::Alias
     # @rbs base: Integer
     # @rbs imports: RBS::Environment::UseMap?
-    def comment_type(path, type, base, imports) #: void
+    # @rbs bare: bool
+    def comment_type(path, type, base, imports, bare = false) #: void
       return unless type.name.name == @name.name
       location = type.location or return refuse(path, 0, "the alias has no source range", "use a handwritten type")
       context = nil #: RBS::Resolver::context
@@ -566,7 +600,7 @@ module Tydy
       if location.start_line != location.end_line
         return refuse(path, @source.text(path).byteslice(0, base).to_s.count("\n") + location.start_line, "the alias spans comments", "write its qualified name on one line")
       end
-      replace(path, location, base, "comment")
+      replace(path, location, base, "comment", bare)
     end
   end
 end

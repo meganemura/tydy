@@ -44,6 +44,7 @@ bundle exec ruby verification/rename/declaration_owner.rb
 bundle exec ruby verification/rename/alias_capture.rb
 bundle exec ruby verification/rename/continuation.rb
 bundle exec ruby verification/rename/inline_imports.rb
+bundle exec ruby verification/rename/type_arguments.rb
 bundle exec ruby verification/rename/constructor_bound.rb
 bundle exec ruby verification/rename/inline_bound.rb
 bundle exec ruby verification/rename/type_variable.rb
@@ -1426,6 +1427,40 @@ Run from this directory after building the project.
 ```sh
 bundle exec ruby inline_imports.rb --emit > /tmp/TydyInlineImports.lean
 lake env lean -DwarningAsError=true /tmp/TydyInlineImports.lean
+```
+
+### Explicit Steep type arguments
+
+[type_arguments.rb](type_arguments.rb) checks three alias
+expansions on a call that always returns nil. The
+[observer](type_applications.rb) uses a targeted TracePoint
+on `Steep::AST::Node::TypeApplication#types`. It requires a
+single distinct application location and argument vector in
+each checked project. It observes what Steep 2.1.0 returned
+independently of the refactoring's parser.
+
+A stale `# $ tea, ::tea` resolves to two copies of the root
+alias after deleting the nested one. The seemingly natural
+`# $ (::String), ::tea` leaves only one argument. RBS excludes
+the closing parenthesis from the first type's location and
+Steep checks for the next comma at that location's end.
+The command emits `# $ ::String, ::tea` and reparses the entire
+list. Nested aliases still need parentheses for precedence.
+
+[TypeArguments.lean](TypeArguments.lean) checks the length and
+each position under any number of Array and optional wrappers.
+The proof assumes stable meanings for other names and a
+replacement equivalent to the removed alias. It verifies the
+observed inputs to type application. Overload selection,
+validation of bounds and inference after recovery are outside
+this model. The Ruby tests also cover unions, record keys,
+literals, Unicode and conservative refusal of unparsed suffixes.
+
+Run from this directory after building the project.
+
+```sh
+bundle exec ruby type_arguments.rb --emit > /tmp/TydyTypeArguments.lean
+lake env lean -DwarningAsError=true /tmp/TydyTypeArguments.lean
 ```
 
 ## JSON Lines

@@ -124,7 +124,8 @@ module Tydy
     # @rbs loc: RBS::Location
     # @rbs base: Integer
     # @rbs why: String
-    def replace: (String path, RBS::Location loc, Integer base, String why) -> void
+    # @rbs bare: bool
+    def replace: (String path, RBS::Location loc, Integer base, String why, ?bool bare) -> void
 
     # A removed alias must not remain in a direct import, even if a
     # later clause overrides that name. Wildcards can stay in place.
@@ -137,10 +138,19 @@ module Tydy
     # @rbs path: String
     def comments: (String path) -> void
 
+    # Steep resolves # $ in its lexical context, independently of
+    # rbs-inline imports. An argument at the root needs no parentheses
+    # but nested replacements must keep the original precedence.
+    # @rbs path: String
+    # @rbs loc: Prism::Location
+    # @rbs code: String
+    def application: (String path, Prism::Location loc, String code) -> void
+
     # @rbs path: String
     # @rbs type: RBS::Types::Alias
     # @rbs base: Integer
     # @rbs imports: RBS::Environment::UseMap?
-    def comment_type: (String path, RBS::Types::Alias type, Integer base, RBS::Environment::UseMap? imports) -> void
+    # @rbs bare: bool
+    def comment_type: (String path, RBS::Types::Alias type, Integer base, RBS::Environment::UseMap? imports, ?bool bare) -> void
   end
 end

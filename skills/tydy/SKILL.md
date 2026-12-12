@@ -648,6 +648,44 @@ Run `tydy inline-type Lib::tea --write`. The annotation becomes `# @rbs return: 
 
 Remove any direct `# @rbs use Lib::tea` before deleting the alias. If an inline import could affect a trailing `#:` assertion or `# @type var`, qualify the type in that comment first. Steep may resolve those names independently.
 
+Steep also accepts explicit type arguments after a call. In a fresh shop copy put the following code in `lib/items.rb`.
+
+```ruby
+module Lib
+  class Kept
+    def pick = nil
+    def value
+      pick() # $ tea, ::tea
+    end
+  end
+end
+```
+
+Declare the two aliases in `sig/items.rbs`.
+
+```rbs
+type tea = Integer
+module Lib
+  type tea = String
+  type menu = tea
+  class Kept
+    def pick: [A,B] () -> nil
+    def value: () -> nil
+  end
+end
+```
+
+Run `tydy inline-type Lib::tea --write`. Steep reads both arguments from `# $ ::String, ::tea`. Parenthesizing the first one would hide the second in Steep 2.1.0.
+
+```jsonl
+{"edit":{"path":"sig/items.rbs","line":4,"kind":"signature","text":"(::String)"}}
+{"edit":{"path":"lib/items.rb","line":5,"kind":"comment","text":"::String"}}
+{"edit":{"path":"sig/items.rbs","line":3,"kind":"definition","text":""}}
+{"result":{"type":"Lib::tea","edits":3,"blockers":0,"verdict":"written","proof":"checked","command":"tydy inline-type Lib::tea"}}
+```
+
+If tydy cannot parse the entire argument list, spell out each argument on the call's line. Expand references in type comments before using `rename-type`.
+
 In a copy of the shop, add `class TeaHolder` with `BASE = "Tea"` and a matching `BASE: String` declaration. Add an empty `TeaShelf` class to Ruby and RBS. Only `lib/tea_shelf.rb` begins with `# frozen_string_literal: true`. Running `tydy move-constant TeaHolder::BASE TeaShelf --write --checker steep` would turn a mutable string into a frozen one.
 
 ```jsonl

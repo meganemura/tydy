@@ -1569,3 +1569,34 @@ A class rename also needs to cover Steep's explicit type arguments.
 cases, and the current checker reported a proven write. Compare
 the parsed type arguments and their bindings in class edits using
 the same parser as the alias-expansion follow-up.
+
+## Seventieth review • 2026-12-13
+
+The [Steep observation](type_applications.rb) exposed a second
+failure mode in addition to the stale alias. For
+`pick() # $ (::String), ::tea`, Steep 2.1.0 reads one argument.
+The location of the first type ends before the closing parenthesis,
+so Steep finds no comma. The unparenthesized first argument
+preserves both positions.
+
+[Three edits](type_arguments.rb) kept all six explicit arguments
+under their intended interpretations. A stale Ruby file changed
+one or both argument meanings in every case. The [proof](TypeArguments.lean)
+also rejects the one-argument observation. It assumes stable
+interpretations of other names, and handles nested Array and
+optional types. It does not establish that a type argument meets
+its bound or that a checker chooses a particular overload.
+
+The shared parser requires a complete list, using the same RBS
+type boundaries as Steep. The editor keeps parentheses around
+nested replacements and checks the new list's length. An alias
+rename that would leave a reference in a type comment now stops.
+The Ruby tests include an inline wildcard that Steep does not
+apply to the explicit arguments, and check a union, a record
+key, a symbol, a non-ASCII string and incomplete lists.
+
+Next, use the same parser and observation for class renames
+and deletions. After that, revisit the refusal to expand aliases
+in handwritten RBS with imports. A wildcard can leave enough
+information in the resolved type tree while a direct import
+could still point to a removed declaration.
