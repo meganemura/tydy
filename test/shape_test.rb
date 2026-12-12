@@ -183,12 +183,35 @@ class ShapeTest < Minitest::Test
     assert_includes file("lib/shop.rb"), "rounded = (subtotal * (100 + tax) / 100).round(-1)"
   end
 
-def test_puts_no_parentheses_around_a_whole_argument
-  status, lines, = tydy("inline-local", "lib/shop.rb:307", "--write")
+  def test_names_a_literal_as_a_constant_of_its_class
+    status, lines, = tydy("extract-constant", "lib/shop.rb:307", "1", "EXTRA", "--write")
 
-  assert_equal 0, status, lines.inspect
-  assert_includes file("lib/shop.rb"), "    format(\"%d kg\", weights.sum + 1)\n"
-end
+    assert_equal 0, status, lines.inspect
+    assert_includes file("lib/shop.rb"), "class Scale\n  EXTRA = 1\n\n  def load_of(weights)\n    total = weights.sum + EXTRA\n"
+    assert_includes file("sig/shop.rbs"), "class Scale\n  EXTRA: Integer\n"
+  end
+
+  def test_refuses_to_name_a_string_of_a_file_that_does_not_freeze_its_literals
+    status, lines, = tydy("extract-constant", "lib/shop.rb:308", "\"%d kg\"", "UNIT")
+
+    assert_equal 1, status
+    assert_equal ["lib/shop.rb does not freeze its string literals, so each read of the literal is another string"], kind(lines, "blocker").map { _1["reason"] }
+  end
+
+  def test_refuses_a_constant_name_that_is_taken
+    status, lines, = tydy("extract-constant", "lib/shop.rb:307", "1", "STANDARD")
+
+    assert_equal 1, status
+    assert_equal ["STANDARD is a constant already"], kind(lines, "blocker").map { _1["reason"] }
+    assert_empty kind(lines, "edit")
+  end
+
+  def test_puts_no_parentheses_around_a_whole_argument
+    status, lines, = tydy("inline-local", "lib/shop.rb:307", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file("lib/shop.rb"), "    format(\"%d kg\", weights.sum + 1)\n"
+  end
 
   def test_refuses_to_inline_a_value_that_runs_code_where_it_is_read_more_than_once
     status, lines, = tydy("inline-local", "lib/shop.rb:94")

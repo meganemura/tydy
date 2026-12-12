@@ -84,15 +84,15 @@ module Tydy
         case node
         when Prism::CallNode
           clash = true if node.receiver.nil? && node.name.to_s == @to
-          return !refuse(@def_path, line, "the body calls #{node.name}, which reads the locals") if node.receiver.nil? && %i[binding local_variables].include?(node.name)
+          return !!refuse(@def_path, line, "the body calls #{node.name}, which reads the locals") if node.receiver.nil? && %i[binding local_variables].include?(node.name)
         when Prism::ForwardingSuperNode
-          return !refuse(@def_path, line, "a bare super passes #{@from} on by position and keyword") if @keyword
+          return !!refuse(@def_path, line, "a bare super passes #{@from} on by position and keyword") if @keyword
         else
           clash = true if local(node)&.first.to_s == @to || param_name(node).to_s == @to
         end
         node.compact_child_nodes.each { stack << _1 }
       end
-      clash ? !refuse(@def_path, line, "#{@to} is already a local, a parameter, or a call in #{target}", "choose another name") : true
+      clash ? !!refuse(@def_path, line, "#{@to} is already a local, a parameter, or a call in #{target}", "choose another name") : true
     end
 
     def body_reads #: void

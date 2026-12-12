@@ -100,9 +100,9 @@ module Tydy
     # A method of that name on the class, an ancestor, or a subclass would
     # be hidden or would hide the reader.
     def reader_free? #: bool
-      return !refuse("", 0, "#{@owner} answers #{reader} already", "rename that method first") if @hierarchy.answers?(@owner, :instance, reader)
+      return !!refuse("", 0, "#{@owner} answers #{reader} already", "rename that method first") if @hierarchy.answers?(@owner, :instance, reader)
       clash = @hierarchy.below(@owner).find { @hierarchy.declares_itself?(_1, Target.parse("#{_1}##{reader}")) }
-      clash ? !refuse("", 0, "#{clash} declares #{reader}, which would override the reader") : true
+      clash ? !!refuse("", 0, "#{clash} declares #{reader}, which would override the reader") : true
     end
 
     # A read in an instance method becomes a call of the reader, unless a

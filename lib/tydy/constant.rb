@@ -110,7 +110,7 @@ module Tydy
       taken = @env.constant_decls.keys.any? { _1.name.to_s == @new } || @env.class_decls.keys.any? { _1.name.to_s == @new }
       taken ||= @read.any? { @source.text(_1).match?(/\b#{Regexp.escape(@new)}\b/) }
       return true unless taken
-      !refuse("", 0, "#{@new} is a constant already", "choose another name")
+      !!refuse("", 0, "#{@new} is a constant already", "choose another name")
     end
 
     # @rbs entry: untyped

@@ -1,0 +1,66 @@
+# Generated from lib/tydy/extract_constant.rb with RBS::Inline
+
+module Tydy
+  # A literal on one line given a name in its class: `NAME = literal` goes
+  # at the top of the class body, its type goes in the class's RBS, and the
+  # literal becomes NAME. A constant is one object, so a string is
+  # extracted only from a file that freezes its string literals, where the
+  # literal was one object already. The new name must name nothing the
+  # project or its libraries declare, so no reference that resolves today
+  # resolves to the new constant.
+  class ExtractConstant < Constant
+    # The literals whose value is the same wherever they are read, with
+    # the class RBS names them by.
+    TYPES: Hash[Class, String]
+
+    # Calls in a method body that name a method or an instance variable by
+    # a symbol, which the type checker and rbs-inline read as a literal.
+    NAMING: Array[Symbol]
+
+    @path: String
+
+    @line: Integer
+
+    @text: String
+
+    @owner: RBS::TypeName?
+
+    # @rbs calls: Calls
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs text: String
+    # @rbs new: String
+    def initialize: (Calls calls, Source source, Hierarchy hierarchy, path: String, line: Integer, text: String, new: String) -> void
+
+    def target: () -> String
+
+    private
+
+    def plan: () -> void
+
+    # The one literal on the line whose text is the given text, the class
+    # body it is in, and that class as RBS names it.
+    def literal: () -> [ Prism::Node, Prism::ClassNode | Prism::ModuleNode, RBS::TypeName ]?
+
+    # A literal written with its own quotes or colon: the words of `%w[]`
+    # and the key of `key:` are not.
+    # @rbs node: Prism::Node
+    def opened?: (Prism::Node node) -> bool
+
+    def frozen?: () -> bool
+
+    # `NAME = literal` on the line after the class's header, with a blank
+    # line after it, and its `#:` type in an rbs-inline file.
+    # @rbs klass: Prism::ClassNode | Prism::ModuleNode
+    # @rbs type: String
+    def assignment: (Prism::ClassNode | Prism::ModuleNode klass, String type) -> bool
+
+    # `NAME: Type` on the line after the header of the class's declaration
+    # in the project's RBS.
+    # @rbs owner: RBS::TypeName
+    # @rbs type: String
+    def declaration: (RBS::TypeName owner, String type) -> bool
+  end
+end

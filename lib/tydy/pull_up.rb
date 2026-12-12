@@ -93,20 +93,20 @@ module Tydy
         case node
         when Prism::SuperNode, Prism::ForwardingSuperNode
           if super_moves?
-            return !refuse(@def_path, node.location.start_line, "super would start from #{@to}'s superclass", "pull up by hand")
+            return !!refuse(@def_path, node.location.start_line, "super would start from #{@to}'s superclass", "pull up by hand")
           end
         when Prism::ConstantReadNode
           a = resolver.resolve(node.name, context: here)&.name
           b = resolver.resolve(node.name, context: there)&.name
           unless a && a == b
-            return !refuse(@def_path, node.location.start_line, "#{node.slice} may name another constant from #{@to}", "write it as #{a || '::...'}")
+            return !!refuse(@def_path, node.location.start_line, "#{node.slice} may name another constant from #{@to}", "write it as #{a || '::...'}")
           end
         end
         node&.compact_child_nodes&.each { stack << _1 }
       end
       true
     rescue RBS::BaseError
-      !refuse(@def_path, 0, "the RBS cannot resolve a constant in the body")
+      !!refuse(@def_path, 0, "the RBS cannot resolve a constant in the body")
     end
 
     # The nesting a class's own body has when it is written as nested

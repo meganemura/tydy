@@ -37,6 +37,7 @@ module Tydy
         tydy encapsulate CLASS @NAME [options] read an instance variable through a private reader in the class's methods
         tydy class OLD NEW [--move-file] [options] rename a class or a module, its RBS types, and with --move-file its files
         tydy inline-constant CONSTANT [options] put a constant's literal value in place of every reference, and remove it
+        tydy extract-constant FILE:LINE TEXT NAME [options] name a literal as a constant of its class
         tydy block FILE:LINE NAME [options] write &:NAME on that line out as { _1.NAME }, when the method yields one value
         tydy annotate METHOD [options]      write the return type Steep infers where the signature says untyped
 
@@ -82,6 +83,7 @@ module Tydy
       when "annotate" then annotate(args, options)
       when "block" then block(args, options)
       when "inline-constant" then inline_constant(args, options)
+      when "extract-constant" then extract_constant(args, options)
       when "constant" then constant(args, options)
       when "class" then rename_class(args, options)
       when "inline-local" then inline_local(args, options)
@@ -319,16 +321,31 @@ module Tydy
 
 # @rbs args: Array[String]
 # @rbs options: Hash[Symbol, untyped]
-def inline_constant(args, options) #: Integer
-  raise ArgumentError, "inline-constant takes CONSTANT" unless args.size == 1
-  root = options[:root].to_s
-  before_calls = load_calls(options)
-  plan = InlineConstant.new(before_calls, Source.new(root, before_calls.ruby_paths), Hierarchy.load(before_calls, root), old: args.fetch(0))
-  plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
-  plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
-  result = { constant: plan.target, edits: plan.edits.size, blockers: plan.blockers.size } #: Hash[Symbol, untyped]
-  written(plan, result, before_calls, options, ["tydy", "inline-constant", *args].join(" "))
-end
+    def inline_constant(args, options) #: Integer
+      raise ArgumentError, "inline-constant takes CONSTANT" unless args.size == 1
+      root = options[:root].to_s
+      before_calls = load_calls(options)
+      plan = InlineConstant.new(before_calls, Source.new(root, before_calls.ruby_paths), Hierarchy.load(before_calls, root), old: args.fetch(0))
+      plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
+      plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
+      result = { constant: plan.target, edits: plan.edits.size, blockers: plan.blockers.size } #: Hash[Symbol, untyped]
+      written(plan, result, before_calls, options, ["tydy", "inline-constant", *args].join(" "))
+    end
+
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def extract_constant(args, options) #: Integer
+      raise ArgumentError, "extract-constant takes FILE:LINE, TEXT, and NAME" unless args.size == 3
+      match = args.fetch(0).match(/\A(.+):(\d+)\z/) or raise ArgumentError, "the place is FILE:LINE, not #{args[0]}"
+      root = options[:root].to_s
+      before_calls = load_calls(options)
+      plan = ExtractConstant.new(before_calls, Source.new(root, before_calls.ruby_paths), Hierarchy.load(before_calls, root),
+                                 path: match[1].to_s, line: match[2].to_i, text: args.fetch(1), new: args.fetch(2))
+      plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
+      plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
+      result = { constant: plan.target, at: args.fetch(0), edits: plan.edits.size, blockers: plan.blockers.size } #: Hash[Symbol, untyped]
+      written(plan, result, before_calls, options, ["tydy", "extract-constant", *args].map { quoted(_1) }.join(" "))
+    end
 
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]

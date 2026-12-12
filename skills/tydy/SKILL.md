@@ -27,6 +27,7 @@ Your job is to choose the step, read what blocks it, fix the types, and run it a
 | A constant whose name says how, not what | `tydy constant OLD NEW` |
 | A class or a module whose name is not the domain's word | `tydy class OLD NEW --move-file` |
 | A constant that names a literal no reader needs a name for | `tydy inline-constant CONSTANT` |
+| A number or a string whose meaning a reader has to guess (`weights.sum + 1`) | `tydy extract-constant FILE:LINE TEXT NAME` |
 | A local that only names a value once, read on the next line | `tydy inline-local FILE:LINE` |
 | An expression a reader has to work out (`items.sum(&:price) * (100 + tax) / 100`) | `tydy extract-local FILE:LINE TEXT NAME` |
 | A method every subclass needs, written in one of them | `tydy pull-up METHOD` |
@@ -120,6 +121,21 @@ tydy inline-constant Rate::STANDARD --write
 {"edit":{"path":"sig/shop.rbs","line":82,"kind":"signature","text":""}}
 {"result":{"constant":"::Rate::STANDARD","edits":4,"blockers":0,"verdict":"written","proof":"checked","command":"tydy inline-constant Rate::STANDARD"}}
 ```
+
+A number that a name would explain:
+
+```sh
+tydy extract-constant lib/shop.rb:307 1 EXTRA --write
+```
+
+```json
+{"edit":{"path":"lib/shop.rb","line":306,"kind":"def","text":"  EXTRA = 1\n\n"}}
+{"edit":{"path":"sig/shop.rbs","line":150,"kind":"signature","text":"  EXTRA: Integer\n"}}
+{"edit":{"path":"lib/shop.rb","line":307,"kind":"reference","text":"EXTRA"}}
+{"result":{"constant":"::Scale::EXTRA","at":"lib/shop.rb:307","edits":3,"blockers":0,"verdict":"written","proof":"checked","command":"tydy extract-constant lib/shop.rb:307 1 EXTRA"}}
+```
+
+In a project that writes signatures with rbs-inline, run rbs-inline after it.
 
 A class in a file of its name:
 

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `tydy extract-constant FILE:LINE TEXT NAME` names a literal as a constant of its class, with its type in the class's RBS. A symbol that names a method or a member, and a string of a file that does not freeze its string literals, refuse it. It is checked like a constant.
+- A refusal of a constant's new name, a reader name, a parameter name, a pull-up body, or a reorder no longer goes on to list edits after the blocker.
 - `tydy extract` ends the new method with the value of its last line when that line only sets the one local the caller reads, instead of setting a local the new method never reads.
 - `tydy inline-local` puts no parentheses around a value that becomes a whole argument of a call with parentheses, or a keyword's value there: `rank((scores.where(...)), 3)` is now `rank(scores.where(...), 3)`. `a and b` and `not a` keep them.
 - `tydy class` renames the class where it is the namespace of a longer name in the RBS (`class ::Round::Spread`, `-> Round::Spread`), and `--move-file` moves the folders beside the file that hold the nested classes, with the `require`s that name them. Before, the signatures stopped loading and the write was put back.

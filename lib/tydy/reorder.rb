@@ -78,10 +78,10 @@ module Tydy
       busy = args.reject { |arg| PLAIN.any? { arg.is_a?(_1) } }
       return true if busy.empty?
       if busy.size > 1
-        return !refuse(path, line, "#{busy.size} arguments run code, and their order may matter", "set them to local variables first")
+        return !!refuse(path, line, "#{busy.size} arguments run code, and their order may matter", "set them to local variables first")
       end
       if args.any? { _1.is_a?(Prism::InstanceVariableReadNode) } || sets_local?(busy.fetch(0))
-        return !refuse(path, line, "an argument runs code that may change what another argument reads", "set it to a local variable first")
+        return !!refuse(path, line, "an argument runs code that may change what another argument reads", "set it to a local variable first")
       end
       true
     end
