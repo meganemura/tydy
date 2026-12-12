@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- The gem ships an RBS manifest so `rbs -r tydy validate` can resolve the RBS, Logger and Prism types without the checkout.
 - The tydy skill now groups commands by task and links to six guides with examples of successful writes, refusals and rollbacks. Copy the whole skill directory when updating.
 - The Steep checker now validates RBS files too. A new signature diagnostic restores the files even when every Ruby file still has a typing.
 - `pull-up` refuses to expose public methods on sibling Rails controllers. Keep the action where it is and share a private helper.
