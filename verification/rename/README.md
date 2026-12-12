@@ -2545,6 +2545,25 @@ lake build Rbs.EditTransport
 lake env lean -DwarningAsError=true /tmp/TydyLocalLines.lean
 ```
 
+[local_line_transport.rb](local_line_transport.rb) compares two
+inlinings of a frozen multiline string used twice. Both edits
+preserve the total number of lines. One keeps every observed
+`__LINE__`. The other shifts a line observation between the two
+reads and is refused.
+
+Run this from the Tydy root to emit the observed edit sequence.
+
+```sh
+bundle exec ruby verification/rename/local_line_transport.rb --emit-lean > /tmp/TydyLocalLineTransport.lean
+```
+
+From a Lean project that has built `Rbs.EditTransport`, check the
+proof with the following command.
+
+```sh
+lake env lean -DwarningAsError=true /tmp/TydyLocalLineTransport.lean
+```
+
 [extract_type_assertion.rb](extract_type_assertion.rb) compares
 the array type and the assertion's subject before and after the
 real `extract-local` edit. The old shape moved the assertion to a

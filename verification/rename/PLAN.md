@@ -2115,3 +2115,22 @@ these explicit calls across project files.
 Next match each untouched `__LINE__` to its corresponding
 offset after the edit. Two line changes can cancel at one
 observation and still change another between them.
+
+## Transporting each source-line observation
+
+The [line transport replay](local_line_transport.rb) checks two
+inlinings. Removing the two-line assignment and copying its
+frozen string twice keeps the total number of lines in both
+cases. Inlining is allowed when the lines at all surviving
+`__LINE__` tokens agree. A token between the two reads still
+moves, so the corresponding control is refused.
+
+The editor follows the unchanged token through each replacement
+and compares its line in the parsed preview. It still refuses to
+move the observation itself. The optional Lean replay derives the
+line comparison from the independently measured replacement
+bytes. Explicit project position queries stay guarded separately.
+
+Next check the assignments from a declaration-position observation
+to its method or constant before deciding whether an edit can
+keep that observed position.

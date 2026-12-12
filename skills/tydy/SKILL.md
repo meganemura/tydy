@@ -280,6 +280,12 @@ The command refuses before writing the shifted lines.
 {"result":{"local":"saved","at":"lib/tray.rb:6","edits":0,"blockers":1,"verdict":"refused"}}
 ```
 
+A line break added at one edit can cancel a line break removed at
+another. Before writing, tydy follows each unchanged `__LINE__`
+into the proposed file and checks its line there. An observation
+between the edits can still move even when the total line count
+stays the same.
+
 An unrelated later declaration can also move. In a copy where
 `method(:marker).source_location` reads its definition line, running
 `tydy extract-local lib/tray.rb:4 1 saved --write --checker steep`

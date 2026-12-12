@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Local extraction and inlining check the line of each unchanged `__LINE__` in the proposed source. They can accept edits whose line shifts cancel at every observation.
+
 - Local extraction and inlining also check explicit `source_location` and `const_source_location` queries before shifting a declaration.
 
 - `extract-local` and `inline-local` refuse edits that could change a later `__LINE__` or a project stack observer.

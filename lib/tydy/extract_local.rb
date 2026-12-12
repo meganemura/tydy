@@ -50,7 +50,7 @@ module Tydy
       line_start = (text.byteslice(0, start).to_s.rindex("\n") || -1) + 1
       indent = text.byteslice(line_start, start - line_start).to_s
       return refuse("the statement shares its line with other code", "put it on a line of its own") unless indent.strip.empty?
-      if (hazard = line_observation(statement.location.start_offset))
+      if (hazard = line_observation)
         return refuse(hazard, "keep the source line positions unchanged")
       end
       annotation = type_argument_to_move(node, statement, scope)
@@ -76,6 +76,7 @@ module Tydy
       end
       edit(line_start, line_start, assignment, "assignment")
       edit(node.location.start_offset, finish, @new, "read")
+      check_source_lines
     end
 
     # Steep attaches a type argument to the selector's line. A direct

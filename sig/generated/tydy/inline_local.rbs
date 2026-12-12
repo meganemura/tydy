@@ -45,11 +45,26 @@ module Tydy
 
     def plan: () -> void
 
-    # A line insertion or removal can change a later __LINE__ in this
-    # file. A stack or declaration query can observe shifted lines
-    # even when the query appears in a different project file.
-    # @rbs start_offset: Integer
-    def line_observation: (Integer start_offset) -> String?
+    # A stack or declaration query in another project file can read moved lines.
+    def line_observation: () -> String?
+
+    def ordered_edits: () -> Array[Rename::Edit]
+
+    # @rbs text: String
+    # @rbs ordered: Array[Rename::Edit]
+    def edited: (String text, Array[Rename::Edit] ordered) -> String
+
+    # @rbs root: Prism::Node
+    def source_lines: (Prism::Node root) -> Array[Prism::Location]
+
+    # Apply the edits in write order. An unchanged token in a suffix
+    # moves by the replacement's byte difference. A token crossing the
+    # edited interval needs a separate argument about what was copied.
+    # @rbs loc: Prism::Location
+    # @rbs ordered: Array[Rename::Edit]
+    def transport_line: (Prism::Location loc, Array[Rename::Edit] ordered) -> Integer?
+
+    def check_source_lines: () -> void
 
     # The assignment that is the one statement on the line, with its list of
     # statements and the scope (def, block, or file) whose local it sets.

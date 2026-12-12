@@ -57,9 +57,7 @@ module Tydy
     def write #: Hash[String, String]
       full = File.join(@source.root, @path)
       text = File.binread(full)
-      out = text.dup
-      edits.sort_by { [-_1.from, -_1.to] }.each { |e| out[e.from...e.to] = e.text.b }
-      File.binwrite(full, out)
+      File.binwrite(full, edited(text, ordered_edits))
       { @path => text }
     end
 
@@ -90,7 +88,7 @@ module Tydy
       if reads.any? { skipped_by_nil?(statements, _1, value) }
         return refuse("&. may skip the value of #{@name} when the receiver is nil", "keep the assignment before the call")
       end
-      if (hazard = line_observation(write_node.location.start_offset))
+      if (hazard = line_observation)
         return refuse(hazard, "keep the source line positions unchanged")
       end
       if inert?(value, scope)
@@ -128,18 +126,11 @@ module Tydy
         replace(read, value, suffix: suffix)
       end
       remove(write_node, through: annotation&.end_offset)
+      check_source_lines
     end
 
-    # A line insertion or removal can change a later __LINE__ in this
-    # file. A stack or declaration query can observe shifted lines
-    # even when the query appears in a different project file.
-    # @rbs start_offset: Integer
-    def line_observation(start_offset) #: String?
-      line = @source.tree(@path).value.breadth_first_search do |node|
-        node.is_a?(Prism::SourceLineNode) && node.location.start_offset >= start_offset
-      end
-      return "__LINE__ could change when source lines move" if line
-
+    # A stack or declaration query in another project file can read moved lines.
+    def line_observation #: String?
       @source.ruby_paths.each do |path|
         text = @source.text(path)
         next unless LOCATION_QUERIES.any? { text.include?(_1.to_s) }
@@ -151,6 +142,61 @@ module Tydy
         end
       end
       nil
+    end
+
+    def ordered_edits #: Array[Rename::Edit]
+      edits.sort_by { [-_1.from, -_1.to] }
+    end
+
+    # @rbs text: String
+    # @rbs ordered: Array[Rename::Edit]
+    def edited(text, ordered) #: String
+      out = text.b
+      ordered.each { |edit| out[edit.from...edit.to] = edit.text.b }
+      out
+    end
+
+    # @rbs root: Prism::Node
+    def source_lines(root) #: Array[Prism::Location]
+      lines = [] #: Array[Prism::Location]
+      nodes = [root] #: Array[Prism::Node]
+      while (node = nodes.pop)
+        lines << node.location if node.is_a?(Prism::SourceLineNode)
+        nodes.concat(node.compact_child_nodes)
+      end
+      lines
+    end
+
+    # Apply the edits in write order. An unchanged token in a suffix
+    # moves by the replacement's byte difference. A token crossing the
+    # edited interval needs a separate argument about what was copied.
+    # @rbs loc: Prism::Location
+    # @rbs ordered: Array[Rename::Edit]
+    def transport_line(loc, ordered) #: Integer?
+      offset = loc.start_offset
+      ordered.each do |edit|
+        if edit.to <= offset
+          offset += edit.text.bytesize - (edit.to - edit.from)
+        elsif edit.from < offset + loc.length
+          return
+        end
+      end
+      offset
+    end
+
+    def check_source_lines #: void
+      return unless ok?
+      before = source_lines(@source.tree(@path).value)
+      return if before.empty?
+      ordered = ordered_edits
+      candidate = Prism.parse(edited(@source.text(@path), ordered), filepath: @path)
+      after = source_lines(candidate.value).to_h { [_1.start_offset, _1.start_line] }
+      if candidate.success? && before.size == after.size &&
+          before.all? { |loc| (offset = transport_line(loc, ordered)) && after[offset] == loc.start_line }
+        return
+      end
+      edits.clear
+      refuse("__LINE__ could change when source lines move", "keep the source line positions unchanged")
     end
 
     # The assignment that is the one statement on the line, with its list of

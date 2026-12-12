@@ -11,9 +11,11 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 ## Current decision
 
 **What changed.** The [line replay](rename/line_sensitive_local.rb)
-checks three changed CRuby line observations against the source
-bytes. The editor refuses source shifts that could be seen by
-a later `__LINE__` or an explicit project stack query.
+checks five changed CRuby line observations against the source
+bytes. The [line transport replay](rename/local_line_transport.rb)
+checks that each unchanged `__LINE__` token keeps its line. Equal
+total newline counts can hide a changed observation between edits.
+Explicit project stack or declaration queries still block local edits.
 
 The [assertion replay](rename/extract_type_assertion.rb) now covers
 both directions. It compares the array's type and the assertion
@@ -21,16 +23,14 @@ target in the original source, the generated assignment, and the
 restored source. A comment on a local read and a CRLF attachment
 that cannot be verified stop the edit.
 
-**Next action.** Identify the source line of each moved and
-retained observation. Compare project stack queries that actually
-reach shifted calls with an unrelated query in an independent
-method. Include `Method#source_location`. Extracting the unrelated
-`use(1)` moved a later method declaration from line 7 to line 8,
-and its reported location changed with no Steep diagnostic.
+**Next action.** Identify which calls or declarations an explicit
+location query can observe. Start with `Method#source_location`
+and a direct method reference.
 
-**Exit test.** Keep the earlier `__LINE__` control and distinguish
-direct, cross-file, and externally supplied stack observations.
-State the project inventory and call identity assumptions.
+**Exit test.** A query for an unchanged declaration should keep its
+observed line. A query whose declaration moves should block the
+edit. Compare the positions with CRuby and state how the
+queried method was identified.
 
 **Then decide.** Use the line and attachment observations to
 extend the supported syntax without weakening either check.
