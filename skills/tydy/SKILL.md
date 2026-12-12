@@ -851,6 +851,17 @@ In a CRLF copy with `pick() # $ tea` on line 4 of `lib/ticket.rb`,
 {"result":{"type":"Lib::tea","edits":1,"blockers":1,"verdict":"refused"}}
 ```
 
+An explicit type argument can name an alias inside a class reopened
+through a module alias. In a copy with `class Names::Kept` and the
+RBS directive `module Names = Lib`, run
+`tydy inline-type Lib::Kept::tea --write`.
+
+```jsonl
+{"edit":{"path":"lib/items.rb","line":8,"kind":"comment","text":"::Symbol"}}
+{"edit":{"path":"sig/items.rbs","line":4,"kind":"definition","text":""}}
+{"result":{"type":"Lib::Kept::tea","edits":2,"blockers":0,"verdict":"written","proof":"checked","command":"tydy inline-type Lib::Kept::tea"}}
+```
+
 With a parenthesized call, `tydy block FILE:LINE NAME` can keep
 a comment before the symbol argument. A comment inside the
 symbol argument needs its own line outside that argument. A

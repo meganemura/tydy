@@ -1972,3 +1972,18 @@ evidence that the comment can move with its call.
 
 Next try the inverse of the checked extraction for one positional
 argument, including the declaration factory refusal.
+
+## Explicit type arguments in a reopened class through an alias
+
+Steep attached and resolved the comment in `class Names::Kept` under
+`Outer` to `::Lib::Kept::tea`. The editor passed the unnormalized
+`::Outer::Names::Kept` context to the RBS resolver and raised before
+writing. Looking up the qualified path from its surrounding context
+preserves the canonical owner. An ordinary bare declaration still names
+a child of its enclosing declaration.
+
+The actual edit replaces the reference with `::Symbol` and both Ruby
+files return `nil`. The unchanged-comment control resolves elsewhere
+after the alias is removed. The Lean replay distinguishes that stale
+type argument. Next, compare the resolved arguments on both sides of
+a rewrite, in addition to checking the Steep attachment coordinates.

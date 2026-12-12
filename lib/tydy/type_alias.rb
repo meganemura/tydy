@@ -780,9 +780,16 @@ module Tydy
       while (inner = node.compact_child_nodes.find { _1.location.start_offset <= offset && offset < _1.location.end_offset })
         node = inner
         if node.is_a?(Prism::ClassNode) || node.is_a?(Prism::ModuleNode)
-          outer = context ? context[1].to_s : ""
-          owner = node.constant_path.slice
-          context = [context, RBS::TypeName.parse(owner.start_with?("::") ? owner : "#{outer}::#{owner}")]
+          owner = RBS::TypeName.parse(node.constant_path.slice)
+          # A bare declaration names a child of its lexical owner. A
+          # qualified path can resolve through a module or class alias.
+          if context && !owner.absolute? && owner.namespace.empty?
+            outer = context[1]
+            owner = RBS::TypeName.new(namespace: outer.to_namespace, name: owner.name) if outer
+            context = [context, (outer && @resolver.resolve_namespace(owner, context: nil)) || false]
+          else
+            context = [context, @resolver.resolve_namespace(owner, context: context) || false]
+          end
         end
       end
       context

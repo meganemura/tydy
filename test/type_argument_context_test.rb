@@ -65,6 +65,32 @@ class TypeArgumentContextTest < Minitest::Test
     assert_equal source.sub("# $ tea", "# $ ::String"), File.binread(path)
   end
 
+  def test_resolves_the_owner_of_a_call_through_a_module_alias
+    source = <<~RUBY
+      module Lib
+      end
+      Names = Lib
+      module Outer
+        class Names::Kept
+          def pick = nil
+          def value
+            pick() # $ tea
+          end
+        end
+      end
+    RUBY
+    signature = SIGNATURE.sub("  class Kept\n", "  class Kept\n    type tea = Symbol\n") +
+      "module Names = Lib\nmodule Outer\n  type tea = Float\nend\n"
+    File.write(File.join(@copy, "lib/items.rb"), source)
+    File.write(File.join(@copy, "sig/items.rbs"), signature)
+
+    status, rows, = tydy("inline-type", "Lib::Kept::tea", "--write")
+
+    assert_equal 0, status, rows.inspect
+    assert_equal source.sub("# $ tea", "# $ ::Symbol"), file("lib/items.rb")
+    assert_includes file("sig/items.rbs"), "type menu = tea"
+  end
+
   def test_skips_a_comment_without_a_call_selector
     source = <<~RUBY
       module Lib

@@ -2508,6 +2508,12 @@ can point to different text after a CRLF. The editor refuses
 possible explicit argument references past that boundary.
 The LF and mixed-ending controls compare the resulting bytes.
 
+[type_argument_owner_alias.rb](type_argument_owner_alias.rb) exercises
+a reopened class named through a module alias. It checks that the
+explicit argument resolves to the canonical alias before the edit and
+to its expansion afterward. Leaving the comment unchanged after
+removing the alias produces a different resolution.
+
 [type_argument_factory.rb](type_argument_factory.rb) verifies seven
 factory layouts. Steep's standalone parser supplies the attachment
 sites and its type checker supplies the argument types. The alias

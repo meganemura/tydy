@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `inline-type` resolves explicit type arguments in classes reopened through a module alias.
+
 - `inline-local` refuses a substitution that could attach a detached Steep type argument or move an attached argument away from its call.
 
 - `inline-type` follows the explicit type arguments Steep attaches in checked Ruby files. It verifies their call sites after the edit.
