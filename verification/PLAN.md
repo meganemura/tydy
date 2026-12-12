@@ -10,26 +10,27 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** The [file verifier](rename/check_split.rb) checks a
-proposed split without executing supplied Ruby. It accepted the real
-catalog edit and an independent class. When the binding comparison
-fails, a second Lean proof distinguishes a counterexample from a tool
-failure. Only a narrow fragment has been exercised.
+**What changed.** The [survey](rename/survey.rb) found repeated
+direct assignments in four of 739 library methods. All four still
+exceed the expression grammar even if file restrictions are relaxed.
+The shop has another supported body, PriceTag#print_label. Its local
+is assigned once and used immediately. The real planner can inline
+that local once its type assertion is removed.
 
-**Next action.** Measure coverage on actual repository code. Identify
-methods with repeated local assignments, then classify the first
-unsupported assumption for each candidate. Keep the scan read-only.
-Separate the enclosing file restrictions from the expression grammar
-and from the evidence required by a real split.
+**Next action.** Validate a real drop-assertion followed by inline-local
+on PriceTag. Prove that a chain evaluated into a fresh local and then
+immediately consumed has the same outcome as the concatenated chain.
+Keep the proof about the runtime program separate from Steep's type
+check and ensure the assertion deletion is the only preliminary edit.
 
-**Exit test.** Produce repeatable counts for the library and the shop.
-Cross-check the catalog method against the disk verifier. Report at
-least one concrete missed method and the exact missing evidence.
-Rerun existing checks before proposing a wider fragment.
+**Exit test.** Produce a replayable proof for the two real edits.
+Observe order, state and an exceptional call independently in CRuby.
+A swapped strip and upcase can return the same string. That edit must
+fail even when the strings coincide. Retain all split checks.
 
-**Then decide.** Choose the smallest extension that admits a real
-candidate. If the first barrier hides a deeper unsupported construct,
-measure that second barrier before changing the validator.
+**Then decide.** Evaluate how many real methods match the immediate-use
+rule. Before broadening to opaque expressions, identify which evidence
+could safely establish order, nonlocal exits and scope independence.
 
 ## Route to stronger guarantees
 

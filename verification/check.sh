@@ -19,3 +19,5 @@ echo "Checking ProductCode#describe"
 ruby -S bundle exec ruby verification/rename/catalog.rb
 echo "Checking supplied source pairs"
 ruby -S bundle exec ruby verification/rename/split_files.rb
+echo "Surveying local assignments"
+ruby -S bundle exec ruby verification/rename/survey.rb

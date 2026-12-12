@@ -258,3 +258,32 @@ The file reader now checks comment syntax in addition to the parser flag.
 The extraction boundary still needs evidence from real source files.
 Measure the candidate methods and rejection reasons before broadening
 the fragment. Keep acquisition of evidence separate from proof replay.
+
+## Seventeenth review • 2026-12-12
+
+A read-only [survey](survey.rb) counted direct simple assignments at
+revision `26629e9`. A method counts once if any local has two or more
+writes in the method-level statement list.
+
+| Source | Files | Methods | With writes | Repeated local | Bodies supported among those with writes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Library | 59 | 739 | 378 | 4 | 0 |
+| Shop | 15 | 117 | 6 | 2 | 2 |
+
+Five names repeat in four library methods. The file restriction on
+magic comments masks deeper limitations. DeleteClass#cut contains a
+loop, Extract#plan_edits and Move#plan_def exceed the statement bound,
+and InlineConstant#remove_statement needs instance state, an implicit
+receiver, a ternary expression and a block. A read-only
+`tydy split-local lib/tydy/inline_constant.rb:101 line_end` preview
+reported three possible edits. Removing the header restriction alone
+would still leave this split unsupported. Treating arbitrary Ruby as an
+opaque call would need an account of free variables, escaping closures,
+effects, nonlocal exits and observation of caller locals.
+
+Both supported shop bodies have simple assignments. ProductCode#describe
+is covered by the disk verifier. PriceTag#print_label has one assignment
+and an immediate read. A direct inline is refused because of its type
+assertion. On a temporary copy, drop-assertion and then inline-local both
+wrote checked edits. This provides a second use of the expression model
+without treating blocks or unknown expressions as opaque calls.

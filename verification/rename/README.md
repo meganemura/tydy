@@ -568,3 +568,19 @@ programs remain trusted Ruby steps.
 `Label#trim` example and replays both proofs. It tests long names, stale
 reads, edits outside the target, missing signatures and inert Ruby code.
 The trusted CRuby probes in other experiments only run on their fixtures.
+
+## Measuring candidate coverage
+
+Run `bundle exec ruby verification/rename/survey.rb` from the repository
+root. This read-only scan counts Prism method definitions and those with
+a simple assignment directly in the method's statement list. A repeated
+local has at least two such writes. Assignments inside loops, blocks or
+conditional branches do not contribute to this count.
+
+For each method with a repeated local, the report shows the first file
+or signature restriction encountered and the independent result of
+translating the method body. It also includes methods with a single
+assignment and a supported body, to find candidates for other edits.
+A passing source check describes one side of a possible comparison.
+It does not predict that Steep or the refactoring planner will approve
+the edit. The catalog's real before and after files are checked separately.
