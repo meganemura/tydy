@@ -193,8 +193,24 @@ module Tydy
         full = File.expand_path(loc.buffer.name.to_s, @source.root)
         next unless own.include?(full)
         path = full.delete_prefix(File.join(File.expand_path(@source.root), ""))
-        text = File.binread(full)
-        stop = line_start(text, loc.end_pos - 3)
+        ending = loc[:end] or next
+        text = @source.text(path)
+        stop = @source.offset(path, ending.start_line, 0)
+        keyword = @source.offset(path, ending.start_line, ending.start_column)
+        unless text.byteslice(stop, keyword - stop).to_s.strip.empty?
+          @edits.clear
+          return refuse(path, ending.start_line, "the RBS end for #{@owner} shares a line with another declaration",
+            "put end on a line of its own")
+        end
+        # A trailing comment would become reader documentation. Inside
+        # the last member a line starting with # can be part of a literal.
+        last = decl.members.last&.location&.end_line || loc.start_line
+        boundary = @source.offset(path, last + 1, 0)
+        while stop > boundary
+          above = line_start(text, stop - 1)
+          break unless text.byteslice(above, stop - above).to_s.lstrip.start_with?("#")
+          stop = above
+        end
         indent = decl.members.first&.location&.start_column || loc.start_column + 2
         edit(path, stop, stop, "#{' ' * indent}private def #{reader}: () -> #{@type}\n", "signature")
         return

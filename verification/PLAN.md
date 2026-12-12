@@ -10,23 +10,23 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The byte interval proof](rename/SignatureBytes.lean)
-accompanies a fix for checked constant edits that removed a
-neighboring declaration after multibyte text. An intact annotation
-can still change meaning if the next member changes.
+**What changed.** [The metadata proof](rename/ReaderMetadata.lean)
+checks which RBS member owns each annotation and comment. After a
+fix to `encapsulate`, adding a reader preserves these associations
+in the observed files.
 
-**Next action.** Prevent `encapsulate` from inserting a private
-reader between an RBS annotation and its method. Compare annotation
-ownership by parsing the actual input and output.
+**Next action.** Keep a constant's annotations with its declaration
+through `inline-constant` and `move-constant`. Use the locations
+supplied by the RBS parser and keep the earlier line checks.
 
-**Exit test.** Preserve the existing method's metadata with ASCII,
-Japanese and supplementary prefixes. Detect a misplaced insertion
-even when the same signatures and annotation text are present.
-Check class endings that share a line and trailing comments.
+**Exit test.** Ensure removal drops the target's metadata and a
+move transfers it to the new owner. Check the RBS AST for adjacent
+members, a comment with two annotations and multibyte prefixes.
+Detect the previously accepted transfer to a following method.
 
-**Then decide.** Test annotations attached to a removed or moved
-constant. Keep Steep's language server position encoding separate
-from file editing.
+**Then decide.** Look for further position conversions in class
+edits and declaration insertion. Keep the language server's UTF-16
+contract separate from the editor's UTF-8 byte positions.
 
 ## Route to stronger guarantees
 

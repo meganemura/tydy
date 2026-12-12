@@ -1047,3 +1047,30 @@ starting with `# 日本日本日本日本` made `delete-class Gone` refuse
 its own declaration as a reference. No file changed. A long
 Japanese prefix also made `extract-constant` propose a declaration
 in the wrong scope and roll the edit back.
+
+## Fifty-sixth review • 2026-12-13
+
+The RBS parser attached `%a{ticket}` to the new private reader
+when a multibyte comment shifted the insertion in `encapsulate`.
+A class `end` on the same line as the last method caused the
+same error with ASCII alone. The old planner also assigned
+unattached trailing comments to the reader. All three edits
+passed type checking.
+
+The planner now converts the actual closing keyword's coordinates
+through `Source#offset`, refuses a shared line and inserts before
+trailing comments. An initial backward scan could enter a
+multiline RBS literal ending with a line like `# last"`. The CLI
+rolled that edit back. Limiting the scan to lines after the last
+member kept the parsed string value intact.
+
+[The ownership proof](ReaderMetadata.lean) checks ordered
+metadata for each name. Three full edits retained
+the original RBS associations. Six misplacements failed the
+independent check.
+
+Deletion also changes which member follows an annotation. For
+`Tea::NUM` with a comment and two annotations, both inlining and
+moving the constant transferred all three strings to the following
+method. The moved constant arrived without metadata. Use the RBS
+node locations to determine what should travel with it.

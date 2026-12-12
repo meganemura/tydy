@@ -33,6 +33,7 @@ bundle exec ruby verification/rename/block_local.rb
 bundle exec ruby verification/rename/early_symbol.rb
 bundle exec ruby verification/rename/diagnostic_range.rb
 bundle exec ruby verification/rename/signature_bytes.rb
+bundle exec ruby verification/rename/reader_metadata.rb
 bundle exec ruby verification/rename/dispatch.rb
 bundle exec ruby verification/rename/local_dispatch.rb
 bundle exec ruby verification/rename/hierarchies.rb
@@ -912,6 +913,39 @@ a line and a move with a longer multibyte prefix.
 lake build SignatureBytes
 bundle exec ruby signature_bytes.rb --emit > /tmp/TydySignature.lean
 lake env lean -DwarningAsError=true /tmp/TydySignature.lean
+```
+
+## Preserving RBS annotation owners
+
+Inserting a new method between `%a{ticket}` and `def value` changes
+which method the annotation describes. This can happen without
+changing a single byte of either the annotation or the existing
+method. An insertion just after a trailing comment also gives the
+new reader documentation that belonged to no method. The planner
+checks for trailing comments only after the last member ends.
+A line starting with `#` inside a multiline literal stays intact.
+
+[ReaderMetadata.lean](ReaderMetadata.lean) observes each instance
+method's name and ordered list of comment and annotation strings.
+It requires a single fresh reader with no metadata and keeps the
+original members in order after filtering it out. At any cut
+where pending metadata would attach to the next method, an
+insertion passes exactly when the pending list is empty. This
+model assumes the parser's attachment rule at that cut. It makes
+no claim about other declarations or annotation semantics.
+
+[reader_metadata.rb](reader_metadata.rb) checks the exact RBS
+output of `encapsulate` for ASCII, Japanese and supplementary
+prefixes. It parses both files with RBS. Two misplaced insertions
+per file transfer either the annotations and documentation for
+`value` or a trailing comment to the reader. Each mutation is
+parsed again. The generated proof checks the observed attachments
+against the model, including the order of annotations.
+
+```sh
+lake build ReaderMetadata
+bundle exec ruby reader_metadata.rb --emit > /tmp/TydyMetadata.lean
+lake env lean -DwarningAsError=true /tmp/TydyMetadata.lean
 ```
 
 ## JSON Lines

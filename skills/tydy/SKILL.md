@@ -290,6 +290,13 @@ Method extraction can also introduce `title`. In the same shop copy with `define
 {"result":{"method":"::Ticket#title","from":"lib/ticket.rb:4-4","signature":"() -> void","parameters":[],"returns":[],"blockers":1,"verdict":"refused"}}
 ```
 
+Check the RBS insertion point too. In a fresh shop copy, `Tea#value` reads `@title`. In `sig/tea.rbs`, put `class Tea`, `@title: String?`, `%a{ticket}` and `def value: () -> String? end` on four lines. Running `tydy encapsulate Tea @title --write --checker steep` leaves the annotation on `value`.
+
+```jsonl
+{"blocker":{"path":"sig/tea.rbs","line":4,"reason":"the RBS end for ::Tea shares a line with another declaration","fix":"put end on a line of its own"}}
+{"result":{"reader":"title","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
 The second argument to `respond_to?` can include private methods. In a shop copy with `Ticket#label` reading `@title` and `Ticket#run` returning `respond_to?(:title, true)`, running `tydy encapsulate Ticket @title --write --checker steep` keeps the answer false.
 
 ```jsonl
