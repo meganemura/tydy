@@ -41,7 +41,7 @@ module Tydy
       if skipped_by_nil?(statement, node, node)
         return refuse("&. may skip the expression when the receiver is nil", "leave the expression inside the call")
       end
-      unless first_to_run?(statement, node)
+      unless first_to_run?(statement, node, scope)
         return refuse("other code runs before the expression in its statement, or may skip or repeat it", "extract the code that runs first, or extract by hand")
       end
       text = @source.text(@path)

@@ -10,25 +10,25 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [Modifier checks](rename/Modifier.lean) now
-distinguish a postfix guard from an ordinary block whose body can
-contain its own temporary. This protects the boundary needed for
-the resolver receiver.
+**What changed.** [Indexed receiver extraction](rename/IndexReceiver.lean)
+now covers the RBS resolver and restores its source exactly. The
+allowance excludes blocks. An existing extraction of a symbol inside
+a block can change an outer local that no expression in the block
+previously mentioned.
 
-**Next action.** Verify a real extraction of `cache` at line 33 of
-the RBS 4.3.0 type name resolver. Consider a narrow allowance for
-the direct receiver of an indexed `||=` that is the entire statement
-or the right side of a simple local assignment.
+**Next action.** Determine where a proposed local assignment in a
+block or lambda actually writes. Refuse a capture of an outer local
+before writing either file. Keep the indexed receiver restriction
+in place while testing this independently.
 
-**Exit test.** Check the extracted and restored source and the
-order of receiver, key, read and conditional write on a cache hit,
-a miss and an exception. Refuse to move the key or short-circuited
-value. Retain protection against earlier calls, skipped arguments,
-postfix guards and loops.
+**Exit test.** Reproduce the outer value change with a nil argument
+and a later read. Compare a fresh block binding, an enclosing block
+local and a lambda. Account for shadowing and for a declaration that
+only appears after the block. Require unchanged files on refusal.
 
-**Then decide.** Measure where the narrow exception applies in real
-sources. Keep any wider allowance contingent on checking evaluation
-order for those contexts too.
+**Then decide.** Revisit a literal symbol argument under safe
+navigation in the RBS validation driver. Require a separate reason
+to permit early evaluation and fresh binding in the enclosing block.
 
 ## Route to stronger guarantees
 

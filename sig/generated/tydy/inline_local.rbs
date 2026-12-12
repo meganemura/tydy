@@ -79,7 +79,8 @@ module Tydy
     # nothing on the way may skip or repeat it.
     # @rbs statement: Prism::Node
     # @rbs read: Prism::Node
-    def first_to_run?: (Prism::Node statement, Prism::Node read) -> bool
+    # @rbs scope: Prism::Node
+    def first_to_run?: (Prism::Node statement, Prism::Node read, Prism::Node scope) -> bool
 
     # @rbs node: Prism::Node
     def heredoc?: (Prism::Node node) -> bool

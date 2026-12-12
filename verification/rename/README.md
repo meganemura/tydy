@@ -28,6 +28,7 @@ bundle exec ruby verification/rename/selector_roundtrip.rb
 bundle exec ruby verification/rename/cli_startup.rb
 bundle exec ruby verification/rename/safe_navigation.rb
 bundle exec ruby verification/rename/modifier.rb
+bundle exec ruby verification/rename/index_receiver.rb
 bundle exec ruby verification/rename/dispatch.rb
 bundle exec ruby verification/rename/local_dispatch.rb
 bundle exec ruby verification/rename/hierarchies.rb
@@ -722,6 +723,47 @@ order. Four multiline bodies and two branch predicates round-trip.
 The loop predicates and all four hoisted body computations are
 refused without edits. The model leaves out nonlocal exits, post-test
 `begin ... end while` and observations of local names or source lines.
+
+## Extracting the RBS resolver's cache receiver
+
+RBS 4.3.0 uses `inner = cache[context] ||= {}` at line 33 of
+`lib/rbs/resolver/type_name_resolver.rb`. The receiver runs once,
+before the key, the read and any conditional write.
+[index_receiver.rb](index_receiver.rb) extracts `cache` into
+`saved_context_cache` using tydy and Steep in a temporary project.
+Inlining restores the original bytes. It verifies the pinned Ruby
+and signature digests, checks the complete expected edit and parses
+the new bindings. From this directory, run
+
+```sh
+lake build IndexReceiver
+bundle exec ruby index_receiver.rb --emit > /tmp/TydyIndexReceiver.lean
+lake env lean -DwarningAsError=true /tmp/TydyIndexReceiver.lean
+bundle exec ruby index_survey.rb
+```
+
+[IndexReceiver.lean](IndexReceiver.lean) proves equality for the
+two forms at a local key. `preserves` permits arbitrary effects and
+exceptions in the receiver, bracket calls, default computation and
+continuation. A successful write returns the assigned value even if
+the writer returns something else. The continuation can observe
+the updated local `inner` but must ignore the fresh temporary.
+The model assumes identical method resolution, a fresh local, and
+no observation of new bindings or source positions.
+
+Independent CRuby probes run the actual `try_cache` body in isolated
+modules. The controls instrument the cache, check identity of the
+index and stored entry, and compare a hit, a miss and four exceptions
+at receiver evaluation, read, write and yield. These comparisons
+cover one real rewrite. The product's structural rule also handles
+other keys. Only the receiver gains permission and only in a method's
+direct statements. Product tests protect the key, skipped fallback,
+safe navigation, earlier calls, modifiers, partial receivers and blocks.
+
+[index_survey.rb](index_survey.rb) counts indexed `||=` sites in
+the three library trees and asks the planner to name each receiver
+`saved_context_cache`. It performs no writes or type checks.
+See the [review log](PLAN.md) for measured counts.
 
 ## JSON Lines
 

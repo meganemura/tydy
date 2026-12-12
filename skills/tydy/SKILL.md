@@ -217,6 +217,24 @@ Check any modifier on the same line. In another shop copy, `lib/tea_label.rb` li
 
 Put the body on its own line inside a multiline `if`, `unless`, `while` or `until` to give the assignment a place inside the guard. A loop can also repeat its predicate.
 
+In `price = cache[key] ||= amount`, `cache` runs once before the index and before the optional call to `amount`. The expression may stand alone or be assigned to a local directly in a method body. In a shop copy with that assignment on line 3 of `PriceBook#price`, run `tydy extract-local lib/price_book.rb:3 cache saved --write --checker steep`.
+
+```jsonl
+{"edit":{"path":"lib/price_book.rb","line":3,"kind":"assignment","text":"    saved = cache\n"}}
+{"edit":{"path":"lib/price_book.rb","line":3,"kind":"read","text":"saved"}}
+{"result":{"local":"saved","at":"lib/price_book.rb:3","edits":2,"blockers":0,"verdict":"written","proof":"checked","command":"tydy extract-local lib/price_book.rb:3 cache saved"}}
+```
+
+To restore the original expression, run `tydy inline-local lib/price_book.rb:3 --write --checker steep`.
+
+```jsonl
+{"edit":{"path":"lib/price_book.rb","line":4,"kind":"read","text":"cache"}}
+{"edit":{"path":"lib/price_book.rb","line":3,"kind":"assignment","text":""}}
+{"result":{"local":"saved","at":"lib/price_book.rb:3","edits":2,"blockers":0,"verdict":"written","proof":"checked","command":"tydy inline-local lib/price_book.rb:3"}}
+```
+
+This allowance applies only to the receiver itself. The key follows it and a cache hit skips the right hand side.
+
 Constants have a separate classification. In a shop copy, `Ticket#run` returns `defined?("tea")` in a file with frozen string literals. Running `tydy extract-constant lib/ticket.rb:10 '"tea"' LABEL --write --checker steep` keeps the result `"expression"`.
 
 ```jsonl

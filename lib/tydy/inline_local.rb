@@ -84,7 +84,7 @@ module Tydy
         index = statements.body.index(write_node).to_i
         following = statements.body[index + 1]
         read = reads.fetch(0)
-        unless reads.size == 1 && following && first_to_run?(following, read)
+        unless reads.size == 1 && following && first_to_run?(following, read, scope)
           if value.is_a?(Prism::ConstantPathNode)
             return refuse("inlining #{@name} may repeat or move evaluation of the constant's parent", "keep the local or read it once at the start of the next statement")
           end
@@ -204,7 +204,17 @@ module Tydy
     # nothing on the way may skip or repeat it.
     # @rbs statement: Prism::Node
     # @rbs read: Prism::Node
-    def first_to_run?(statement, read) #: bool
+    # @rbs scope: Prism::Node
+    def first_to_run?(statement, read, scope) #: bool
+      # In table[key] ||= value the receiver runs once, before the
+      # index and the conditional write. Only a plain local assignment
+      # may wrap it. Restrict this allowance to a method's own statements,
+      # since an assignment in a block could capture an outer local.
+      if scope.is_a?(Prism::DefNode) && (body = scope.body).is_a?(Prism::StatementsNode) && body.body.include?(statement)
+        index = statement.is_a?(Prism::LocalVariableWriteNode) ? statement.value : statement
+        return true if index.is_a?(Prism::IndexOrWriteNode) && index.receiver.equal?(read)
+      end
+
       node = statement
       until node.equal?(read)
         children = node.compact_child_nodes

@@ -913,3 +913,28 @@ The real resolver now provides a narrow positive case. At line 33
 the receiver of `inner = cache[context] ||= {}` must run before
 the key, the read and any conditional write. Preserve the surrounding
 statement guard when considering just this receiver.
+
+## Fifty-first review • 2026-12-13
+
+RBS 4.3.0 `TypeNameResolver#try_cache` now round-trips through
+extracting the receiver of `inner = cache[context] ||= {}`.
+[The proof](IndexReceiver.lean) checks the local key and the
+continuation's view of locals. CRuby agreed on a cache hit, miss
+and exceptions in receiver evaluation, read, write and yield.
+The planner allows the direct receiver in the method's own
+statement or a simple local assignment. Seven other positions
+were refused in both directions. A block was also refused.
+
+[The survey](index_survey.rb) counted planner acceptance for the
+fixed new name `saved_context_cache` in library sources. On this
+revision, tydy admitted 8 of 13 sites in 59 files, RBS 4.3.0 admitted
+17 of 43 in 111 files and Steep 2.1.0 admitted 5 of 32 in 142 files.
+These are planning results. Only the resolver experiment above
+ran a real edit on those libraries.
+
+A separate check of an existing allowance explains the block
+restriction. Given `chosen = :before`, extracting `:after` from
+`entry&.fetch(:after)` inside an iterator into `chosen` changed a
+later outer read to `:after` even for a nil entry. The write was
+reported as checked. Examine the binding introduced by the actual
+assignment before considering any more block cases.
