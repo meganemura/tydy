@@ -479,19 +479,17 @@ module Tydy
     # have exactly the same name as an alias.
     # @rbs path: String
     def comments(path) #: void
-      comments = @source.tree(path).comments
-      imports = comments.any? { _1.location.slice.match?(/\A#\s*@rbs\s+use\b/) }
-      comments.each do |comment|
-        loc = comment.location
-        text = loc.slice
+      comments = @source.comment_groups(path)
+      imports = comments.any? { |_, body| body.match?(/\A#\s*@rbs\s+use\b/) }
+      comments.each do |loc, text|
         next unless text.match?(/\A#\s*(?::|@rbs|@type|\[)/) && text.match?(/\b#{Regexp.escape(@name.name.to_s)}\b/)
-        match = text.match(/\A#(?:\s*:|\s*@rbs\s+@?\w+:|\s*@type\s+var\s+\w+:)\s*(.+)\z/)
+        match = text.match(/\A#(?:\s*:|\s*@rbs\s+@?\w+:|\s*@type\s+var\s+\w+:)\s*(.+)\z/m)
         unless match && @before.ruby_paths.include?(path)
           refuse(path, loc.start_line, "cannot resolve the type comment", "use a checked, single-line type annotation")
           next
         end
         code = match[1].to_s
-        base = loc.end_offset - code.bytesize
+        base = loc.start_offset + text.bytesize - code.bytesize
         begin
           type = code.include?("->") ? RBS::Parser.parse_method_type(code, require_eof: true) : RBS::Parser.parse_type(code, require_eof: true)
           # MethodType#each_type skips bounds. Collect the same
@@ -529,7 +527,11 @@ module Tydy
       unless resolved && type.args.empty?
         return refuse(path, @source.text(path).byteslice(0, base).to_s.count("\n") + 1, "the alias #{type.name} is unresolved", "use the absolute RBS name")
       end
-      replace(path, location, base, "comment") if resolved == @name
+      return unless resolved == @name
+      if location.start_line != location.end_line
+        return refuse(path, @source.text(path).byteslice(0, base).to_s.count("\n") + location.start_line, "the alias spans comments", "write its qualified name on one line")
+      end
+      replace(path, location, base, "comment")
     end
   end
 end

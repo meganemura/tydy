@@ -42,6 +42,7 @@ bundle exec ruby verification/rename/rename_sites.rb
 bundle exec ruby verification/rename/parameter_sites.rb
 bundle exec ruby verification/rename/declaration_owner.rb
 bundle exec ruby verification/rename/alias_capture.rb
+bundle exec ruby verification/rename/continuation.rb
 bundle exec ruby verification/rename/constructor_bound.rb
 bundle exec ruby verification/rename/inline_bound.rb
 bundle exec ruby verification/rename/type_variable.rb
@@ -1362,6 +1363,32 @@ Run from this directory after building the project.
 ```sh
 bundle exec ruby constructor_bound.rb --emit > /tmp/TydyConstructorBound.lean
 lake env lean -DwarningAsError=true /tmp/TydyConstructorBound.lean
+```
+
+### Multiline annotations
+
+[continuation.rb](continuation.rb) expands an alias in a method
+bound, an Array return type and a record containing a non-ASCII
+literal. In all three cases an independent rbs-inline run selects
+String after the edit. Restoring only the original Ruby file makes
+the generated method select the root alias for Integer instead.
+
+[Continuation.lean](Continuation.lean) uses the UTF-8 splice
+theorem from [SignatureBytes](SignatureBytes.lean). Replacing any
+number of continuation hashes with spaces preserves the byte
+offset of the following name. The proof combines the byte length
+of the file prefix with the character offset in the parsed type.
+It checks the entire written file, including the CRLF example.
+
+The extraction trusts Prism's selection of comments, rbs-inline's
+grouping conventions and the RBS location for a single token.
+Line breaks inside the name itself are unsupported. Tests vary
+the continuation's column, indentation and blank lines. Run from
+this directory after building the project.
+
+```sh
+bundle exec ruby continuation.rb --emit > /tmp/TydyContinuation.lean
+lake env lean -DwarningAsError=true /tmp/TydyContinuation.lean
 ```
 
 ## JSON Lines

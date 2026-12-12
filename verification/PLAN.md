@@ -10,25 +10,25 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [Eight parameter renames](rename/constructor_bound.rb)
-kept the declared method's binding. Five proposals changed the
-bound exposed through a generated constructor. The comparison
-now checks both stages when a type parameter could collide.
+**What changed.** [Three multiline annotations](rename/continuation.rb)
+kept their comment markers, original byte ranges outside the
+edit and generated type. Restoring the previous Ruby source
+selected a different alias in each regenerated signature.
 
-**Next action.** Follow multiline Ruby annotations when inlining
-an alias. rbs-inline reads a method bound split across two
-comments. Leaving the second line untouched can redirect the
-generated bound to another alias after the local one disappears.
+**Next action.** Check whether `inline-type` can safely expand
+an alias imported by `# @rbs use`. The current command asks for
+a qualified name even when the actual rbs-inline directives
+could resolve the reference unambiguously.
 
-**Exit test.** Compare the actual written file to the expected
-byte splice, including indentation and non-ASCII text. Regenerate
-the signature and verify the selected type. Check the boundary
-between continuation lines and ordinary comments. Refuse any
-edit that would cut across comment markers.
+**Exit test.** Compare the type exposed before editing, after
+editing and after regeneration. Cover a wildcard, a namespace
+alias, reversed directive order, a root alias and an absolute
+reference. Leave no direct import of the removed alias behind.
+Do not assume that a Steep assertion sees the same imports.
 
-**Then decide.** Check which other operations need the same
-comment grouping. Compare qualified references and imported
-ones before and after regeneration.
+**Then decide.** Measure the remaining refusals for handwritten
+RBS files that also contain imports. Distinguish generated
+signatures and avoid taking ownership of their source.
 
 ## Route to stronger guarantees
 

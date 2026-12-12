@@ -594,6 +594,23 @@ Running `tydy inline-type Lib::tea --write` expands both bounds and the annotati
 {"result":{"type":"Lib::tea","edits":4,"blockers":0,"verdict":"written","proof":"checked","command":"tydy inline-type Lib::tea"}}
 ```
 
+Start again from the original files and replace the annotation in `lib/items.rb` with these two lines.
+
+```ruby
+    #: [X <
+    #   tea] () -> X?
+```
+
+Run `tydy inline-type Lib::tea --write` again. The comment edit now lands on line 5. It preserves both comment markers and the indentation.
+
+```jsonl
+{"edit":{"path":"sig/items.rbs","line":4,"kind":"signature","text":"(::String)"}}
+{"edit":{"path":"sig/items.rbs","line":6,"kind":"signature","text":"(::String)"}}
+{"edit":{"path":"lib/items.rb","line":5,"kind":"comment","text":"(::String)"}}
+{"edit":{"path":"sig/items.rbs","line":3,"kind":"definition","text":""}}
+{"result":{"type":"Lib::tea","edits":4,"blockers":0,"verdict":"written","proof":"checked","command":"tydy inline-type Lib::tea"}}
+```
+
 If the Ruby file uses `# @rbs use`, qualify the name in the comment first so the import cannot redirect it.
 
 In a copy of the shop, add `class TeaHolder` with `BASE = "Tea"` and a matching `BASE: String` declaration. Add an empty `TeaShelf` class to Ruby and RBS. Only `lib/tea_shelf.rb` begins with `# frozen_string_literal: true`. Running `tydy move-constant TeaHolder::BASE TeaShelf --write --checker steep` would turn a mutable string into a frozen one.

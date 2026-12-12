@@ -36,11 +36,17 @@ module InlineBound
     env
   end
 
-  def method_row(env)
+  def method_type(env)
     key = RBS::TypeName.parse("::Lib::Kept")
     types = RBS::DefinitionBuilder.new(env: env).build_instance(key).methods.fetch(:value).method_types
-    raise unless types.one? && types.first.type_params.one? && types.first.type.return_type.to_s == "X?"
-    row(types.first.type_params.first)
+    raise unless types.one?
+    types.first
+  end
+
+  def method_row(env)
+    type = method_type(env)
+    raise unless type.type_params.one? && type.type.return_type.to_s == "X?"
+    row(type.type_params.first)
   end
 
   def observe(dir, original)
@@ -48,18 +54,22 @@ module InlineBound
     cup = env.type_alias_decls.fetch(RBS::TypeName.parse("::Lib::cup")).decl
     raise unless cup.type_params.one?
     handwritten = method_row(env)
+    generated = method_row(regenerated(dir, original))
+    [row(cup.type_params.first), handwritten, generated]
+  end
+
+  def regenerated(dir, original)
     # Regenerate into a separate environment with exactly the same
     # alias declarations. No handwritten method can mask a stale bound.
-    generated = Dir.mktmpdir do |tmp|
+    Dir.mktmpdir do |tmp|
       out, status = Open3.capture2e(Gem.ruby, Gem.bin_path("rbs-inline", "rbs-inline"),
                                    "--output=#{tmp}", "lib", chdir: dir.to_s)
       raise out unless status.success?
       aliases = "type tea = Integer\n"
       aliases += "module Lib\n  type tea = String\nend\n" if original
       Pathname(tmp).join("aliases.rbs").write(aliases)
-      method_row(environment(Pathname(tmp), original))
+      environment(Pathname(tmp), original)
     end
-    [row(cup.type_params.first), handwritten, generated]
   end
 
   def experiment(dir, cup, bound)
@@ -120,6 +130,8 @@ module InlineBound
   end
 end
 
-abort "usage: inline_bound.rb [--emit]" unless [[], ["--emit"]].include?(ARGV)
-proof = InlineBound.run
-puts ARGV.empty? ? "Checked four expansions across declarations, handwritten methods and regenerated methods." : proof
+if $PROGRAM_NAME == __FILE__
+  abort "usage: inline_bound.rb [--emit]" unless [[], ["--emit"]].include?(ARGV)
+  proof = InlineBound.run
+  puts ARGV.empty? ? "Checked four expansions across declarations, handwritten methods and regenerated methods." : proof
+end

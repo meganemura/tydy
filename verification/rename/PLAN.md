@@ -1470,3 +1470,32 @@ Then use the same regeneration check for a relative annotation
 on a moved constant. Direct imports of the target currently block
 the class rename and should be covered before allowing edits to
 those directives.
+
+## Sixty-eighth review • 2026-12-13
+
+A split bound previously survived a checked write because its
+second comment had no type marker of its own. Regeneration
+resolved it to the root alias instead of the removed local alias.
+
+[Three real edits](continuation.rb) now share the class planner's
+grouping of comments. They cover a bound, a return type continued
+across an empty comment and a record with CRLF and a multibyte
+literal. In all three cases rbs-inline regenerated String. Using
+the old comments with the new declarations selected the root
+alias for Integer every time.
+
+[The byte proof](Continuation.lean) combines the existing splice
+theorem with an arbitrary number of equal-width substitutions of
+spaces for continuation hashes. It preserves the entire Ruby
+file around the selected type. It assumes that the extracted
+token occupies a single line. Tests cover differing comment
+columns, indentation, blank lines and a malformed continuation
+that must leave both files untouched.
+
+The next opportunity is a refusal. A bare `tea` under
+`# @rbs use Lib::*` can name `Lib::tea` while a root alias
+has the same name. Reuse the ordered import map and compare
+real generated signatures. A direct import of a removed alias
+would itself need an edit. Keep that case separate, and check
+whether Steep and rbs-inline read each annotation in the same
+context before accepting an expansion.
