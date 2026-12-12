@@ -16,6 +16,8 @@ class ClassInlineCommentTest < Minitest::Test
     before = <<~'RUBY'
       # rbs_inline: enabled
       class Old
+        class Tag
+        end
       end
 
       class Client
@@ -31,10 +33,13 @@ class ClassInlineCommentTest < Minitest::Test
         # @rbs return: Old?
         def missing = nil
 
-        # @rbs return: ("label Old" | :Old | Old)
+        # @rbs return: ({ Old: Integer } | "label Old" | :Old | Old)
         def typed_label = "label Old"
 
-        def trailing = ("🍵"; nil) #: Old?
+        # @rbs return: Old::Tag?
+        def nested = nil
+
+        def trailing = ("🍵"; nil) #: ({ Old: Integer } | Old)?
       end
     RUBY
     File.write(File.join(@copy, "lib/items.rb"), before)
@@ -47,14 +52,45 @@ class ClassInlineCommentTest < Minitest::Test
     after = file("lib/items.rb")
     assert_equal before.sub("class Old", "class New")
                        .sub("# @rbs return: Old?\n  def missing", "# @rbs return: New?\n  def missing")
-                       .sub('("label Old" | :Old | Old)', '("label Old" | :Old | New)')
-                       .sub('("🍵"; nil) #: Old?', '("🍵"; nil) #: New?'), after
+                       .sub(' | :Old | Old)', ' | :Old | New)')
+                       .sub("# @rbs return: Old::Tag?", "# @rbs return: New::Tag?")
+                       .sub('("🍵"; nil) #: ({ Old: Integer } | Old)?', '("🍵"; nil) #: ({ Old: Integer } | New)?'), after
     assert_equal observations(before), observations(after)
     assert_equal "() -> ::New?", missing_type
     assert_includes method_type(:typed_label), '"label Old" | :Old | ::New'
+    assert_includes method_type(:typed_label), "{ Old: ::Integer }"
+    assert_equal "() -> ::New::Tag?", method_type(:nested)
     generate
     assert_equal "() -> ::New?", missing_type
     assert_includes method_type(:typed_label), '"label Old" | :Old | ::New'
+    assert_includes method_type(:typed_label), "{ Old: ::Integer }"
+    assert_equal "() -> ::New::Tag?", method_type(:nested)
+  end
+
+  def test_class_deletion_allows_a_same_named_record_key_and_type_variable
+    before = <<~RUBY
+      # rbs_inline: enabled
+      class Old
+      end
+
+      class Client
+        # @rbs return: { Old: Integer }?
+        def value = nil
+
+        #: [Old] (Old) -> Old
+        def identity(value) = value
+      end
+    RUBY
+    File.write(File.join(@copy, "lib/items.rb"), before)
+    generate
+
+    status, lines, = tydy("delete-class", "Old", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_equal before.sub("class Old\nend\n", ""), file("lib/items.rb")
+    generate
+    assert_includes method_type(:value), "{ Old: ::Integer }"
+    assert_equal "[Old] (Old) -> Old", method_type(:identity)
   end
 
   private

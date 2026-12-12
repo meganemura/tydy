@@ -159,10 +159,16 @@ module Tydy
     # nesting of that class, the way the RBS resolves it.
     def comments: () -> void
 
-    # Binary lexer input keeps the end of each uppercase token in bytes.
-    # Literal types and comments have their own token kinds.
+    # Parsed type names come with their byte ranges. Use the lexical
+    # ranges for older annotation forms the RBS parser cannot project.
     # @rbs annotation: String
     def inline_name_ends: (String annotation) -> Array[Integer]
+
+    # @rbs payload: String
+    def inline_types: (String payload) -> Array[RBS::Types::t]?
+
+    # @rbs method: RBS::MethodType
+    def inline_method_types: (RBS::MethodType method) -> Array[RBS::Types::t]
 
     # @rbs path: String
     # @rbs text: String

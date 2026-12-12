@@ -1307,6 +1307,23 @@ to `New` also rewrote the `Old:` key in regenerated RBS. Use
 parsed type-name locations to preserve record keys and other
 annotation roles that share the same token kind.
 
+The planner now projects name spans from parsed inline types.
+Renaming a class updates the type in `({ Old: Integer } | Old)?`
+and the owner in `Old::Tag`. The key `Old:` is preserved when
+the signature is regenerated. Deletion also accepts a file where
+the same spelling occurs as a key and a bound method variable.
+The replay checks these byte ranges using the existing containment
+theorem. The next pass on inline annotations can reuse the parsed
+type positions for type-alias bounds and method-level constraints.
+
+An inline `use` changes how the parsed name resolves. With
+`# @rbs use Lib::*` and `# @rbs return: Old?`, rbs-inline emitted
+`::Lib::Old?` after name resolution. Renaming the class updated
+the generated file to `::Lib::New?` and returned `proven`.
+Regeneration then resolved the untouched Ruby annotation to
+`::Old?`. The next experiment should compare the effective
+imports of the Ruby file and verify the regenerated signature.
+
 ## Sixty-fourth review • 2026-12-13
 
 Adding `Lib::New` can redirect `New?` inside `module Lib` even

@@ -458,15 +458,69 @@ module Tydy
       end
     end
 
-    # Binary lexer input keeps the end of each uppercase token in bytes.
-    # Literal types and comments have their own token kinds.
+    # Parsed type names come with their byte ranges. Use the lexical
+    # ranges for older annotation forms the RBS parser cannot project.
     # @rbs annotation: String
     def inline_name_ends(annotation) #: Array[Integer]
+      payload = annotation.sub(/\A#[ \t]*/, "").b
+      parsed = inline_types(payload)
+      if parsed
+        offset = annotation.bytesize - payload.bytesize
+        ends = [] #: Array[Integer]
+        parsed.each do |type|
+          type.map_type_name do |name, loc, _|
+            span = loc&.[](:name)
+            if span
+              # Also consider an owner in a qualified name, as when
+              # renaming Old in Old::Nested.
+              span.source.b.to_enum(:scan, /[A-Z]\w*/).each do
+                finish = Regexp.last_match&.end(0)
+                ends << offset + span.start_pos + finish if finish
+              end
+            end
+            name
+          end
+        end
+        return ends
+      end
+
       offset = annotation[/\A#\s*:/]&.bytesize || 1
-      payload = annotation.byteslice(offset..).to_s.b
-      RBS::Parser.lex(payload).value.filter_map do |token|
+      RBS::Parser.lex(annotation.byteslice(offset..).to_s.b).value.filter_map do |token|
         offset + token.location.end_pos if token.type == :tUIDENT
       end
+    end
+
+    # @rbs payload: String
+    def inline_types(payload) #: Array[RBS::Types::t]?
+      range = 0...payload.bytesize
+      parsed = begin
+        RBS::Parser.parse_inline_leading_annotation(payload, range)
+      rescue RBS::ParsingError
+        RBS::Parser.parse_inline_trailing_annotation(payload, range)
+      end
+      case parsed
+      when RBS::AST::Ruby::Annotations::ReturnTypeAnnotation
+        [parsed.return_type]
+      when RBS::AST::Ruby::Annotations::NodeTypeAssertion, RBS::AST::Ruby::Annotations::InstanceVariableAnnotation
+        [parsed.type]
+      when RBS::AST::Ruby::Annotations::ParamTypeAnnotation, RBS::AST::Ruby::Annotations::SplatParamTypeAnnotation,
+           RBS::AST::Ruby::Annotations::DoubleSplatParamTypeAnnotation
+        [parsed.param_type]
+      when RBS::AST::Ruby::Annotations::TypeApplicationAnnotation
+        parsed.type_args
+      when RBS::AST::Ruby::Annotations::ColonMethodTypeAnnotation
+        inline_method_types(parsed.method_type)
+      when RBS::AST::Ruby::Annotations::MethodTypesAnnotation
+        parsed.overloads.flat_map { inline_method_types(_1.method_type) }
+      end
+    rescue RBS::ParsingError
+      nil
+    end
+
+    # @rbs method: RBS::MethodType
+    def inline_method_types(method) #: Array[RBS::Types::t]
+      method.type_params.flat_map { [_1.upper_bound_type, _1.lower_bound_type, _1.default_type].compact } +
+        method.each_type.to_a
     end
 
     # @rbs path: String

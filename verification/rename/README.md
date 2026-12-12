@@ -1216,10 +1216,11 @@ Ruby regression regenerates the RBS and checks the resolved types.
 edit lies wholly within an allowed range. Given comment ranges
 that are disjoint from a protected literal, every accepted
 comment edit is also disjoint from that literal. The replay checks
-the three edits against their annotation and name ranges, and
-rejects candidate edits inside the Ruby and RBS strings.
-Prism supplies the Ruby spans. The RBS lexer supplies the name
-tokens used by the planner.
+four edits against their annotation and name ranges, and rejects
+candidate edits inside the Ruby and RBS strings or on a record key.
+Prism supplies the Ruby spans. For parsed method annotations
+and type assertions, RBS supplies the type-name locations. The
+lexer supplies ranges for legacy forms, such as `@rbs use`.
 
 ## When a new class name hides an existing alias
 
