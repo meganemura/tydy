@@ -65,3 +65,12 @@ class Shelf
   def width: (Cart cart, Integer gap) -> Integer
   def caption: (Cart cart) -> String
 end
+
+class Tally
+  @cart: Cart
+  def initialize: (Cart cart) -> void
+  def report: () -> String
+  def lines_of: (Cart cart, bool verbose) -> Integer
+  def weigh: (Integer amount, String unit) -> String
+  def spare: () -> Integer
+end

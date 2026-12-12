@@ -128,3 +128,26 @@ class Shelf
     "#{@cart.sum} and #{cart.sum}"
   end
 end
+
+class Tally
+  def initialize(cart)
+    @cart = cart
+  end
+
+  def report
+    "#{lines_of(@cart, true)} lines, #{weigh(@cart.sum, "kg")}"
+  end
+
+  def lines_of(cart, verbose)
+    cart.lines.size
+  end
+
+  def weigh(amount, unit)
+    "#{amount} #{unit}"
+  end
+
+  # Nothing calls this.
+  def spare
+    0
+  end
+end

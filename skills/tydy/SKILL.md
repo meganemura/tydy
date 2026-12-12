@@ -16,6 +16,10 @@ Your job is to choose the step, read what blocks it, fix the types, and run it a
 | Lines in a long method that do one thing | `tydy extract FILE:FIRST-LAST NEW` |
 | A method that only forwards to one expression | `tydy inline METHOD` |
 | A method that reads only the facts of one parameter (`story.round`, `story.estimates`) | `tydy move METHOD PARAM` |
+| A method nothing calls | `tydy delete METHOD` |
+| A public method only its own object calls | `tydy private METHOD` |
+| A parameter the body never reads | `tydy drop METHOD PARAM` |
+| A positional argument a reader cannot tell apart (`record!(score, person)`) | `tydy keyword METHOD PARAM` |
 
 A method in the wrong class is the common case. When its body reads another object's facts and nothing of its own, move it to that object. When it reads both, extract the part that reads the other object first, then move that.
 
@@ -71,10 +75,10 @@ It does not block. Read each one; if it can reach the method, stop and do the st
 ## Commit
 
 - One tydy step per commit. Put the `command` from the result in the commit message, so a reviewer can run it on the parent and get the same diff.
-- `proven` (a rename) needs no reading of the diff. `checked` (extract, inline, move, `--members`) means the checker saw the same program; a person may read it, but it holds no behavior change.
+- `proven` (a rename) needs no reading of the diff. `checked` (every other step, and `--members`) means the checker saw the same program; a person may read it, but it holds no behavior change.
 - Keep behavior changes out of these commits. A step you did by hand is not proven: it goes with the behavior change, where a person reads it.
 - A move writes resolved RBS (`::Cart`). In a project that writes signatures with rbs-inline, run rbs-inline after the step and commit its output with it.
 
 ## What tydy does not do
 
-Changing keyword arguments, moving a method into a `Data.define` or `Struct.new` block, and extracting lines with a `return` in the middle of a method are not supported. Do them by hand, and treat them as a behavior change.
+Renaming a parameter or a keyword, reordering parameters, moving a method into a `Data.define` or `Struct.new` block, and extracting lines with a `return` in the middle of a method are not supported. Do them by hand, and treat them as a behavior change.

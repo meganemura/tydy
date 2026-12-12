@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `tydy delete`, `tydy private`, `tydy drop`, and `tydy keyword`: remove a method nothing calls, make a method private when every call is on self, remove a parameter the body never reads, and turn the last positional parameter into a keyword. Each is checked like a move.
+- `docs/refactorings.md` lists the refactorings of type-aware tools in other languages and where tydy stands on each.
 - `skills/tydy/SKILL.md`, a skill for a coding agent that refactors with tydy.
 - The `command` of a rename written with `--members` carries `--members`, so it replays the same edits.
 - `tydy move METHOD PARAM` moves a method to the class of one of its parameters, which becomes `self`, and rewrites every call and both signatures. It is checked like an extract.

@@ -49,6 +49,23 @@ module Tydy
     # @rbs options: Hash[Symbol, untyped]
     def inline: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
 
+    # A change of one method's shape that keeps every call: the plan comes
+    # from the block, and after the write every call reaches what it
+    # reached, no call loses its type, and every diagnostic stays.
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    # @rbs command: String
+    # @rbs extra: Integer
+    # @rbs &block: (Rename, Source, Hierarchy, String?) -> Plan
+    def change: (Array[String] args, Hash[Symbol, untyped] options, String command, Integer extra) { (Rename, Source, Hierarchy, String?) -> Plan } -> Integer
+
+    # No call of the method is lost or added, no call lost its type, and
+    # every diagnostic stays.
+    # @rbs before: Calls
+    # @rbs after: Calls
+    # @rbs target: Target
+    def unchanged: (Calls before, Calls after, Target target) -> Array[[ String, Integer, Integer ]]
+
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]
     def move: (Array[String] args, Hash[Symbol, untyped] options) -> Integer

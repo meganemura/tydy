@@ -1,0 +1,31 @@
+# Generated from lib/tydy/drop.rb with RBS::Inline
+
+module Tydy
+  # A required positional parameter that the body never reads, removed from
+  # the def, from every call, and from the signatures. An argument that may
+  # do something when it runs refuses it: dropping it would drop that too.
+  class Drop < Plan
+    @param: String
+
+    # @rbs rename: Rename
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs param: String
+    def initialize: (Rename rename, Source source, Hierarchy hierarchy, param: String) -> void
+
+    private
+
+    def plan: () -> void
+
+    # @rbs fn: RBS::Types::Function
+    # @rbs index: Integer
+    def without: (RBS::Types::Function fn, Integer index) -> RBS::Types::Function?
+
+    # The `# @rbs PARAM:` line among the comments right above the def.
+    def drop_rbs_comment: () -> void
+
+    # @rbs found: Rename::Edit
+    # @rbs index: Integer
+    def drop_argument: (Rename::Edit found, Integer index) -> void
+  end
+end

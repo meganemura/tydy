@@ -1,0 +1,138 @@
+# Generated from lib/tydy/plan.rb with RBS::Inline
+
+module Tydy
+  # What every change of one method shares, on top of a rename plan that
+  # found every place the name occurs: the edits, the blockers that refuse
+  # it, the def, the calls, the signature lines, and the write. A
+  # subclass decides what each place becomes.
+  class Plan
+    @hierarchy: Hierarchy
+
+    @def_path: String
+
+    @def: Prism::DefNode?
+
+    @source: Source
+
+    @rename: Rename
+
+    # An argument or receiver that reads the same value whenever it runs,
+    # and does nothing else.
+    PLAIN: Array[Class]
+
+    attr_reader target: Target
+
+    attr_reader edits: Array[Rename::Edit]
+
+    attr_reader blockers: Array[Rename::Blocker]
+
+    # @rbs rename: Rename
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    def initialize: (Rename rename, Source source, Hierarchy hierarchy) -> void
+
+    def assumptions: () -> Array[Rename::Assumption]
+
+    def ok?: () -> bool
+
+    # Writes the edits, and gives back each file's text before them.
+    def write: () -> Hash[String, String]
+
+    private
+
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs reason: String
+    # @rbs fix: String?
+    def refuse: (String path, Integer line, String reason, ?String? fix) -> nil
+
+    # @rbs path: String
+    # @rbs from: Integer
+    # @rbs to: Integer
+    # @rbs text: String
+    # @rbs why: String
+    def edit: (String path, Integer from, Integer to, String text, String why) -> void
+
+    # @rbs found: Rename::Edit
+    def line_of: (Rename::Edit found) -> Integer
+
+    # A method that another declares too would keep the old behavior there.
+    def alone?: () -> bool?
+
+    # The places other than defs, calls, and signatures, which a change of
+    # the method's shape cannot carry.
+    def plain_places?: () -> bool
+
+    def calls: () -> Array[Rename::Edit]
+
+    def find_def: () -> bool?
+
+    # @rbs found: Rename::Edit
+    def call_at: (Rename::Edit found) -> Prism::CallNode?
+
+    # Each signature line of the method, as [path, start, stop, text], or
+    # nil after refusing one that spans lines or shares one.
+    def signature_lines: () -> Array[[ String, Integer, Integer, String ]]?
+
+    # Rewrites each signature line with a new function type, from the
+    # resolved declaration so the names read the same wherever they sit.
+    # Refuses a method with more than one overload or none.
+    # @rbs &block: (RBS::Types::Function) -> RBS::Types::Function?
+    def change_signatures: () { (RBS::Types::Function) -> RBS::Types::Function? } -> bool?
+
+    # The resolved member written at a line of a signature file.
+    # @rbs path: String
+    # @rbs offset: Integer
+    def member_at: (String path, Integer offset) -> RBS::AST::Members::MethodDefinition?
+
+    # @rbs path: String
+    # @rbs offset: Integer
+    def line_number: (String path, Integer offset) -> Integer
+
+    # An rbs-inline method type comment (`#: (Cart, Integer) -> Integer`)
+    # rewritten by the block; any other comment line as it is; nil when the
+    # type does not parse or does not fit.
+    # @rbs line: String
+    # @rbs &block: (RBS::Types::Function) -> RBS::Types::Function?
+    def inline_type: (String line) { (RBS::Types::Function) -> RBS::Types::Function? } -> String?
+
+    # Rewrites the rbs-inline method type comments right above the def.
+    # @rbs &block: (RBS::Types::Function) -> RBS::Types::Function?
+    def change_inline_types: () { (RBS::Types::Function) -> RBS::Types::Function? } -> bool?
+
+    # The parameters of the def without one, as the text between its
+    # parentheses, and whether the parentheses are left empty.
+    # @rbs name: String
+    def params_without: (String name) -> [ Integer, Integer, String ]?
+
+    # The index of a required positional parameter of the def.
+    # @rbs name: String
+    def required_index: (String name) -> Integer?
+
+    # Whether the body names a local of the def's own scope, or passes every
+    # argument on with a bare super.
+    # @rbs name: String
+    def reads?: (String name) -> bool
+
+    # @rbs path: String
+    def signature_text: (String path) -> String
+
+    # The def with the comments right above it, and the blank line before
+    # them, as [from, to], or nil after refusing a def that shares a line.
+    def def_span: () -> [ Integer, Integer ]?
+
+    # @rbs text: String
+    # @rbs from: Integer
+    # @rbs to: Integer
+    def comment_line?: (String text, Integer from, Integer to) -> bool
+
+    # @rbs text: String
+    # @rbs offset: Integer
+    def line_start: (String text, Integer offset) -> Integer
+
+    # The offset just past the newline that ends the line.
+    # @rbs text: String
+    # @rbs offset: Integer
+    def line_end: (String text, Integer offset) -> Integer
+  end
+end

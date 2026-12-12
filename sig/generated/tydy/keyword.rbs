@@ -1,0 +1,33 @@
+# Generated from lib/tydy/keyword.rb with RBS::Inline
+
+module Tydy
+  # The last required positional parameter turned into a required keyword
+  # of the same name: `def record(score, person)` becomes
+  # `def record(score, person:)`, and `record(s, p)` becomes
+  # `record(s, person: p)`. The body reads the same local. A call whose
+  # argument there is a hash without braces refuses it, because Ruby reads
+  # that hash as the keywords.
+  class Keyword < Plan
+    @param: String
+
+    # @rbs rename: Rename
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs param: String
+    def initialize: (Rename rename, Source source, Hierarchy hierarchy, param: String) -> void
+
+    private
+
+    def plan: () -> void
+
+    def reads_super?: () -> bool
+
+    # @rbs fn: RBS::Types::Function
+    # @rbs index: Integer
+    def to_keyword: (RBS::Types::Function fn, Integer index) -> RBS::Types::Function?
+
+    # @rbs found: Rename::Edit
+    # @rbs index: Integer
+    def label: (Rename::Edit found, Integer index) -> void
+  end
+end

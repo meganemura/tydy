@@ -1,0 +1,45 @@
+# Refactorings
+
+The refactorings that type-aware tools of other languages offer, what each is in Ruby with RBS, and where tydy stands.
+The sources are the TypeScript language service (as VS Code offers it), IntelliJ IDEA and ReSharper, rust-analyzer, Rope for Python, and Rector for PHP.
+
+`proven` means a replay of the command gives the same edits and every call reaches what it reached, with the new name read for the old.
+`checked` means the checker runs after the write and sees the same program, or the files are put back.
+
+## Done
+
+| Refactoring | Found in | tydy | Proof |
+| --- | --- | --- | --- |
+| Rename a method, its overrides, and its signatures | all | `rename` | proven |
+| Rename a Data member and its keyword arguments | TS (rename property) | `rename --members` | checked |
+| Find references | all | `refs` | |
+| Extract method | all | `extract` | checked |
+| Inline method | TS, IntelliJ, rust-analyzer, Rope | `inline` | checked |
+| Move instance method to the class of a parameter | IntelliJ, ReSharper | `move` | checked |
+| Safe delete an unused method | IntelliJ, ReSharper | `delete` | checked |
+| Make a method private when every call is on self | IntelliJ (change visibility), rust-analyzer (fix visibility) | `private` | checked |
+| Remove an unused parameter | IntelliJ (safe delete parameter), rust-analyzer, Rope (change signature) | `drop` | checked |
+| Turn positional parameters into keywords | TS (convert parameters to destructured object), Rope (change signature) | `keyword` | checked |
+
+## Planned, in order
+
+| Refactoring | Found in | Ruby with RBS |
+| --- | --- | --- |
+| Add a parameter with a default | IntelliJ, Rope | a new optional or keyword parameter; calls stay |
+| Reorder parameters | IntelliJ, ReSharper, Rope | positional parameters only; every call's arguments are plain |
+| Rename a parameter | all | a keyword parameter renames its labels at calls too |
+| Write the inferred return type | TS (infer function return type), rust-analyzer | replace `untyped` in the signature with what Steep infers |
+| Pull up and push down a method | IntelliJ, ReSharper | through the RBS hierarchy |
+| Inline and extract a local variable | all | Prism only; the checker confirms the types stay |
+| Rename a constant or a class | all | needs the constant references in the calls JSON |
+| Introduce a parameter object | IntelliJ, ReSharper | a `Data.define` for parameters that travel together |
+| Encapsulate an instance variable | TS (generate get/set accessors), IntelliJ | `attr_reader` and the reads through it |
+| Convert a block to a method | Ruby only | `&method(:name)` and back |
+
+## Not planned
+
+| Refactoring | Why |
+| --- | --- |
+| Move to a new file | Ruby has no imports to rewrite; Zeitwerk and `require` decide the place |
+| Replace conditional with polymorphism | the shape is a design choice, not one a type proves |
+| Convert to async, optional chaining, template strings | no Ruby counterpart that types decide |

@@ -21,6 +21,10 @@ module Tydy
         tydy extract FILE:FIRST-LAST NEW    move those lines into a new private method; runs Steep
         tydy inline METHOD [options]        put the body in place of every call, and remove the method
         tydy move METHOD PARAM [options]    move the method to the class of PARAM, which becomes self
+        tydy delete METHOD [options]        remove a method that nothing calls, with its signature
+        tydy private METHOD [options]       make a method private when every call is on self
+        tydy drop METHOD PARAM [options]    remove a parameter the body never reads, from every call too
+        tydy keyword METHOD PARAM [options] turn the last positional parameter into a keyword
 
       METHOD is Owner#name or Owner.name, as RBS names it (Room#score, Room.find).
 
@@ -53,6 +57,10 @@ module Tydy
       when "extract" then extract(args, options)
       when "inline" then inline(args, options)
       when "move" then move(args, options)
+      when "delete" then change(args, options, "delete", 0) { |r, s, h| Delete.new(r, s, h) }
+      when "private" then change(args, options, "private", 0) { |r, s, h| Privatize.new(r, s, h) }
+      when "drop" then change(args, options, "drop", 1) { |r, s, h, p| Drop.new(r, s, h, param: p.to_s) }
+      when "keyword" then change(args, options, "keyword", 1) { |r, s, h, p| Keyword.new(r, s, h, param: p.to_s) }
       else
         @err.puts USAGE
         2
@@ -183,6 +191,64 @@ end
         differences.first(20).each { |k, a, b| line(difference: { key: k, before: a, after: b }) }
         line(result: result.merge(verdict: "not the same, put back", differences: differences.size))
         3
+      end
+    end
+
+    # A change of one method's shape that keeps every call: the plan comes
+    # from the block, and after the write every call reaches what it
+    # reached, no call loses its type, and every diagnostic stays.
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    # @rbs command: String
+    # @rbs extra: Integer
+    # @rbs &block: (Rename, Source, Hierarchy, String?) -> Plan
+    def change(args, options, command, extra, &block) #: Integer
+      raise ArgumentError, "#{command} takes METHOD#{' PARAM' if extra == 1}" unless args.size == 1 + extra
+      target = Target.parse(args.fetch(0))
+      before_calls = load_calls(options)
+      root = options[:root].to_s
+      source = Source.new(root, before_calls.ruby_paths)
+      hierarchy = Hierarchy.load(before_calls, root)
+      rename = Rename.new(target, placeholder(target, command), calls: before_calls, hierarchy: hierarchy,
+                          source: source, strict: options[:strict] == true)
+      plan = block.call(rename, source, hierarchy, args[1])
+      plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
+      plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
+      plan.assumptions.each { line(assumption: { path: _1.path, line: _1.line, reason: _1.reason }) }
+      result = { method: target.to_s, edits: plan.edits.size, blockers: plan.blockers.size } #: Hash[Symbol, untyped]
+      unless plan.ok?
+        line(result: result.merge(verdict: "refused"))
+        return 1
+      end
+      unless options[:write]
+        line(result: result.merge(verdict: "possible"))
+        return 0
+      end
+      raise ArgumentError, "--write runs the checker again after the write, so it does not take --calls" if options[:calls]
+      before = plan.write
+      after_calls = Calls.check(root, command: options[:checker])
+      differences = unchanged(before_calls, after_calls, target)
+      if differences.empty?
+        line(result: result.merge(verdict: "written", proof: "checked", command: ["tydy", command, *args].join(" ")))
+        0
+      else
+        before.each { |file, text| File.binwrite(File.join(root, file), text) }
+        differences.first(20).each { |k, a, b| line(difference: { key: k, before: a, after: b }) }
+        line(result: result.merge(verdict: "not the same, put back", differences: differences.size))
+        3
+      end
+    end
+
+    # No call of the method is lost or added, no call lost its type, and
+    # every diagnostic stays.
+    # @rbs before: Calls
+    # @rbs after: Calls
+    # @rbs target: Target
+    def unchanged(before, after, target) #: Array[[String, Integer, Integer]]
+      a = loose_keys(before, target)
+      b = loose_keys(after, target)
+      (a.keys | b.keys).filter_map do |k|
+        [k, a[k].to_i, b[k].to_i] if b[k].to_i > a[k].to_i || (a[k].to_i > b[k].to_i && !k.end_with?(" call"))
       end
     end
 

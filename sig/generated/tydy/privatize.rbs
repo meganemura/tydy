@@ -1,0 +1,17 @@
+# Generated from lib/tydy/privatize.rb with RBS::Inline
+
+module Tydy
+  # A public method that only its own object calls, made private in the
+  # def and in the signature. Every call that reaches it must have no
+  # receiver or `self`; one with another receiver refuses it.
+  class Privatize < Plan
+    # @rbs rename: Rename
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    def initialize: (Rename rename, Source source, Hierarchy hierarchy) -> void
+
+    private
+
+    def plan: () -> void
+  end
+end

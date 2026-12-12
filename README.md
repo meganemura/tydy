@@ -1,6 +1,7 @@
 # tydy
 
-tydy (type + tidy) refactors Ruby the way its RBS types prove: it renames a method, extracts lines into a method, inlines a method, or moves a method to the class of one of its parameters, or refuses with the reason.
+tydy (type + tidy) refactors Ruby the way its RBS types prove: it renames, extracts, inlines, moves, and deletes methods, makes them private, and changes their parameters, or refuses with the reason.
+[docs/refactorings.md](docs/refactorings.md) lists what the type-aware tools of other languages do and where tydy stands on each.
 
 In TypeScript, a rename goes through the type checker, which knows what every call reaches.
 tydy does that for Ruby with RBS: the type checker (scarp or Steep) says which declaration each call reached, and tydy rewrites the calls that reached the method, its overrides, and its signatures.
@@ -46,6 +47,10 @@ When something might reach the method and the types do not say, tydy refuses and
 | `tydy rename METHOD NEW --write` | Writes it and checks it. Exit 3 when the program changed, and the files are put back. |
 | `tydy extract FILE:FIRST-LAST NEW` | Plans a new private method from those lines, typed by Steep where the lines start. `--write` writes the method, the call, and the RBS line. |
 | `tydy inline METHOD` | Plans to put the body in place of every call and remove the method. `--write` writes it. |
+| `tydy delete METHOD` | Plans to remove a method that nothing calls, with its comments and signature. |
+| `tydy private METHOD` | Plans to make a method private when every call has no receiver or `self`. |
+| `tydy drop METHOD PARAM` | Plans to remove a parameter the body never reads, from the def, every call, and the signature. |
+| `tydy keyword METHOD PARAM` | Plans to turn the last positional parameter into a keyword of the same name: `record(s, p)` becomes `record(s, person: p)`. |
 | `tydy move METHOD PARAM` | Plans to move the method to the class of PARAM, which becomes `self`: `r.m(x, a)` becomes `x.m(a)`. `--as NAME` names it there. `--write` writes it. |
 
 METHOD is `Owner#name` or `Owner.name`, as RBS names it.
@@ -71,9 +76,10 @@ Kernel's methods are called without a receiver, and inside the class the type ch
 The rename lists one assumption: library code that runs with the object as `self` and calls the name without a receiver.
 A private method is called without a receiver or with `self.`, so a call on another receiver, or a literal outside a `send`, in a file the Steepfile does not check does not block it.
 
-## What blocks an extract, an inline, or a move
+## What blocks the other steps
 
 - Extract: `return` in lines that do not run to the end of the method, `yield`, `super`, `break` or `next` that leave the lines, `binding` and `__method__`, a string over several lines, a method with no RBS, and lines that give the value of the code around them while they also set a variable read later.
+- Delete: a call that reaches the method. Private: a call with another receiver. Drop: a body that reads the parameter, and an argument that is not a variable or a literal. Keyword: a parameter that is not the last positional one, and a call that passes a hash without braces there. Each of them also: an override, and every place that blocks a rename.
 - Move: an override, a body that reads the class it leaves (an instance variable, `self`, or a call without a receiver other than a `Kernel` one), a parameter whose signature is not one class of the project, a destination with no class body or no signature file, a receiver or an earlier argument that is not a variable or a literal, and every place that blocks a rename.
 - Inline: an override, a body of more than one expression, a body that sets a local variable, an argument that is not a variable or a literal, a body that reads `self` called on another receiver, and every place that blocks a rename.
 
@@ -82,7 +88,7 @@ A private method is called without a receiver or with `self.`, so a call on anot
 tydy prints the command and a digest of the files it read.
 Run the same command on the same files and you get the same edits, so a rename with no blocker is `proven`: a reviewer does not need to read its diff.
 This fits a workflow that lands refactorings apart from behavior changes.
-An extract, an inline, or a move is `checked`: the checker runs after the write, and every call keeps its types and every diagnostic stays (an inline may narrow the types in the body, and a move's calls reach the method in its new class), or the files are put back.
+Every step but a rename is `checked`: the checker runs after the write, and every call keeps its types and every diagnostic stays (an inline may narrow the types in the body, and a move's calls reach the method in its new class), or the files are put back.
 A move writes the signature as resolved RBS (`::Cart`); in a project that writes its signatures with rbs-inline, run rbs-inline after it.
 
 ## For agents

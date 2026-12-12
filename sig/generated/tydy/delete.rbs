@@ -1,0 +1,17 @@
+# Generated from lib/tydy/delete.rb with RBS::Inline
+
+module Tydy
+  # A method that nothing calls, removed with its signature. The rename plan
+  # finds every place the name occurs, so a call, a literal in a dispatch,
+  # or an untyped receiver that might reach it refuses the delete.
+  class Delete < Plan
+    # @rbs rename: Rename
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    def initialize: (Rename rename, Source source, Hierarchy hierarchy) -> void
+
+    private
+
+    def plan: () -> void
+  end
+end
