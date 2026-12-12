@@ -120,6 +120,32 @@ module Tydy
       found
     end
 
+    # Can this read cross a computation? The computation can invoke a
+    # closure defined elsewhere. Match the binding by Prism's lexical depth
+    # so a write to a shadowing block parameter does not count.
+    # @rbs path: String
+    # @rbs read: Prism::Node
+    # @rbs computation: Prism::Node
+    def stable_read?(path, read, computation) #: bool
+      return false if read.is_a?(Prism::InstanceVariableReadNode)
+      return true unless read.is_a?(Prism::LocalVariableReadNode)
+      site = visits_at(path, read.location.start_offset).find { _1.node.equal?(read) } or return false
+      scope = site.scopes[-1 - read.depth]
+      each_visit(path) do |visit|
+        node = visit.node
+        case node
+        when Prism::LocalVariableWriteNode, Prism::LocalVariableOperatorWriteNode, Prism::LocalVariableOrWriteNode,
+             Prism::LocalVariableAndWriteNode, Prism::LocalVariableTargetNode
+          next unless node.name == read.name && visit.scopes[-1 - node.depth].equal?(scope)
+          return false if node.depth > 0 || computation.breadth_first_search { _1.equal?(node) }
+        when Prism::CallNode
+          next unless %i[binding eval local_variable_set].include?(node.name)
+          return false if !scope || visit.scopes.include?(scope)
+        end
+      end
+      true
+    end
+
     def project_files #: Array[String]
       out, status = Open3.capture2("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", chdir: root, err: File::NULL)
       return out.split("\0") if status.success?

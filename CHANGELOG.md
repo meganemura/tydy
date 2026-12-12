@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `reorder` and `move` now refuse to move a computation past a variable read that it can change, including a write to a local captured by a closure.
+
 - `move-constant` refuses an early read in the destination file and reports when a method must wait for the new binding.
 - Argument and receiver edits check the entire constant path. For example, `reorder`, `drop` and `inline` now account for a call such as `left` in `left::NAME`.
 

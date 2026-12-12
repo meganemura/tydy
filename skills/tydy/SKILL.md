@@ -235,6 +235,24 @@ The same rule applies to arguments. In a copy of the shop, `Ticket#run` calls `p
 
 Evaluate both paths in the original order into separate locals before retrying. If `right` raises, the call to `left` must still have happened.
 
+A local can also change during a call. In the tea fixture, `name` starts as `"tea"`. The closure `change` sets `name` to `"jam"` and returns a `Tea`. The call `pair(name, change.call)` passes `"tea"`. Both changing the order and making the second argument the receiver would pass `"jam"`.
+
+In a copy of the shop with this fixture added, `tydy reorder 'Ticket#pair' tea,name --write --checker steep` reports the following blocker and result.
+
+```jsonl
+{"blocker":{"path":"lib/ticket.rb","line":16,"reason":"an argument runs code that may change what another argument reads","fix":"set the arguments to fresh locals in their original order"}}
+{"result":{"method":"::Ticket#pair","edits":3,"blockers":1,"verdict":"refused"}}
+```
+
+On the same copy, `tydy move 'Ticket#pair' tea --write --checker steep` also refuses the edit.
+
+```jsonl
+{"blocker":{"path":"lib/ticket.rb","line":16,"reason":"evaluating tea first may change what an earlier argument reads","fix":"set the arguments to fresh locals in their original order"}}
+{"result":{"method":"::Ticket#pair","to":"::Tea#pair","calls":0,"blockers":1,"verdict":"refused"}}
+```
+
+Save `original_name = name` before evaluating `tea = change.call`. Then use `pair(original_name, tea)` and retry the chosen command.
+
 In a copy of the shop fixture where `Report#loose` reads `@missing.label` instead of `thing.label`, `tydy refs 'Line#label' --members --checker steep` reports this blocker.
 
 ```json

@@ -21,6 +21,7 @@ bundle exec ruby verification/rename/coverage.rb
 bundle exec ruby verification/rename/forward.rb
 bundle exec ruby verification/rename/effects.rb
 bundle exec ruby verification/rename/argument_order.rb
+bundle exec ruby verification/rename/argument_read.rb
 bundle exec ruby verification/rename/split_local.rb
 bundle exec ruby verification/rename/split_local.rb --guard
 bundle exec ruby verification/rename/catalog.rb
@@ -755,6 +756,46 @@ swapping a literal past a raising argument and dropping a static constant.
 The proof models the parent effects explicitly and assumes an inert
 constant lookup in this fixture. It does not derive effects from Ruby
 source or establish that every expression the planner accepts is stable.
+
+## When a read changes across a call
+
+The [tea fixture](../../test/fixtures/tea/lib/ticket.rb) has one
+assignment hidden in the body of a closure.
+
+```ruby
+name = "tea"
+change = -> { name = "jam"; Tea.new }
+pair(name, change.call)
+```
+
+The original method returns `"tea"`. Reordering the parameters and
+arguments, or moving the method to `Tea` with the second parameter as
+receiver, changes the result to `"jam"`. The assignment runs once in
+every program. [The Ruby experiment](argument_read.rb) uses TracePoint
+to check that the local ends as `"jam"` in each. The difference is
+which value reached the method.
+
+For a nonthrowing read that leaves state alone, [`read_swap_iff`](ArgumentOrder.lean)
+specializes the argument theorem. Reordering preserves all continuations
+exactly when **each successful evaluation** of the other argument leaves
+the read's value unchanged. If it raises, both orders retain the same
+exception and state. The planner conservatively refuses the raising
+example as well. It does not infer that a closure always raises.
+
+The shared check uses Prism's lexical depth to connect a captured write
+to the binding being read, even across sibling closures. A shadowing
+parameter is distinct. Direct writes in the other argument, instance
+variable reads and visible uses of binding inspection can also block an
+edit. A closure writing an unrelated name and a literal crossing the
+closure both remain eligible in the experiment.
+
+The theorem models the value of a read, which can be an object reference.
+It assumes an uneventful read, the same computation in both orders and
+the same continuation after rebinding the parameters. The fixture uses
+the label text as the observation and treats the returned Tea as a token.
+The theorem does not prove the Prism analysis, dispatch after moving a
+method, or the stability of Ruby bindings exposed through reflection,
+concurrent writes or native code.
 
 ## When the parent of a constant path runs code
 

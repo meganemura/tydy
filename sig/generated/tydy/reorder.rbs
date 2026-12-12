@@ -29,9 +29,8 @@ module Tydy
     # @rbs found: Rename::Edit
     def reorder_call: (Rename::Edit found) -> void
 
-    # Plain arguments read the same in any order. One argument that is not
-    # plain may run first or last only when nothing it does can change what
-    # the others read: they are not instance variables, and it sets no local.
+    # One computation can move past reads only when they are stable.
+    # Check only the reads whose order relative to it actually changes.
     # @rbs path: String
     # @rbs line: Integer
     # @rbs args: Array[Prism::Node]

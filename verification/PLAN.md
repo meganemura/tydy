@@ -10,25 +10,26 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The argument model](rename/ArgumentOrder.lean) shows
-when exchanging two arguments preserves the bindings, effects and
-exception seen by any continuation. Four checked writes involving
-computed constant parents now refuse without editing files.
+**What changed.** [The read theorem](rename/ArgumentOrder.lean) shows
+why an effect-free read can still change when moved past a call.
+Both `reorder` and `move` now check for closure writes to the same
+binding. The two unsafe edits of the tea fixture now refuse.
 
-**Next action.** Test the distinction between a pure read and a stable
-value. With `name = "tea"` and `change = -> { name = "jam" }`, reordering
-`pair(name, change.call)` can change the first parameter's value. The
-callee of `change.call` writes outside the subtree of the call itself.
+**Next action.** Apply the existing [allocation model](rename/Allocation.lean)
+to method inlining. A mutable argument such as `"tea"` is evaluated
+once before entry. Replacing both occurrences of `a` in `a.equal?(a)`
+by the literal creates distinct objects. A single read in an iterator can
+also evaluate more than once.
 
-**Exit test.** Prove when a local read may cross an arbitrary state
-transition, including an exception. Reproduce the change on CRuby and
-reject the actual unsafe reorder without writes. Keep positive controls
-for literals and independent locals. Check whether a call moving past a
-local in other planners needs the same restriction.
+**Exit test.** Show the equality change, the loss of a mutation in
+`(a << "!") + a` and a single read evaluated twice in a block. Compare
+the expanded code on CRuby. Require the real command to refuse without
+writes and keep a single use and a genuinely frozen argument eligible.
+State which assumptions on allocation and repetition justify the rule.
 
-**Then decide.** An inline can also substitute a mutable string argument
-twice in `a.equal?(a)`. Check whether the existing allocation model and
-single-use rule for local inlining transfer to method substitution.
+**Then decide.** Check which other substitutions can defer reading a
+variable until after another expression changes it. In particular,
+method inlining can move a caller's read into a callee's block.
 
 ## Route to stronger guarantees
 

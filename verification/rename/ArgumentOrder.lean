@@ -36,6 +36,20 @@ theorem swap_iff (a b : Action V S E) (s : S) :
       | mk r' u => cases r <;> cases r' <;> simp [pair, resume, hp, step, hq]
   exact (bind a b Prod.mk).trans ((congrArg resume h).trans (bind b a (fun y x => (x, y))).symm)
 
+/-- A read has no effects but its result can depend on the state. -/
+def read (get : S → V) : Action V S E := fun s => (.ok (get s), s)
+
+/-- Only successful computations need to preserve what the read observes.
+    On failure, neither execution reaches the continuation. -/
+theorem read_swap_iff (get : S → V) (change : Action V S E) (s : S) :
+    (∀ (T : Type) (k : V → V → S → Result S E T),
+      pair (read get) change s k = swapped (read get) change s k) ↔
+    ∀ y t, change s = (.ok y, t) → get s = get t := by
+  rw [swap_iff]
+  cases h : change s with
+  | mk outcome t =>
+    cases outcome <;> simp [pair, swapped, step, read, capture, h]
+
 /-- An argument returning the same value without effects can cross even an
     argument that raises, provided it succeeds in every state. -/
 theorem swap_fixed (a b : Action V S E) (s : S) (k : V → V → S → Result S E R)
@@ -56,9 +70,18 @@ def left : Action String Trace Failure := fun s => (.ok "tea", s ++ ["left"])
 def right (raises : Bool) : Action String Trace Failure := fun s =>
   (if raises then .error .argumentError else .ok "tea", s ++ ["right"])
 
-def first (x : String) (s : Trace) : Result Trace Failure String := (.ok x, s)
-def keep (x _ : String) := first x
-def twice (x _ : String) := first (x ++ x)
+def first (x : String) (s : S) : Result S Failure String := (.ok x, s)
+def keep (x _ : String) (s : S) := first x s
+def twice (x _ : String) (s : S) := first (x ++ x) s
+
+-- Abstract the returned Tea instance to a token. Its label method keeps
+-- the original name. Both programs end with the very same changed binding.
+def replaceName : Action String String Failure := fun _ => (.ok "Tea", "jam")
+
+theorem captured_read :
+    pair (read id) replaceName "tea" keep = (.ok "tea", "jam") ∧
+    swapped (read id) replaceName "tea" keep = (.ok "jam", "jam") := by
+  exact ⟨rfl, rfl⟩
 
 theorem reorder (s : Trace) :
     pair left (right false) s keep = (.ok "tea", s ++ ["left", "right"]) ∧

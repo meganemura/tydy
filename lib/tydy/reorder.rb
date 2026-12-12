@@ -68,9 +68,8 @@ module Tydy
       permute(found.path, prefix)
     end
 
-    # Plain arguments read the same in any order. One argument that is not
-    # plain may run first or last only when nothing it does can change what
-    # the others read: they are not instance variables, and it sets no local.
+    # One computation can move past reads only when they are stable.
+    # Check only the reads whose order relative to it actually changes.
     # @rbs path: String
     # @rbs line: Integer
     # @rbs args: Array[Prism::Node]
@@ -80,8 +79,14 @@ module Tydy
       if busy.size > 1
         return !!refuse(path, line, "#{busy.size} arguments run code, and their order may matter", "set them to local variables first")
       end
-      if args.any? { _1.is_a?(Prism::InstanceVariableReadNode) } || sets_local?(busy.fetch(0))
-        return !!refuse(path, line, "an argument runs code that may change what another argument reads", "set it to a local variable first")
+      computation = busy.fetch(0)
+      from = args.index(computation).to_i
+      to = @permutation.index(from).to_i
+      unstable = @permutation.each_with_index.any? do |old, new_index|
+        (old < from) != (new_index < to) && !@source.stable_read?(path, args.fetch(old), computation)
+      end
+      if unstable || sets_local?(computation)
+        return !!refuse(path, line, "an argument runs code that may change what another argument reads", "set the arguments to fresh locals in their original order")
       end
       true
     end

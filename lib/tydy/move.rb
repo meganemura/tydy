@@ -19,7 +19,8 @@ module Tydy
     # @rbs @member: RBS::AST::Members::MethodDefinition?
     # @rbs @checked: Array[String]
 
-    # An argument or a receiver that reads the same value whenever it runs.
+    # Candidate arguments and receivers. Reading a variable may still
+    # have to precede evaluation of the new receiver.
     PLAIN = Inline::PLAIN
 
     # An argument that needs no parentheses before `.name`.
@@ -420,8 +421,12 @@ module Tydy
         end
         arg = args[@index]
         next refuse(found.path, line, "the call passes no argument for #{@param}") unless arg && !arg.is_a?(Prism::KeywordHashNode)
-        loose = args.first(@index).find { |a| !Source.simple_node?(a, PLAIN) }
+        earlier = args.first(@index)
+        loose = earlier.find { |a| !Source.simple_node?(a, PLAIN) }
         next refuse(found.path, line, "an argument before #{@param} would run after it", "set it to a local variable first") if loose
+        if !Source.simple_node?(arg, PLAIN) && earlier.any? { |read| !@source.stable_read?(found.path, read, arg) }
+          next refuse(found.path, line, "evaluating #{@param} first may change what an earlier argument reads", "set the arguments to fresh locals in their original order")
+        end
         rest = args.reject.with_index { |_, i| i == @index }.map(&:slice)
         block = call.block
         rest << block.slice if block.is_a?(Prism::BlockArgumentNode)

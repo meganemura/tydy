@@ -87,6 +87,14 @@ module Tydy
     # @rbs offset: Integer
     def call_at: (String path, Integer offset) -> Prism::CallNode?
 
+    # Can this read cross a computation? The computation can invoke a
+    # closure defined elsewhere. Match the binding by Prism's lexical depth
+    # so a write to a shadowing block parameter does not count.
+    # @rbs path: String
+    # @rbs read: Prism::Node
+    # @rbs computation: Prism::Node
+    def stable_read?: (String path, Prism::Node read, Prism::Node computation) -> bool
+
     def project_files: () -> Array[String]
 
     private

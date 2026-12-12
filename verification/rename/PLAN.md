@@ -437,3 +437,25 @@ explicit assumption. Calls during loading, autoloading and ordering
 across files are still open. Preserve the priority of the captured local
 experiment, then investigate whether a call during loading discharges or
 violates a reported assumption.
+
+## Twenty-fifth review • 2026-12-13
+
+At `20f939a`, reordering a local and a closure call changed a checked
+method's return from tea to jam. Moving the method to the second
+parameter had the same effect. The read occurred after a write in the
+closure, even though there was no assignment inside the call expression.
+Both original and transformed programs finished with the binding jam.
+
+[The new theorem](ArgumentOrder.lean) specializes the swap criterion to
+a read with no effects. Only successful executions of the other argument
+must preserve the read. The Ruby planners check lexical bindings and
+possible writes conservatively. Both unsafe edits were refused without
+writes. They also refused a reorder with a closure that always raised,
+although that case preserved the state and exception. Four controls
+crossing an independent read or a literal succeeded.
+
+An independent inline experiment found another way to lose the value
+originally passed. Expanding a mutable string argument changed an
+identity comparison, lost a mutation visible on a second read and
+created two objects from a single read inside a block. Apply the
+allocation proof to argument substitution next.

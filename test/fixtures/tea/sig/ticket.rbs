@@ -1,0 +1,8 @@
+class Tea
+  def label: (String) -> String
+end
+
+class Ticket
+  def pair: (String name, Tea tea) -> String
+  def run: () -> String
+end

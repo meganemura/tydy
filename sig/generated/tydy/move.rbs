@@ -26,7 +26,8 @@ module Tydy
 
     @rename: Rename
 
-    # An argument or a receiver that reads the same value whenever it runs.
+    # Candidate arguments and receivers. Reading a variable may still
+    # have to precede evaluation of the new receiver.
     PLAIN: untyped
 
     # An argument that needs no parentheses before `.name`.
