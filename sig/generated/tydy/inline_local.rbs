@@ -62,6 +62,18 @@ module Tydy
     # @rbs scope: Prism::Node
     def inert?: (Prism::Node value, Prism::Node scope) -> bool
 
+    # @rbs children: Array[Prism::Node]
+    # @rbs target: Prism::Node
+    def child_toward: (Array[Prism::Node] children, Prism::Node target) -> Prism::Node?
+
+    # Only the receiver is unconditional. An ordinary call or parentheses
+    # inside an argument do not cancel the enclosing nil check. Even a
+    # simple constant lookup can raise or trigger an autoload.
+    # @rbs root: Prism::Node
+    # @rbs read: Prism::Node
+    # @rbs value: Prism::Node
+    def skipped_by_nil?: (Prism::Node root, Prism::Node read, Prism::Node value) -> bool
+
     # Whether the read is the first thing in the statement that runs code:
     # on the way down to it, everything that runs before it is inert, and
     # nothing on the way may skip or repeat it.

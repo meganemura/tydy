@@ -38,6 +38,9 @@ module Tydy
       if !node.is_a?(Prism::LocalVariableReadNode) && @source.syntax_observed?(@path, node)
         return refuse("defined? observes the expression and may skip its evaluation", "leave the operand in place or extract the whole defined? expression")
       end
+      if skipped_by_nil?(statement, node, node)
+        return refuse("&. may skip the expression when the receiver is nil", "leave the expression inside the call")
+      end
       unless first_to_run?(statement, node)
         return refuse("other code runs before the expression in its statement, or may skip or repeat it", "extract the code that runs first, or extract by hand")
       end

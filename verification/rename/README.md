@@ -26,6 +26,7 @@ bundle exec ruby verification/rename/cli_dispatch.rb
 bundle exec ruby verification/rename/cli_diff.rb
 bundle exec ruby verification/rename/selector_roundtrip.rb
 bundle exec ruby verification/rename/cli_startup.rb
+bundle exec ruby verification/rename/safe_navigation.rb
 bundle exec ruby verification/rename/dispatch.rb
 bundle exec ruby verification/rename/local_dispatch.rb
 bundle exec ruby verification/rename/hierarchies.rb
@@ -665,6 +666,36 @@ second. The reader recognizes only this experiment. The recording is
 trusted evidence of the six runs. The digests check consistency. Reviewers must still establish
 who recorded it. To repeat the experiment itself, generate a fresh
 directory and compare `Prefix.json`.
+
+## Moving a call across safe navigation
+
+In `str&.include?(wrap((probe)))` a nil receiver skips both calls.
+Extracting `probe` would evaluate it even on that path. Inlining
+a preceding `chosen = probe` could instead suppress its exception.
+
+[SafeNavigation.lean](SafeNavigation.lean) distinguishes the two
+orders. One evaluates the receiver and then, only when non-nil,
+computes the argument. The other computes the argument before the
+receiver. `order_iff` proves that preserving every continuation is
+equivalent to preserving a single observation that returns the two
+values on the non-nil path. This observation also records whether
+evaluation returned nil or raised, and the final state. For a pure
+stable receiver read, `argument_iff` shows the exact condition on
+the nil path. The moved computation must succeed and leave the state
+unchanged. A continuation can include ordinary calls around the
+argument. The receiver itself always runs once, as `receiver_once`
+shows for an unobservable temporary.
+
+The product checks the syntax path, including ordinary calls,
+parentheses and argument nodes. It can conservatively refuse a call
+even if an application knows it cannot raise or have effects.
+[safe_navigation.rb](safe_navigation.rb) requires six refusals and
+both edits of the receiver to succeed. It compares sixteen pairs of
+CRuby results and effect traces for nil, non-nil, normal and raising
+cases. The refused versions use the changes that the previous guard
+allowed. These tests link the abstract evaluation orders to concrete
+examples. The Lean proof does not cover the Prism traversal or
+reflection on locals and source positions.
 
 ## JSON Lines
 

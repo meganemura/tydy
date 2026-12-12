@@ -869,3 +869,26 @@ an existing omission in the same evaluation-order test. In
 `str&.include?(probe)`, extracting a raising `probe` changed a nil
 return to an exception for a nil receiver. Inlining reversed the
 change. Both writes reported `proof: checked`.
+
+## Forty-ninth review • 2026-12-13
+
+Before the fix, extracting a raising call from `str&.include?(probe)`
+changed nil to an exception for a nil receiver. Inlining made the
+inverse change. A constant with only an RBS declaration also exposed
+a skipped lookup. Both commands now check ancestor arguments,
+including ordinary calls and parentheses. Six guarded edits were
+refused without writes and two receiver edits worked. Sixteen CRuby
+comparisons included effects and exceptions on both paths.
+
+[The order theorem](SafeNavigation.lean) compares the two actual
+orders, including moving the computation ahead of the receiver. A
+continuation returning both values distinguishes all differences
+observable to an arbitrary continuation. The receiver itself still
+runs once. The source traversal is tested separately.
+
+A trial restricted to the direct receiver of `cache[context] ||= {}`
+allowed the real resolver edit and its inverse. Another control exposed
+an existing statement-boundary bug. In `probe.upcase if str`, extracting
+`probe` moved the call outside the condition. The write reported
+`proof: checked` and changed nil to an exception. Correct modifier
+boundaries first, then revisit the receiver exception.

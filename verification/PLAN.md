@@ -10,25 +10,24 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [Independent replay](rename/verify_prefix.rb)
-links the actual edit to the six recorded runs. It reports a
-conditional theorem and a concrete violation of one assumption
-separately. While checking the next receiver extraction we found
-a real change in exception behavior under safe navigation.
+**What changed.** [The safe navigation check](rename/SafeNavigation.lean)
+distinguishes the once-evaluated receiver from a skipped argument.
+The next indexed receiver trial exposed a statement-boundary issue.
+An extraction inside a modifier can escape the condition entirely.
 
-**Next action.** Correct the shared evaluation-order check for
-`extract-local` and `inline-local` on `&.`. A receiver runs first,
-but its arguments can be skipped. Expose this distinction in the
-model and both product commands.
+**Next action.** Keep the bodies of postfix `if`, `unless`, `while` and
+`until` under their guards when identifying the containing statement.
+Refuse extraction across a skipped or repeated path. Include a
+safe-navigation receiver inside the modifier.
 
-**Exit test.** Reproduce the written changes in both directions for
-a raising argument and a nil receiver. Require refusal without writes
-after the fix. Keep a receiver extraction and its inverse working.
-Compare nil and non-nil outcomes and check effects and exceptions.
+**Exit test.** Check zero, one and repeated evaluations against CRuby,
+including a raising expression. Require refusals without changes.
+Keep safe extractions in an ordinary multiline body and in a
+once-evaluated modifier predicate. Exercise the inverse where supported.
 
-**Then decide.** Return to the indexed `cache[context] ||= {}` in
-the real RBS type name resolver. Only recognize its receiver when
-the surrounding expression preserves the first, single evaluation.
+**Then decide.** Return to `cache[context] ||= {}` in the RBS resolver.
+Require the indexed receiver itself to run first and once before
+relaxing the evaluation-order check for that case.
 
 ## Route to stronger guarantees
 

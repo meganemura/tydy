@@ -192,6 +192,22 @@ Extracting a local has the opposite risk. In a shop copy, `Ticket#run` returns `
 
 For `return defined?(value)`, selecting `defined?(value)` as a whole keeps the call inside the probe.
 
+A nil receiver skips the arguments to `&.`, including calls nested inside another argument. In a shop copy, line 3 of `lib/tea_label.rb` in `TeaLabel#test` reads `str&.include?(probe)`. Running `tydy extract-local lib/tea_label.rb:3 probe chosen --write --checker steep` leaves the call intact.
+
+```jsonl
+{"blocker":{"path":"lib/tea_label.rb","line":3,"reason":"&. may skip the expression when the receiver is nil","fix":"leave the expression inside the call"}}
+{"result":{"local":"chosen","at":"lib/tea_label.rb:3","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
+With `chosen = probe` on line 3 and `str&.include?(chosen)` on the next line, inlining could suppress an exception from `probe`. Running `tydy inline-local lib/tea_label.rb:3 --write --checker steep` reports the following.
+
+```jsonl
+{"blocker":{"path":"lib/tea_label.rb","line":3,"reason":"&. may skip the value of chosen when the receiver is nil","fix":"keep the assignment before the call"}}
+{"result":{"local":"chosen","at":"lib/tea_label.rb:3","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
+The receiver runs before the nil test. In `lookup(str)&.include?("Tea")`, extracting `lookup(str)` can still be safe.
+
 Constants have a separate classification. In a shop copy, `Ticket#run` returns `defined?("tea")` in a file with frozen string literals. Running `tydy extract-constant lib/ticket.rb:10 '"tea"' LABEL --write --checker steep` keeps the result `"expression"`.
 
 ```jsonl

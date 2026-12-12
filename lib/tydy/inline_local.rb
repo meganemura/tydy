@@ -75,6 +75,9 @@ module Tydy
       if !value.is_a?(Prism::LocalVariableReadNode) && reads.any? { @source.syntax_observed?(@path, _1) }
         return refuse("defined? observes #{@name} as a local variable and may skip its value", "keep the local assignment before defined?")
       end
+      if reads.any? { skipped_by_nil?(statements, _1, value) }
+        return refuse("&. may skip the value of #{@name} when the receiver is nil", "keep the assignment before the call")
+      end
       if inert?(value, scope)
         reads.each { replace(_1, value) }
       else
@@ -168,6 +171,34 @@ module Tydy
       writes.size <= 1 && writes.all? { _1.location.end_offset <= value.location.start_offset }
     end
 
+    # @rbs children: Array[Prism::Node]
+    # @rbs target: Prism::Node
+    def child_toward(children, target) #: Prism::Node?
+      children.find { _1.location.start_offset <= target.location.start_offset && target.location.end_offset <= _1.location.end_offset }
+    end
+
+    # Only the receiver is unconditional. An ordinary call or parentheses
+    # inside an argument do not cancel the enclosing nil check. Even a
+    # simple constant lookup can raise or trigger an autoload.
+    # @rbs root: Prism::Node
+    # @rbs read: Prism::Node
+    # @rbs value: Prism::Node
+    def skipped_by_nil?(root, read, value) #: bool
+      return false if simple_node?(value) && !value.is_a?(Prism::ConstantReadNode) && !value.is_a?(Prism::ConstantPathNode)
+      node = root
+      until node.equal?(read)
+        child = child_toward(node.compact_child_nodes, read)
+        return false unless child
+        case node
+        when Prism::CallNode, Prism::CallAndWriteNode, Prism::CallOrWriteNode, Prism::CallOperatorWriteNode,
+             Prism::IndexAndWriteNode, Prism::IndexOrWriteNode, Prism::IndexOperatorWriteNode, Prism::IndexTargetNode
+          return true if node.safe_navigation? && !child.equal?(node.receiver)
+        end
+        node = child
+      end
+      false
+    end
+
     # Whether the read is the first thing in the statement that runs code:
     # on the way down to it, everything that runs before it is inert, and
     # nothing on the way may skip or repeat it.
@@ -177,7 +208,7 @@ module Tydy
       node = statement
       until node.equal?(read)
         children = node.compact_child_nodes
-        child = children.find { _1.location.start_offset <= read.location.start_offset && read.location.end_offset <= _1.location.end_offset }
+        child = child_toward(children, read)
         return false unless child
         # The condition of an if or an unless runs first and once; only the
         # branches may be skipped.
