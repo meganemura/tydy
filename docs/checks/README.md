@@ -41,7 +41,13 @@ Both commands check type parameter bounds and defaults, module self types and th
 
 `move-constant` fully qualifies type names and carries over string literal types and the constant's RBS comments and annotations. An unresolved relative type name blocks the move. The move preserves the resolved types in trailing Ruby `#:` annotations, including imported names and annotations continued across lines. `extract-constant` qualifies built-in types so a nested class cannot shadow them.
 
+## Type alias edits (unreleased)
+
+`rename-type` retargets direct handwritten RBS imports of the alias and preserves their local names. Before using `inline-type` to remove an alias, remove any direct import of it, even if a later import shadows that name. `inline-type` can expand references reached through wildcard imports and imported namespaces. When removing a multiline declaration, it stops if the declaration contains a comment or shares its first or last line with other code.
+
 ## Checks for changes in Ruby behavior (unreleased)
+
+`block` checks Ruby definitions and alias chains and stops if the called method may be protected. It also stops if project code can replace the core `Symbol#to_proc` used by the call. `block` and `extract-local` keep explicit Steep type arguments attached to their original call when the selector is unambiguous.
 
 `defined?` can inspect an expression without evaluating it. For example, extracting a call from `defined?(fetch_price())` into an assignment could run the call. Inlining a local can change what `defined?` returns. These checks also apply when replacing a literal with a constant or an instance variable with a reader.
 
