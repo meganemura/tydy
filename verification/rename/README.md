@@ -40,6 +40,7 @@ bundle exec ruby verification/rename/constant_header.rb
 bundle exec ruby verification/rename/import_sites.rb
 bundle exec ruby verification/rename/rename_sites.rb
 bundle exec ruby verification/rename/parameter_sites.rb
+bundle exec ruby verification/rename/declaration_owner.rb
 bundle exec ruby verification/rename/dispatch.rb
 bundle exec ruby verification/rename/local_dispatch.rb
 bundle exec ruby verification/rename/hierarchies.rb
@@ -1167,6 +1168,37 @@ given type satisfies its bounds.
 cd verification/rename
 bundle exec ruby parameter_sites.rb --emit > /tmp/TydyParameterSites.lean
 lake env lean -DwarningAsError=true /tmp/TydyParameterSites.lean
+```
+
+## Which class owns an alias?
+
+In `class Lib::Gone::A = Object`, the path of the alias contains
+`Lib::Gone` even though its target is `Object`. The two names
+need independent checks. [declaration_owner.rb](declaration_owner.rb)
+reads the lexical owner and written name from the RBS source. It
+then checks the combined path, existing owner and resolved target
+in a fresh environment. An absolute name starts at the root even
+when declared in another class.
+
+[DeclarationOwner.lean](DeclarationOwner.lean) splits the path at
+the boundary between enclosing declarations and the written name.
+The proof shows that changing the component on the correct side
+renames the full path and retains the suffix. It also checks the
+target against its own intended rename.
+
+Eight CLI writes cover qualified and nested class and module
+aliases, an unrelated owner, a relative declaration under a
+wildcard and an absolute path. Two attempts to remove an owner
+left every file intact. Changing either the written name or the
+resolved target alone failed all sixteen comparisons. The
+experiment uses one alias per consumer, with a direct class or
+module target. It trusts the parser and RBS resolution. It does
+not check every reference in clients of that alias.
+
+```sh
+cd verification/rename
+bundle exec ruby declaration_owner.rb --emit > /tmp/TydyDeclarationOwner.lean
+lake env lean -DwarningAsError=true /tmp/TydyDeclarationOwner.lean
 ```
 
 ## JSON Lines

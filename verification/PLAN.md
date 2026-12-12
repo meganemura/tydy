@@ -10,24 +10,24 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The parameter experiment](rename/parameter_sites.rb)
-checks the resolved names in bounds, defaults and module self
-types. Both omitting an edit and changing an unrelated name can
-leave a signature that still passes the type checker.
+**What changed.** [The alias experiment](rename/declaration_owner.rb)
+distinguishes the namespace where a name is declared from the
+type the alias denotes. A rename can affect either side or both.
 
-**Next action.** Check the declaration side of a qualified name.
-When `Lib::Gone` becomes `Lib::New`, the old path can remain in
-`class Lib::Gone::A = Object`, even on a write marked `proven`.
+**Next action.** Check a collision with an existing class alias.
+With `class New = Object`, introducing `Lib::New` can change the
+meaning of `New?` inside `Lib::Kept` from `::Object?` to
+`::Lib::New?`.
 
-**Exit test.** Compare the actual declaration path and the target
-of the alias separately. Test class and module aliases, unrelated
-owners, and nested declarations with a similar spelling. Check
-for the same mistake in qualified constant, interface and type
-alias declarations. Require an unchanged project on refusal.
+**Exit test.** Observe the original alias declaration and its
+normalized type separately. Preserve the reference when it would
+be captured. Keep the absolute spelling `::New?` and a relative
+reference outside `Lib` unchanged. Compare both checkers and
+rebuild the resolved environment after each accepted write.
 
-**Then decide.** Compare effective type lookup through a renamed
-alias with the declared spelling, including cyclic or missing
-targets if RBS permits them.
+**Then decide.** Check whether alias chains or imports add
+further ambiguity, and whether the effective declaration path
+can be recovered without relying on checker diagnostics.
 
 ## Route to stronger guarantees
 

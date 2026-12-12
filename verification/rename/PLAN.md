@@ -1263,3 +1263,28 @@ The next gap is on the declaration side. With a separate
 `class Lib::Gone::A = Object`, both checkers allowed a rename to
 retain the old namespace on the left of the alias. Test this
 independently from renaming the class on its right.
+
+## Sixty-third review • 2026-12-13
+
+The alias `class Lib::Gone::A = Object` could outlive its owner
+after a class rename reported `proven`. The planner now checks
+the declaration path separately from the referenced type, including
+the paths of constants, interfaces and type aliases. Counting
+components from the original location matters because RBS can
+expand a relative name to a longer absolute name during resolution.
+
+[Eight renames](declaration_owner.rb) preserved the actual alias
+paths and targets. The independent [check](DeclarationOwner.lean)
+detected sixteen changes to just one side. An absolute alias
+declared inside another class and a relative declaration under
+`use Lib::*` tested the distinction between source spelling
+and effective owner.
+
+A new name can also capture a reference to an existing alias.
+With `class New = Object`, a nil method in `Lib::Kept` declared
+with return type `New?` changed from `::Object?` to `::Lib::New?`
+when `Lib::Gone` was renamed to `Lib::New`. Steep and Scarp both
+allowed the write. The absolute spelling and the same relative
+name outside `Lib` continued to refer to `::Object`. Next compare
+the declaration selected by the written name and its normalized
+target, retaining those two unaffected cases.

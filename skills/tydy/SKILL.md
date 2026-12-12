@@ -499,6 +499,22 @@ Running `tydy class Lib::Gone New --write --checker steep` updates the bound.
 {"result":{"class":"::Lib::Gone","edits":3,"moves":0,"blockers":0,"verdict":"written","proof":"proven","command":"tydy class Lib::Gone New"}}
 ```
 
+A declaration can also refer to a class on the left of an alias. In a fresh shop copy, define empty `Lib::Gone` and `Lib::Other` classes in `module Lib` followed by a top-level `Gone` in both `lib/items.rb` and `sig/items.rbs`. Write `class Lib::Gone::A = Object` in `sig/consumer.rbs`. Running `tydy delete-class Lib::Gone --write --checker steep` finds that `A` needs its owner.
+
+```jsonl
+{"blocker":{"path":"sig/consumer.rbs","line":1,"reason":"the RBS names ::Lib::Gone","fix":"remove the type first"}}
+{"result":{"class":"::Lib::Gone","edits":0,"removes":0,"blockers":1,"verdict":"refused"}}
+```
+
+Running `tydy class Lib::Gone New --write --checker steep` changes the alias to `class Lib::New::A = Object`.
+
+```jsonl
+{"edit":{"path":"sig/consumer.rbs","line":1,"kind":"signature","text":"New"}}
+{"edit":{"path":"sig/items.rbs","line":2,"kind":"signature","text":"New"}}
+{"edit":{"path":"lib/items.rb","line":2,"kind":"reference","text":"New"}}
+{"result":{"class":"::Lib::Gone","edits":3,"moves":0,"blockers":0,"verdict":"written","proof":"proven","command":"tydy class Lib::Gone New"}}
+```
+
 In a copy of the shop, add `class TeaHolder` with `BASE = "Tea"` and a matching `BASE: String` declaration. Add an empty `TeaShelf` class to Ruby and RBS. Only `lib/tea_shelf.rb` begins with `# frozen_string_literal: true`. Running `tydy move-constant TeaHolder::BASE TeaShelf --write --checker steep` would turn a mutable string into a frozen one.
 
 ```jsonl

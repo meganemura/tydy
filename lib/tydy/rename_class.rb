@@ -180,6 +180,22 @@ module Tydy
       end
     end
 
+    # The left side of a declaration belongs to its lexical owner,
+    # even where the right side resolves through an import.
+    # @rbs path: String
+    # @rbs name: RBS::TypeName
+    # @rbs location: RBS::Location?
+    # @rbs context: RBS::Resolver::context
+    def declaration_name(path, name, location, context) #: RBS::TypeName
+      full = name.with_prefix(innermost(context)&.to_namespace || RBS::Namespace.root)
+      if full == @old
+        name_at(path, location)
+      else
+        prefix_at(path, location, full)
+      end
+      full
+    end
+
     # @rbs path: String
     # @rbs decl: untyped
     # @rbs context: RBS::Resolver::context
@@ -187,13 +203,7 @@ module Tydy
     def declaration(path, decl, context, resolver) #: void
       case decl
       when RBS::AST::Declarations::Class, RBS::AST::Declarations::Module
-        outer = innermost(context)
-        full = decl.name.absolute? ? decl.name : RBS::TypeName.new(name: decl.name.name, namespace: outer ? outer.to_namespace + decl.name.namespace : RBS::Namespace.root + decl.name.namespace)
-        if full == @old
-          name_at(path, decl.location&.[](:name))
-        else
-          prefix_at(path, decl.name, decl.location&.[](:name), full)
-        end
+        full = declaration_name(path, decl.name, decl.location&.[](:name), context)
         if decl.is_a?(RBS::AST::Declarations::Class) && (parent = decl.super_class)
           type_name(path, parent.name, parent.location&.[](:name), context, resolver)
           parent.args.each { type(path, _1, context, resolver) }
@@ -212,12 +222,17 @@ module Tydy
         parameter_types(path, decl.type_params, inner, resolver)
         decl.members.each { declaration(path, _1, inner, resolver) }
       when RBS::AST::Declarations::Interface
+        declaration_name(path, decl.name, decl.location&.[](:name), context)
         parameter_types(path, decl.type_params, context, resolver)
         decl.members.each { declaration(path, _1, context, resolver) }
       when RBS::AST::Declarations::TypeAlias
+        declaration_name(path, decl.name, decl.location&.[](:name), context)
         parameter_types(path, decl.type_params, context, resolver)
         type(path, decl.type, context, resolver)
-      when RBS::AST::Declarations::Constant, RBS::AST::Declarations::Global,
+      when RBS::AST::Declarations::Constant
+        declaration_name(path, decl.name, decl.location&.[](:name), context)
+        type(path, decl.type, context, resolver)
+      when RBS::AST::Declarations::Global,
            RBS::AST::Members::InstanceVariable, RBS::AST::Members::ClassInstanceVariable, RBS::AST::Members::ClassVariable,
            RBS::AST::Members::AttrReader, RBS::AST::Members::AttrWriter, RBS::AST::Members::AttrAccessor
         type(path, decl.type, context, resolver)
@@ -230,6 +245,7 @@ module Tydy
         type_name(path, decl.name, decl.location&.[](:name), context, resolver)
         decl.args.each { type(path, _1, context, resolver) }
       when RBS::AST::Declarations::ClassAlias, RBS::AST::Declarations::ModuleAlias
+        declaration_name(path, decl.new_name, decl.location&.[](:new_name), context)
         type_name(path, decl.old_name, decl.location&.[](:old_name), context, resolver)
       end
     end
@@ -263,7 +279,7 @@ module Tydy
         return refuse(path, location&.start_line || 0, "the RBS cannot resolve #{name}")
       end
       return name_at(path, location) if resolved == @old
-      prefix_at(path, name, location, resolved)
+      prefix_at(path, location, resolved)
     end
 
     # Use the resolved path for the replacement and the original
@@ -287,22 +303,22 @@ module Tydy
 
     # The class's name where it is the namespace of a longer name, such as
     # Round in ::Round::Spread. The written name is the tail of the resolved
-    # one, so the class's place in it counts from the end.
+    # one. Count from the source because RBS can have expanded
+    # a relative declaration to an absolute name during resolution.
     # @rbs path: String
-    # @rbs name: RBS::TypeName
-    # @rbs location: untyped
+    # @rbs location: RBS::Location?
     # @rbs resolved: RBS::TypeName
-    def prefix_at(path, name, location, resolved) #: void
+    def prefix_at(path, location, resolved) #: void
       return unless location
       old = @old.namespace.path + [@old.name]
       full = resolved.namespace.path + [resolved.name]
       return unless full.size > old.size && full.first(old.size) == old
-      written = name.namespace.path + [name.name]
+      text = location.source
+      written = text.delete_prefix("::").split("::")
       index = old.size - 1 - (full.size - written.size)
       return if index.negative?
-      text = File.binread(File.join(@source.root, path)).byteslice(location.start_pos, location.end_pos - location.start_pos).to_s
       offset = text.start_with?("::") ? 2 : 0
-      text.delete_prefix("::").split("::").first(index).each { offset += _1.bytesize + 2 }
+      written.first(index).each { offset += _1.bytesize + 2 }
       from = location.start_pos + offset
       stop = from + @old.name.to_s.bytesize
       return refuse(path, location.start_line, "the name #{text} does not hold #{@old.name} where it resolves to") unless text.byteslice(offset, stop - from) == @old.name.to_s

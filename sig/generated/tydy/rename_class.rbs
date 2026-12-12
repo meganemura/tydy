@@ -80,6 +80,14 @@ module Tydy
     # @rbs resolver: RBS::Resolver::TypeNameResolver
     def parameter_types: (String path, Array[RBS::AST::TypeParam] params, RBS::Resolver::context context, RBS::Resolver::TypeNameResolver resolver) -> void
 
+    # The left side of a declaration belongs to its lexical owner,
+    # even where the right side resolves through an import.
+    # @rbs path: String
+    # @rbs name: RBS::TypeName
+    # @rbs location: RBS::Location?
+    # @rbs context: RBS::Resolver::context
+    def declaration_name: (String path, RBS::TypeName name, RBS::Location? location, RBS::Resolver::context context) -> RBS::TypeName
+
     # @rbs path: String
     # @rbs decl: untyped
     # @rbs context: RBS::Resolver::context
@@ -108,12 +116,12 @@ module Tydy
 
     # The class's name where it is the namespace of a longer name, such as
     # Round in ::Round::Spread. The written name is the tail of the resolved
-    # one, so the class's place in it counts from the end.
+    # one. Count from the source because RBS can have expanded
+    # a relative declaration to an absolute name during resolution.
     # @rbs path: String
-    # @rbs name: RBS::TypeName
-    # @rbs location: untyped
+    # @rbs location: RBS::Location?
     # @rbs resolved: RBS::TypeName
-    def prefix_at: (String path, RBS::TypeName name, untyped location, RBS::TypeName resolved) -> void
+    def prefix_at: (String path, RBS::Location? location, RBS::TypeName resolved) -> void
 
     # The last name of a written type name, which is the class's own.
     # @rbs path: String
