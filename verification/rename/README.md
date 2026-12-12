@@ -23,6 +23,7 @@ bundle exec ruby verification/rename/effects.rb
 bundle exec ruby verification/rename/argument_order.rb
 bundle exec ruby verification/rename/argument_read.rb
 bundle exec ruby verification/rename/inline_binding.rb
+bundle exec ruby verification/rename/inline_send.rb
 bundle exec ruby verification/rename/split_local.rb
 bundle exec ruby verification/rename/split_local.rb --guard
 bundle exec ruby verification/rename/catalog.rb
@@ -895,6 +896,33 @@ runs immediately. A leading receiver still evaluates before body effects.
 The model assumes ordinary reads and the same intervening computation.
 It does not establish the parser's binding decisions or cover reflection,
 concurrency, arbitrary closure lifetimes or the rest of Ruby's control flow.
+
+## When a copied call becomes a local read
+
+Inside `pair(a)`, `name + a` can call the method `name`. If the caller
+already has a local named `name`, copying the body can replace that
+method call with a local read. A missing call can suppress an exception
+or a side effect even when both values are the same string.
+
+[Receiver.NameUse.preserves_iff](Receiver.lean) considers a zero-argument
+send to self and two possible replacements, a send or a local read.
+For all models, locals and states, evaluation agrees exactly when the
+replacement sends the same name. Necessity uses a model that logs the
+message but returns the same value as a local. `skipped_error` separates
+a raising send from a successful local read.
+
+[inline_send.rb](inline_send.rb) compares the result and a counter on
+CRuby, then replays the proof from Prism's classification of the final
+expression. Four refused edits would have lost a call, including a
+keyword shorthand, a suppressed exception and a case where only the
+counter changed. Explicit parentheses, a self receiver and two callers
+without a conflicting binding all pass.
+
+The planner checks the copied operation at the expected byte span in
+the fully edited caller. The lexical form `show(name:)` can also contain
+a send, even when Prism does not flag it as a variable call. This check
+assumes the same receiver and method semantics for the surviving send.
+It does not prove dispatch, argument binding or full Ruby evaluation.
 
 ## When the parent of a constant path runs code
 

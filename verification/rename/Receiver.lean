@@ -162,4 +162,43 @@ example : check ["x"] "t" (.read "x")
 example : check ["x"] "t" (.read "z") (.read "t") (.read "z") = false := by decide
 example : check ["x"] "x" (.read "x") (.read "x") (.read "x") = false := by decide
 
+/-! A copied name can be a zero-argument send to self or a local read. -/
+namespace NameUse
+
+inductive Use where
+  | send (name : String)
+  | localRead (name : String)
+
+def expr : Use → Expr
+  | .send name => .call (.read "self") name .nil
+  | .localRead name => .read name
+
+def preserves (name : String) (after : Use) : Prop :=
+  ∀ (W T F : Type) (model : Model W T F) (locals : String → W) (state : T),
+    eval model locals state (expr (.send name)) = eval model locals state (expr after)
+
+-- Even when the call and every local return the same value, observing
+-- just the messages distinguishes a skipped or differently named send.
+private def trace : Model Unit (List String) Unit where
+  atom := fun _ s => (.ok (), s)
+  send := fun _ name _ s => (.ok (), name :: s)
+
+theorem preserves_iff (name : String) (after : Use) :
+    preserves name after ↔ after = .send name := by
+  constructor
+  · intro h
+    have observed := h _ _ _ trace (fun _ => ()) []
+    cases after <;> simp [expr, eval, arguments, step, trace] at observed ⊢
+    exact observed.symm
+  · rintro rfl
+    intro _ _ _ _ _ _
+    rfl
+
+theorem skipped_error (model : Model V S E) (locals : String → V) (state : S)
+    (name : String) (e : E) (finalState : S)
+    (failed : model.send (locals "self") name [] state = (.error e, finalState)) :
+    eval model locals state (expr (.send name)) ≠ eval model locals state (expr (.localRead name)) := by
+  simp [expr, eval, arguments, step, failed]
+
+end NameUse
 end Receiver

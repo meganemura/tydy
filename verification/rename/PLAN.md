@@ -520,3 +520,21 @@ A further checked inline turned the bare method call name into a local
 read, changing jam! to tea!. Explicit parentheses and a self receiver
 both preserved dispatch in the same caller. Check this reverse capture
 at the actual replacement site next.
+
+## Twenty-ninth review • 2026-12-13
+
+A bare call inside an inlined method became a local read in a caller
+with the same name. It changed jam! to tea!. It could also return
+the same value while losing a counter increment, or skip an exception.
+A shorthand keyword can hide the same send. The planner now checks the
+AST at each copied byte span. All four mutations were refused, and
+explicit receivers, parentheses and unshadowed callers still worked.
+
+[The name-use theorem](Receiver.lean) gives an exact distinction between
+the two expressions under arbitrary send semantics. The runtime checks
+also show why checking only the result is insufficient.
+
+A shorthand can instead denote a local parameter. Substituting its
+whole span removed the keyword itself. The outer method still ran,
+but its optional keyword took the default and the returned value changed
+from tea to none. Test preservation of the argument's role next.

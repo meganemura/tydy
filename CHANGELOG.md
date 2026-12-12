@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `inline` checks that a bare call still parses as a method call in every caller, including the implicit value of a keyword such as `show(name:)`.
 - `inline` refuses to substitute a caller's local where a block could capture its name or another operation could change its value before use. A block writing a method parameter also blocks the inline.
 - `inline` checks the bytes, encoding and freezing of copied string literals at each call. It keeps leading file directives and uses byte offsets when combining multibyte arguments and method bodies.
 - `inline` refuses to duplicate a mutable string argument, including a single parameter read in a block or loop that can repeat.

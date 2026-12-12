@@ -57,18 +57,42 @@ module Tydy
     # @rbs text: String
     # @rbs expected: Hash[Integer, Prism::StringNode]
     def self.strings_match?(path, text, expected) #: bool
+      missing_copy(path, text, expected).nil?
+    end
+
+    # A keyword shorthand such as show(name:) also contains a send without
+    # a receiver, but Prism does not set variable_call? on that node.
+    # @rbs node: Prism::CallNode
+    def self.bare_send?(node) #: bool
+      !node.receiver && !node.opening_loc && !node.arguments && !node.block
+    end
+
+    # The start of a chained send can coincide with the start of its
+    # receiver. Require the whole token and the original operation.
+    # @rbs path: String
+    # @rbs text: String
+    # @rbs expected: Hash[Integer, Prism::Node]
+    def self.missing_copy(path, text, expected) #: [Integer, Prism::Node]?
       parsed = Prism.parse(text, filepath: path)
-      return false unless parsed.success?
+      return expected.first unless parsed.success?
       remaining = expected.dup
       nodes = [parsed.value] #: Array[Prism::Node]
       while (node = nodes.pop)
-        if node.is_a?(Prism::StringNode) && (original = remaining[node.location.start_offset])
-          return false unless original.location.length == node.location.length && same_string?(original, node)
-          remaining.delete(node.location.start_offset)
-        end
         nodes.concat(node.compact_child_nodes)
+        at = node.location.start_offset
+        original = remaining[at] or next
+        next unless original.location.length == node.location.length
+        case original
+        when Prism::StringNode
+          next unless node.is_a?(Prism::StringNode) && same_string?(original, node)
+        when Prism::CallNode
+          next unless node.is_a?(Prism::CallNode) && bare_send?(node) && node.name == original.name
+        else
+          next
+        end
+        remaining.delete(at)
       end
-      remaining.empty?
+      remaining.first
     end
 
     attr_reader :root #: String

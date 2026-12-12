@@ -17,7 +17,7 @@ module Tydy
     # @rbs @self_free: bool
     # @rbs @constants: bool
     # @rbs @owner_of_def: String
-    # @rbs @strings: Hash[Rename::Edit, Hash[Integer, Prism::StringNode]]
+    # @rbs @tokens: Hash[Rename::Edit, Hash[Integer, Prism::Node]]
 
     # Candidate expressions for inline substitution. A constant path also
     # needs its root checked by Source.simple_node?.
@@ -49,7 +49,7 @@ module Tydy
       @target = rename.target
       @source = source
       @edits = []
-      @strings = {}
+      @tokens = {}
       @blockers = rename.blockers.dup
       @calls = 0
       @params = []
@@ -66,8 +66,8 @@ module Tydy
       check_body
       plan_calls if @blockers.empty?
       plan_removal if @blockers.empty?
-      if @blockers.empty? && !@strings.empty?
-        check_strings
+      if @blockers.empty? && !@tokens.empty?
+        check_replacements
         unless @blockers.empty?
           @edits.clear
           @calls = 0
@@ -202,10 +202,10 @@ module Tydy
         if @constants && owner_at(edit.path, call) != @owner_of_def
           next refuse(edit.path, line, "the body names a constant, which the call's class may resolve to another")
         end
-        strings = {} #: Hash[Integer, Prism::StringNode]
-        text = substitute(body, args, edit.path, line, strings) or next
+        tokens = {} #: Hash[Integer, Prism::Node]
+        text = substitute(body, args, edit.path, line, tokens) or next
         replacement = Rename::Edit.new(path: edit.path, from: call.location.start_offset, to: call.location.end_offset, text: text, why: "call")
-        @strings[replacement] = strings unless strings.empty?
+        @tokens[replacement] = tokens unless tokens.empty?
         @edits << replacement
         @calls += 1
       end
@@ -234,8 +234,8 @@ module Tydy
     # @rbs args: Array[Prism::Node]
     # @rbs path: String
     # @rbs line: Integer
-    # @rbs strings: Hash[Integer, Prism::StringNode]
-    def substitute(body, args, path, line, strings) #: String?
+    # @rbs tokens: Hash[Integer, Prism::Node]
+    def substitute(body, args, path, line, tokens) #: String?
       parts = [] #: Array[[Integer, Integer, Prism::Node]]
       # A leading receiver is still evaluated before any method body effect.
       first = body
@@ -263,7 +263,7 @@ module Tydy
             seen[i] = true
           end
           parts << [node.location.start_offset, node.location.end_offset, arg]
-        elsif node.is_a?(Prism::StringNode)
+        elsif node.is_a?(Prism::StringNode) || (node.is_a?(Prism::CallNode) && Source.bare_send?(node))
           parts << [node.location.start_offset, node.location.end_offset, node]
         end
         closure = node.is_a?(Prism::BlockNode) || node.is_a?(Prism::LambdaNode)
@@ -271,14 +271,14 @@ module Tydy
         many = repeated || closure || node.is_a?(Prism::ForNode) || node.is_a?(Prism::WhileNode) || node.is_a?(Prism::UntilNode)
         node.compact_child_nodes.each { stack << [_1, inner, many] }
       end
-      # Build from left to right to record each literal's final byte offset.
+      # Build from left to right to record each token's final byte offset.
       wrap = !ATOMS.any? { body.is_a?(_1) } && !plain_call?(body)
       text = @source.text(@def_path)
       cursor = body.location.start_offset
       out = wrap ? "(".b : "".b
       parts.sort_by(&:first).each do |from, to, part|
         out << text.byteslice(cursor, from - cursor).to_s
-        strings[out.bytesize] = part if part.is_a?(Prism::StringNode)
+        tokens[out.bytesize] = part if part.is_a?(Prism::StringNode) || part.is_a?(Prism::CallNode)
         out << part.slice.b
         cursor = to
       end
@@ -290,12 +290,13 @@ module Tydy
       out
     end
 
-    # Removing the definition and earlier calls also shifts later literals.
-    def check_strings #: void
+    # Removing the definition and earlier calls also shifts later copied tokens.
+    def check_replacements #: void
       @edits.group_by(&:path).each do |path, list|
-        next unless list.any? { @strings.key?(_1) }
+        next unless list.any? { @tokens.key?(_1) }
         text = @source.text(path).dup
-        offsets = {} #: Hash[Integer, Prism::StringNode]
+        offsets = {} #: Hash[Integer, Prism::Node]
+        sites = {} #: Hash[Integer, Rename::Edit]
         shift = 0
         previous = 0
         list.sort_by(&:from).each do |edit|
@@ -305,11 +306,20 @@ module Tydy
           previous = edit.to
           start = edit.from + shift
           text[start, edit.to - edit.from] = edit.text.b
-          @strings[edit]&.each { |at, node| offsets[start + at] = node }
+          @tokens[edit]&.each do |at, node|
+            offsets[start + at] = node
+            sites[start + at] = edit
+          end
           shift += edit.text.bytesize - (edit.to - edit.from)
         end
-        next if Source.strings_match?(path, text, offsets)
-        refuse(path, 1, "inlining in #{path} would not preserve a string literal", "keep the method or match the string freezing and encoding of its source file")
+        missing = Source.missing_copy(path, text, offsets) or next
+        at, node = missing
+        if node.is_a?(Prism::CallNode)
+          explicit = node.slice.end_with?(":") ? "#{node.name}: #{node.name}()" : "#{node.name}()"
+          refuse(path, line_of(sites.fetch(at)), "the bare call to #{node.name} may become a local variable read", "write #{explicit} explicitly in the method before inlining")
+        else
+          refuse(path, 1, "inlining in #{path} would not preserve a string literal", "keep the method or match the string freezing and encoding of its source file")
+        end
       end
     end
 

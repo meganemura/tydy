@@ -58,6 +58,18 @@ module Tydy
     # @rbs expected: Hash[Integer, Prism::StringNode]
     def self.strings_match?: (String path, String text, Hash[Integer, Prism::StringNode] expected) -> bool
 
+    # A keyword shorthand such as show(name:) also contains a send without
+    # a receiver, but Prism does not set variable_call? on that node.
+    # @rbs node: Prism::CallNode
+    def self.bare_send?: (Prism::CallNode node) -> bool
+
+    # The start of a chained send can coincide with the start of its
+    # receiver. Require the whole token and the original operation.
+    # @rbs path: String
+    # @rbs text: String
+    # @rbs expected: Hash[Integer, Prism::Node]
+    def self.missing_copy: (String path, String text, Hash[Integer, Prism::Node] expected) -> [ Integer, Prism::Node ]?
+
     attr_reader root: String
 
     # @rbs root: String

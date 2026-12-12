@@ -10,25 +10,28 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The binding proofs](rename/ArgumentOrder.lean)
-identify when substituting a local across a block preserves a read or
-a write. Four actual expansions would have returned jam instead of tea.
-The planner now rejects all four and preserves independent controls.
+**What changed.** [The name-use theorem](rename/Receiver.lean)
+distinguishes a send to self from a local read even when the returned
+values agree. Inlining now checks copied sends in the reparsed caller.
+Four changes were refused and four explicit or independent controls
+remained eligible.
 
-**Next action.** Test capture in the reverse direction. A method body
-uses a bare call to `name`. Its caller has a local with the same name.
-After inlining, Ruby can parse that call as a local read. In a checked
-edit `name + a` changed the result from jam! to tea!.
+**Next action.** Check the other interpretation of `show(name:)`.
+If `name` is a parameter, the token represents both the keyword and
+its value. The current substitution replaces both. A checked rewrite
+of `pair(label)` produced `show(label)`, passing a positional argument
+and returning the default for the keyword.
 
-**Exit test.** Reparse the actual caller, accounting for the replacement
-offset after substitution and other edits. Verify that the bare send
-survives. Compare the return and the missing call's effects on CRuby,
-refusing an unsafe change without writes. Keep `name()`, `self.name`
-and a caller without a conflicting binding eligible.
+**Exit test.** Preserve the original key while substituting the value.
+Use a signature accepting both positional and keyword arguments so
+type checking alone cannot detect the difference. Compare an explicit
+keyword, a shorthand with a variable, a literal and a hash shorthand.
+Verify the actual expanded arguments and the observed return on CRuby.
 
-**Then decide.** Look at other call shapes that can hide or introduce a
-method send when a binding changes. Separate evidence about syntax from
-evidence about dispatch to a particular method.
+**Then decide.** A bare parameter under `defined?` observes syntax.
+Inlining a string literal can turn local-variable into expression.
+Check whether the rule should refuse such a substitution or preserve
+the observed classification directly.
 
 ## Route to stronger guarantees
 

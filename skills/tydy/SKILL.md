@@ -208,6 +208,15 @@ The local's name matters inside a block. In a shop copy, `Ticket#pair(a)` return
 
 In this example, rename the block parameter to `item` or pass a fresh local named `saved`. Keep that local unchanged if a block can run later. A method that writes its parameter from a block can also change a caller's variable after inlining. Keep the method in that case.
 
+Capture can work in the opposite direction. In a copy of the shop, `Ticket#pair(a)` uses `name + a` to call a method returning `"jam"`. The caller sets `name = "tea"` before `pair("!")`. Copying the body would read the local instead of calling the method. Running `tydy inline 'Ticket#pair' --write --checker steep` reports the affected caller.
+
+```jsonl
+{"blocker":{"path":"lib/ticket.rb","line":10,"reason":"the bare call to name may become a local variable read","fix":"write name() explicitly in the method before inlining"}}
+{"result":{"method":"::Ticket#pair","calls":0,"blockers":1,"verdict":"refused"}}
+```
+
+If the method calls `show(name:)` and that shorthand invokes `name`, write `show(name: name())` to preserve both the keyword and the call.
+
 A string written in a method body also takes on the caller's file directives when copied there. In a copy of the shop, `Tea#title` returns `"Tea"` with freezing disabled. In `lib/ticket.rb`, which enables freezing, `Ticket#run(tea)` calls `tea.title`. Running `tydy inline 'Tea#title' --write --checker steep` refuses to turn the mutable result into a frozen one.
 
 ```jsonl
