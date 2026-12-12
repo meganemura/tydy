@@ -1,4 +1,4 @@
-import Coverage
+import Returns
 import Lean.Data.Json
 
 open Lean Rename
@@ -40,14 +40,28 @@ private def readEvidence (j : Json) : Except String Path := do
   if (← j.getObj?).size != 4 || site.isEmpty then throw "invalid path"
   readPath j site
 
+private def readBody (j : Json) : Except String (BodyId × Int) := do
+  let owner ← j.getObjValAs? String "owner"
+  let name ← j.getObjValAs? String "name"
+  let value ← j.getObjValAs? Int "value"
+  if (← j.getObj?).size != 3 || owner.isEmpty || name.isEmpty then throw "invalid body"
+  return ((owner, name), value)
+
 private def judge (mode : List String) (j : Json) : Except String (List String) := do
   let (oldName, newName, family) ← readIntent j
-  if (← j.getObj?).size != 7 then throw "unexpected request field"
-  if mode == ["--coverage"] then
+  let returns := mode == ["--returns"]
+  let fields := if returns then 9 else 7
+  if (← j.getObj?).size != fields then throw "unexpected request field"
+  if returns || mode == ["--coverage"] then
     let inventory ← (← j.getObjValAs? (List Json) "inventory").mapM readEntry
     let rbs ← (← j.getObjValAs? (List Json) "rbs").mapM readEntry
     let paths ← (← j.getObjValAs? (List Json) "paths").mapM readEvidence
-    return coverageFailures { oldName, newName, family, inventory, rbs, paths }
+    let batch : Batch := { oldName, newName, family, inventory, rbs, paths }
+    if returns then
+      let before ← (← j.getObjValAs? (List Json) "beforeBodies").mapM readBody
+      let after ← (← j.getObjValAs? (List Json) "afterBodies").mapM readBody
+      return returnFailures batch before after
+    return coverageFailures batch
   let p ← readPath j ""
   let c : Case := ⟨oldName, newName, family, p.sentBefore, p.sentAfter, p.chain⟩
   return if mode == ["--edits"] then editFailures c else failed c
@@ -69,8 +83,8 @@ private def runLine (mode : List String) (line : String) : Json :=
                    ("failed", toJson failures)]
 
 def main (args : List String) : IO UInt32 := do
-  unless args.isEmpty || args == ["--edits"] || args == ["--coverage"] do
-    IO.eprintln "Usage: rename-check [--edits | --coverage]"
+  unless args.isEmpty || args == ["--edits"] || args == ["--coverage"] || args == ["--returns"] do
+    IO.eprintln "Usage: rename-check [--edits | --coverage | --returns]"
     return 2
   let stdin ← IO.getStdin
   let stdout ← IO.getStdout

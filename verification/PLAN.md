@@ -10,27 +10,25 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** A successful coverage check now implies that every
-supplied site and receiver has a validated path with the original
-declaration. An omitted path or a duplicate in its place fails validation.
-The source and RBS extractors refuse reopenings that could lose entries.
-Completeness of the original inventory is still an assumption.
+**What changed.** The return checker catches a 100 to 0 mutation that
+preserves all dispatch evidence. Lean proves equal integer results at
+each inventoried site and receiver. The actual closed fixture rename
+passed. Prism extracts the two bodies independently from the sources.
+General expressions, effects and exceptions remain outside this result.
 
-**Next action.** Change a literal return value while preserving the method
-tables and every call path. Test whether the coverage check notices. For
-the same small shop, extract integer method bodies from the actual before
-and after sources. Define what a call returns by looking up the selected
-body in each program. Prove that validation preserves that result for
-every required path. Keep CRuby executions as an independent comparison.
+**Next action.** Resolve ambiguous JSON before handling arguments.
+Two value properties in the same body can currently turn a failed
+check into a success by changing their order. Reject that input in the
+reader used by every mode. No proof over a decoded value can restore
+information discarded before the proof starts.
 
-**Exit test.** The actual rename must pass. A rewrite from 100 to 0 must
-fail even with the same selected owner. A missing body, a second statement,
-a side effect, a raise or a computed return must prevent a certificate
-unless its semantics is checked. Document the remaining source assumptions.
+**Exit test.** Both orders, escape-equivalent names, a repeated
+inventory and an ambiguous request ID must give input errors. A valid
+request in the same stream must still pass.
 
-**Then decide.** If extraction loses evidence, close that gap first.
-Once pure literal returns work, test argument forwarding and evaluation
-order before adding inheritance features or other refactorings.
+**Then decide.** If the evidence survives decoding, move to argument
+forwarding. Keep evaluation order as a separate observable even if
+the returned integer is unchanged.
 
 ## Route to stronger guarantees
 

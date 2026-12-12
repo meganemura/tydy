@@ -5,6 +5,7 @@ require "open3"
 require "stringio"
 require "tmpdir"
 require_relative "../../lib/tydy"
+require_relative "literal_shop"
 
 # The closed shop has exactly one literal item.total in each Cart method.
 # Enumerate sites and receivers from source without consulting trace results.
@@ -156,7 +157,17 @@ rewritten = Dir.mktmpdir("tydy-coverage") do |dir|
   File.read("#{dir}/lib/shop.rb")
 end
 
+LiteralShop.reject_unsupported(SOURCE)
+changed = rewritten.sub("100", "0")
+original_bodies = LiteralShop.bodies(SOURCE, :total)
+written_bodies = LiteralShop.bodies(rewritten, :price_total)
+changed_bodies = LiteralShop.bodies(changed, :price_total)
 good = evidence(SOURCE, rewritten)
+changed_paths = evidence(SOURCE, changed)
+expected_values = [100, 100, 0, 0]
+abort "unexpected original result" unless LiteralShop.run(SOURCE) == expected_values
+abort "rename changed a bill" unless LiteralShop.run(rewritten) == expected_values
+abort "mutation did not change both Item results" unless LiteralShop.run(changed) == [0, 0, 0, 0]
 extra = "class BonusGift < Gift\nend\n"
 unknown = evidence(SOURCE + extra, rewritten + extra)
 raise "unexpected inventory size" unless good[:inventory].size == 4 && unknown[:inventory].size == 6
@@ -170,6 +181,7 @@ wrong_tables = gift.merge(chain: [inconsistent, *gift[:chain].drop(1)])
 # Each falsification starts with independently observed, passing paths.
 tests = [
   ["complete", good.merge(paths: paths.reverse), []],
+  ["changed-literal", changed_paths, []],
   ["ruby-only", unknown, ["rbs_coverage"]],
   ["omitted", good.merge(paths: rest), ["path_coverage"]],
   ["duplicate", good.merge(paths: rest + [other]), ["path_coverage"]],
@@ -192,4 +204,29 @@ results = out.lines.map { JSON.parse(_1, symbolize_names: true) }
 bad = results.shift
 abort "expected a malformed path error" unless bad[:id] == "local-rename" && bad.key?(:error) && !bad.key?(:ok)
 abort "unexpected coverage verdicts:\n#{out}" unless results == want
+puts out
+
+# Reuse exactly the paths checked above. Missing values on both sides must
+# never provide a successful comparison.
+written = good.merge(beforeBodies: original_bodies, afterBodies: written_bodies)
+mutation = changed_paths.merge(beforeBodies: original_bodies, afterBodies: changed_bodies)
+checks = [
+  ["written", written.merge(afterBodies: written_bodies.reverse), []],
+  ["changed-literal", mutation, ["return"]],
+  ["wrong-slot", written.merge(afterBodies: written_bodies.map { _1.merge(name: "total") }), %w[after_bodies return]],
+  ["missing", written.merge(afterBodies: written_bodies.drop(1)), %w[after_bodies return]],
+  ["missing-both", written.merge(beforeBodies: [], afterBodies: []), %w[before_bodies after_bodies return]],
+  ["duplicate", written.merge(afterBodies: written_bodies * 2), ["after_bodies"]],
+  ["omitted", written.merge(paths: rest), ["path_coverage"]]
+]
+malformed = written.merge(id: "string", afterBodies: written_bodies.map { _1.merge(value: _1[:value].to_s) })
+input = JSON.generate(malformed) + "\n"
+input << checks.map { |id, request, _| JSON.generate(request.merge(id:)) + "\n" }.join
+out, err, status = Open3.capture3(bin, "--returns", stdin_data: input)
+abort err unless status.success?
+want = checks.map { |id, _, failed| { id:, ok: failed.empty?, failed: } }
+results = out.lines.map { JSON.parse(_1, symbolize_names: true) }
+bad = results.shift
+abort "expected an integer error" unless bad[:id] == "string" && bad.key?(:error) && !bad.key?(:ok)
+abort "unexpected return verdicts:\n#{out}" unless results == want
 puts out

@@ -42,6 +42,7 @@ bundle exec ruby verification/rename/coverage.rb
 - `coverage.rb` runs a real rename and checks two literal cart calls with
   two concrete receivers each. It also loads a Ruby-only subclass, removes
   paths, swaps in duplicates and corrupts the evidence for a single site.
+  It checks integer returns on the same rewrite and on a changed price.
 
 The generated cart takes an `Item`. Its one call can reach different methods
 when the cart receives a `Gift` or a `BoxedGift`. In particular, a subclass
@@ -82,7 +83,7 @@ A check covers one receiver path of ordinary public instance methods under
 single inheritance. The family, the unchanged class path, the captured names
 and the method tables are inputs. Lean does not verify their extraction,
 the JSON adapter, or the Ruby implementation. The default check tests
-dispatch alone. These checks do not compare Ruby method bodies or cover
+dispatch alone. The dispatch and edit checks do not compare Ruby method bodies or cover
 unobserved call sites. Mixins, dynamic dispatch through `method_missing`,
 reflection, and the contents of signatures fall outside this model.
 
@@ -162,3 +163,39 @@ The theorem assumes the supplied inventory, family and tables faithfully
 describe the program. An omission shared by every input can escape this
 check. The fixture is deliberately closed and does not discover arbitrary
 Ruby call sites, dynamic class loading or future subclasses.
+
+## Checking integer returns
+
+Change the renamed item's price from 100 to 0. Every path and every
+method name still passes `--coverage`. In CRuby, both cart calls now return
+0 on an Item. The same calls on a Gift still return 0.
+
+Run `.lake/build/bin/rename-check --returns` with the coverage request plus
+two fields. For the one-path example above, add these fields to the object.
+
+```json
+{"beforeBodies":[{"owner":"Item","name":"total","value":100}],"afterBodies":[{"owner":"Item","name":"price_total","value":100}]}
+```
+
+Each listed method definition needs exactly one integer body, including
+shadowed definitions. Extra, missing or duplicate slots fail `before_bodies`
+or `after_bodies`. A missing or changed result fails `return`.
+
+[Returns.lean](Returns.lean) defines a call's result by finding the first
+defining class and reading the integer literal at its owner and method name.
+`evaluate_iff` connects the executable lookup to the dispatch rules.
+`checkReturns_preserves` proves that for every supplied inventory entry,
+an accepted batch has a matching path where both calls return the same
+integer. Missing both bodies cannot satisfy this condition.
+
+[The fixture extractor](literal_shop.rb) reads literals from both sources
+with Prism. It accepts only the three fixture classes, the two ordinary
+zero-argument price methods with one integer literal each and two cart
+methods whose sole expression calls the price method on the item parameter.
+It rejects extra statements, computed results, raises, effects, blocks,
+safe navigation and argument passing. CRuby executes the fixture separately
+to compare its four results. No observed return value enters the proof.
+
+The extraction, the runtime environment and the correspondence between
+the supplied tables and the actual Ruby sources remain assumptions.
+This experiment makes no claim about general Ruby effects or exceptions.

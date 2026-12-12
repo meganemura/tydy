@@ -108,3 +108,17 @@ building maps. This applies to the fixture, not to all user code.
 Lean connects every supplied entry to a path preserving the declaration.
 No method body has appeared in that theorem yet. Before adding mixins,
 change the return value while keeping all the dispatch evidence fixed.
+
+## Seventh review • 2026-12-12
+
+The same four paths returned 100, 100, 0 and 0 before and after the
+actual rename. Replacing 100 by 0 preserved all four paths but changed
+the first two results. Coverage accepted the edit. The return validator
+rejected it. The extractor also refused 21 unsupported source variants.
+The proof is conditional on the decoded tables and literals. It does
+not trust a recorded return value as the semantics of the body.
+
+Testing that boundary exposed a new problem. A request with both 0 and
+100 for one body value passed when 100 was last and failed in reverse
+order. A stream of ambiguous certificates is unsafe even with a correct
+semantic check. Fix this before adding arguments.
