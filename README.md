@@ -9,9 +9,14 @@ tydy finds those by the name, and writes nothing while one is left.
 
 ## Quick start
 
+Add it to the Gemfile of a project that Steep checks:
+
+```ruby
+gem "tydy", group: :development
+```
+
 ```sh
-gem install tydy
-tydy rename 'Item#total' price_total --checker steep
+bundle exec tydy rename 'Item#total' price_total
 ```
 
 ```json

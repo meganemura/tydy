@@ -2,9 +2,12 @@
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-12
+
 - `tydy refs METHOD` lists every place that reaches a method, and every place that might.
 - `tydy rename METHOD NEW` renames a method, its overrides, its calls, and its RBS, or refuses with the reason and a fix. `--write` writes it and checks that every call still reaches what it reached.
 - `--checker steep` runs Steep in process, for a project without scarp.
 - `tydy extract FILE:FIRST-LAST NEW` moves statements into a new private method, with its RBS from the types Steep knows where the statements start.
 - `tydy extract` moves a `return` when the lines run to the end of the method; the new method returns the type the method around it declares.
 - `tydy inline METHOD` puts a one-expression body in place of every call and removes the method and its RBS.
+- Without `--checker`, tydy runs scarp when it is on the PATH and Steep otherwise.

@@ -25,8 +25,9 @@ module Tydy
 
       Options:
         --root DIR       the project (default: .)
-        --calls FILE     read the type checker's calls JSON from FILE instead of running scarp
-        --checker CMD    the command that prints the calls JSON (default: scarp); `steep` runs Steep in this process
+        --calls FILE     read the type checker's calls JSON from FILE instead of running the checker
+        --checker CMD    the command that prints the calls JSON; `steep` runs Steep in this process
+                         (default: scarp when it is on the PATH, else steep)
         --strict         a literal that spells the name blocks too
         --members        rename a Data member, though to_h, members, and inspect show the new name
         --write          write the rename, then check that every call reaches what it reached
@@ -41,7 +42,7 @@ module Tydy
 
     # @rbs argv: Array[String]
     def run(argv) #: Integer
-      options = { root: ".", checker: ["scarp"], strict: false, write: false } #: Hash[Symbol, untyped]
+      options = { root: ".", checker: default_checker, strict: false, write: false } #: Hash[Symbol, untyped]
       args = parser(options).parse(argv)
       command = args.shift
       case command
@@ -58,7 +59,14 @@ module Tydy
       2
     end
 
-    private
+private
+
+# scarp prints the same calls about 20 times faster, so it is the
+# default where it is installed; Steep is what every RBS project has.
+def default_checker #: Array[String]
+  found = ENV.fetch("PATH", "").split(File::PATH_SEPARATOR).any? { File.executable?(File.join(_1, "scarp")) }
+  found ? ["scarp"] : ["steep"]
+end
 
     # @rbs options: Hash[Symbol, untyped]
     def parser(options) #: OptionParser

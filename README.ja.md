@@ -15,9 +15,14 @@ tydy はそれらを名前で探し、1 つでも残っていれば何も書き�
 
 ## はじめかた
 
+Steep で検査しているプロジェクトの Gemfile に足します。
+
+```ruby
+gem "tydy", group: :development
+```
+
 ```sh
-gem install tydy
-tydy rename 'Item#total' price_total --checker steep
+bundle exec tydy rename 'Item#total' price_total
 ```
 
 ```json

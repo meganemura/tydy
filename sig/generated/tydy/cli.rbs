@@ -21,6 +21,10 @@ module Tydy
 
     private
 
+    # scarp prints the same calls about 20 times faster, so it is the
+    # default where it is installed; Steep is what every RBS project has.
+    def default_checker: () -> Array[String]
+
     # @rbs options: Hash[Symbol, untyped]
     def parser: (Hash[Symbol, untyped] options) -> OptionParser
 

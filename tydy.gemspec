@@ -6,7 +6,7 @@ Gem::Specification.new do |spec|
   spec.name = "tydy"
   spec.version = Tydy::VERSION
   spec.authors = ["meganemura"]
-  spec.summary = "Refactor Ruby the way the RBS types prove: rename a method at every call that reaches it, or refuse with the reason."
+  spec.summary = "Refactor Ruby the way its RBS types prove: rename, extract, and inline methods, or refuse with the reason."
   spec.homepage = "https://github.com/meganemura/tydy"
   spec.license = "MIT"
   spec.metadata = {
