@@ -19,6 +19,7 @@ module Tydy
         tydy refs METHOD [options]          every place that reaches METHOD, and every place that might
         tydy fits FILE:LINE:COLUMN --keyword NAME   suggest locals for an existing keyword value
         tydy merge-when FILE:LINE          combine adjacent symbol branches with identical bodies, using Steep
+        tydy extract-interface METHOD PARAM _NAME   suggest an RBS interface for the operations on a parameter
         tydy fill-case FILE:LINE           list symbols left out of the when clauses, using Steep
         tydy rename METHOD NEW [options]    plan the rename; with --write, write it and check it
         tydy extract FILE:FIRST-LAST NEW    move those lines into a new private method; runs Steep
@@ -91,6 +92,7 @@ module Tydy
       when "refs" then refs(args, options)
       when "fits" then fits(args, options)
       when "merge-when" then merge_when(args, options)
+      when "extract-interface" then extract_interface(args, options)
       when "fill-case" then fill_case(args, options)
       when "rename" then rename(args, options)
       when "extract" then extract(args, options)
@@ -222,6 +224,28 @@ module Tydy
       result = { at: at, edits: plan.edits.size, blockers: plan.blockers.size } #: Hash[Symbol, untyped]
       result[:missing] = plan.missing.map(&:inspect) if plan.ok?
       written(plan, result, calls, options, "tydy merge-when #{quoted(at)}")
+    end
+
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def extract_interface(args, options) #: Integer
+      raise ArgumentError, "extract-interface takes METHOD PARAM _NAME" unless args.size == 3
+      raise ArgumentError, "extract-interface only suggests a contract, omit --write" if options[:write]
+      raise ArgumentError, "extract-interface needs Steep’s resolved signatures, omit --calls" if options[:calls]
+      target = Target.parse(args.fetch(0))
+      root = options[:root].to_s
+      calls = SteepCalls.check(root)
+      plan = ExtractInterface.new(calls, Source.new(root, calls.ruby_paths), target, param: args.fetch(1), name: args.fetch(2))
+      result = { method: target.to_s, parameter: args.fetch(1), blockers: plan.blockers.size }
+      unless plan.candidate
+        plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }) }
+        line(result: result.merge(verdict: "refused"))
+        return 1
+      end
+      line(candidate: plan.candidate)
+      plan.mappings.each { line(mapping: _1) }
+      line(result: result.merge(verdict: "suggested", warning: "This broadens the contract. At the mapped calls refs and rename would follow the interface and lose the concrete implementation."))
+      0
     end
 
     # Listing the values a case leaves to else is safe. Adding a when

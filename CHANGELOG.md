@@ -26,6 +26,7 @@
 - `tydy extract-module CLASS NAME METHODS` moves public methods to a new module that the class includes, in a file beside the class's file, with an RBS whose self type is an interface of what the bodies call on self. It is checked like a pull-up.
 - `tydy rename-type TYPE NEW` renames a local RBS alias and checks that every reference still reaches the same declaration.
 - `tydy inline-type TYPE` expands a project-local RBS alias using resolved names and removes the declaration.
+- `tydy extract-interface METHOD PARAM _NAME` suggests an RBS interface from public operations on a parameter and lists the calls that would resolve to the interface. It never writes.
 - `tydy fill-case FILE:LINE` lists the symbols that no `when` names, using the type Steep sees at the case. It leaves the fallback intact.
 - `tydy merge-when FILE:LINE` combines adjacent symbol branches with identical bodies when Steep confirms that they keep the same calls and types.
 - `tydy move-constant CONSTANT CLASS` moves a constant that holds a literal into another class, with its RBS and every reference. It is checked like a constant, and names each file that must load the new one.

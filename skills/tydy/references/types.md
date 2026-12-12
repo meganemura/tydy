@@ -102,6 +102,22 @@ tydy fits lib/invoice.rb:9:5 --keyword amount
 
 Steep checks substitutions in memory. Read the binding line in the selected file. The fee, tax and total all fit, but only the business rule says which to pay. Review the choice even when there is only one candidate. An empty list is a valid result. The command never writes.
 
+## extract-interface
+
+Choose a required positional parameter used only as the receiver of direct calls to public methods in its project class. Supply a fresh top-level interface name. The command only suggests a contract and refuses `--write`.
+
+```sh
+tydy extract-interface 'CatalogBoard#heading' book _Title
+```
+
+```jsonl
+{"candidate":{"from":"::Booklet","to":"::_Title","signature":"(::_Title book) -> ::String","interface":"interface _Title\n  def title: () -> ::String\nend","exact_matches":["::Booklet","::Brochure"]}}
+{"mapping":{"path":"lib/catalog_board.rb","line":2,"column":23,"from":"::Booklet#title","to":"::_Title#title","signature":"() -> ::String"}}
+{"result":{"method":"::CatalogBoard#heading","parameter":"book","blockers":0,"verdict":"suggested","warning":"This broadens the contract. At the mapped calls refs and rename would follow the interface and lose the concrete implementation."}}
+```
+
+Both classes provide the required public `title` signature. `exact_matches` gives sufficient examples of structural compatibility and may omit other valid subtypes. The interface leaves out `prefixed` because the method never calls it. Each `mapping` identifies one affected call, counting lines and columns from 1. Review these sites and the wider contract with API owners before changing signatures. Keep the concrete type when the method stores the object, passes it on, tests its class or needs overloaded operations.
+
 ## fill-case
 
 Select the line starting a single `case` with a subject. Steep must be able to narrow the subject to a finite set of symbols, possibly through a type alias or an earlier guard. Each `when` condition must be a symbol literal. A broad `Symbol` or a dynamic test does not establish an exhaustive list.

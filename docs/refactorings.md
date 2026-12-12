@@ -22,6 +22,7 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 | Rename a type alias | rust-analyzer | `rename-type` (a project-local alias and its resolved references in handwritten RBS) | checked |
 | Inline a type alias | rust-analyzer | `inline-type` (a local, nonrecursive alias without type parameters) | checked |
 | Find values of the expected type | GHC (typed hole fits) | `fits` (existing keyword arguments, suggestions only) | |
+| Extract an interface | Roslyn | `extract-interface` (suggest a structural contract and list the calls that would change target) | read-only |
 | List missing cases | Go (gopls Fill switch) | `fill-case` (symbol literals left to the fallback) | |
 | Merge identical case branches | Gleam (MergeCaseBranches) | `merge-when` (adjacent branches in a finite symbol case) | checked |
 | Extract method | all | `extract` (a `return` in the middle of the method too, with a flag when the method may return nil) | checked |

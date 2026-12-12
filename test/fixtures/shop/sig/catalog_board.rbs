@@ -1,0 +1,18 @@
+class CatalogBoard
+  def heading: (Booklet book) -> String
+end
+
+class Booklet
+  def title: () -> String
+  def prefixed: (String prefix) -> String
+end
+
+class Brochure
+  def title: () -> String
+  def prefixed: (String prefix) -> String
+end
+
+class IndexCard
+  def title: () -> Integer
+  def prefixed: (Integer number) -> String
+end

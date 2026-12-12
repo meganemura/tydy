@@ -65,6 +65,7 @@ bundle exec tydy rename 'Item#total' price_total
 | `tydy rename-type TYPE NEW` | 手書きの RBS で、プロジェクト内で完結する型別名とその参照をまとめて改名します。Steep のターゲットを 1 つにまとめ、新しい名前は名前空間を付けずに小文字で始めてください。 |
 | `tydy inline-type TYPE` | プロジェクト内で完結する RBS の型別名を参照先に展開し、宣言を削除します。Steep が必要です。外部に公開する別名、型引数のある別名、再帰する別名は残してください。 |
 | `tydy fits FILE:LINE:COLUMN --keyword NAME` | 既存のキーワード引数に渡せるローカル変数を表示します。行と列は 1 から数え、呼び出しの先頭を指定します。Steep がメモリ上で置き換えを試し、ファイルは変更しません。 |
+| `tydy extract-interface METHOD PARAM _NAME` | レシーバーとしてのみ使う引数について、必要な操作だけを含む RBS インターフェースを提案し、採用すると `refs` と `rename` が実装を追えなくなる呼び出しを示します。 |
 | `tydy fill-case FILE:LINE` | Steep がその行で絞り込んだ型から、どの `when` にも列挙されていないシンボルを表示します。`else` 節も含め、ファイルは変更しません。 |
 | `tydy merge-when FILE:LINE` | 隣り合う 2 つの `when` がそれぞれ別のシンボルを 1 つずつ指定し、処理が同じなら 1 つにまとめます。先頭の `when` の行を指定します。Steep でシンボルの候補を列挙でき、両方の枝で呼び先と型が一致する場合に限ります。 |
 | `tydy rename METHOD NEW` | 名前の変更を計画します。書けるなら終了コード 0、断るなら 1 です。 |

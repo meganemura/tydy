@@ -1,0 +1,75 @@
+# Generated from lib/tydy/extract_interface.rb with RBS::Inline
+
+module Tydy
+  # Suggest a structural contract for a parameter used only as a receiver.
+  # Adopting it would change which declarations refs and rename follow, so
+  # report those sites and never write the suggestion.
+  class ExtractInterface
+    @required: Hash[Symbol, RBS::MethodType]
+
+    @path: String
+
+    @name: RBS::TypeName
+
+    @param: Symbol
+
+    @target: Target
+
+    @builder: RBS::DefinitionBuilder
+
+    @env: RBS::Environment
+
+    @source: Source
+
+    @calls: Calls
+
+    attr_reader blockers: Array[Rename::Blocker]
+
+    attr_reader mappings: Array[Hash[Symbol, untyped]]
+
+    attr_reader candidate: Hash[Symbol, untyped]?
+
+    # @rbs calls: Calls
+    # @rbs source: Source
+    # @rbs target: Target
+    # @rbs param: String
+    # @rbs name: String
+    def initialize: (Calls calls, Source source, Target target, param: String, name: String) -> void
+
+    private
+
+    # @rbs line: Integer
+    # @rbs reason: String
+    # @rbs fix: String
+    def refuse: (Integer line, String reason, String fix) -> nil
+
+    def plan: () -> void
+
+    def find_def: () -> Prism::DefNode?
+
+    # A parameter read below the receiver is different from using it as
+    # an argument, even within the same call. Visit every child separately.
+    # @rbs node: Prism::Node
+    # @rbs parent: Prism::Node?
+    # @rbs type: RBS::Types::ClassInstance
+    def walk: (Prism::Node node, Prism::Node? parent, RBS::Types::ClassInstance type) -> void
+
+    # @rbs node: Prism::CallNode
+    # @rbs type: RBS::Types::ClassInstance
+    def operation: (Prism::CallNode node, RBS::Types::ClassInstance type) -> void
+
+    # @rbs signature: RBS::MethodType
+    def project?: (RBS::MethodType signature) -> bool
+
+    # @rbs signature: RBS::MethodType
+    def fixed?: (RBS::MethodType signature) -> bool
+
+    # @rbs type: RBS::Types::t
+    def concrete?: (RBS::Types::t type) -> bool
+
+    # Identical public method types suffice to prove structural subtyping.
+    # This deliberately omits other valid matches through variance.
+    # @rbs original: RBS::TypeName
+    def matching_classes: (RBS::TypeName original) -> Array[String]
+  end
+end
