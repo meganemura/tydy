@@ -55,7 +55,7 @@ module Tydy
       full = File.join(@source.root, @path)
       text = File.binread(full)
       out = text.dup
-      edits.sort_by { [-_1.from, -_1.to] }.each { |e| out[e.from...e.to] = e.text }
+      edits.sort_by { [-_1.from, -_1.to] }.each { |e| out[e.from...e.to] = e.text.b }
       File.binwrite(full, out)
       { @path => text }
     end
@@ -206,12 +206,14 @@ module Tydy
       simple_node?(node) || node.is_a?(Prism::InstanceVariableReadNode)
     end
 
-    # @rbs read: Prism::Node
+    # @rbs read: Prism::LocalVariableReadNode
     # @rbs value: Prism::Node
     def replace(read, value) #: void
       text = value.slice
       text = "(#{text})" unless bare?(value) || (own_argument?(read) && !keyword_operator?(value))
-      edit(read.location.start_offset, read.location.end_offset, text, "read")
+      from = @source.substitution_start(@path, read)
+      text = " #{text}" if from == read.location.end_offset
+      edit(from, read.location.end_offset, text, "read")
     end
 
     # A whole argument, or a keyword's value, of a call with parentheses:

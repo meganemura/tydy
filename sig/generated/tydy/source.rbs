@@ -105,6 +105,12 @@ module Tydy
     # @rbs offset: Integer
     def visits_at: (String path, Integer offset) -> Array[Visit]
 
+    # In show(name:) and {name:} the read covers the key and its colon.
+    # Insert the value after the key instead of replacing the entire token.
+    # @rbs path: String
+    # @rbs read: Prism::LocalVariableReadNode
+    def substitution_start: (String path, Prism::LocalVariableReadNode read) -> Integer
+
     # A message's offset distinguishes the inner and outer calls of a chain,
     # even when they start at the same receiver.
     # @rbs path: String

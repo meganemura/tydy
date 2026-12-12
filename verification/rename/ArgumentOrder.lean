@@ -136,4 +136,32 @@ theorem inline_twice (s : Trace) :
     pair left left s (fun x y => first (x ++ y)) = (.ok "teatea", s ++ ["left", "left"]) := by
   simp [pair, left, right, step, twice, first]
 
+/-- The role of a single supplied value. A hash entry and a keyword
+    can share a spelling without denoting the same operation. -/
+inductive Slot where
+  | positional
+  | keyword (key : String)
+  | entry (key : String)
+  deriving DecidableEq
+
+def supplied (slot : Slot) (value : V) (requested : Slot) : Option V :=
+  if requested = slot then some value else none
+
+/-- A consumer may inspect any slot, even when an optional parameter
+    would silently accept an argument in the wrong position. -/
+theorem supplied_iff (before after : Slot) (x y : V) :
+    supplied before x = supplied after y ↔ before = after ∧ x = y := by
+  constructor
+  · intro h
+    have atSource := congrFun h before
+    by_cases eq : before = after <;> simp [supplied, eq] at atSource ⊢
+    exact atSource
+  · rintro ⟨rfl, rfl⟩
+    rfl
+
+theorem lost_keyword (key : String) (value fallback : V) (different : value ≠ fallback) :
+    (supplied (.keyword key) value (.keyword key)).getD fallback ≠
+    (supplied .positional value (.keyword key)).getD fallback := by
+  simp [supplied, different]
+
 end ArgumentOrder

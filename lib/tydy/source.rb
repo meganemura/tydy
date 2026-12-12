@@ -161,6 +161,18 @@ module Tydy
       index[offset] || []
     end
 
+    # In show(name:) and {name:} the read covers the key and its colon.
+    # Insert the value after the key instead of replacing the entire token.
+    # @rbs path: String
+    # @rbs read: Prism::LocalVariableReadNode
+    def substitution_start(path, read) #: Integer
+      implicit = visits_at(path, read.location.start_offset).any? do |site|
+        node = site.node
+        node.is_a?(Prism::ImplicitNode) && node.value.equal?(read)
+      end
+      implicit ? read.location.end_offset : read.location.start_offset
+    end
+
     # A message's offset distinguishes the inner and outer calls of a chain,
     # even when they start at the same receiver.
     # @rbs path: String

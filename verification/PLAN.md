@@ -10,28 +10,27 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The name-use theorem](rename/Receiver.lean)
-distinguishes a send to self from a local read even when the returned
-values agree. Inlining now checks copied sends in the reparsed caller.
-Four changes were refused and four explicit or independent controls
-remained eligible.
+**What changed.** [The argument-role theorem](rename/ArgumentOrder.lean)
+distinguishes passing a value by position, keyword or hash key. Both
+inline commands now preserve shorthand keys. All eight tested rewrites
+retained the intended role and six positional mutations lost it.
 
-**Next action.** Check the other interpretation of `show(name:)`.
-If `name` is a parameter, the token represents both the keyword and
-its value. The current substitution replaces both. A checked rewrite
-of `pair(label)` produced `show(label)`, passing a positional argument
-and returning the default for the keyword.
+**Next action.** Prioritize an unreported method reference inside
+`defined?`. At `fc925c2`, renaming `Ticket#pair` to `title` rewrote the
+definition and RBS while leaving `defined?(pair("tea"))` unchanged.
+The CLI reported a proven write with no assumptions. The result changed
+from method to nil. Delete and inline also removed that definition.
 
-**Exit test.** Preserve the original key while substituting the value.
-Use a signature accepting both positional and keyword arguments so
-type checking alone cannot detect the difference. Compare an explicit
-keyword, a shorthand with a variable, a literal and a hash shorthand.
-Verify the actual expanded arguments and the observed return on CRuby.
+**Exit test.** Distinguish observing method availability from sending
+a message. Use independent source evidence when the checker omits a
+site. Prevent a stale reference from passing the rename proof and
+protect delete and inline. Include an unrelated name and controls
+where availability is unchanged. Check both the CRuby result and that
+the method body never runs.
 
-**Then decide.** A bare parameter under `defined?` observes syntax.
-Inlining a string literal can turn local-variable into expression.
-Check whether the rule should refuse such a substitution or preserve
-the observed classification directly.
+**Then decide.** Check substitutions inside `defined?` separately.
+Inlining a literal can turn local-variable into expression. Removing
+a local assigned a call can also suppress the call's effects entirely.
 
 ## Route to stronger guarantees
 

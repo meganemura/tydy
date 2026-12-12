@@ -24,6 +24,7 @@ bundle exec ruby verification/rename/argument_order.rb
 bundle exec ruby verification/rename/argument_read.rb
 bundle exec ruby verification/rename/inline_binding.rb
 bundle exec ruby verification/rename/inline_send.rb
+bundle exec ruby verification/rename/inline_keyword.rb
 bundle exec ruby verification/rename/split_local.rb
 bundle exec ruby verification/rename/split_local.rb --guard
 bundle exec ruby verification/rename/catalog.rb
@@ -923,6 +924,31 @@ the fully edited caller. The lexical form `show(name:)` can also contain
 a send, even when Prism does not flag it as a variable call. This check
 assumes the same receiver and method semantics for the surviving send.
 It does not prove dispatch, argument binding or full Ruby evaluation.
+
+## Preserving the key of a shorthand argument
+
+When `name` is a local, the token `name:` supplies both a label and a
+value. Replacing it entirely can turn `show(name:)` into `show(label)`.
+A signature such as `(?String, ?name: String) -> String` accepts both
+forms. The latter call silently selects the default for `name`.
+
+[ArgumentOrder.supplied_iff](ArgumentOrder.lean) models one supplied
+value as a lookup by position, keyword or hash key. The lookups agree
+for all consumers exactly when both the role and the value agree.
+`lost_keyword` shows how passing the same value positionally changes
+the result of a keyword lookup with a distinct default.
+
+[inline_keyword.rb](inline_keyword.rb) checks the actual output of
+`inline` and `inline-local` on a variable, a literal, an explicit keyword
+and a hash shorthand. It extracts the argument roles from Prism and
+replays the proof for an arbitrary common value. CRuby checks the
+fixture's observed result and the identity of the variable passed in.
+Six positional mutations select the default despite the unchanged value.
+
+Both planners recognize the implicit read in Prism and insert the
+replacement after the colon. The proof assumes the value is preserved
+independently. It does not model splats, duplicate keys, multiple
+arguments or the evaluation of defaults.
 
 ## When the parent of a constant path runs code
 

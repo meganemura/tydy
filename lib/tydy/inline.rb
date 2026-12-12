@@ -262,7 +262,7 @@ module Tydy
             end
             seen[i] = true
           end
-          parts << [node.location.start_offset, node.location.end_offset, arg]
+          parts << [@source.substitution_start(@def_path, node), node.location.end_offset, arg]
         elsif node.is_a?(Prism::StringNode) || (node.is_a?(Prism::CallNode) && Source.bare_send?(node))
           parts << [node.location.start_offset, node.location.end_offset, node]
         end
@@ -278,6 +278,7 @@ module Tydy
       out = wrap ? "(".b : "".b
       parts.sort_by(&:first).each do |from, to, part|
         out << text.byteslice(cursor, from - cursor).to_s
+        out << " " if from == to # Expand a shorthand after its colon.
         tokens[out.bytesize] = part if part.is_a?(Prism::StringNode) || part.is_a?(Prism::CallNode)
         out << part.slice.b
         cursor = to

@@ -217,6 +217,17 @@ Capture can work in the opposite direction. In a copy of the shop, `Ticket#pair(
 
 If the method calls `show(name:)` and that shorthand invokes `name`, write `show(name: name())` to preserve both the keyword and the call.
 
+When `name` is a parameter, the same shorthand supplies the parameter's value under the key `name`. In a copy of the shop, `Ticket#pair(name)` calls `show(name:)`. The caller passes a local named `label`. The method `show(data = "jam", name: "none")` accepts either a positional argument or a keyword. Only the keyword selects the right value.
+
+Running `tydy inline 'Ticket#pair' --write --checker steep` produces this call edit and result.
+
+```jsonl
+{"edit":{"path":"lib/ticket.rb","line":10,"kind":"call","text":"show(name: label)"}}
+{"result":{"method":"::Ticket#pair","calls":1,"blockers":0,"verdict":"written","proof":"checked","command":"tydy inline ::Ticket#pair"}}
+```
+
+Check the key in the diff. Both `inline` and `inline-local` expand shorthand for a hash entry such as `{name:}` in the same way.
+
 A string written in a method body also takes on the caller's file directives when copied there. In a copy of the shop, `Tea#title` returns `"Tea"` with freezing disabled. In `lib/ticket.rb`, which enables freezing, `Ticket#run(tea)` calls `tea.title`. Running `tydy inline 'Tea#title' --write --checker steep` refuses to turn the mutable result into a frozen one.
 
 ```jsonl

@@ -538,3 +538,21 @@ A shorthand can instead denote a local parameter. Substituting its
 whole span removed the keyword itself. The outer method still ran,
 but its optional keyword took the default and the returned value changed
 from tea to none. Test preservation of the argument's role next.
+
+## Thirtieth review • 2026-12-13
+
+Both inline commands treated `name:` as just a variable read. Replacing
+the whole token passed a positional argument instead. The callee accepted
+both forms and returned its default none instead of tea. Both planners
+now insert the new expression after the colon for an implicit read.
+
+[The new theorem](ArgumentOrder.lean) characterizes agreement of one
+supplied value under every slot lookup. Eight real rewrites agreed.
+Six positional mutations selected the default. The proof takes value
+equality as a premise, with separate checks of identity on CRuby.
+
+Investigating syntax-sensitive observations exposed a higher-priority
+rename issue. A method referenced only under defined? was renamed with
+a proven verdict and no assumptions. The reference kept its old name,
+changing method to nil. Check missing evidence for that operation
+before generalizing the inline experiment.

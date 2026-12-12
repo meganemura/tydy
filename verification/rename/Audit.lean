@@ -31,7 +31,7 @@ run_cmd do
                  ``ArgumentOrder.block_read_iff, ``ArgumentOrder.block_write_iff,
                  ``ArgumentOrder.swap_iff, ``ArgumentOrder.swap_fixed, ``ArgumentOrder.drop_fixed,
                  ``ArgumentOrder.reorder, ``ArgumentOrder.reorder_and_drop_exception,
-                 ``ArgumentOrder.inline_twice,
+                 ``ArgumentOrder.inline_twice, ``ArgumentOrder.supplied_iff, ``ArgumentOrder.lost_keyword,
                  ``SplitLocal.validated, ``SplitLocal.branch_success, ``SplitLocal.branch_error,
                  ``SplitLocal.eval_pair, ``SplitLocal.eval_error, ``SplitLocal.perform_success,
                  ``SplitLocal.perform_error, ``SplitShop.preserves, ``GuardShop.preserves,

@@ -75,9 +75,9 @@ module Tydy
     # @rbs node: Prism::Node
     def inert_tree?: (Prism::Node node) -> bool
 
-    # @rbs read: Prism::Node
+    # @rbs read: Prism::LocalVariableReadNode
     # @rbs value: Prism::Node
-    def replace: (Prism::Node read, Prism::Node value) -> void
+    def replace: (Prism::LocalVariableReadNode read, Prism::Node value) -> void
 
     # A whole argument, or a keyword's value, of a call with parentheses:
     # the commas and the parentheses already end it.
