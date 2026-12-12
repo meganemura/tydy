@@ -163,3 +163,22 @@ class Tally
     0
   end
 end
+
+class Rate
+  STANDARD = 10
+  REDUCED = 8
+
+  def rate_for(food)
+    food ? REDUCED : STANDARD
+  end
+
+  def lookup
+    Rate.const_get(:REDUCED)
+  end
+end
+
+class Kiosk
+  def tax
+    Rate::STANDARD
+  end
+end

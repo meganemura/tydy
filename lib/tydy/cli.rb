@@ -28,6 +28,7 @@ module Tydy
         tydy param METHOD OLD NEW [options] rename a parameter; a keyword is renamed at every call too
         tydy reorder METHOD A,B,... [options] put the required positional parameters in a new order
         tydy add METHOD NAME DEFAULT [--type TYPE] [options] add a keyword parameter with a default; calls stay
+        tydy constant OLD NEW [options] rename a constant that holds a value, at every reference
         tydy annotate METHOD [options]      write the return type Steep infers where the signature says untyped
 
       METHOD is Owner#name or Owner.name, as RBS names it (Room#score, Room.find).
@@ -69,6 +70,7 @@ module Tydy
       when "keyword" then change(args, options, "keyword", %w[PARAM]) { |r, s, h, a| Keyword.new(r, s, h, param: a.fetch(0)) }
       when "param" then change(args, options, "param", %w[OLD NEW]) { |r, s, h, a| Param.new(r, s, h, from: a.fetch(0), to: a.fetch(1)) }
       when "annotate" then annotate(args, options)
+      when "constant" then constant(args, options)
       else
         @err.puts USAGE
         2
@@ -267,11 +269,48 @@ end
       word.match?(/[\s"'$`;|&()<>\\]/) ? Shellwords.escape(word) : word
     end
 
+    # A constant has no calls in the calls JSON, so the check after the
+    # write is that no call lost its type and every diagnostic stays: a
+    # reference left behind is an unknown constant.
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def constant(args, options) #: Integer
+      raise ArgumentError, "constant takes OLD and NEW" unless args.size == 2
+      root = options[:root].to_s
+      before_calls = load_calls(options)
+      source = Source.new(root, before_calls.ruby_paths)
+      plan = Constant.new(before_calls, source, Hierarchy.load(before_calls, root), old: args.fetch(0), new: args.fetch(1))
+      plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
+      plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
+      result = { constant: plan.target, edits: plan.edits.size, blockers: plan.blockers.size } #: Hash[Symbol, untyped]
+      unless plan.ok?
+        line(result: result.merge(verdict: "refused"))
+        return 1
+      end
+      unless options[:write]
+        line(result: result.merge(verdict: "possible"))
+        return 0
+      end
+      raise ArgumentError, "--write runs the checker again after the write, so it does not take --calls" if options[:calls]
+      before = plan.write
+      after_calls = Calls.check(root, command: options[:checker])
+      differences = unchanged(before_calls, after_calls, nil)
+      if differences.empty?
+        line(result: result.merge(verdict: "written", proof: "checked", command: ["tydy", "constant", *args].join(" ")))
+        0
+      else
+        before.each { |file, text| File.binwrite(File.join(root, file), text) }
+        differences.first(20).each { |k, a, b| line(difference: { key: k, before: a, after: b }) }
+        line(result: result.merge(verdict: "not the same, put back", differences: differences.size))
+        3
+      end
+    end
+
     # No call of the method is lost or added, no call lost its type, and
     # every diagnostic stays.
     # @rbs before: Calls
     # @rbs after: Calls
-    # @rbs target: Target
+    # @rbs target: Target?
     def unchanged(before, after, target) #: Array[[String, Integer, Integer]]
       a = loose_keys(before, target)
       b = loose_keys(after, target)
@@ -336,10 +375,10 @@ end
     end
 
     # @rbs calls: Calls
-    # @rbs target: Target
+    # @rbs target: Target?
     def loose_keys(calls, target) #: Hash[String, Integer]
       list = calls.each_call.filter_map { "#{_1.kind} call" unless _1.kind == "typed" }
-      list += calls.each_call.filter_map { "call of #{target}" if _1.decls.include?(target.to_s) }
+      list += calls.each_call.filter_map { "call of #{target}" if _1.decls.include?(target.to_s) } if target
       list += calls.diagnostics.map { |path, d| [path, d["code"], d["message"].to_s.gsub(/\b([A-Z][A-Za-z_]*)\(\d+\)/, '(_)')].to_s }
       list.tally
     end

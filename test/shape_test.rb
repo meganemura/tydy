@@ -137,6 +137,30 @@ class ShapeTest < Minitest::Test
     assert_equal 'tydy add Tally#weigh note \"\" --type String?', kind(lines, "result").first["command"]
   end
 
+  def test_renames_a_constant_at_its_assignment_every_reference_and_its_signature
+    status, lines, = tydy("constant", "Rate::STANDARD", "FULL", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file("lib/shop.rb"), "  FULL = 10\n"
+    assert_includes file("lib/shop.rb"), "food ? REDUCED : FULL"
+    assert_includes file("lib/shop.rb"), "    Rate::FULL\n"
+    assert_includes file("sig/shop.rbs"), "  FULL: Integer\n"
+  end
+
+  def test_refuses_a_constant_named_by_a_literal
+    status, lines, = tydy("constant", "Rate::REDUCED", "LOW")
+
+    assert_equal 1, status
+    assert_equal ["const_get(:REDUCED) names REDUCED by a literal"], kind(lines, "blocker").map { _1["reason"] }
+  end
+
+  def test_refuses_a_class
+    status, lines, = tydy("constant", "Rate", "Levy")
+
+    assert_equal 1, status
+    assert_equal ["::Rate is a class or a module, which an autoloader finds by its file's name"], kind(lines, "blocker").map { _1["reason"] }
+  end
+
   def test_writes_the_return_type_steep_infers_where_the_signature_says_untyped
     status, lines, = tydy("annotate", "Tally#heavy?", "--write")
 

@@ -24,6 +24,7 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 | Write the inferred return type | TS (infer function return type), rust-analyzer | `annotate` | checked |
 | Reorder parameters | IntelliJ, ReSharper, Rope (change signature) | `reorder` | checked |
 | Add a parameter with a default | IntelliJ, Rope (change signature) | `add` (a keyword) | checked |
+| Rename a constant | all | `constant` (a value, not a class) | checked |
 
 ## Planned, in order
 
@@ -31,7 +32,7 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 | --- | --- | --- |
 | Pull up and push down a method | IntelliJ, ReSharper | through the RBS hierarchy |
 | Inline and extract a local variable | all | Prism only; the checker confirms the types stay |
-| Rename a constant or a class | all | needs the constant references in the calls JSON |
+| Rename a class or a module | all | the file moves with it, which an autoloader reads |
 | Introduce a parameter object | IntelliJ, ReSharper | a `Data.define` for parameters that travel together |
 | Encapsulate an instance variable | TS (generate get/set accessors), IntelliJ | `attr_reader` and the reads through it |
 | Convert a block to a method | Ruby only | `&method(:name)` and back |

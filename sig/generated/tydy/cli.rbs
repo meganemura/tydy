@@ -72,12 +72,19 @@ module Tydy
     # @rbs word: String
     def quoted: (String word) -> String
 
+    # A constant has no calls in the calls JSON, so the check after the
+    # write is that no call lost its type and every diagnostic stays: a
+    # reference left behind is an unknown constant.
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def constant: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
+
     # No call of the method is lost or added, no call lost its type, and
     # every diagnostic stays.
     # @rbs before: Calls
     # @rbs after: Calls
-    # @rbs target: Target
-    def unchanged: (Calls before, Calls after, Target target) -> Array[[ String, Integer, Integer ]]
+    # @rbs target: Target?
+    def unchanged: (Calls before, Calls after, Target? target) -> Array[[ String, Integer, Integer ]]
 
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]
@@ -92,8 +99,8 @@ module Tydy
     def settled: (Calls before, Calls after, Target target) -> Array[[ String, Integer, Integer ]]
 
     # @rbs calls: Calls
-    # @rbs target: Target
-    def loose_keys: (Calls calls, Target target) -> Hash[String, Integer]
+    # @rbs target: Target?
+    def loose_keys: (Calls calls, Target? target) -> Hash[String, Integer]
 
     # Extract needs the type of each local variable at the cut, which only
     # Steep gives today, so it runs Steep whatever --checker says.

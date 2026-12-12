@@ -77,3 +77,14 @@ class Tally
   def heavy?: (Integer amount) -> untyped
   def spare: () -> Integer
 end
+
+class Rate
+  STANDARD: Integer
+  REDUCED: Integer
+  def rate_for: (bool food) -> Integer
+  def lookup: () -> untyped
+end
+
+class Kiosk
+  def tax: () -> Integer
+end

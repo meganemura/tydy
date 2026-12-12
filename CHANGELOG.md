@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `tydy constant OLD NEW` renames a constant that holds a value, at its assignment, every reference that resolves to it, its RBS declaration, and `private_constant`. It is checked: no call loses its type and every diagnostic stays.
 - `tydy add METHOD NAME DEFAULT [--type TYPE]` adds a keyword parameter with a default to the def and the signature, and leaves every call as it is. It is checked like a move.
 - The `command` a write prints quotes an argument a shell would split or expand.
 - `tydy reorder METHOD A,B,...` puts the required positional parameters in a new order, at the def, every call, and the signature. A call whose arguments might see each other's effects refuses it. It is checked like a move.

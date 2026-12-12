@@ -1,0 +1,128 @@
+# Generated from lib/tydy/constant.rb with RBS::Inline
+
+module Tydy
+  # A constant that holds a value renamed at its assignment, every
+  # reference that resolves to it, and its RBS declaration. The calls JSON
+  # holds no constants, so each reference is resolved the way Ruby resolves
+  # it: through the lexical nesting it is written in, then the ancestors,
+  # with the project's RBS as the list of what exists. A reference RBS
+  # cannot resolve, a name in a file the checker did not read, and a name
+  # passed as a symbol or a string refuse it. A class or a module is
+  # refused, because an autoloader finds it by its file's name.
+  class Constant
+    # Calls that name a constant by a literal and that tydy cannot follow.
+    BY_NAME: Array[Symbol]
+
+    # Calls that name a constant of their own class body by a literal; the
+    # literal is renamed with it.
+    OWN: Array[Symbol]
+
+    @read: Array[String]
+
+    @own_sig: Array[String]
+
+    @new: String
+
+    @old: RBS::TypeName
+
+    @resolver: RBS::Resolver::ConstantResolver
+
+    @env: RBS::Environment
+
+    @source: Source
+
+    attr_reader edits: Array[Rename::Edit]
+
+    attr_reader blockers: Array[Rename::Blocker]
+
+    # @rbs calls: Calls
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs old: String
+    # @rbs new: String
+    def initialize: (Calls calls, Source source, Hierarchy hierarchy, old: String, new: String) -> void
+
+    def assumptions: () -> Array[Rename::Assumption]
+
+    def ok?: () -> bool
+
+    def target: () -> String
+
+    # Writes the edits, and gives back each file's text before them.
+    def write: () -> Hash[String, String]
+
+    private
+
+    def name: () -> String
+
+    def plan: () -> void
+
+    # The new name must name nothing the project or its libraries declare,
+    # so no reference can resolve to another constant after the rename.
+    def free?: () -> bool
+
+    # @rbs entry: untyped
+    def signature: (untyped entry) -> void
+
+    # @rbs path: String
+    def ruby: (String path) -> void
+
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    # @rbs context: RBS::Resolver::context
+    def walk: (String path, Prism::Node node, RBS::Resolver::context context) -> void
+
+    # private_constant :NAME in the class that owns NAME is renamed with it;
+    # const_get(:NAME) and the like refuse it.
+    # @rbs path: String
+    # @rbs call: Prism::CallNode
+    # @rbs context: RBS::Resolver::context
+    def literal_names: (String path, Prism::CallNode call, RBS::Resolver::context context) -> void
+
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    # @rbs context: RBS::Resolver::context
+    def reference: (String path, Prism::Node node, RBS::Resolver::context context) -> void
+
+    # The name a node writes, where that name sits, and the path before it.
+    # @rbs node: Prism::Node
+    def parts: (Prism::Node node) -> [ String?, Prism::Location?, Prism::Node? ]
+
+    # What a reference names, the way Ruby looks it up from where it is.
+    # @rbs node: Prism::Node
+    # @rbs context: RBS::Resolver::context
+    def resolve: (Prism::Node node, RBS::Resolver::context context) -> RBS::TypeName?
+
+    # The class a class or module body defines, as RBS names it.
+    # @rbs path_node: Prism::Node
+    # @rbs context: RBS::Resolver::context
+    def defined_name: (Prism::Node path_node, RBS::Resolver::context context) -> RBS::TypeName?
+
+    # The class body a context is in, or nil at the top or in one RBS does
+    # not know.
+    # @rbs context: RBS::Resolver::context
+    def innermost: (RBS::Resolver::context context) -> RBS::TypeName?
+
+    # @rbs node: Prism::Node
+    def mentions?: (Prism::Node node) -> bool
+
+    # Files the checker did not read cannot be resolved; the name in one
+    # refuses the rename.
+    def unread: () -> void
+
+    # @rbs path: String
+    def relative: (String path) -> String
+
+    # @rbs path: String
+    # @rbs from: Integer
+    # @rbs to: Integer
+    # @rbs why: String
+    def edit: (String path, Integer from, Integer to, String why) -> void
+
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs reason: String
+    # @rbs fix: String?
+    def refuse: (String path, Integer line, String reason, ?String? fix) -> nil
+  end
+end
