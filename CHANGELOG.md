@@ -4,6 +4,8 @@
 
 - `extract-local` and `inline-local` refuse edits that could change a later `__LINE__` or a project stack observer.
 
+- `inline-local` can carry a trailing type assertion from an extracted assignment back to its argument line. It refuses when the substitution would change an existing assertion's target.
+
 - `extract-local` preserves a trailing type assertion on a supported direct argument. It refuses when the assertion could attach differently.
 
 - `inline-local` can put an extracted call and its explicit type argument back into a direct positional argument on its own line.

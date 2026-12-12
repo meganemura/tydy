@@ -910,6 +910,12 @@ and the comment back to a direct positional argument on its own
 line in the same method. The file needs LF endings, since Steep
 and Scarp can read a CRLF type argument differently.
 
+The same inverse works when the extracted value carries a
+trailing `#:` type assertion. Inlining can restore an array
+or call with its assertion on the original positional argument
+line. An assertion already on the local read can give a different
+hint to the replacement, so `inline-local` keeps that assignment in place.
+
 In an LF copy of `lib/tray.rb`, run
 `tydy extract-local lib/tray.rb:6 'pick()' saved --write --checker steep`
 to create the assignment on line 5. Then

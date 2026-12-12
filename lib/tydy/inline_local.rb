@@ -72,9 +72,14 @@ module Tydy
       value = write_node.value
       return refuse("the value holds a heredoc, whose body cannot move with it", "inline by hand") if heredoc?(value)
       return refuse("#{@name} is read before it is set") if reads.any? { _1.location.start_offset < write_node.location.end_offset }
-      annotation = trailing_type_argument(value)
+      assertions = assertion_comments
+      assertion = trailing_type_assertion(value, assertions)
+      annotation = trailing_type_argument(value) || assertion
       unless preserves_type_arguments?(value, reads)
         return refuse("inlining could change where explicit type arguments attach", "keep the local assignment or move the type arguments by hand")
+      end
+      unless preserves_assertions?(write_node, value, reads, assertions)
+        return refuse("inlining could change where a type assertion attaches", "keep the local assignment or move the type assertion by hand")
       end
       if !value.is_a?(Prism::LocalVariableReadNode) && reads.any? { @source.syntax_observed?(@path, _1) }
         return refuse("defined? observes #{@name} as a local variable and may skip its value", "keep the local assignment before defined?")
@@ -104,9 +109,15 @@ module Tydy
         suffix = ""
         if annotation
           if @source.text(@path).include?("\r\n")
+            if assertion
+              return refuse("cannot verify a moved type assertion in a CRLF source file", "keep the local assignment or convert the source file to LF")
+            end
             return refuse("cannot verify a moved type argument in a CRLF source file", "keep the local assignment or convert the source file to LF")
           end
           unless type_argument_destination?(read, following, statements, scope)
+            if assertion
+              return refuse("cannot preserve the type assertion during inlining", "keep the expression and its type assertion together")
+            end
             return refuse("cannot preserve the explicit type arguments during inlining", "keep the call and its type annotation together")
           end
           suffix = @source.text(@path).byteslice(value.location.end_offset...annotation.end_offset).to_s
@@ -357,6 +368,59 @@ module Tydy
         return at if TypeArguments.selectors(@source, @path)[selector.start_line] == [selector.start_offset]
       end
       nil
+    end
+
+    # @rbs comment: String
+    def type_assertion?(comment) #: bool
+      match = comment.match(/\A#[ \t]*:[ \t]*(.+)\z/)
+      !!(match && RBS::Parser.parse_type(match[1].to_s.strip, require_eof: true))
+    rescue RBS::ParsingError
+      false
+    end
+
+    def assertion_comments #: Array[Prism::Location]
+      @source.tree(@path).comments.grep(Prism::InlineComment).filter_map do |comment|
+        comment.location if type_assertion?(comment.location.slice)
+      end
+    end
+
+    # The assertion on the assignment's right side supplies the expression
+    # with the same type hint when it goes back to its positional argument.
+    # @rbs value: Prism::Node
+    # @rbs assertions: Array[Prism::Location]
+    def trailing_type_assertion(value, assertions) #: Prism::Location?
+      return unless value.is_a?(Prism::ArrayNode) || (value.is_a?(Prism::CallNode) && !value.block)
+      loc = value.location
+      return unless loc.start_line == loc.end_line
+      assertions.find do |at|
+        at.start_line == loc.end_line && at.start_offset >= loc.end_offset &&
+          @source.text(@path).byteslice(loc.end_offset...at.start_offset).to_s.strip.empty?
+      end
+    end
+
+    # A hint on a local read can widen the replacement expression.
+    # An assertion on the unchanged outer call still has the same owner.
+    # @rbs write_node: Prism::LocalVariableWriteNode
+    # @rbs value: Prism::Node
+    # @rbs reads: Array[Prism::LocalVariableReadNode]
+    # @rbs assertions: Array[Prism::Location]
+    def preserves_assertions?(write_node, value, reads, assertions) #: bool
+      return true if assertions.empty?
+      loc = value.location
+      return false if assertions.any? { loc.start_offset <= _1.start_offset && _1.end_offset <= loc.end_offset }
+      text = @source.text(@path)
+      finish = text.index("\n", write_node.location.end_offset)
+      if finish && text.byteslice(write_node.location.start_offset..finish).to_s.include?("\r\n") &&
+          assertions.any? { _1.start_offset > finish }
+        return false
+      end
+      lines = assertions.map(&:start_line)
+      reads.all? do |read|
+        line = read.location.start_line
+        next true unless lines.include?(line)
+        parent = argument_call(read)
+        parent && !parent.block && loc.start_line == loc.end_line && parent.location.end_line == line
+      end
     end
 
     # The reverse of extracting a direct positional argument on its own

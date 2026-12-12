@@ -39,9 +39,6 @@ module Tydy
     # @rbs scope: Prism::Node
     def type_assertion_to_move: (Prism::Node node, Prism::Node statement, Prism::Node scope) -> Prism::Location?
 
-    # @rbs comment: String
-    def type_assertion?: (String comment) -> bool
-
     # @rbs node: Prism::Node
     # @rbs statement: Prism::Node
     # @rbs scope: Prism::Node

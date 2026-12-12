@@ -117,6 +117,25 @@ module Tydy
     # @rbs value: Prism::Node
     def trailing_type_argument: (Prism::Node value) -> Prism::Location?
 
+    # @rbs comment: String
+    def type_assertion?: (String comment) -> bool
+
+    def assertion_comments: () -> Array[Prism::Location]
+
+    # The assertion on the assignment's right side supplies the expression
+    # with the same type hint when it goes back to its positional argument.
+    # @rbs value: Prism::Node
+    # @rbs assertions: Array[Prism::Location]
+    def trailing_type_assertion: (Prism::Node value, Array[Prism::Location] assertions) -> Prism::Location?
+
+    # A hint on a local read can widen the replacement expression.
+    # An assertion on the unchanged outer call still has the same owner.
+    # @rbs write_node: Prism::LocalVariableWriteNode
+    # @rbs value: Prism::Node
+    # @rbs reads: Array[Prism::LocalVariableReadNode]
+    # @rbs assertions: Array[Prism::Location]
+    def preserves_assertions?: (Prism::LocalVariableWriteNode write_node, Prism::Node value, Array[Prism::LocalVariableReadNode] reads, Array[Prism::Location] assertions) -> bool
+
     # The reverse of extracting a direct positional argument on its own
     # line in an ordinary method statement. A continued source line or a
     # special factory call can change the attachment seen by the checker.

@@ -2088,3 +2088,17 @@ dynamic dispatch remain assumptions for stronger runtime claims.
 Next compare the inverse inline edit for a carried type assertion.
 Keep the type and attachment observations distinct from the
 runtime line check.
+
+## Inlining a local with a trailing type assertion
+
+The [assertion replay](extract_type_assertion.rb) now inlines the
+generated assignment and recovers the original Ruby bytes. The
+assertion stays on the array expression and Steep infers the
+same widened array type at every stage.
+
+When an existing assertion belongs to the local read, replacing
+that read can move the hint to the value expression. A separate
+CRLF control starts with a detached assertion and would attach
+it to an integer after removing the first line. The command
+refuses both cases. An assertion on an unchanged outer call
+remains possible.

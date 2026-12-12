@@ -11,21 +11,27 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 ## Current decision
 
 **What changed.** The [line replay](rename/line_sensitive_local.rb)
-reproduces three changed source lines in CRuby and checks their
-byte positions in Lean. The editor refuses when a later `__LINE__`
-or an explicit project stack query could read a shifted line.
+checks three changed CRuby line observations against the source
+bytes. The editor refuses source shifts that could be seen by
+a later `__LINE__` or an explicit project stack query.
 
-**Next action.** Exercise the inverse inline-local edit with a
-trailing type assertion. Observe the expression type and where
-the assertion attaches independently of the line check.
+The [assertion replay](rename/extract_type_assertion.rb) now covers
+both directions. It compares the array's type and the assertion
+target in the original source, the generated assignment, and the
+restored source. A comment on a local read and a CRLF attachment
+that cannot be verified stop the edit.
 
-**Exit test.** Restore the original bytes for an accepted round
-trip. Distinguish a stale assertion, an assertion already attached
-to the outer call, and a CRLF comment whose attachment is uncertain.
+**Next action.** Identify the source line of each moved and
+retained observation. Compare project stack queries that actually
+reach shifted calls with an unrelated query in an independent
+method.
 
-**Then decide.** Use those observations to select the next
-supported syntax. Continue tracking external or indirect
-stack observations as a runtime assumption.
+**Exit test.** Keep the earlier `__LINE__` control and distinguish
+direct, cross-file, and externally supplied stack observations.
+State the project inventory and call identity assumptions.
+
+**Then decide.** Use the line and attachment observations to
+extend the supported syntax without weakening either check.
 
 ## Route to stronger guarantees
 

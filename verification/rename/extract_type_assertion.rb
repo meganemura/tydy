@@ -49,26 +49,48 @@ expected = SOURCE.sub("    consume(\n      [1] #: Array[String | Integer]",
                       "    saved = [1] #: Array[String | Integer]\n    consume(\n      saved")
 without_transfer = SOURCE.sub("    consume(\n      [1]", "    saved = [1]\n    consume(\n      saved")
 raise "unexpected source edits" unless actual == expected && signature == SIGNATURE
+restored, restored_signature = DirectShop.ticket_edit(actual, signature, ["inline-local", "lib/ticket.rb:4"], nil)
+raise "unexpected round trip" unless restored == SOURCE && restored_signature == SIGNATURE
 
-original, edited, uncarried = Dir.mktmpdir do |dir|
+original, edited, uncarried, round_trip = Dir.mktmpdir do |dir|
   %w[lib sig].each { Dir.mkdir(File.join(dir, _1)) }
   File.write(File.join(dir, "Steepfile"), "target :lib do\n  signature 'sig'\n  check 'lib'\nend\n")
   File.write(File.join(dir, "sig/tray.rbs"), SIGNATURE)
-  [SOURCE, actual, without_transfer].map { observe(dir, _1) }
+  [SOURCE, actual, without_transfer, restored].map { observe(dir, _1) }
 end
+
+def owners(text)
+  factory = Steep::AST::Types::Factory.new(builder: RBS::DefinitionBuilder.new(env: RBS::Environment.new))
+  nodes = [Steep::Source.parse(text, path: Pathname("lib/tray.rb"), factory: factory).node]
+  kinds = []
+  until nodes.empty?
+    node = nodes.pop
+    next unless node.is_a?(Parser::AST::Node)
+    kinds << node.children.first.type.to_s if node.type == :assertion
+    nodes.concat(node.children)
+  end
+  kinds
+end
+
+dormant = owners("saved = 1\r\nsaved #: Integer\r\n")
+activated = owners("1 #: Integer\r\n")
 
 proof = <<~LEAN
   def original : List (List String) := #{original.to_json}
   def edited : List (List String) := #{edited.to_json}
   def uncarried : List (List String) := #{uncarried.to_json}
+  def restored : List (List String) := #{round_trip.to_json}
+  def dormant : List String := #{dormant.to_json}
+  def activated : List String := #{activated.to_json}
   example : original = [
       ["array", "::Array[(::String | ::Integer)]"],
       ["asserted", "[1]", "::Array[(::String | ::Integer)]"]] := by decide
-  example : edited = original := by decide
+  example : edited = original ∧ restored = original := by decide
   example : uncarried = [
       ["array", "::Array[::Integer]"],
       ["asserted", "saved", "::Array[(::String | ::Integer)]"]] := by decide
   example : uncarried ≠ original := by decide
+  example : dormant = [] ∧ activated = ["int"] := by decide
 LEAN
 DirectShop.replay(proof, true)
-puts "Kept the array's inferred type and assertion target. The old edit changed both."
+puts "Round-tripped the array's type and assertion target and distinguished the CRLF activation."

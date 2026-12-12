@@ -2536,8 +2536,10 @@ observed line numbers against the original and candidate bytes.
 [extract_type_assertion.rb](extract_type_assertion.rb) compares
 the array type and the assertion's subject before and after the
 real `extract-local` edit. The old shape moved the assertion to a
-local read. Lean distinguishes that control even though all
-three Ruby values and Steep diagnostics agree.
+local read. The inverse inline restores the source bytes, array
+type and assertion subject. Lean distinguishes the old shape
+and checks the CRLF control where a detached assertion would
+attach after deleting a line.
 
 [extract_type_arguments.rb](extract_type_arguments.rb) follows an
 attached argument through the extraction and inverse inlining.

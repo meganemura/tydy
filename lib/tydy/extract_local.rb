@@ -135,14 +135,6 @@ module Tydy
       refuse("cannot preserve the type assertion during extraction", "keep the expression and its type assertion together")
     end
 
-    # @rbs comment: String
-    def type_assertion?(comment) #: bool
-      match = comment.match(/\A#[ \t]*:[ \t]*(.+)\z/)
-      !!(match && RBS::Parser.parse_type(match[1].to_s.strip, require_eof: true))
-    rescue RBS::ParsingError
-      false
-    end
-
     # @rbs node: Prism::Node
     # @rbs statement: Prism::Node
     # @rbs scope: Prism::Node
