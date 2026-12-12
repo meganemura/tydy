@@ -30,6 +30,7 @@ bundle exec ruby verification/rename/safe_navigation.rb
 bundle exec ruby verification/rename/modifier.rb
 bundle exec ruby verification/rename/index_receiver.rb
 bundle exec ruby verification/rename/block_local.rb
+bundle exec ruby verification/rename/early_symbol.rb
 bundle exec ruby verification/rename/dispatch.rb
 bundle exec ruby verification/rename/local_dispatch.rb
 bundle exec ruby verification/rename/hierarchies.rb
@@ -801,6 +802,50 @@ lake build BlockLocal
 bundle exec ruby block_local.rb --emit > /tmp/BlockObservations.lean
 lake env lean -DwarningAsError=true /tmp/BlockObservations.lean
 ```
+
+## Preparing a symbol before a safe send
+
+RBS 4.3.0 validates interfaces and aliases using a keyword value
+`location: decl.decl.location&.aref(:type_params)`. Naming just
+`:type_params` puts a symbol assignment before the earlier arguments.
+A nil location skips the local read. It still reaches the outer
+validator with a nil keyword value.
+
+[EarlySymbol.lean](EarlySymbol.lean) combines the evaluation order
+and binding proofs. A plain symbol always yields the same value
+without effects or exceptions. The earlier calls and receiver
+computation remain in place. They can update state or raise.
+Both forms give the same value to the safe send, preserve outer
+bindings and feed the same result and effects to the surrounding
+call. The proof assumes no observation or reassignment of the
+fresh temporary, and no observation of source positions.
+
+The new planner allowance covers an ASCII identifier symbol such
+as `:type_params` as the sole direct argument to a safe send. It
+can occur within an ordinary argument or keyword value. The planner
+checks both edited bindings. It retains the existing guards on
+calls, interpolated symbols, assignments through an outer scope,
+postfix conditions and loops.
+
+[early_symbol.rb](early_symbol.rb) pins the real Ruby and RBS files
+and round-trips lines 238 and 299 with Steep. It checks the exact
+edits and both depths. CRuby executes the two validation methods
+in isolated modules with recording collaborators up to entry into
+`validate_type_params`. Twelve paired scenarios check argument
+identity and call order. They distinguish a nil receiver from an
+`aref` returning nil and include exceptions from the earlier
+argument, the receiver and the lookup. From this directory, run
+
+```sh
+lake build EarlySymbol
+bundle exec ruby early_symbol.rb --emit > /tmp/TydySymbols.lean
+lake env lean -DwarningAsError=true /tmp/TydySymbols.lean
+bundle exec ruby symbol_survey.rb
+```
+
+[symbol_survey.rb](symbol_survey.rb) compares planner decisions with
+the allowance enabled and disabled. It uses the name `component`.
+It runs no type checks and writes no files.
 
 ## JSON Lines
 

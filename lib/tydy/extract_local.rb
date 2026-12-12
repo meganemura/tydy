@@ -5,9 +5,9 @@ module Tydy
   # An expression on one line given a name: `name = expression` goes before
   # the statement that holds it, and the expression becomes the name. The
   # expression then runs before the rest of the statement, so tydy writes
-  # it only when that cannot be told apart: the expression is the first
-  # thing in the statement that runs code, and nothing on the way to it may
-  # skip or repeat it. It shares that rule with an inline of a local.
+  # it only when that cannot be told apart. A computation must run
+  # first and once. A plain symbol can also be prepared before a
+  # safe-navigation call that may skip reading it.
   class ExtractLocal < InlineLocal
     # @rbs @text: String
     # @rbs @new: String
@@ -41,7 +41,8 @@ module Tydy
       if skipped_by_nil?(statement, node, node)
         return refuse("&. may skip the expression when the receiver is nil", "leave the expression inside the call")
       end
-      unless first_to_run?(statement, node, scope)
+      early_symbol = safe_symbol_argument?(statement, node)
+      unless early_symbol || first_to_run?(statement, node, scope)
         return refuse("other code runs before the expression in its statement, or may skip or repeat it", "extract the code that runs first, or extract by hand")
       end
       text = @source.text(@path)
@@ -50,7 +51,7 @@ module Tydy
       indent = text.byteslice(line_start, start - line_start).to_s
       return refuse("the statement shares its line with other code", "put it on a line of its own") unless indent.strip.empty?
       assignment = "#{indent}#{@new} = #{node.slice}\n"
-      if scope.is_a?(Prism::BlockNode) || scope.is_a?(Prism::LambdaNode)
+      if early_symbol || scope.is_a?(Prism::BlockNode) || scope.is_a?(Prism::LambdaNode)
         proposed = text.dup
         proposed[node.location.start_offset...node.location.end_offset] = @new.b
         proposed[line_start, 0] = assignment.b
@@ -60,6 +61,33 @@ module Tydy
       end
       edit(line_start, line_start, assignment, "assignment")
       edit(node.location.start_offset, node.location.end_offset, @new, "read")
+    end
+
+    # An ordinary symbol has no computation to skip. Keep the receiver
+    # and every other argument in place. Only follow direct argument
+    # and keyword-value paths, never a branch or an enclosing block.
+    # @rbs statement: Prism::Node
+    # @rbs target: Prism::Node
+    def safe_symbol_argument?(statement, target) #: bool
+      return false unless target.is_a?(Prism::SymbolNode) && target.slice.match?(/\A:[A-Za-z_]\w*\z/)
+      node = statement
+      while (child = child_toward(node.compact_child_nodes, target))
+        case node
+        when Prism::CallNode
+          return false if node.block || node.attribute_write?
+          args = node.arguments
+          return false unless args && child.equal?(args)
+          return args.arguments.one? && args.arguments.first.equal?(target) if node.safe_navigation?
+        when Prism::AssocNode
+          return false unless node.key.is_a?(Prism::SymbolNode) && child.equal?(node.value)
+        when Prism::ArgumentsNode, Prism::KeywordHashNode, Prism::LocalVariableWriteNode
+          # Continue toward the guarded send.
+        else
+          return false
+        end
+        node = child
+      end
+      false
     end
 
     # A previously unused name in a block can still write a local in

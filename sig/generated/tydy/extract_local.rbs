@@ -4,9 +4,9 @@ module Tydy
   # An expression on one line given a name: `name = expression` goes before
   # the statement that holds it, and the expression becomes the name. The
   # expression then runs before the rest of the statement, so tydy writes
-  # it only when that cannot be told apart: the expression is the first
-  # thing in the statement that runs code, and nothing on the way to it may
-  # skip or repeat it. It shares that rule with an inline of a local.
+  # it only when that cannot be told apart. A computation must run
+  # first and once. A plain symbol can also be prepared before a
+  # safe-navigation call that may skip reading it.
   class ExtractLocal < InlineLocal
     @text: String
 
@@ -22,6 +22,13 @@ module Tydy
     private
 
     def plan: () -> void
+
+    # An ordinary symbol has no computation to skip. Keep the receiver
+    # and every other argument in place. Only follow direct argument
+    # and keyword-value paths, never a branch or an enclosing block.
+    # @rbs statement: Prism::Node
+    # @rbs target: Prism::Node
+    def safe_symbol_argument?: (Prism::Node statement, Prism::Node target) -> bool
 
     # A previously unused name in a block can still write a local in
     # an outer scope. Parse both edits together so Ruby's declaration

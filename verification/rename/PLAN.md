@@ -960,3 +960,31 @@ at lines 238 and 299. A fresh temporary alone does not justify
 crossing the earlier calls. Test separately whether a plain symbol
 literal can be prepared first without changing effects, exceptions
 or the value observed at the eventual use.
+
+## Fifty-third review • 2026-12-13
+
+The RBS 4.3.0 validator now round-trips `:type_params` at lines
+238 and 299. [The proof](EarlySymbol.lean) combines pure symbol
+preparation with the fresh binding check. It leaves preceding calls
+and receiver evaluation in place. Twelve pairs of CRuby observations
+captured the location key, argument identity, call order and three
+exception paths in each method. A nil receiver and an absent location
+both passed nil to the validator through different paths.
+
+[The planner survey](symbol_survey.rb) used `component` as the new
+name. Of 32 safe-send argument sites with an ordinary symbol, the
+new rule gained 11 of 13 in tydy, 5 of 8 in RBS and 3 of 11 in
+Steep 2.1.0. No site lost planner acceptance. Only the two RBS sites
+above were checked through full library edits in this experiment.
+
+The extraction at line 299 also passed independent proof generation
+and replay using an RBS 4.2.0 verification environment. That check
+pinned the original RBS 4.3.0 file digest without loading the newer
+validator. It provides a second check of the edit, separate from the
+CRuby observations above.
+
+Steep's signature validator uses a similar call at line 674.
+For a missing namespace, selecting `:keyword` or `:eq` instead of
+`:name` preserved the diagnostic code and message but highlighted a
+different source range. Follow the actual argument through to the
+diagnostic next.

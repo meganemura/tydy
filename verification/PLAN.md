@@ -10,24 +10,23 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The block binding check](rename/BlockLocal.lean)
-now protects later reads of outer variables by checking both depths
-after a proposed extraction. It also keeps safe cases where the
-outer declaration appears only after the block.
+**What changed.** [Early symbol preparation](rename/EarlySymbol.lean)
+now permits two real extractions in the RBS validator, with checks on
+the edited local bindings and on the value passed to the outer call.
 
-**Next action.** Investigate extracting `:type_params` from the RBS
-validation driver's safe-navigation calls. Separate the question
-of fresh binding from the effects of evaluating the literal before
-the receiver and the surrounding arguments.
+**Next action.** Test the same edit at Steep 2.1.0's signature
+validator line 674. Use an RBS alias with a missing namespace to
+follow the location argument into an actual diagnostic.
 
-**Exit test.** Check a real round trip and compare nil, non-nil and
-raising receivers. Contrast a computed argument, interpolation and
-an occupied outer local. Preserve existing restrictions on conditional
-or repeated computations. Avoid extending the rule to arbitrary
-strings, constants or calls.
+**Exit test.** Restore the original bytes after a real round trip.
+Require the alias name range as well as the expected error code
+and message. Change the symbol to another valid location key and
+detect the resulting range mismatch, even when the code is unchanged.
+Keep product type checking separate from this runtime observation.
 
-**Then decide.** Identify which real sites share these premises and
-which rely on stronger assumptions about allocation or reflection.
+**Then decide.** Determine how much of the diagnostic contract can
+be checked independently from the source and whether other changes
+can preserve the location while invalidating a different field.
 
 ## Route to stronger guarantees
 

@@ -206,6 +206,16 @@ With `chosen = probe` on line 3 and `str&.include?(chosen)` on the next line, in
 {"result":{"local":"chosen","at":"lib/tea_label.rb:3","edits":0,"blockers":1,"verdict":"refused"}}
 ```
 
+A plain symbol such as `:sale` can also be named before the call. In a shop copy, `PriceBook#price` contains `offer(key, value: rate&.fetch(:sale))`. Running `tydy extract-local lib/price_book.rb:3 :sale component --write --checker steep` leaves `key` and `rate` in their original order.
+
+```jsonl
+{"edit":{"path":"lib/price_book.rb","line":3,"kind":"assignment","text":"    component = :sale\n"}}
+{"edit":{"path":"lib/price_book.rb","line":3,"kind":"read","text":"component"}}
+{"result":{"local":"component","at":"lib/price_book.rb:3","edits":2,"blockers":0,"verdict":"written","proof":"checked","command":"tydy extract-local lib/price_book.rb:3 :sale component"}}
+```
+
+This allowance covers a single direct argument written as a plain symbol. Interpolation and method calls can have effects when a nil receiver would have skipped them.
+
 The receiver runs before the nil test. In `lookup(str)&.include?("Tea")`, extracting `lookup(str)` can still be safe.
 
 Check any modifier on the same line. In another shop copy, `lib/tea_label.rb` line 3 reads `probe&.upcase if allowed`. The receiver runs only when `allowed` succeeds. Running `tydy extract-local lib/tea_label.rb:3 probe chosen --write --checker steep` leaves it under that condition.
