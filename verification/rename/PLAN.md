@@ -742,3 +742,18 @@ case has the same method name on two owners. The outer `run_diff`
 forwards to a keyword call on `RBS::CLI::Diff`. Inside that class,
 `run_diff` takes just one `RBS::Diff`. Check the receiver and the
 values across this boundary next.
+
+## Forty-third review • 2026-12-13
+
+The outer `run_diff` binds two keyword values from positional arguments.
+The inner `run_diff` takes one diff object. [The route proof](CliDiff.lean)
+checks their owners and signatures, binding values and guarded format.
+Reordering independent keyword reads was accepted. Seven altered
+routes failed, including an assignment after the guard that selected
+a different, still valid handler. Runtime candidate coverage and the
+behavior of parsing and constructors remain assumptions.
+
+In a disposable copy, extracting the selector into a local and inlining
+it again restored the original bytes. Renaming the selected method
+instead left an explicit dynamic dispatch assumption in normal mode.
+Use both examples to test independently replayable evidence next.

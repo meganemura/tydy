@@ -64,6 +64,7 @@ theorem compatible_iff (actual formal : Contract) :
     The identifier represents a particular LibraryOptions instance. -/
 inductive Source where
   | remaining | options | literal (text : String)
+  deriving DecidableEq
 
 def Source.domain : Source → Domain
   | .remaining => .strings
@@ -82,6 +83,7 @@ structure Handler where
   name : String
   arity : Nat
   params : Contract
+  deriving DecidableEq
 
 structure Plan where
   commands : List String

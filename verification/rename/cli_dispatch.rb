@@ -88,52 +88,60 @@ def plan(source, contracts)
   "⟨#{Certificate.names(commands)}, [#{rows.join(', ')}], (#{args.join(', ')})⟩"
 end
 
-abort "usage: cli_dispatch.rb [--emit]" unless [[], ["--emit"]].include?(ARGV)
-spec = Gem.loaded_specs.fetch("rbs")
-root = Pathname(spec.full_gem_path)
-ruby = root.join("lib/rbs/cli.rb")
-sig = root.join("sig/cli.rbs")
-abort "unexpected CLI sources" unless spec.version.to_s == "4.3.0" &&
-  Digest::SHA256.file(ruby).hexdigest == "8ffd2bce36ebb95b61f3c9162350cc06911a942883b26084a5d3fb713937ab2a" &&
-  Digest::SHA256.file(sig).hexdigest == "8d3d2ab80064b78e51a1db80de0c7fdcbe540c9f6a15030dc3e05cb3c08b8c5b"
-source = ruby.read
-contracts = signatures(sig)
-proof = <<~LEAN
-  import CliDispatch
-  open CliDispatch
-  def cli : Plan := #{plan(source, contracts)}
-  theorem cli_checked : check cli = true := by decide
-  theorem cli_accepts : Spec cli := (check_iff cli).mp cli_checked
-  theorem dispatch_accepts (cmd : String) (selected : cmd ∈ cli.commands)
-      (h : Handler) (covered : h ∈ cli.handlers) (target : h.name = "run_" ++ cmd)
-      (rest : List String) (id : Nat) :
-      h.arity = 2 ∧ Calls h.params (.strings rest, .options id) :=
-    dispatch cli cli_checked cmd selected h covered target rest id
-  example : cli.commands.length = 16 ∧ cli.handlers.length = 17 := by decide
-  -- A second runtime candidate with a different contract would invalidate
-  -- the result even though the direct definition itself still passes.
-  example : check { cli with handlers := cli.handlers ++ [⟨"run_ast", 2, (.string, .top)⟩] } = false := by decide
-LEAN
-
-send_site = '__send__ :"run_#{command}", args, options'
-[
-  ["extra", source.sub("COMMANDS = [", "COMMANDS = [:prototype_file, "), true],
-  ["swapped", source.sub(send_site, '__send__ :"run_#{command}", options, args'), true],
-  ["reassigned", source.sub(send_site, "options = \"wrong\"\n        #{send_site}"), true],
-  ["missing", source.sub("COMMANDS = [", "COMMANDS = [:absent, "), false],
-  ["arity", source.sub("def run_ast(args, options)", "def run_ast(args)"), false]
-].each do |name, mutant, same_shape|
-  abort "missing mutation" if source == mutant
-  proof << "def #{name} : Plan := #{plan(mutant, contracts)}\n"
-  proof << "example : shape #{name} = #{same_shape} ∧ check #{name} = false := by decide\n"
+#: () -> [Pathname, String, Hash[Symbol, Array[String]]]
+def cli_files
+  spec = Gem.loaded_specs.fetch("rbs")
+  root = Pathname(spec.full_gem_path)
+  ruby = root.join("lib/rbs/cli.rb")
+  sig = root.join("sig/cli.rbs")
+  abort "unexpected CLI sources" unless spec.version.to_s == "4.3.0" &&
+    Digest::SHA256.file(ruby).hexdigest == "8ffd2bce36ebb95b61f3c9162350cc06911a942883b26084a5d3fb713937ab2a" &&
+    Digest::SHA256.file(sig).hexdigest == "8d3d2ab80064b78e51a1db80de0c7fdcbe540c9f6a15030dc3e05cb3c08b8c5b"
+  source = ruby.read
+  contracts = signatures(sig)
+  [root, source, contracts]
 end
-proof << <<~LEAN
-  example : targets extra "prototype_file" = [⟨"run_prototype_file", 2, (.string, .strings)⟩] := by rfl
-  example (rest : List String) (id : Nat) :
-      ¬ Calls (.string, .strings) (.strings rest, .options id) := by simp [Calls, Accepts]
-  -- These two declarations accept top in the second slot. A static
-  -- check does not prove that their bodies can use every such value.
-  example : check { reassigned with commands := ["annotate", "subtract"] } = true := by decide
-LEAN
-DirectShop.replay(proof, true)
-puts ARGV == ["--emit"] ? proof : "Checked 16 CLI dispatches. Rejected five source changes and a conflicting runtime candidate."
+
+if $PROGRAM_NAME == __FILE__
+  abort "usage: cli_dispatch.rb [--emit]" unless [[], ["--emit"]].include?(ARGV)
+  _, source, contracts = cli_files
+  proof = <<~LEAN
+    import CliDispatch
+    open CliDispatch
+    def cli : Plan := #{plan(source, contracts)}
+    theorem cli_checked : check cli = true := by decide
+    theorem cli_accepts : Spec cli := (check_iff cli).mp cli_checked
+    theorem dispatch_accepts (cmd : String) (selected : cmd ∈ cli.commands)
+        (h : Handler) (covered : h ∈ cli.handlers) (target : h.name = "run_" ++ cmd)
+        (rest : List String) (id : Nat) :
+        h.arity = 2 ∧ Calls h.params (.strings rest, .options id) :=
+      dispatch cli cli_checked cmd selected h covered target rest id
+    example : cli.commands.length = 16 ∧ cli.handlers.length = 17 := by decide
+    -- A second runtime candidate with a different contract would invalidate
+    -- the result even though the direct definition itself still passes.
+    example : check { cli with handlers := cli.handlers ++ [⟨"run_ast", 2, (.string, .top)⟩] } = false := by decide
+  LEAN
+
+  send_site = '__send__ :"run_#{command}", args, options'
+  [
+    ["extra", source.sub("COMMANDS = [", "COMMANDS = [:prototype_file, "), true],
+    ["swapped", source.sub(send_site, '__send__ :"run_#{command}", options, args'), true],
+    ["reassigned", source.sub(send_site, "options = \"wrong\"\n        #{send_site}"), true],
+    ["missing", source.sub("COMMANDS = [", "COMMANDS = [:absent, "), false],
+    ["arity", source.sub("def run_ast(args, options)", "def run_ast(args)"), false]
+  ].each do |name, mutant, same_shape|
+    abort "missing mutation" if source == mutant
+    proof << "def #{name} : Plan := #{plan(mutant, contracts)}\n"
+    proof << "example : shape #{name} = #{same_shape} ∧ check #{name} = false := by decide\n"
+  end
+  proof << <<~LEAN
+    example : targets extra "prototype_file" = [⟨"run_prototype_file", 2, (.string, .strings)⟩] := by rfl
+    example (rest : List String) (id : Nat) :
+        ¬ Calls (.string, .strings) (.strings rest, .options id) := by simp [Calls, Accepts]
+    -- These two declarations accept top in the second slot. A static
+    -- check does not prove that their bodies can use every such value.
+    example : check { reassigned with commands := ["annotate", "subtract"] } = true := by decide
+  LEAN
+  DirectShop.replay(proof, true)
+  puts ARGV == ["--emit"] ? proof : "Checked 16 CLI dispatches. Rejected five source changes and a conflicting runtime candidate."
+end

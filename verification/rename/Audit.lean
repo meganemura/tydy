@@ -13,6 +13,7 @@ import PriceTag
 import LineOf
 import LocalDispatch
 import CliDispatch
+import CliDiff
 import Allocation
 import ConstantParent
 import LiteralSharing
@@ -50,6 +51,7 @@ run_cmd do
                  ``LocalDispatch.origins_iff, ``LocalDispatch.unknown_iff, ``LocalDispatch.changed_iff, ``LocalDispatch.preserved_iff,
                  ``LocalDispatch.project_eq, ``LocalDispatch.copy_preserves,
                  ``CliDispatch.compatible_iff, ``CliDispatch.check_iff, ``CliDispatch.dispatch,
+                 ``CliDiff.forwarded, ``CliDiff.keywords_accepted, ``CliDiff.resolved,
                  ``Receiver.send_skipped, ``Receiver.validated, ``LineOf.preserves,
                  ``Allocation.shared_value, ``Allocation.duplicated_value,
                  ``Allocation.mutation_lost, ``Allocation.append_argument, ``Allocation.identity,
@@ -62,7 +64,7 @@ run_cmd do
     let some (.thmInfo _) := env.find? claim | throwError "Missing theorem {claim}"
   let modules := #[`Rename, `Coverage, `Returns, `Main, `Shop, `Forward, `ForwardShop,
                   `Effects, `EffectShop, `RaiseShop, `ArgumentOrder, `SplitLocal, `SplitShop, `GuardShop, `Catalog,
-                  `InlineLocal, `PriceTag, `Receiver, `LocalDispatch, `CliDispatch, `LineOf, `Allocation, `ConstantParent, `LiteralSharing, `ConstantMove]
+                  `InlineLocal, `PriceTag, `Receiver, `LocalDispatch, `CliDispatch, `CliDiff, `LineOf, `Allocation, `ConstantParent, `LiteralSharing, `ConstantMove]
   for mod in env.header.moduleNames, data in env.header.moduleData do
     unless modules.contains mod do continue
     for decl in data.constNames do

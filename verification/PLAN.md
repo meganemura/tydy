@@ -10,25 +10,26 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The CLI proof](rename/CliDispatch.lean)
-checks both positional arguments for every listed command. The real
-RBS 4.3.0 inventory passes. A real helper outside the list takes two
-arguments of the wrong types. Adding its command name passed the shape
-check but failed the contract.
+**What changed.** [The diff route proof](rename/CliDiff.lean)
+connects both positional arguments to their keyword values and checks
+the public handler for each selected format. A reassignment after the
+guard changed the selected endpoint even when the new name was valid.
 
-**Next action.** Follow the `diff` command across the next two calls.
-`RBS::CLI#run_diff` takes two positional arguments, then calls
-`RBS::CLI::Diff#run` with two keywords. That method dispatches to a
-one-argument `run_diff` or `run_markdown` on the nested receiver.
-Check the receiver, argument labels and prepared diff object separately.
+**Next action.** Verify a real round trip on the RBS 4.3.0 diff driver.
+Extract `"run_#{format}"` to `handler` at line 57 and inline it again
+using tydy in an isolated copy. Reuse the route evidence. Offer a
+standalone proof file and replay against the exact original and edited
+sources without loading either program.
 
-**Exit test.** Use the real Ruby and RBS from both owners. Keep
-`RBS::Diff` distinct from `RBS::CLI::Diff`. Reject an owner swap, a
-lost or mistyped keyword and an unsupported format. Preserve the
-earlier theorem and controls. State the assumptions linking the calls.
+**Exit test.** Compare both directions for every admitted format.
+Require an exact round trip. Reject stale evidence and a changed
+selector. Compare the normal and strict rename of the dynamically
+selected `run_diff` handler. Keep tydy's existing CLI proof fields
+separate from the independent Lean check.
 
-**Then decide.** Measure whether the inferred receiver and input
-contracts translate to a reusable check for a proposed refactoring.
+**Then decide.** Identify the next real rewrite that can benefit from
+source-bound evidence. Keep failures in diagnostic reporting separate
+from behavioral claims about an edit.
 
 ## Route to stronger guarantees
 

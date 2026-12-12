@@ -18,6 +18,14 @@ To run the steps individually, use
 bundle exec ruby verification/rename/shop.rb
 bundle exec ruby verification/rename/defined_method.rb
 bundle exec ruby verification/rename/defined_operand.rb
+bundle exec ruby verification/rename/defined_constant.rb
+bundle exec ruby verification/rename/defined_reader.rb
+bundle exec ruby verification/rename/reflection.rb
+bundle exec ruby verification/rename/reflection_survey.rb
+bundle exec ruby verification/rename/cli_dispatch.rb
+bundle exec ruby verification/rename/cli_diff.rb
+bundle exec ruby verification/rename/dispatch.rb
+bundle exec ruby verification/rename/local_dispatch.rb
 bundle exec ruby verification/rename/hierarchies.rb
 bundle exec ruby verification/rename/coverage.rb
 bundle exec ruby verification/rename/forward.rb
@@ -396,6 +404,43 @@ Overrides, reopens or a different runtime receiver can invalidate
 coverage. Handler execution, array mutation after the call and actual
 return values are outside the proof. A declared Integer result is
 checked as part of the supported signature shape.
+
+## Following the diff command
+
+The two `run_diff` methods have different owners. The one on
+`RBS::CLI` takes the remaining argument array and library options.
+It calls `RBS::CLI::Diff#run` with two keywords. That driver checks the
+format and sends `run_diff` or `run_markdown` to itself with one
+`RBS::Diff` object.
+
+[CliDiff.lean](CliDiff.lean) reuses the first dispatch proof.
+`forwarded` proves that each keyword carries the value from its original
+position and no label occurs twice. `keywords_accepted` checks the
+Ruby parameter names and resolved RBS types. The keyword order differs
+between the Ruby and RBS declarations. Reordering the two simple local
+reads preserves their values. `resolved` checks a nonempty list of
+public handlers with the expected owner, arity and input type for every
+guarded format. Assigning `"diff"` after the guard is detected even
+though both formats would still select an existing method.
+
+[cli_diff.rb](cli_diff.rb) parses the pinned driver and the RBS
+declarations. The experiment accepts the original and reordered
+keywords. It rejects seven edits covering missing, duplicated or
+misbound keywords, the wrong receiver or constructed class, an extra
+format and a replaced selector. From this directory, run
+
+```sh
+lake build CliDiff
+bundle exec ruby cli_diff.rb --emit > /tmp/RbsDiff.lean
+lake env lean -DwarningAsError=true /tmp/RbsDiff.lean
+```
+
+The argument identities are checked at keyword binding. The later
+object is checked by its constructor class and handler contract.
+Successful option parsing and construction, conventional lexical
+constant lookup, no mutation of the selected format through aliases
+and coverage of the actual runtime methods are assumptions. The
+proof does not establish handler body behavior or output equivalence.
 
 ## JSON Lines
 
