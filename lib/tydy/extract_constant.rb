@@ -68,11 +68,12 @@ module Tydy
     def literal #: [Prism::Node, Prism::ClassNode | Prism::ModuleNode, RBS::TypeName]?
       hits = [] #: Array[[Prism::Node, (Prism::ClassNode | Prism::ModuleNode)?, RBS::TypeName?]]
       named = [] #: Array[Prism::Node]
+      # @type var find: ^(Prism::Node, RBS::Resolver::context, (Prism::ClassNode | Prism::ModuleNode)?, RBS::TypeName?, bool) -> void
       find = ->(node, context, klass, owner, in_def) do
         case node
         when Prism::ClassNode, Prism::ModuleNode
           inner = defined_name(node.constant_path, context)
-          node.body && find.call(node.body, [context, inner], node, inner, false)
+          node.body && find.call(node.body, [context, inner || false], node, inner, false)
           next
         when Prism::SingletonClassNode
           node.body && find.call(node.body, context, nil, nil, false)

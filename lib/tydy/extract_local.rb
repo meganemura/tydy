@@ -51,6 +51,7 @@ module Tydy
     # it is in, and the scope of that statement.
     def expression #: [Prism::Node, Prism::Node, Prism::Node]?
       hits = [] #: Array[[Prism::Node, Prism::Node, Prism::Node]]
+      # @type var walk: ^(Prism::Node, Prism::Node?, Prism::Node) -> void
       walk = ->(node, statement, scope) do
         if statement && node.location.start_line == @line && node.slice == @text && !node.is_a?(Prism::StatementsNode) &&
            !node.is_a?(Prism::ArgumentsNode) && hits.none? { _1[0].location.start_offset == node.location.start_offset }

@@ -113,12 +113,13 @@ module Tydy
       base = @to.name.to_s.gsub(/([A-Z]+)([A-Z][a-z])/, "\1_\2").gsub(/([a-z\d])([A-Z])/, "\1_\2").downcase
       @read.sort_by { File.basename(_1, ".rb") == base ? 0 : 1 }.each do |path|
         found = nil #: (Prism::ClassNode | Prism::ModuleNode)?
+        # @type var find: ^(Prism::Node, RBS::Resolver::context) -> void
         find = ->(node, context) do
           next if found
           if node.is_a?(Prism::ClassNode) || node.is_a?(Prism::ModuleNode)
             inner = defined_name(node.constant_path, context)
             next found = node if inner == @to
-            node.body && find.call(node.body, [context, inner])
+            node.body && find.call(node.body, [context, inner || false])
             next
           end
           node.compact_child_nodes.each { find.call(_1, context) }
