@@ -50,7 +50,17 @@ module Tydy
       line_start = (text.byteslice(0, start).to_s.rindex("\n") || -1) + 1
       indent = text.byteslice(line_start, start - line_start).to_s
       return refuse("the statement shares its line with other code", "put it on a line of its own") unless indent.strip.empty?
-      assignment = "#{indent}#{@new} = #{node.slice}\n"
+      annotation = type_argument_to_move(node, statement, scope)
+      return unless ok?
+      finish = node.location.end_offset
+      suffix = ""
+      if annotation
+        finish = annotation.start_offset + annotation.slice.chomp.bytesize
+        suffix = text.byteslice(node.location.end_offset...finish).to_s
+      end
+      newline = text.index("\n", start)
+      ending = newline && newline.positive? && text.getbyte(newline - 1) == 13 ? "\r\n" : "\n"
+      assignment = "#{indent}#{@new} = #{node.slice}#{suffix}#{ending}"
       if early_symbol || scope.is_a?(Prism::BlockNode) || scope.is_a?(Prism::LambdaNode)
         proposed = text.dup
         proposed[node.location.start_offset...node.location.end_offset] = @new.b
@@ -60,7 +70,40 @@ module Tydy
         end
       end
       edit(line_start, line_start, assignment, "assignment")
-      edit(node.location.start_offset, node.location.end_offset, @new, "read")
+      edit(node.location.start_offset, finish, @new, "read")
+    end
+
+    # Steep attaches a type argument to the selector's line. A direct
+    # argument in an ordinary method body can take its trailing comment
+    # with it when it is the only selector on that line.
+    # @rbs node: Prism::Node
+    # @rbs statement: Prism::Node
+    # @rbs scope: Prism::Node
+    def type_argument_to_move(node, statement, scope) #: Prism::Location?
+      loc = node.location
+      comments = @source.tree(@path).comments.filter_map do |comment|
+        at = comment.location
+        at if (loc.start_line..loc.end_line).cover?(at.start_line) && TypeArguments.payload(at.slice)
+      end
+      return if comments.empty?
+
+      if loc.start_line == loc.end_line
+        selectors = TypeArguments.selectors(@source, @path)[loc.start_line] || []
+        return unless selectors.any? { loc.start_offset <= _1 && _1 < loc.end_offset }
+        if node.is_a?(Prism::CallNode) && !node.block && (selector = node.message_loc) &&
+            selectors == [selector.start_offset] && (comment = comments.first)
+          body = scope.body if scope.is_a?(Prism::DefNode)
+          outer = statement.is_a?(Prism::LocalVariableWriteNode) ? statement.value : statement
+          if body.is_a?(Prism::StatementsNode) && body.body.include?(statement) &&
+              outer.is_a?(Prism::CallNode) && !outer.receiver && !outer.block &&
+              outer.arguments&.arguments&.any? { _1.equal?(node) } && comment.start_offset >= loc.end_offset &&
+              @source.text(@path).byteslice(loc.end_offset...comment.start_offset).to_s.strip.empty?
+            return comment
+          end
+        end
+      end
+      refuse("cannot preserve the explicit type arguments during extraction", "keep the call and its type annotation together")
+      nil
     end
 
     # An ordinary symbol has no computation to skip. Keep the receiver

@@ -1886,3 +1886,19 @@ call inside interpolation without producing an attached type
 application in Steep. The ordinary quoted version attaches the
 same argument. Compare the two and preserve the ignored comment
 bytes when rewriting an alias.
+
+## Extracting a local with explicit type arguments
+
+The old extract-local edit moved `pick()` to an assignment and left
+`# $ String` on the line that now reads the local. CRuby returned the
+same value, but Steep stopped applying `::String` to the call. The edit
+now moves the comment with the only selector on the line when the call
+is a direct positional argument of an implicit-receiver call in an
+ordinary method statement. It refuses when moved selectors share a line
+or the surrounding syntax can suppress the type application.
+
+The replay checks a real edit and the old generated shape in CRuby,
+then compares their independently observed Steep arguments in Lean.
+Next, check whether the inverse inline-local rewrite can prove the
+comment still attaches in its new context. Include a declaration
+factory, which can suppress an argument's type application.

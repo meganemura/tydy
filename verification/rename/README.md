@@ -1548,6 +1548,22 @@ bundle exec ruby type_arguments.rb --emit > /tmp/TydyTypeArguments.lean
 lake env lean -DwarningAsError=true /tmp/TydyTypeArguments.lean
 ```
 
+
+### Extracting a local with explicit type arguments
+
+[extract_type_arguments.rb](extract_type_arguments.rb) runs the real
+`extract-local` command on the first argument to an ordinary method
+call. Steep resolves `# $ String` to `::String` before and after the
+edit. In the old edit, the comment stayed next to a local read and
+Steep observed no explicit type application. All three files return
+`nil` under CRuby. Lean compares the observed lists for this fixture.
+
+```sh
+cd verification/rename
+lake build TypeArguments
+bundle exec ruby extract_type_arguments.rb
+```
+
 ## JSON Lines
 
 From this directory run `.lake/build/bin/rename-check`. Send one object per

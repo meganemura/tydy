@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `extract-local` carries an attached Steep type argument with the extracted call when its selector remains unambiguous.
+
 - Renaming a type alias retargets its direct handwritten imports while keeping their local names. Import checks follow nested namespaces through module and class aliases.
 
 - `block` refuses when project code can replace the core `Symbol#to_proc` used by the call.

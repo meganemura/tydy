@@ -245,6 +245,19 @@ To restore the original expression, run `tydy inline-local lib/price_book.rb:3 -
 
 This allowance applies only to the receiver itself. The key follows it and a cache hit skips the right hand side.
 
+When a direct positional argument has the sole selector on its line,
+`extract-local` can keep a trailing Steep `# $ String` on the new
+assignment. An argument inside `Data.define` may be checked differently
+by Steep. In a copy with `pick() # $ String` inside that factory call,
+running `tydy extract-local lib/tray.rb:6 'pick()' saved --write --checker steep`
+leaves the original argument in place.
+
+```jsonl
+{"blocker":{"path":"lib/tray.rb","line":6,"reason":"cannot preserve the explicit type arguments during extraction","fix":"keep the call and its type annotation together"}}
+{"result":{"local":"saved","at":"lib/tray.rb:6","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
+
 Check the enclosing method before choosing a name in a block. In a shop copy, `PriceBook#price` sets `chosen = :before`, iterates over `rows` and returns `chosen`. Line 5 contains `entry&.fetch(:after)`. The assignment `chosen = :after` would overwrite the method's local even when `entry` is nil. Running `tydy extract-local lib/price_book.rb:5 :after chosen --write --checker steep` reports the following.
 
 ```jsonl

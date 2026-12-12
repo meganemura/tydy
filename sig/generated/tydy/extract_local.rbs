@@ -23,6 +23,14 @@ module Tydy
 
     def plan: () -> void
 
+    # Steep attaches a type argument to the selector's line. A direct
+    # argument in an ordinary method body can take its trailing comment
+    # with it when it is the only selector on that line.
+    # @rbs node: Prism::Node
+    # @rbs statement: Prism::Node
+    # @rbs scope: Prism::Node
+    def type_argument_to_move: (Prism::Node node, Prism::Node statement, Prism::Node scope) -> Prism::Location?
+
     # An ordinary symbol has no computation to skip. Keep the receiver
     # and every other argument in place. Only follow direct argument
     # and keyword-value paths, never a branch or an enclosing block.
