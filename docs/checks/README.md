@@ -35,11 +35,11 @@ A private method is called without a receiver or with `self.`, so a call on anot
 
 ## Checks for RBS class and constant edits (unreleased)
 
-`class` and `delete-class` check how RBS `use` directives resolve names. If a wildcard would redirect a reference, a rename qualifies the name to keep its original target and a deletion stops. Update explicit imports of the class first, even if they are unused.
+`class` and `delete-class` check how RBS `use` directives resolve names. If a wildcard would redirect a reference, a rename qualifies the name to keep its original target and a deletion stops. A rename retargets direct imports and keeps their local names. Before deleting a class, update or remove direct imports of it, including unused imports.
 
-Both commands check type parameter bounds and defaults, module self types and their arguments, and the owners of declarations with qualified names. For example, renaming `Lib::Old` changes the declared name in `class Lib::Old::Alias = Object`, while the alias still points to `Object`.
+Both commands check type parameter bounds and defaults, module self types and their arguments, and the owners of declarations with qualified names. They also check class references in rbs-inline comments and Steep’s explicit `# $` type arguments. For example, renaming `Lib::Old` changes the declared name in `class Lib::Old::Alias = Object`, while the alias still points to `Object`.
 
-`move-constant` fully qualifies type names and carries over string literal types and the constant's RBS comments and annotations. An unresolved relative type name blocks the move. Qualify relative names in trailing Ruby `#:` type annotations that depend on the file's `use` directives before moving. `extract-constant` qualifies built-in types so a nested class cannot shadow them.
+`move-constant` fully qualifies type names and carries over string literal types and the constant's RBS comments and annotations. An unresolved relative type name blocks the move. The move preserves the resolved types in trailing Ruby `#:` annotations, including imported names and annotations continued across lines. `extract-constant` qualifies built-in types so a nested class cannot shadow them.
 
 ## Checks for changes in Ruby behavior (unreleased)
 
