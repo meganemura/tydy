@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Report the location of Steep errors in Ruby type assertions without crashing.
 - Align the gem and README introductions with the GitHub description.
 
 - `extract` and `encapsulate` follow direct local copies of immutable method names. Reassigning the original variable after the copy leaves the saved name intact.

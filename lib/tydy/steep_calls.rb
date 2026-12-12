@@ -266,8 +266,7 @@ module Tydy
       diagnostics = @project.targets.flat_map do |target|
         next [] unless target.possible_signature_file?(path)
         @service.validate_signature(path: path, target: target).map do |error|
-          loc = error.location
-          start = { "line" => loc.start_line, "column" => loc.start_column }
+          start = start_of_location(error.location)
           message = [error.header_line, error.detail_lines].compact.join("\n")
           { "code" => error.diagnostic_code, "start" => start, "message" => message }
         end
@@ -353,6 +352,9 @@ module Tydy
     # @rbs location: untyped
     def start_of_location(location) #: Hash[String, Integer]
       return { "line" => 0, "column" => 0 } unless location
+      if location.is_a?(RBS::Location)
+        return { "line" => location.start_line, "column" => location.start_column }
+      end
       { "line" => location.line, "column" => location.column }
     end
   end

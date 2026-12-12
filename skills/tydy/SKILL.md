@@ -288,6 +288,7 @@ With `:label` saved first, the same extraction can proceed even if `key` later h
 | A block hides a send or a splat hides an argument | Try `block` for a single yielded value. Trace the actual keys or positions before expanding forwarded arguments. |
 | Calls change after extraction | Keep type guards, assignments used later and side effects in the caller. Try a smaller range. |
 | A new RBS diagnostic appears | Follow the signature path and line in `reason`. Check interface requirements, module self types and generated declarations. |
+| Steep reports `Ruby::RBSError` in a Ruby file | Check the type assertion or annotation at the reported line and column. |
 
 In a small shop where `Cart#line` returns a `Line` and `Line#line` returns a string, `tydy rename 'Cart#line' first_line --write` changes `line.line` to `first_line.line`. Check that the other call stays in place.
 
