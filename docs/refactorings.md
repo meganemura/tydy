@@ -41,6 +41,7 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 | Remove a redundant type assertion | TypeScript (no-unnecessary-type-assertion), Kotlin (detekt) | `drop-assertion` (a method local assigned once) | checked |
 | Write the inferred return type | TS (infer function return type), rust-analyzer | `annotate` | checked |
 | Reorder parameters | IntelliJ, ReSharper, Rope (change signature) | `reorder` | checked |
+| Preserve Whole Object | Fowler, Refactoring (2nd ed., chapter 11) | `preserve-object` (adjacent reader arguments of a private method, suggestions only) | |
 | Introduce a parameter object | IntelliJ, ReSharper | `group` (a `Data.define` for required positional parameters next to each other) | checked |
 | Add a parameter with a default | IntelliJ, Rope (change signature) | `add` (a keyword) | checked |
 | Rename a constant | all | `constant` (a value, not a class) | checked |

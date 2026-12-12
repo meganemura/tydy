@@ -38,6 +38,7 @@ module Tydy
         tydy keyword METHOD PARAM [options] turn the last positional parameter into a keyword
         tydy param METHOD OLD NEW [options] rename a parameter; a keyword is renamed at every call too
         tydy reorder METHOD A,B,... [options] put the required positional parameters in a new order
+        tydy preserve-object METHOD         suggest passing one object instead of its readers
         tydy group METHOD A,B,... CLASS [--as NAME] [options] turn parameters that travel together into one Data object
         tydy add METHOD NAME DEFAULT [--type TYPE] [options] add a keyword parameter with a default; calls stay
         tydy constant OLD NEW [options] rename a constant that holds a value, at every reference
@@ -114,6 +115,7 @@ module Tydy
       when "inline-param" then change(args, options, "inline-param", %w[PARAM]) { |r, s, h, a| InlineParam.new(r, s, h, param: a.fetch(0)) }
       when "drop" then change(args, options, "drop", %w[PARAM]) { |r, s, h, a| Drop.new(r, s, h, param: a.fetch(0)) }
       when "add" then change(args, options, "add", %w[NAME DEFAULT]) { |r, s, h, a| Add.new(r, s, h, name: a.fetch(0), default: a.fetch(1), type: options[:type]) }
+      when "preserve-object" then preserve_object(args, options)
       when "group" then change(args, options, "group", %w[PARAMS CLASS]) { |r, s, h, a| Group.new(r, s, h, names: a.fetch(0).split(","), klass: a.fetch(1), local: options[:as]) }
       when "reorder" then change(args, options, "reorder", %w[ORDER]) { |r, s, h, a| Reorder.new(r, s, h, order: a.fetch(0).split(",")) }
       when "keyword" then change(args, options, "keyword", %w[PARAM]) { |r, s, h, a| Keyword.new(r, s, h, param: a.fetch(0)) }
@@ -284,6 +286,32 @@ module Tydy
 
     # Listing the values a case leaves to else is safe. Adding a when
     # would call === again and can make the fallback unreachable to Steep.
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def preserve_object(args, options) #: Integer
+      raise ArgumentError, "preserve-object takes one METHOD" unless args.size == 1
+      raise ArgumentError, "preserve-object only suggests a change, omit --write" if options[:write]
+      raise ArgumentError, "preserve-object needs live Steep types, omit --calls" if options[:calls]
+      target = Target.parse(args.fetch(0))
+      root = options[:root].to_s
+      calls = SteepCalls.check(root)
+      source = Source.new(root, calls.ruby_paths)
+      hierarchy = Hierarchy.load(calls, root)
+      rename = Rename.new(target, placeholder(target, "preserve_object"), calls: calls, hierarchy: hierarchy, source: source)
+      plan = PreserveObject.new(rename, source, hierarchy)
+      plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
+      result = { method: target.to_s, blockers: plan.blockers.size }
+      unless plan.ok? && plan.candidate
+        line(result: result.merge(verdict: "refused"))
+        return 1
+      end
+      line(candidate: plan.candidate)
+      plan.sites.each { line(site: _1) }
+      line(result: result.merge(verdict: "suggested", calls: plan.sites.size,
+        warning: "The helper now depends on the whole object. Review side effects and exceptions as the reads move into the helper."))
+      0
+    end
+
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]
     def fill_case(args, options) #: Integer

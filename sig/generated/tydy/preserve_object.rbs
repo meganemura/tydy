@@ -1,0 +1,52 @@
+# Generated from lib/tydy/preserve_object.rb with RBS::Inline
+
+module Tydy
+  # A reader can raise or mutate its receiver. Move reads to the very
+  # start of a private method in memory, and only suggest the change.
+  class PreserveObject < Plan
+    @removed: Array[Calls::Call]
+
+    @builder: RBS::DefinitionBuilder
+
+    attr_reader candidate: Hash[Symbol, untyped]?
+
+    attr_reader sites: Array[Hash[Symbol, untyped]]
+
+    # @rbs rename: Rename
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    def initialize: (Rename rename, Source source, Hierarchy hierarchy) -> void
+
+    private
+
+    def plan: () -> void
+
+    # @rbs definition: Prism::DefNode
+    def private_in_ruby?: (Prism::DefNode definition) -> bool
+
+    # @rbs found: Rename::Edit
+    # @rbs args: Array[Prism::Node]
+    def readers: (Rename::Edit found, Array[Prism::Node] args) -> Array[Integer]?
+
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    def reader: (String path, Prism::CallNode node) -> bool
+
+    # @rbs fn: RBS::Types::Function
+    # @rbs type: String
+    # @rbs local: String
+    # @rbs positions: Array[Integer]
+    # @rbs count: Integer
+    # @rbs original: Array[Calls::Call]
+    def signature: (RBS::Types::Function fn, String type, String local, Array[Integer] positions, Integer count, Array[Calls::Call] original) -> RBS::Types::Function?
+
+    # @rbs call: Calls::Call
+    def key: (Calls::Call call) -> Array[untyped]
+
+    # No line shifts. The only allowed differences are removing one
+    # set of reads from each caller and adding one set to the helper.
+    # @rbs line: Integer
+    # @rbs original: Array[Calls::Call]
+    def check: (Integer line, Array[Calls::Call] original) -> bool
+  end
+end

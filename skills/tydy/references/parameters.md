@@ -155,6 +155,25 @@ tydy group 'Tally#weigh' amount,unit Weight --as weight --write
 
 The example defines `Tally::Weight` with `Data.define(:amount, :unit)`. Calls now pass `Tally::Weight.new(amount: @cart.sum, unit: "kg")`. Check the reader names and both forms of the generated constructor. Use `reorder` first only if safe.
 
+## preserve-object
+
+Choose this when a private helper receives several attributes of an object that already exists. In the `whole` fixture, both callers compute the area of a parcel. The following read-only query checks the proposed change with Steep in memory. Omit `--write` and `--calls`.
+
+```sh
+tydy preserve-object 'Shipping#area' --checker steep
+```
+
+```jsonl
+{"candidate":{"parameters":["w","h"],"object":"parcel","type":"::Parcel","readers":["::Parcel#width","::Parcel#height"],"entry":["w = parcel.width","h = parcel.height"],"rbs":"private def area: (::Parcel parcel) -> ::Integer"}}
+{"site":{"path":"lib/shipping.rb","line":12,"object":"parcel"}}
+{"site":{"path":"lib/shipping.rb","line":16,"object":"box"}}
+{"result":{"method":"::Shipping#area","blockers":0,"verdict":"suggested","calls":2,"warning":"The helper now depends on the whole object. Review side effects and exceptions as the reads move into the helper."}}
+```
+
+The proposal changes `area(box.width, box.height)` to `area(box)`. Read each attribute once at the beginning of the helper, in the order listed under `entry`. This shortens the argument list and makes the helper depend on `Parcel`. Keep the separate parameters if the helper should work with values from unrelated sources.
+
+Use a regular private instance method with required positional parameters and one signature. Every caller must read the same public methods on a local of the same concrete type. Look at each blocker's location for mixed callers, untyped dispatch, splats, blocks, overrides and intervening evaluations. A later argument such as `bump(box)` could mutate the object before the proposed reads. Keep those reads at the call site. Review exception handling, reflection, side effects and any inline type annotations before adopting the suggestion by hand.
+
 ## data-keywords
 
 When only one positional Data construction is hard to read, leave the constructor and other callers alone. Select a single call on a constant. The plain `Data.define` order must agree with the RBS `.members` tuple and both `.new` signatures.

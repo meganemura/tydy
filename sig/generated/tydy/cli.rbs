@@ -70,6 +70,10 @@ module Tydy
     # would call === again and can make the fallback unreachable to Steep.
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]
+    def preserve_object: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
+
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
     def fill_case: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
 
     # @rbs args: Array[String]

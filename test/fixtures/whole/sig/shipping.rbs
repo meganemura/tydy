@@ -1,0 +1,16 @@
+class Parcel
+  attr_reader width: Integer
+  attr_reader height: Integer
+  def initialize: (Integer, Integer) -> void
+end
+
+class Shipping
+  def quote: (Parcel) -> Integer
+  def preview: (Parcel) -> Integer
+  private def area: (Integer, Integer) -> Integer
+end
+
+class Map
+  def area: (Integer) -> Integer
+  def preview: () -> Integer
+end
