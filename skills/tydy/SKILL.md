@@ -62,6 +62,7 @@ Start with the row that matches the goal. Open just that group's guide for prere
 | Make the last required positional parameter a keyword | `tydy keyword METHOD PARAM` |
 | Introduce an optional keyword while leaving callers alone | `tydy add METHOD NAME DEFAULT [--type TYPE]` |
 | Make an optional keyword mandatory, supplying its literal default where omitted | `tydy require-keyword METHOD PARAM` |
+| Omit a keyword where callers repeat its literal default and should follow future changes | `tydy omit-default METHOD PARAM` |
 | Remove an unread required positional parameter | `tydy drop METHOD PARAM` |
 | Keep a used value as a local because all callers pass the same literal | `tydy inline-param METHOD PARAM` |
 | Change the order of all required positional parameters | `tydy reorder METHOD A,B,...` |

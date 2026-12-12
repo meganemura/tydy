@@ -1,0 +1,43 @@
+# Generated from lib/tydy/omit_default.rb with RBS::Inline
+
+module Tydy
+  # Remove only arguments equal to the Ruby default. The signature tells
+  # us whether callers may omit the keyword, never what value they get.
+  class OmitDefault < Plan
+    @param: Symbol
+
+    # @rbs rename: Rename
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs param: String
+    def initialize: (Rename rename, Source source, Hierarchy hierarchy, param: String) -> void
+
+    def assumptions: () -> Array[Rename::Assumption]
+
+    # @rbs after: Calls
+    def differences: (Calls after) -> Array[[ String, Integer, Integer ]]
+
+    private
+
+    def plan: () -> void
+
+    # A subclass can override the method in Ruby while inheriting the
+    # signature. A call typed to the parent can run that other default.
+    def no_override?: () -> bool?
+
+    # @rbs line: Integer
+    def optional_signature?: (Integer line) -> bool?
+
+    # @rbs found: Rename::Edit
+    # @rbs default: Prism::Node
+    def omit: (Rename::Edit found, Prism::Node default) -> void
+
+    # Delete one adjacent separator so nested calls keep their own edits.
+    # Keep empty parentheses even on a bare call to avoid reading a local.
+    # @rbs path: String
+    # @rbs call: Prism::CallNode
+    # @rbs args: Array[Prism::Node]
+    # @rbs match: Prism::AssocNode
+    def remove_argument: (String path, Prism::CallNode call, Array[Prism::Node] args, Prism::AssocNode match) -> void
+  end
+end

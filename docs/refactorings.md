@@ -14,6 +14,7 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 | Rename a Data member and its keyword arguments | TS (rename property) | `rename --members` | checked |
 | Find references | all | `refs` | |
 | Make an optional keyword required | Rope (inline parameter) | `require-keyword` (supply a literal default where omitted) | checked |
+| Omit an argument equal to its default | Dart ([avoid_redundant_argument_values](https://dart.dev/tools/linter-rules/avoid_redundant_argument_values)) | `omit-default` (optional keywords with simple literal defaults) | checked |
 | Inline a parameter | IntelliJ | `inline-param` (one fixed literal at every call) | checked |
 | Use named arguments | Roslyn | `data-keywords` (one call to a plain Data constructor) | checked |
 | Extract a type alias | TypeScript, rust-analyzer | `extract-type` (one type in a method signature) | checked |

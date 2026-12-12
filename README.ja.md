@@ -57,6 +57,7 @@ bundle exec tydy rename 'Item#total' price_total
 | --- | --- |
 | `tydy refs METHOD` | METHOD に届く所をすべて出します。ほかに届きうる所がなければ `complete` が true です。 |
 | `tydy require-keyword METHOD PARAM` | キーワード引数を必須にし、省略していた呼び出しにだけ元の既定値を追加します。既定値は単純なリテラルに限り、型が nil を許すかどうかは変えません。 |
+| `tydy omit-default METHOD PARAM` | 既定値と同じリテラルを渡す呼び出しでだけ、キーワード引数を省略します。メソッドの定義と RBS は変えません。後で既定値を変えると、省略した呼び出しにも新しい値が使われます。 |
 | `tydy inline-param METHOD PARAM` | すべての呼び出しで同じシンボル、小さな整数、真偽値、nil のいずれかを渡す必須位置引数を、メソッド内のローカル変数にします。 |
 | `tydy data-keywords FILE:LINE` | 標準の Data コンストラクタの呼び出しを 1 か所指定し、位置引数にメンバー名を付けます。RBS に両形式の `.new` と `.members` のタプルが必要です。 |
 | `tydy extract-type FILE:LINE:COLUMN NAME` | 手書きの RBS のメソッド宣言で、型の先頭を 1 から数えた行と列で指定して別名を付けます。同じクラスやモジュール内でその型を使っている他の箇所は、候補として表示するだけで変更しません。 |

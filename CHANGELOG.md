@@ -15,6 +15,7 @@
 - A delete refuses a method that a literal spells, such as a route string (`"desk#greet"`) or a callback symbol. Before, it took the literal as an assumption and removed an action a router still called. A plan also takes a string of the form `controller#action` as naming the action.
 - `delete` checks whether RBS still requires an implementation. `encapsulate` verifies the new reader and refuses split bodies checked against a single declaration. Both checks run even when the checker hides missing definitions.
 - `tydy require-keyword METHOD PARAM` makes a keyword required and supplies its literal default at calls that omitted it.
+- `tydy omit-default METHOD PARAM` removes a keyword argument when it matches the method’s literal default and RBS allows omission.
 - `tydy inline-param METHOD PARAM` moves a literal shared by every call into a local variable and removes the required positional parameter.
 - `tydy data-keywords FILE:LINE` labels positional arguments in a single Data constructor call when the Ruby and RBS member orders agree.
 - `tydy extract-type FILE:LINE:COLUMN NAME` names one type in a handwritten method signature and lists matching types in the same class or module.

@@ -63,6 +63,24 @@ tydy require-keyword 'Invoice#payable' tax --write
 
 In `?tax: Integer?` the leading question mark allows omission. The trailing question mark permits nil. The result `tax: Integer?` still accepts nil. If `**opts` may supply the key, establish the actual set of keys before changing the contract. Inspect forwarding and parameter reflection too.
 
+## omit-default
+
+Use `omit-default` when callers should follow future changes to a keyword's default. Keep the argument explicit if it pins a value or if an external subclass may override the method.
+
+For this run, change `payable(100)` to `payable(100, tax: nil)` in `lib/pricing.rb` on a fresh shop copy. The Ruby default is nil and RBS permits omission.
+
+```sh
+tydy omit-default 'Invoice#payable' tax --write
+```
+
+```jsonl
+{"edit":{"path":"lib/pricing.rb","line":31,"kind":"call","text":""}}
+{"assumption":{"path":"lib/pricing.rb","line":26,"reason":"no external subclass overrides ::Invoice#payable and edited calls should follow future changes to the default of tax"}}
+{"result":{"method":"::Invoice#payable","edits":1,"blockers":0,"verdict":"written","proof":"checked","command":"tydy omit-default Invoice#payable tax"}}
+```
+
+The first call becomes `payable(100)`. The second keeps `tax: 20`. The definition and signature stay intact. Only nil, booleans, simple symbols and small integers qualify. Check for overrides, overloads, repeated keys and forwarding. Spell out splats and move comments away from the argument before retrying.
+
 ## drop or inline-param
 
 Use `drop` when the body does not read a required positional parameter. A discarded argument could still have side effects. Inspect every caller and preserve needed evaluation before trying again.

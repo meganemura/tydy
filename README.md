@@ -44,6 +44,7 @@ When something might reach the method and the types do not say, tydy refuses and
 | --- | --- |
 | `tydy refs METHOD` | Every place that reaches METHOD. `complete` is true when nothing else might. |
 | `tydy require-keyword METHOD PARAM` | Makes a keyword mandatory and passes its former literal default wherever it was omitted. Preserves nullable types. |
+| `tydy omit-default METHOD PARAM` | Removes an optional keyword only at calls that repeat its literal default. The method and RBS stay unchanged. Edited calls follow future changes to the default. |
 | `tydy inline-param METHOD PARAM` | Moves a required positional argument into the method when every caller passes the same simple symbol, small integer, boolean or nil. |
 | `tydy data-keywords FILE:LINE` | Adds member names to one positional call of a plain Data constructor. Requires both forms of `.new` and the `.members` tuple in RBS. |
 | `tydy extract-type FILE:LINE:COLUMN NAME` | Names one type in a handwritten RBS method signature. Select its first character, counting from 1. It lists other occurrences in the same class or module as suggestions and leaves them unchanged. |
