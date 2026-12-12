@@ -480,3 +480,23 @@ the call site. Inlining Label#tea into another file changed the result
 of frozen? from false to true. A second probe combining a multibyte
 argument and body raised Encoding::CompatibilityError in substitution.
 Check bytes and destination semantics before broadening the inline rule.
+
+## Twenty-seventh review • 2026-12-13
+
+A checked cross-file inline changed a returned mutable string into a
+frozen one. Removing a top-level definition could also remove a leading
+freezing directive and thaw the remaining literals. An argument and
+body both containing multibyte characters triggered an encoding error
+while building the edit.
+
+The planner now composes bytes and checks each destination token after
+reparsing all edits. [The body proof](LiteralSharing.lean) relates
+agreement at each site to agreement for any sequence of invocations.
+Two compatible edits preserved the results on CRuby. Three incompatible
+edits left the files untouched, and their proposed expansions produced
+counterexamples. This assumes a fixed descriptor for each caller.
+
+The next gap is lexical. A closure can write a caller's local before the
+inlined expression reads it. A block parameter can instead capture the
+substituted name. Both real edits passed type checking and changed the
+result from tea to jam. Check the two causes separately.

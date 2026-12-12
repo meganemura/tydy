@@ -41,6 +41,36 @@ module Tydy
       true
     end
 
+    # Equal ASCII contents can still expose a different encoding. Escapes
+    # can also force the runtime encoding independently of the source file.
+    # @rbs left: Prism::StringNode
+    # @rbs right: Prism::StringNode
+    def self.same_string?(left, right) #: bool
+      left.frozen? == right.frozen? && left.unescaped.b == right.unescaped.b &&
+        left.unescaped.encoding == right.unescaped.encoding &&
+        left.forced_utf8_encoding? == right.forced_utf8_encoding? &&
+        left.forced_binary_encoding? == right.forced_binary_encoding?
+    end
+
+    # Check each copied token at its exact destination after all edits.
+    # @rbs path: String
+    # @rbs text: String
+    # @rbs expected: Hash[Integer, Prism::StringNode]
+    def self.strings_match?(path, text, expected) #: bool
+      parsed = Prism.parse(text, filepath: path)
+      return false unless parsed.success?
+      remaining = expected.dup
+      nodes = [parsed.value] #: Array[Prism::Node]
+      while (node = nodes.pop)
+        if node.is_a?(Prism::StringNode) && (original = remaining[node.location.start_offset])
+          return false unless original.location.length == node.location.length && same_string?(original, node)
+          remaining.delete(node.location.start_offset)
+        end
+        nodes.concat(node.compact_child_nodes)
+      end
+      remaining.empty?
+    end
+
     attr_reader :root #: String
 
     # @rbs root: String

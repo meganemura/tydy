@@ -7,6 +7,8 @@ module Tydy
   # method and is not a plain call stops it. The body must be one expression
   # of its parameters that reads nothing the call site sees differently.
   class Inline
+    @strings: Hash[Rename::Edit, Hash[Integer, Prism::StringNode]]
+
     @owner_of_def: String
 
     @constants: bool
@@ -86,7 +88,11 @@ module Tydy
     # @rbs args: Array[Prism::Node]
     # @rbs path: String
     # @rbs line: Integer
-    def substitute: (Prism::Node body, Array[Prism::Node] args, String path, Integer line) -> String?
+    # @rbs strings: Hash[Integer, Prism::StringNode]
+    def substitute: (Prism::Node body, Array[Prism::Node] args, String path, Integer line, Hash[Integer, Prism::StringNode] strings) -> String?
+
+    # Removing the definition and earlier calls also shifts later literals.
+    def check_strings: () -> void
 
     # @rbs edit: Rename::Edit
     def call_at: (Rename::Edit edit) -> Prism::CallNode?

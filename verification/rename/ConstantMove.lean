@@ -7,8 +7,6 @@ same unrelated bindings and allocation index. Reads name resolved paths.
 namespace ConstantMove
 open LiteralSharing
 
-deriving instance DecidableEq for Literal
-
 abbrev Store := String → Option Value
 
 def bind (store : Store) (path : String) (lit : Literal) (next : Nat) : Store × Nat :=

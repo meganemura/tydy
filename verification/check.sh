@@ -27,6 +27,8 @@ echo "Checking Tydy::CLI#line_of"
 ruby -S bundle exec ruby verification/rename/line_of.rb
 echo "Checking mutable string allocation"
 ruby -S bundle exec ruby verification/rename/allocation.rb
+echo "Checking method body literals"
+ruby -S bundle exec ruby verification/rename/inline_body.rb
 echo "Checking constant path evaluation"
 ruby -S bundle exec ruby verification/rename/constant_parent.rb
 echo "Checking string constants"

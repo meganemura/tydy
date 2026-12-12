@@ -36,12 +36,6 @@ module Tydy
     # @rbs value: Prism::Node
     def literal?: (String path, Prism::Node value) -> bool
 
-    # Equal ASCII contents can still expose a different encoding. Escapes
-    # can also force the runtime encoding independently of the source file.
-    # @rbs left: Prism::StringNode
-    # @rbs right: Prism::StringNode
-    def same_string?: (Prism::StringNode left, Prism::StringNode right) -> bool
-
     # Parse once per receiving file. The offsets must account for removing
     # the assignment as well as earlier references in the same file.
     # @rbs value: Prism::StringNode

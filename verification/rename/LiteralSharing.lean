@@ -12,6 +12,7 @@ structure Literal where
   bytes : List UInt8
   encoding : String
   frozen : Bool
+  deriving DecidableEq
 
 -- Interned values share an identity. Mutable values also carry a fresh location.
 abbrev Value := Literal × Option Nat
@@ -65,5 +66,27 @@ theorem argument_iff (lit : Literal) (n next : Nat) :
   | false =>
     match n with
     | 0 | 1 | _ + 2 => simp [parameter, expanded, read, h, List.replicate_succ]
+
+/-- Unlike an argument expanded at multiple reads, a literal written in
+    the body is evaluated once per call both before and after inlining. -/
+def bodyTrace {Site : Type} (literal : Site → Literal) : List Site → Nat → Result Nat Unit (List Value)
+  | [], next => (.ok [], next)
+  | site :: rest, next =>
+    step (read (literal site) next) fun v index =>
+      step (bodyTrace literal rest index) fun vs last => (.ok (v :: vs), last)
+
+/-- Every sequence of callers preserves the returned objects and allocation
+    state exactly when the literal descriptor agrees at every caller. -/
+theorem body_iff {Site : Type} (before after : Site → Literal) (next : Nat) :
+    (∀ calls, bodyTrace before calls next = bodyTrace after calls next) ↔
+    ∀ site, before site = after site := by
+  constructor
+  · intro h site
+    have one := h [site]
+    cases a : (before site).frozen <;> cases b : (after site).frozen <;>
+      simp [bodyTrace, read, a, b, step] at one <;> exact one
+  · intro h
+    rw [funext h]
+    exact fun _ => rfl
 
 end LiteralSharing

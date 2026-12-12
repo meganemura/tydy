@@ -46,6 +46,18 @@ module Tydy
     # @rbs forms: Array[Class]
     def self.simple_node?: (Prism::Node node, Array[Class] forms) -> bool
 
+    # Equal ASCII contents can still expose a different encoding. Escapes
+    # can also force the runtime encoding independently of the source file.
+    # @rbs left: Prism::StringNode
+    # @rbs right: Prism::StringNode
+    def self.same_string?: (Prism::StringNode left, Prism::StringNode right) -> bool
+
+    # Check each copied token at its exact destination after all edits.
+    # @rbs path: String
+    # @rbs text: String
+    # @rbs expected: Hash[Integer, Prism::StringNode]
+    def self.strings_match?: (String path, String text, Hash[Integer, Prism::StringNode] expected) -> bool
+
     attr_reader root: String
 
     # @rbs root: String

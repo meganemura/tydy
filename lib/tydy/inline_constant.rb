@@ -89,17 +89,6 @@ module Tydy
         "add # frozen_string_literal: true to it")
     end
 
-    # Equal ASCII contents can still expose a different encoding. Escapes
-    # can also force the runtime encoding independently of the source file.
-    # @rbs left: Prism::StringNode
-    # @rbs right: Prism::StringNode
-    def same_string?(left, right) #: bool
-      left.frozen? == right.frozen? && left.unescaped.b == right.unescaped.b &&
-        left.unescaped.encoding == right.unescaped.encoding &&
-        left.forced_utf8_encoding? == right.forced_utf8_encoding? &&
-        left.forced_binary_encoding? == right.forced_binary_encoding?
-    end
-
     # Parse once per receiving file. The offsets must account for removing
     # the assignment as well as earlier references in the same file.
     # @rbs value: Prism::StringNode
@@ -107,26 +96,15 @@ module Tydy
       @edits.group_by(&:path).each do |path, edits|
         next unless edits.any? { _1.why == "reference" }
         text = @source.text(path).dup
-        offsets = {} #: Hash[Integer, Integer]
+        offsets = {} #: Hash[Integer, Prism::StringNode]
         shift = 0
         edits.sort_by(&:from).each do |edit|
           start = edit.from + shift
           text[start, edit.to - edit.from] = edit.text.b
-          offsets[start] = start + edit.text.bytesize if edit.why == "reference"
+          offsets[start] = value if edit.why == "reference"
           shift += edit.text.bytesize - (edit.to - edit.from)
         end
-        parsed = Prism.parse(text, filepath: path)
-        if parsed.success?
-          nodes = [parsed.value] #: Array[Prism::Node]
-          while (node = nodes.pop)
-            if node.is_a?(Prism::StringNode) && offsets[node.location.start_offset] == node.location.end_offset &&
-                same_string?(value, node)
-              offsets.delete(node.location.start_offset)
-            end
-            nodes.concat(node.compact_child_nodes)
-          end
-        end
-        next if offsets.empty?
+        next if Source.strings_match?(path, text, offsets)
         return !!refuse(path, 1, "inlining in #{path} would not preserve the frozen string literal",
           "keep the constant or match the string freezing and encoding of its source file")
       end

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `inline` checks the bytes, encoding and freezing of copied string literals at each call. It keeps leading file directives and uses byte offsets when combining multibyte arguments and method bodies.
 - `inline` refuses to duplicate a mutable string argument, including a single parameter read in a block or loop that can repeat.
 - `reorder` and `move` now refuse to move a computation past a variable read that it can change, including a write to a local captured by a closure.
 

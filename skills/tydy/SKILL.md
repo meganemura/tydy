@@ -199,6 +199,15 @@ A method argument also starts as one object. In a copy of the shop with string f
 
 Here `saved = "tea"` followed by `pair(saved, "jam")` keeps both reads on the same object after inlining.
 
+A string written in a method body also takes on the caller's file directives when copied there. In a copy of the shop, `Tea#title` returns `"Tea"` with freezing disabled. In `lib/ticket.rb`, which enables freezing, `Ticket#run(tea)` calls `tea.title`. Running `tydy inline 'Tea#title' --write --checker steep` refuses to turn the mutable result into a frozen one.
+
+```jsonl
+{"blocker":{"path":"lib/ticket.rb","line":1,"reason":"inlining in lib/ticket.rb would not preserve a string literal","fix":"keep the method or match the string freezing and encoding of its source file"}}
+{"result":{"method":"::Tea#title","calls":0,"blockers":1,"verdict":"refused"}}
+```
+
+Keep the method if other literals in the two files need different directives. Check every caller, including files where the encoding differs even for ASCII text.
+
 For string constants, a comment mentioning `frozen_string_literal: true` after the class starts does not freeze the literal. Place a real directive before the first Ruby statement. The encoding must also agree across every file receiving the literal.
 
 In a copy of the shop, `Tea::NAME` is the frozen UTF-8 string `"Tea"`. A menu file with `# encoding: binary` reads it twice. Even with freezing enabled in both files, `tydy inline-constant Tea::NAME --write --checker steep` refuses to change its encoding.

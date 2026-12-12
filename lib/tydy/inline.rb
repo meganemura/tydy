@@ -17,7 +17,7 @@ module Tydy
     # @rbs @self_free: bool
     # @rbs @constants: bool
     # @rbs @owner_of_def: String
-
+    # @rbs @strings: Hash[Rename::Edit, Hash[Integer, Prism::StringNode]]
 
     # Candidate expressions for inline substitution. A constant path also
     # needs its root checked by Source.simple_node?.
@@ -49,6 +49,7 @@ module Tydy
       @target = rename.target
       @source = source
       @edits = []
+      @strings = {}
       @blockers = rename.blockers.dup
       @calls = 0
       @params = []
@@ -65,6 +66,13 @@ module Tydy
       check_body
       plan_calls if @blockers.empty?
       plan_removal if @blockers.empty?
+      if @blockers.empty? && !@strings.empty?
+        check_strings
+        unless @blockers.empty?
+          @edits.clear
+          @calls = 0
+        end
+      end
       @blockers = @blockers.uniq
     end
 
@@ -80,7 +88,7 @@ module Tydy
         text = File.binread(full)
         before[file] = text
         out = text.dup
-        list.sort_by { -_1.from }.each { |e| out[e.from...e.to] = e.text }
+        list.sort_by { -_1.from }.each { |e| out[e.from...e.to] = e.text.b }
         File.binwrite(full, out)
       end
       before
@@ -161,6 +169,9 @@ module Tydy
         @self_free = false if node.receiver.nil? && !node.variable_call? || node.receiver.nil? && node.variable_call?
         refuse(@def_path, at, "#{node.name} reads the method around it") if node.receiver.nil? && Extract::AROUND.include?(node.name)
       when Prism::StringNode, Prism::InterpolatedStringNode, Prism::XStringNode, Prism::InterpolatedXStringNode
+        if node.heredoc?
+          return refuse(@def_path, at, "a heredoc extends beyond the expression", "keep the method or use a quoted string")
+        end
         refuse(@def_path, at, "a string that spans lines would change with the indent") if node.location.start_line != node.location.end_line
       end
       node.compact_child_nodes.each { walk(_1, line) }
@@ -176,6 +187,9 @@ module Tydy
         next refuse(edit.path, line, "&. skips the call when the receiver is nil") if call.safe_navigation?
         args = call.arguments&.arguments || []
         next refuse(edit.path, line, "the call passes #{args.size} arguments to #{@params.size} parameters") if args.size != @params.size
+        if args.any? { _1.is_a?(Prism::StringNode) && _1.heredoc? }
+          next refuse(edit.path, line, "a heredoc extends beyond the call", "assign the heredoc to a fresh local before the call")
+        end
         loose = args.find { |a| !Source.simple_node?(a, PLAIN) }
         next refuse(edit.path, line, "argument #{args.index(loose).to_i + 1} is not a variable or a literal", "set it to a local variable first") if loose
         if receiver && !receiver.is_a?(Prism::SelfNode)
@@ -185,9 +199,11 @@ module Tydy
         if @constants && owner_at(edit.path, call) != @owner_of_def
           next refuse(edit.path, line, "the body names a constant, which the call's class may resolve to another")
         end
-        text = substitute(body, args, edit.path, line) or next
-        text = "(#{text})" unless ATOMS.any? { body.is_a?(_1) } || plain_call?(body)
-        @edits << Rename::Edit.new(path: edit.path, from: call.location.start_offset, to: call.location.end_offset, text: text, why: "call")
+        strings = {} #: Hash[Integer, Prism::StringNode]
+        text = substitute(body, args, edit.path, line, strings) or next
+        replacement = Rename::Edit.new(path: edit.path, from: call.location.start_offset, to: call.location.end_offset, text: text, why: "call")
+        @strings[replacement] = strings unless strings.empty?
+        @edits << replacement
         @calls += 1
       end
     end
@@ -202,11 +218,9 @@ module Tydy
     # @rbs args: Array[Prism::Node]
     # @rbs path: String
     # @rbs line: Integer
-    def substitute(body, args, path, line) #: String?
-      text = @source.text(@def_path)
-      base = body.location.start_offset
-      out = text.byteslice(base, body.location.end_offset - base).to_s
-      reads = [] #: Array[[Integer, Integer, String]]
+    # @rbs strings: Hash[Integer, Prism::StringNode]
+    def substitute(body, args, path, line, strings) #: String?
+      parts = [] #: Array[[Integer, Integer, Prism::Node]]
       seen = {} #: Hash[Integer, bool]
       stack = [[body, 0, false]] #: Array[[Prism::Node, Integer, bool]]
       while (entry = stack.pop)
@@ -221,15 +235,55 @@ module Tydy
             end
             seen[i] = true
           end
-          reads << [node.location.start_offset - base, node.location.end_offset - base, arg.slice]
+          parts << [node.location.start_offset, node.location.end_offset, arg]
+        elsif node.is_a?(Prism::StringNode)
+          parts << [node.location.start_offset, node.location.end_offset, node]
         end
         closure = node.is_a?(Prism::BlockNode) || node.is_a?(Prism::LambdaNode)
         inner = scopes + (closure ? 1 : 0)
         many = repeated || closure || node.is_a?(Prism::ForNode) || node.is_a?(Prism::WhileNode) || node.is_a?(Prism::UntilNode)
         node.compact_child_nodes.each { stack << [_1, inner, many] }
       end
-      reads.sort_by { -_1[0] }.each { |from, to, arg| out = out.byteslice(0, from).to_s + arg + out.byteslice(to, out.bytesize - to).to_s }
+      # Build from left to right to record each literal's final byte offset.
+      wrap = !ATOMS.any? { body.is_a?(_1) } && !plain_call?(body)
+      text = @source.text(@def_path)
+      cursor = body.location.start_offset
+      out = wrap ? "(".b : "".b
+      parts.sort_by(&:first).each do |from, to, part|
+        out << text.byteslice(cursor, from - cursor).to_s
+        strings[out.bytesize] = part if part.is_a?(Prism::StringNode)
+        out << part.slice.b
+        cursor = to
+      end
+      out << text.byteslice(cursor, body.location.end_offset - cursor).to_s
+      out << ")" if wrap
+      # The CLI prints the replacement as JSON. Keep file writes binary.
+      out.force_encoding(Encoding::UTF_8)
+      return refuse(path, line, "the inlined expression is not valid UTF-8", "convert the source files to UTF-8") unless out.valid_encoding?
       out
+    end
+
+    # Removing the definition and earlier calls also shifts later literals.
+    def check_strings #: void
+      @edits.group_by(&:path).each do |path, list|
+        next unless list.any? { @strings.key?(_1) }
+        text = @source.text(path).dup
+        offsets = {} #: Hash[Integer, Prism::StringNode]
+        shift = 0
+        previous = 0
+        list.sort_by(&:from).each do |edit|
+          if edit.from < previous
+            return refuse(path, line_of(edit), "the inline edits overlap", "keep the method or separate its calls")
+          end
+          previous = edit.to
+          start = edit.from + shift
+          text[start, edit.to - edit.from] = edit.text.b
+          @strings[edit]&.each { |at, node| offsets[start + at] = node }
+          shift += edit.text.bytesize - (edit.to - edit.from)
+        end
+        next if Source.strings_match?(path, text, offsets)
+        refuse(path, 1, "inlining in #{path} would not preserve a string literal", "keep the method or match the string freezing and encoding of its source file")
+      end
     end
 
     # @rbs edit: Rename::Edit
@@ -254,7 +308,14 @@ module Tydy
       from = line_start(text, definition.location.start_offset)
       to = line_end(text, definition.location.end_offset)
       head = text.byteslice(from, definition.location.start_offset - from).to_s
-      from = line_start(text, from - 1) while from.positive? && text.byteslice(line_start(text, from - 1), from - line_start(text, from - 1)).to_s.strip.start_with?("#")
+      # Leading directives apply to the whole file, including other methods.
+      first = @source.tree(@def_path).value.statements.body.first
+      while from.positive?
+        above = line_start(text, from - 1)
+        break if first && above < first.location.start_offset
+        break unless text.byteslice(above, from - above).to_s.strip.start_with?("#")
+        from = above
+      end
       unless head.strip.empty? || head.strip == "private"
         return refuse(@def_path, definition.location.start_line, "the def shares its line with other code")
       end

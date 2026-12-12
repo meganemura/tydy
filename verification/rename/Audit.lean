@@ -43,6 +43,7 @@ run_cmd do
                  ``ConstantParent.repeated_iff, ``ConstantParent.duplicate_parent, ``ConstantParent.reorder_parent,
                  ``ConstantParent.static_controls, ``ConstantParent.immediate,
                  ``LiteralSharing.inline_iff, ``LiteralSharing.extract_iff, ``LiteralSharing.argument_iff,
+                 ``LiteralSharing.body_iff,
                  ``ConstantMove.validated, ``ConstantMove.one_read_iff,
                  ``ConstantMove.load_success, ``ConstantMove.move_load_iff] do
     let some (.thmInfo _) := env.find? claim | throwError "Missing theorem {claim}"

@@ -29,6 +29,7 @@ bundle exec ruby verification/rename/split_files.rb
 bundle exec ruby verification/rename/price_tag.rb
 bundle exec ruby verification/rename/line_of.rb
 bundle exec ruby verification/rename/allocation.rb
+bundle exec ruby verification/rename/inline_body.rb
 bundle exec ruby verification/rename/constant_parent.rb
 bundle exec ruby verification/rename/literal_sharing.rb
 bundle exec ruby verification/rename/constant_move.rb
@@ -758,6 +759,39 @@ of the corresponding binding. It treats a read in a block, lambda or
 loop as potentially repeated, even when a particular input would run
 that code only once. This is a conservative syntax check. The theorem
 does not infer the dynamic read count from Ruby code.
+
+## Copying a literal from a method body
+
+A method that simply returns `"Tea"` evaluates that literal once per
+invocation. Inlining it into a file with different directives can change
+the returned object's mutability or encoding. A caller that appends to
+the result may now get a FrozenError.
+
+[LiteralSharing.body_iff](LiteralSharing.lean) models an arbitrary
+sequence of callers. Each site supplies the descriptor of the string it
+would return. The returned values, identities and allocation state agree
+for all sequences exactly when the descriptors agree at every site.
+A one-call sequence suffices to expose any difference. The model assumes
+fresh mutable allocations and interning of frozen strings by descriptor.
+
+[inline_body.rb](inline_body.rb) generates two callers, one in the
+defining file and one in another file. It runs the actual inline on
+CRuby fixtures and records the bytes, encoding and frozen flag at each
+site. It replays the theorem for the two compatible edits, including
+a multibyte literal. For three refused edits it checks unchanged files
+and replays a proof that the proposed expansion fails the criterion.
+These cover both directions of a change in freezing and UTF-8 to binary.
+
+The planner uses Prism on the complete edited bytes of each receiving
+file. It compares a static string in the definition with its copy, and
+a string argument with its substitution in the same file. It also
+checks forced encoding flags, so it can reject more than the runtime
+descriptor model. A separate regression combines `"紅茶" + name` and
+the argument `"Thé"` at multiple calls. A heredoc extends outside the
+expression's source range and is refused. The theorem assumes that the
+observed descriptor at a site is constant across invocations. It does
+not derive the descriptor from Ruby source, model interpolation effects
+or establish the entire method's behavior.
 
 ## Preserving argument evaluation in a call edit
 

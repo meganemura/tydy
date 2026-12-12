@@ -212,7 +212,7 @@ module Tydy
       end
       return false unless write.is_a?(Prism::ConstantWriteNode)
       literal = write.value
-      literal.is_a?(Prism::StringNode) && same_string?(value, literal)
+      literal.is_a?(Prism::StringNode) && Source.same_string?(value, literal)
     end
 
     # @rbs file: String
