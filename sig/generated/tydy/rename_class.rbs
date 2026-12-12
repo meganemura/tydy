@@ -63,6 +63,12 @@ module Tydy
     def signatures_in: (String path) -> void
 
     # @rbs path: String
+    # @rbs resolver: RBS::Resolver::TypeNameResolver
+    # @rbs directives: Array[RBS::AST::Directives::t]
+    # @rbs decls: Array[RBS::AST::Declarations::t]
+    def declarations_in: (String path, RBS::Resolver::TypeNameResolver resolver, Array[RBS::AST::Directives::t] directives, Array[RBS::AST::Declarations::t] decls) -> void
+
+    # @rbs path: String
     # @rbs decl: untyped
     # @rbs context: RBS::Resolver::context
     # @rbs resolver: RBS::Resolver::TypeNameResolver

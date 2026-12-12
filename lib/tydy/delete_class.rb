@@ -76,6 +76,73 @@ module Tydy
       super
     end
 
+    # A wildcard may mask an outer type with the same name. Resolve
+    # in directive order while retaining the binary parser's byte spans.
+    # @rbs path: String
+    # @rbs resolver: RBS::Resolver::TypeNameResolver
+    # @rbs directives: Array[RBS::AST::Directives::t]
+    # @rbs decls: Array[RBS::AST::Declarations::t]
+    def declarations_in(path, resolver, directives, decls) #: void
+      return super unless directives.any? { _1.is_a?(RBS::AST::Directives::Use) }
+      return super if directives.any? { _1.is_a?(RBS::AST::Directives::ResolveTypeNames) && !_1.value }
+      directives.each do |directive|
+        next unless directive.is_a?(RBS::AST::Directives::Use)
+        directive.clauses.each do |clause|
+          imported = case clause
+                     when RBS::AST::Directives::Use::SingleClause then clause.type_name.absolute! == @old
+                     when RBS::AST::Directives::Use::WildcardClause then clause.namespace.absolute! == @old.to_namespace
+                     end
+          if imported
+            return refuse(path, clause.location&.start_line || 0, "an RBS use directive names #{@old}",
+              "remove or change the import first")
+          end
+        end
+      end
+      table = RBS::Environment::UseMap::Table.new
+      table.known_types.merge(@env.class_decls.keys)
+      table.known_types.merge(@env.class_alias_decls.keys)
+      table.known_types.merge(@env.type_alias_decls.keys)
+      table.known_types.merge(@env.interface_decls.keys)
+      _, resolved = @env.resolve_signature(resolver, table.compute_children, directives, decls)
+      resolved.each { |decl| imported_bounds(path, decl, resolver) }
+      super(path, resolver, directives, resolved)
+    end
+
+    # A resolved name can be longer than its written alias. Deletion
+    # only needs the original span to test whether the reference is
+    # inside a disappearing declaration. No name is rewritten here.
+    # @rbs path: String
+    # @rbs name: RBS::TypeName
+    # @rbs location: RBS::Location?
+    # @rbs context: RBS::Resolver::context
+    # @rbs resolver: RBS::Resolver::TypeNameResolver
+    def type_name(path, name, location, context, resolver) #: void
+      return super unless name.absolute?
+      return unless name == @old || name.namespace.path.first(@old.namespace.path.size + 1) == @old.namespace.path + [@old.name]
+      return refuse(path, 0, "the RBS names #{@old} without a location", "remove the type first") unless location
+      edit(path, location.start_pos, location.end_pos, "signature")
+    end
+
+    # MethodType#each_type omits bounds and defaults. Their names in
+    # these resolved declarations already include the import context.
+    # @rbs path: String
+    # @rbs decl: untyped
+    # @rbs resolver: RBS::Resolver::TypeNameResolver
+    def imported_bounds(path, decl, resolver) #: void
+      if decl.respond_to?(:type_params)
+        decl.type_params.each do |param|
+          [param.upper_bound_type, param.lower_bound_type, param.default_type].compact.each do |bound|
+            type(path, bound, nil, resolver)
+          end
+        end
+      end
+      if decl.is_a?(RBS::AST::Members::MethodDefinition)
+        decl.overloads.each { |overload| imported_bounds(path, overload.method_type, resolver) }
+      elsif decl.respond_to?(:members)
+        decl.members.each { |member| imported_bounds(path, member, resolver) }
+      end
+    end
+
     def plan #: void
       super
       found = edits

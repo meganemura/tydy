@@ -117,11 +117,18 @@ module Tydy
     # Every type name in a signature file that resolves to the class.
     # @rbs path: String
     def signatures_in(path) #: void
-      _, _, decls = RBS::Parser.parse_signature(File.binread(File.join(@source.root, path)))
-      resolver = RBS::Resolver::TypeNameResolver.build(@env)
-      decls.each { declaration(path, _1, nil, resolver) }
+      _, directives, decls = RBS::Parser.parse_signature(File.binread(File.join(@source.root, path)))
+      declarations_in(path, RBS::Resolver::TypeNameResolver.build(@env), directives, decls)
     rescue RBS::ParsingError
       refuse(path, 0, "the signature file does not parse")
+    end
+
+    # @rbs path: String
+    # @rbs resolver: RBS::Resolver::TypeNameResolver
+    # @rbs directives: Array[RBS::AST::Directives::t]
+    # @rbs decls: Array[RBS::AST::Declarations::t]
+    def declarations_in(path, resolver, directives, decls) #: void
+      decls.each { declaration(path, _1, nil, resolver) }
     end
 
     # @rbs path: String

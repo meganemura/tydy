@@ -458,6 +458,13 @@ When deleting a class, check for unattached comments among its RBS annotations. 
 {"result":{"class":"::Gone","edits":0,"blockers":1,"verdict":"refused"}}
 ```
 
+Check the imports in surviving RBS files too. In a fresh shop copy, define `Lib::Gone` and `Lib::Other` inside `module Lib`, followed by a top-level `Gone`, in both `lib/items.rb` and `sig/items.rbs`. Add `class Kept` with `def value = nil` to the Ruby file. In `sig/consumer.rbs` put `use Lib::Gone as Saved` on the first line, then declare `Kept` with `def value: () -> ::Gone?`. Running `tydy delete-class Lib::Gone --write --checker steep` detects the explicit import even though the method uses the top-level class.
+
+```jsonl
+{"blocker":{"path":"sig/consumer.rbs","line":1,"reason":"an RBS use directive names ::Lib::Gone","fix":"remove or change the import first"}}
+{"result":{"class":"::Lib::Gone","edits":0,"removes":0,"blockers":1,"verdict":"refused"}}
+```
+
 In a copy of the shop, add `class TeaHolder` with `BASE = "Tea"` and a matching `BASE: String` declaration. Add an empty `TeaShelf` class to Ruby and RBS. Only `lib/tea_shelf.rb` begins with `# frozen_string_literal: true`. Running `tydy move-constant TeaHolder::BASE TeaShelf --write --checker steep` would turn a mutable string into a frozen one.
 
 ```jsonl

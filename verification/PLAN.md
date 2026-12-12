@@ -10,23 +10,24 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The header experiment](rename/constant_header.rb)
-now checks the metadata on both sides of a constant insertion.
-Preserving the declaration text alone can miss changes in type
-lookup.
+**What changed.** [The import experiment](rename/import_sites.rb)
+compares resolved type names at surviving sites and checks every
+explicit import against the remaining declarations. This detects
+silent changes to the meaning of an RBS file when deleting a class.
 
-**Next action.** Check `delete-class` against imports in surviving
-RBS files. When a method says `Gone?`, a wildcard can bind it to
-`::Lib::Gone?` while deleting that class silently changes the
-result to `::Gone?`.
+**Next action.** Check the corresponding class rename. Renaming
+`Lib::Gone` to `Lib::New` can redirect `Gone?` to `::Gone?`.
+Adding `New` to a wildcard can also capture an unrelated use
+of `New?` that previously resolved to `::Lib::Other?`.
 
-**Exit test.** Compare the resolved method types in both environments.
-Test an explicit alias, a wildcard, overlapping imports in both
-orders and an absolute reference. Check the real CLI and require
-unmodified files on refusal. Preserve unaffected bindings.
+**Exit test.** Apply the intended rename to the original resolved
+targets. Compare the transformed inventory to the actual results,
+including unrelated sites. Check both import orders and explicit
+aliases. Require a safe edit or a refusal with unchanged files.
 
-**Then decide.** Apply the same resolved-name comparison to literal
-extraction where a nested constant shadows the literal's core type.
+**Then decide.** Look for omitted type positions in the scanner,
+including bounds in files without imports. Reuse resolved
+declaration checks when introducing literal constants.
 
 ## Route to stronger guarantees
 

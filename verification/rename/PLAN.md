@@ -1176,3 +1176,29 @@ A string containing `#:` also received its own generated annotation.
 Source annotations that rely on `@rbs use` currently require explicit
 type names. Reuse the effective import map from the class deletion
 experiment before accepting those relative names.
+
+## Sixtieth review • 2026-12-13
+
+`delete-class Lib::Gone` previously passed the checker when a
+wildcard started selecting another class. A method returning nil
+type checked on both sides. [The new experiment](import_sites.rb)
+resolves two sites with RBS independently at each endpoint.
+The planner now uses the original source spans with the resolved
+names, so even a short namespace alias can refer to the class
+from within a declaration that disappears.
+
+Of eight cases, two edits preserved all bindings. Three rejected
+deletions would have changed a binding. The remaining three would
+have left a missing explicit import with identical observed site
+names, including a clause shadowed by another import. The
+[proof](ImportSites.lean) separates target existence, effective
+bindings and explicit imports. It assumes that the extractor
+supplies all relevant sites. The experiment covers two methods,
+one of them with an optional type parameter bound.
+
+The class rename command still reported `proven` on two related
+edits. Under `use Lib::*`, renaming `Lib::Gone` to `Lib::New` can
+let `Gone?` fall back to the root class. A wildcard after
+`use Lib::Other as New` can instead capture `New?`. Check both
+directions next by comparing actual resolution against the
+intended rename at every represented site.

@@ -37,6 +37,7 @@ bundle exec ruby verification/rename/reader_metadata.rb
 bundle exec ruby verification/rename/constant_metadata.rb
 bundle exec ruby verification/rename/delete_class.rb
 bundle exec ruby verification/rename/constant_header.rb
+bundle exec ruby verification/rename/import_sites.rb
 bundle exec ruby verification/rename/dispatch.rb
 bundle exec ruby verification/rename/local_dispatch.rb
 bundle exec ruby verification/rename/hierarchies.rb
@@ -1059,6 +1060,39 @@ layouts and makes no general claim about grammar coverage.
 lake build ConstantMetadata
 bundle exec ruby constant_header.rb --emit > /tmp/TydyHeader.lean
 lake env lean -DwarningAsError=true /tmp/TydyHeader.lean
+```
+
+## When a wildcard hides another type
+
+[import_sites.rb](import_sites.rb) runs `delete-class Lib::Gone`
+in eight projects with two methods returning nil. Under `use Lib::*`,
+the written return type `Gone?` used to change from `::Lib::Gone?`
+to `::Gone?` after a checked write. The same effect can occur in a
+method type parameter bound. Putting `use Lib::Other as Gone` last
+keeps the intended target. Putting it first lets the wildcard win.
+
+The experiment checks the exact files after each command. For each
+of six refusals it then removes the class in a temporary copy of
+the RBS only. A fresh RBS environment and DefinitionBuilder at each
+endpoint supply the two observed targets. RBS 4.3.0 can still
+return a qualified name for a deleted type imported explicitly.
+The experiment therefore reads declaration membership separately.
+It also records every explicit import, including superseded ones.
+
+[ImportSites.lean](ImportSites.lean) proves the check equivalent
+to one target per represented site, the same bindings on both
+sides, the same ordered explicit imports and a declaration for each
+of those names at both endpoints. An accepted deletion rules out
+a previous reference to the removed type among those sites and
+imports. Dropping or duplicating a site fails. This trusts RBS
+resolution, the extracted inventory and the chosen site keys.
+It does not establish completeness of the Ruby scanner, other
+consumers or files with name resolution disabled.
+
+```sh
+cd verification/rename
+bundle exec ruby import_sites.rb --emit > /tmp/TydySites.lean
+lake env lean -DwarningAsError=true /tmp/TydySites.lean
 ```
 
 ## JSON Lines
