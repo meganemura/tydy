@@ -10,24 +10,25 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The reflection theorem](rename/Receiver.lean)
-distinguishes visibility from inheritance. Both commands now check
-literal method names even when escaped or parenthesized. The default,
-false and nil forms of `respond_to?` remain available.
+**What changed.** [The dispatch theorem](rename/Receiver.lean)
+compares the result of reflective lookup with a weaker check of the
+exception class. Both commands now protect literal names, including
+public-only operations whose reason for failure changes.
 
-**Next action.** Check reflective calls and method lookup. At `e5c9846`
-a method extraction made `send(:title)` and `method(:title).call` return
-the field value instead of raising. A rescue around `public_send` or
-`public_method` returned the same fallback, but CRuby's reported reason
-changed from missing to private.
+**Next action.** Recover evidence from local names. At `7654c3c`,
+extracting a method changed `name = :title` followed by `send(name)`
+from a rescued failure to an actual call. Overwriting the name with
+`:label` preserved the behavior. A conditional overwrite left a difference
+for one branch.
 
-**Exit test.** Model successful lookup, invocation and failure reasons
-separately. Verify the exception class and the distinction between a
-missing and a private method with both real edits. Include an unrelated
-name and compare the weaker observation that ignores the failure reason.
+**Exit test.** Distinguish unconditional and conditional overwrites.
+Use symbols, explicit assignment order and a local read at the lookup
+site. Verify both commands, including unaffected names, and state which
+bindings or control flow the planner cannot establish. Avoid treating
+every dynamic name as evidence for a particular target.
 
-**Then decide.** Measure a concrete missed observation involving a
-dynamic name and identify which evidence would justify handling it.
+**Then decide.** Check whether aliasing or mutation can invalidate
+the recovered name, especially for mutable strings.
 
 ## Route to stronger guarantees
 

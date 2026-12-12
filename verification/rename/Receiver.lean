@@ -406,5 +406,49 @@ theorem preserved_iff (own inherited : Methods) (name target : String) (q : Quer
       cases flag <;> simp [answer, lookup, enabled, maySeePrivate, bind, fresh, unclaimed, Bool.forall_bool]
   · cases q <;> simp [answer, lookup, bind, same]
 
+/-- Successful dispatch can enter a body, return a Method or return
+    an UnboundMethod. The body itself is outside this lookup model. -/
+inductive Access where
+  | invoke | bound | unbound
+  deriving DecidableEq
+
+inductive FailureClass where
+  | noMethodError | nameError
+  deriving DecidableEq
+
+inductive Reason where
+  | missing | privateMethod | protectedMethod
+  deriving DecidableEq
+
+inductive Outcome where
+  | success (access : Access)
+  | failure (kind : FailureClass) (reason : Reason)
+  deriving DecidableEq
+
+def dispatch (op : Access) (publicOnly : Bool) (visibility : Visibility) : Outcome :=
+  let fail := Outcome.failure (if op = .invoke then .noMethodError else .nameError)
+  match visibility with
+  | .absent => fail .missing
+  | .publicMethod => .success op
+  | .privateMethod => if publicOnly then fail .privateMethod else .success op
+  | .protectedMethod => if publicOnly then fail .protectedMethod else .success op
+
+def exceptionClass : Outcome → Option FailureClass
+  | .success _ => none
+  | .failure kind _ => some kind
+
+/-- Public-only lookup still fails, but the reported reason changes.
+    Checking only the exception class loses precisely this distinction. -/
+theorem dispatch_iff (own inherited : Methods) (name target : String) (op : Access) (publicOnly : Bool)
+    (fresh : own name = .absent) (unclaimed : inherited name = .absent) :
+    let before := dispatch op publicOnly (lookup own inherited target true)
+    let after := dispatch op publicOnly (lookup (bind own name .privateMethod) inherited target true)
+    (before = after ↔ target ≠ name) ∧
+    (exceptionClass before = exceptionClass after ↔ target ≠ name ∨ publicOnly = true) := by
+  by_cases same : target = name
+  · subst target
+    cases publicOnly <;> simp [lookup, fresh, unclaimed, bind, dispatch, exceptionClass]
+  · simp [lookup, bind, same]
+
 end Reflection
 end Receiver

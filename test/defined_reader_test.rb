@@ -49,6 +49,26 @@ class DefinedReaderTest < Minitest::Test
     end
   end
 
+  def test_send_can_start_calling_the_new_helper
+    check("send(:title)", "send may observe the new private method title", extract: true)
+  end
+
+  def test_method_can_return_the_new_reader
+    check('method("title").call', "method may observe the new private method title")
+  end
+
+  def test_a_public_send_can_fail_for_another_reason
+    check("public_send(:title)", "public_send may report title as private instead of missing")
+  end
+
+  def test_a_public_lookup_can_fail_for_another_reason
+    check('public_method("title").call', "public_method may report title as private instead of missing", extract: true)
+  end
+
+  def test_sending_an_unrelated_name_is_allowed
+    check("send(:label)", nil)
+  end
+
   def test_respond_to_can_include_private_methods
     check("respond_to?(:title, true)", "respond_to? may observe the new private method title", result: "bool")
   end

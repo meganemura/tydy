@@ -269,6 +269,25 @@ fresh name throughout the hierarchy. The planner conservatively checks
 matching literal names across receivers. Dynamic names and indirect
 dispatch are outside this test.
 
+## Observing reflective dispatch
+
+[Receiver.Reflection.dispatch_iff](Receiver.lean) separates entering a
+method, obtaining a bound or unbound method, and a lookup failure.
+Adding a fresh private method changes a matching lookup. Public-only
+operations still fail with the same exception class but report a
+private method where the method was missing. A second equivalence
+characterizes exactly when comparing only the exception class loses
+that distinction.
+
+[dispatch.rb](dispatch.rb) tests both private method introductions with
+`send`, `__send__`, `public_send`, `method`, `public_method`,
+`instance_method` and `public_instance_method`. It checks CRuby's
+exception class, target and reason, invokes returned methods and checks
+four unrelated lookups. The proof assumes ordinary method lookup
+without overrides of reflection or dynamic handling of missing methods.
+Method body execution and the exact text of CRuby's diagnostics are
+outside this model.
+
 ## JSON Lines
 
 From this directory run `.lake/build/bin/rename-check`. Send one object per

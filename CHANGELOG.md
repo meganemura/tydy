@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `extract` and `encapsulate` check literal names in reflective sends and method lookups. A public-only lookup can still raise the same exception class while reporting a private method in place of a missing one.
 - `extract` and `encapsulate` check literal names in `respond_to?` and `private_method_defined?` before adding a private method. Omitting the second argument to `respond_to?`, or passing false or nil, still permits the edit.
 - `extract` checks if its new private method could make an implicit call visible to `defined?`. It reports the file and line of the probe, even when it is outside the extraction site.
 - `encapsulate` refuses to turn a variable observed by `defined?` into a reader call. It also checks for implicit calls under `defined?` that could start succeeding when the private reader is introduced.

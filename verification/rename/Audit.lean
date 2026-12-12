@@ -44,7 +44,7 @@ run_cmd do
                  ``Receiver.Defined.observed_eq_iff, ``Receiver.Defined.constant_ne,
                  ``Receiver.Defined.assigned_nil, ``Receiver.Defined.reader_iff,
                  ``Receiver.Defined.introduced_iff, ``Receiver.Defined.probes_iff,
-                 ``Receiver.Reflection.preserved_iff,
+                 ``Receiver.Reflection.preserved_iff, ``Receiver.Reflection.dispatch_iff,
                  ``Receiver.send_skipped, ``Receiver.validated, ``LineOf.preserves,
                  ``Allocation.shared_value, ``Allocation.duplicated_value,
                  ``Allocation.mutation_lost, ``Allocation.append_argument, ``Allocation.identity,

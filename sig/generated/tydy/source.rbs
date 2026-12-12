@@ -17,6 +17,12 @@ module Tydy
 
     @ruby: Array[String]
 
+    # Even a public-only lookup can distinguish a missing method from a
+    # private one by the reason for its exception.
+    PUBLIC_LOOKUPS: Array[Symbol]
+
+    PRIVATE_PROBES: Array[Symbol]
+
     # Calls that name a method by a literal and reach it at run time.
     DISPATCH: Array[Symbol]
 

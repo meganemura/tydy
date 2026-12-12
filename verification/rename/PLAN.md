@@ -665,3 +665,17 @@ An extraction at `e5c9846` also made a missing method callable through
 `send`. Looking at rescue values alone hid a difference for public-only
 operations. CRuby could report a private method in place of an absent
 one. Check success, failure and that reason next.
+
+## Thirty-eighth review • 2026-12-13
+
+Seven reflective operations were checked against each command.
+Eight lookups started succeeding and six public-only lookups changed
+the reported reason for failure. Four unrelated lookups remained
+unchanged. [The dispatch proof](Receiver.lean) shows why equality of
+the exception class can hide the second kind of change. CRuby also
+checked the target and invoked each returned method.
+
+Only literal names were covered. At `7654c3c`, assigning the name to a
+local before the send exposed the same behavior change. An unconditional
+overwrite removed it, while a conditional one retained it on one path.
+Check the evidence available at the local read next.

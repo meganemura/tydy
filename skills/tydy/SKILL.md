@@ -242,6 +242,20 @@ The one-argument form of `respond_to?` ignores private methods. In `self.class.p
 {"result":{"method":"::Ticket#title","from":"lib/ticket.rb:4-4","signature":"() -> void","parameters":[],"returns":[],"blockers":1,"verdict":"refused"}}
 ```
 
+With `send(:title) rescue nil` in `Ticket#run`, the new private reader could start running and return a value. Running `tydy encapsulate Ticket @title --write --checker steep` in this shop copy flags the send.
+
+```jsonl
+{"blocker":{"path":"lib/ticket.rb","line":7,"reason":"send may observe the new private method title","fix":"keep the instance variable or update the availability check by hand"}}
+{"result":{"reader":"title","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
+A public-only lookup can also change. With `public_method(:title).call rescue nil`, both versions return nil, but Ruby gives a different reason for the lookup failure. Running `tydy extract lib/ticket.rb:4 title --write --checker steep` reports that difference.
+
+```jsonl
+{"blocker":{"path":"lib/ticket.rb","line":7,"reason":"public_method may report title as private instead of missing","fix":"choose another method name"}}
+{"result":{"method":"::Ticket#title","from":"lib/ticket.rb:4-4","signature":"() -> void","parameters":[],"returns":[],"blockers":1,"verdict":"refused"}}
+```
+
 | Signal | What to try |
 | --- | --- |
 | Untyped receiver | Follow the first untyped link. Correct the parameter or instance variable contract, or try `annotate` on a producer returning `untyped`. |

@@ -15,11 +15,15 @@ module Tydy
     # @rbs @starts: Hash[String, Array[Integer]]
     # @rbs @index: Hash[String, Hash[Integer, Array[Visit]]]
 
+    # Even a public-only lookup can distinguish a missing method from a
+    # private one by the reason for its exception.
+    PUBLIC_LOOKUPS = %i[public_send public_method public_instance_method].freeze #: Array[Symbol]
+    PRIVATE_PROBES = (PUBLIC_LOOKUPS + %i[send __send__ method instance_method respond_to? private_method_defined?]).freeze #: Array[Symbol]
+
     # Calls that name a method by a literal and reach it at run time.
-    DISPATCH = %i[send public_send __send__ method public_method instance_method public_instance_method respond_to?
-      try try! define_method alias_method remove_method undef_method delegate method_defined? public_method_defined?
-      private_method_defined? instance_variable_get private public protected module_function private_class_method
-      public_class_method].freeze #: Array[Symbol]
+    DISPATCH = (PRIVATE_PROBES + %i[try try! define_method alias_method remove_method undef_method delegate
+      method_defined? public_method_defined? instance_variable_get private public protected module_function
+      private_class_method public_class_method]).freeze #: Array[Symbol]
 
     TEMPLATES = %w[erb haml slim jbuilder builder].freeze #: Array[String]
 
@@ -179,7 +183,8 @@ module Tydy
     # @rbs name: String
     def private_method_probe(name) #: [String, Integer, String]?
       ruby_paths.each do |path|
-        next unless text(path).match?(/defined\?|respond_to\?/)
+        contents = text(path)
+        next unless contents.include?("defined?") || PRIVATE_PROBES.any? { contents.include?(_1.to_s) }
         each_visit(path) do |visit|
           probe = visit.node
           case probe
@@ -189,10 +194,13 @@ module Tydy
             end
             return [path, call.location.start_line, "defined? observes whether #{name} exists"] if call
           when Prism::CallNode
-            next unless probe.name == :respond_to? || probe.name == :private_method_defined?
+            next unless PRIVATE_PROBES.include?(probe.name)
             args = probe.arguments&.arguments or next
             key = ungroup(args.first)
             next unless (key.is_a?(Prism::SymbolNode) || key.is_a?(Prism::StringNode)) && key.unescaped == name
+            if PUBLIC_LOOKUPS.include?(probe.name)
+              return [path, probe.location.start_line, "#{probe.name} may report #{name} as private instead of missing"]
+            end
             # The second flag of private_method_defined? controls
             # inheritance, so false still checks the class itself.
             flag = ungroup(args[1])
