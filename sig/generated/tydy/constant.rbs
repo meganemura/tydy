@@ -75,6 +75,14 @@ module Tydy
     # @rbs location: RBS::Location
     def signature_span: (String path, RBS::AST::Declarations::Class | RBS::AST::Declarations::Module | RBS::AST::Declarations::Constant | RBS::AST::Ruby::Declarations::Base decl, RBS::Location location) -> [ Integer, Integer, Integer ]?
 
+    # The header can span several lines. An annotation following the
+    # header on the same line belongs to the next member.
+    # @rbs owner: RBS::TypeName
+    # @rbs decl: RBS::AST::Declarations::Class | RBS::AST::Declarations::Module | RBS::AST::Ruby::Declarations::Base | nil
+    # @rbs location: RBS::Location
+    # @rbs content: String
+    def insert_signature: (RBS::TypeName owner, RBS::AST::Declarations::Class | RBS::AST::Declarations::Module | RBS::AST::Ruby::Declarations::Base | nil decl, RBS::Location location, String content) -> bool
+
     # @rbs entry: untyped
     def signature: (untyped entry) -> void
 

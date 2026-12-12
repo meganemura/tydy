@@ -147,6 +147,36 @@ module Tydy
       [from, at, to]
     end
 
+    # The header can span several lines. An annotation following the
+    # header on the same line belongs to the next member.
+    # @rbs owner: RBS::TypeName
+    # @rbs decl: RBS::AST::Declarations::Class | RBS::AST::Declarations::Module | RBS::AST::Ruby::Declarations::Base | nil
+    # @rbs location: RBS::Location
+    # @rbs content: String
+    def insert_signature(owner, decl, location, content) #: bool
+      path = relative(location.buffer.name.to_s)
+      text = @source.text(path)
+      last = case decl
+             when RBS::AST::Declarations::Class then decl.super_class&.location
+             when RBS::AST::Declarations::Module then location[:self_types]
+             end
+      header = last || location[:type_params] || location[:name] or
+        return !!refuse(path, location.start_line, "the declaration of #{owner} has no name in its text")
+      finish = @source.offset(path, header.end_line, header.end_column)
+      stop = text.index("\n", finish) or return !!refuse(path, location.start_line, "the declaration of #{owner} has no body")
+      tail = text.byteslice(finish, stop - finish).to_s.strip
+      unless tail.empty? || tail.start_with?("#")
+        @edits.clear
+        return !!refuse(path, header.end_line, "the RBS header of #{owner} shares its line with other code",
+          "put the body and its annotations on separate lines after the header")
+      end
+      line_start = @source.offset(path, location.start_line, 0)
+      start = @source.offset(path, location.start_line, location.start_column)
+      indent = text.byteslice(line_start, start - line_start).to_s[/\A[ \t]*/].to_s + "  "
+      @edits << Rename::Edit.new(path: path, from: stop + 1, to: stop + 1, text: "#{indent}#{content}\n", why: "signature")
+      true
+    end
+
     # @rbs entry: untyped
     def signature(entry) #: void
       decl = entry.decl

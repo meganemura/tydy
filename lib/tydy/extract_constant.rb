@@ -145,14 +145,7 @@ module Tydy
       decl = mine.find { File.basename(_1.location&.buffer&.name.to_s, ".rbs") == File.basename(@path, ".rb") } || mine.first
       location = decl&.location #: untyped
       return !!refuse(@path, @line, "#{owner} is declared by a library, which tydy does not change") unless location
-      path = relative(location.buffer.name.to_s)
-      text = File.binread(File.join(@source.root, path))
-      name_end = location[:name]&.end_pos or return !!refuse(path, location.start_line, "the declaration of #{owner} has no name in its text")
-      stop = text.index("\n", name_end) or return !!refuse(path, location.start_line, "the declaration of #{owner} has no body")
-      line_start = (text.byteslice(0, location.start_pos).to_s.rindex("\n") || -1) + 1
-      indent = text.byteslice(line_start, location.start_pos - line_start).to_s[/\A[ \t]*/].to_s + "  "
-      @edits << Rename::Edit.new(path: path, from: stop + 1, to: stop + 1, text: "#{indent}#{@new}: #{type}\n", why: "signature")
-      true
+      insert_signature(owner, decl, location, "#{@new}: #{type}")
     end
   end
 end

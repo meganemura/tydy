@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `extract-constant` and `move-constant` insert RBS declarations after the complete header, including multiline type parameters, superclasses and module self types. They refuse to take an annotation from the next member on a shared line.
 - `delete-class` removes only the deleted class's RBS metadata, accounts for multibyte text and avoids cutting a shared blank line twice when the class is reopened.
 - `move-constant` emits fully qualified RBS type names and preserves string literal types. Unresolved relative type names block the move.
 - `inline-constant` removes the RBS comment and annotations belonging to the constant. `move-constant` carries them to the new declaration. Both leave the following member's documentation intact.

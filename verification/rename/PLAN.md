@@ -1140,3 +1140,26 @@ left the written return type of `Kept#value` as `Gone?`. RBS
 resolved it to `::Gone?` instead of `::Lib::Gone?`. Returning nil
 kept both versions type correct. Compare resolved names in a
 separate experiment after the header work.
+
+## Fifty-ninth review • 2026-12-13
+
+The last line of an RBS header matters twice. A superclass,
+type parameter list or module self type can extend past the line
+where the class name occurs. A member annotation on the last
+header line can already belong to the next member. Inserting a
+constant there changed the method's metadata even though Steep
+accepted the edit.
+
+[The header experiment](constant_header.rb) reuses the existing
+metadata checks. With complete header locations and character
+columns converted to bytes, four real edits kept both the full
+expected text and the associations reported by RBS. Two shared
+lines were refused. Their hypothetical edits gave the new
+constant an existing method's annotation.
+
+A textually preserved type can still change its meaning through
+`use Lib::*`. Check this next when deleting a class. A second case
+for the same lookup comparison is literal extraction. Under
+`Tea::Integer`, writing `NUM: Integer` can describe the wrong
+type. With an untyped method result Scarp 0.1.0 accepted this
+edit while Steep 2.1.0 rolled it back.

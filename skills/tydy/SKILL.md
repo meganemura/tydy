@@ -444,7 +444,14 @@ Put documentation before the annotations it describes. In a fresh shop copy add 
 {"result":{"constant":"::Tea::NUM","edits":0,"blockers":1,"verdict":"refused"}}
 ```
 
-The same check applies when deleting a class. In a fresh shop copy define empty classes `Gone` and `Kept` in `lib/items.rb`. In `sig/items.rbs` declare both classes with `%a{gone}` on line 1 and `# separate` on line 2 before `class Gone` on line 3. Running `tydy delete-class Gone --write --checker steep` refuses to take the unattached comment.
+For an insertion, check the last line of the destination header too. In a fresh shop copy, `lib/tea.rb` contains `class Tea`, `def value = 3` and `end` on three lines. In `sig/tea.rbs`, write `class Tea %a{ticket}`, `def value: () -> Integer` and `end`. The annotation belongs to `value`. Running `tydy extract-constant lib/tea.rb:2 3 NUM --write --checker steep` leaves it there.
+
+```jsonl
+{"blocker":{"path":"sig/tea.rbs","line":1,"reason":"the RBS header of ::Tea shares its line with other code","fix":"put the body and its annotations on separate lines after the header"}}
+{"result":{"constant":"::Tea::NUM","at":"lib/tea.rb:2","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
+When deleting a class, check for unattached comments among its RBS annotations. In a fresh shop copy define empty classes `Gone` and `Kept` in `lib/items.rb`. In `sig/items.rbs` declare both classes with `%a{gone}` on line 1 and `# separate` on line 2 before `class Gone` on line 3. Running `tydy delete-class Gone --write --checker steep` refuses to take the unattached comment.
 
 ```jsonl
 {"blocker":{"path":"sig/items.rbs","line":3,"reason":"the RBS metadata for ::Gone has no separate, contiguous range","fix":"place its comment and annotations directly above the declaration"}}

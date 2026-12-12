@@ -106,6 +106,8 @@ module ConstantMetadata
   end
 end
 
-abort "usage: constant_metadata.rb [--emit]" unless [[], ["--emit"]].include?(ARGV)
-proof = ConstantMetadata.run
-puts ARGV.empty? ? "Checked four constant edits and a resolved type transfer. Rejected eight metadata or type mutations." : proof
+if $PROGRAM_NAME == __FILE__
+  abort "usage: constant_metadata.rb [--emit]" unless [[], ["--emit"]].include?(ARGV)
+  proof = ConstantMetadata.run
+  puts ARGV.empty? ? "Checked four constant edits and a resolved type transfer. Rejected eight metadata or type mutations." : proof
+end

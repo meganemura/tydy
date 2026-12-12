@@ -36,6 +36,7 @@ bundle exec ruby verification/rename/signature_bytes.rb
 bundle exec ruby verification/rename/reader_metadata.rb
 bundle exec ruby verification/rename/constant_metadata.rb
 bundle exec ruby verification/rename/delete_class.rb
+bundle exec ruby verification/rename/constant_header.rb
 bundle exec ruby verification/rename/dispatch.rb
 bundle exec ruby verification/rename/local_dispatch.rb
 bundle exec ruby verification/rename/hierarchies.rb
@@ -1018,6 +1019,36 @@ the character conversion twice.
 lake build DeleteClass
 bundle exec ruby delete_class.rb --emit > /tmp/TydyDelete.lean
 lake env lean -DwarningAsError=true /tmp/TydyDelete.lean
+```
+
+## Finding the end of an RBS header
+
+In `class Tea %a{ticket}` the annotation belongs to the following
+member. Inserting a constant directly after that line transfers the
+annotation to the constant. Both signatures parse. A different
+mistake arises with `class Tea < Array[` followed by the type
+argument on the next line. Inserting after the name can break the
+superclass type itself.
+
+[constant_header.rb](constant_header.rb) runs `extract-constant`
+and `move-constant`. It checks four successful files with multiline
+type parameters, a superclass, a module self type or an ordinary
+header comment. Two more cases put an annotation on the header
+line. Both commands refuse and leave the files unchanged. The
+experiment separately constructs the misplaced insertions and
+reads the resulting metadata with RBS.
+
+The generated examples apply [ReaderMetadata.lean](ReaderMetadata.lean)
+for a fresh constant and [ConstantMetadata.lean](ConstantMetadata.lean)
+for a move. Both check the ordered tags on existing members. The
+experiment trusts the RBS parser for the header boundary and the
+attachment of annotations. It checks complete files for these
+layouts and makes no general claim about grammar coverage.
+
+```sh
+lake build ConstantMetadata
+bundle exec ruby constant_header.rb --emit > /tmp/TydyHeader.lean
+lake env lean -DwarningAsError=true /tmp/TydyHeader.lean
 ```
 
 ## JSON Lines

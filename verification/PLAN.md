@@ -10,23 +10,23 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The class removal check](rename/DeleteClass.lean)
-now covers repeated openings, annotation ownership and the bytes
-that survive two overlapping deletions.
+**What changed.** [The header experiment](rename/constant_header.rb)
+now checks the metadata on both sides of a constant insertion.
+Preserving the declaration text alone can miss changes in type
+lookup.
 
-**Next action.** Find a safe place for a new RBS constant in
-`extract-constant` and `move-constant`. Account for type parameters,
-superclasses and module self types when finding the header end.
+**Next action.** Check `delete-class` against imports in surviving
+RBS files. When a method says `Gone?`, a wildcard can bind it to
+`::Lib::Gone?` while deleting that class silently changes the
+result to `::Gone?`.
 
-**Exit test.** Measure RBS metadata before and after each insertion.
-An annotation beside the class header must stay on its original
-member. Exercise multiline headers and multibyte text. Preserve
-the moved constant's own ordered metadata and refuse cases with
-no safe insertion point.
+**Exit test.** Compare the resolved method types in both environments.
+Test an explicit alias, a wildcard, overlapping imports in both
+orders and an absolute reference. Check the real CLI and require
+unmodified files on refusal. Preserve unaffected bindings.
 
-**Then decide.** Check whether deleting a class selected through
-`use Lib::*` can silently retarget a surviving method's return type.
-Resolve the RBS names before and after the edit.
+**Then decide.** Apply the same resolved-name comparison to literal
+extraction where a nested constant shadows the literal's core type.
 
 ## Route to stronger guarantees
 

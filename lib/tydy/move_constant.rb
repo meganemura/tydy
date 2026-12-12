@@ -259,15 +259,7 @@ module Tydy
       decl = entry.each_decl.find { own?(_1.location&.buffer&.name.to_s) }
       location = decl&.location #: untyped
       return refuse("", 0, "#{@to} is declared by a library, which tydy does not change") unless location
-      path = relative(location.buffer.name.to_s)
-      text = @source.text(path)
-      name_loc = location[:name] or return refuse(path, location.start_line, "the declaration of #{@to} has no name in its text")
-      name_end = @source.offset(path, name_loc.end_line, name_loc.end_column)
-      stop = text.index("\n", name_end) or return refuse(path, location.start_line, "the declaration of #{@to} has no body")
-      line_start = @source.offset(path, location.start_line, 0)
-      start = @source.offset(path, location.start_line, location.start_column)
-      indent = text.byteslice(line_start, start - line_start).to_s[/\A[ \t]*/].to_s + "  "
-      @edits << Rename::Edit.new(path: path, from: stop + 1, to: stop + 1, text: "#{indent}#{metadata}#{name}: #{type}\n", why: "signature")
+      insert_signature(@to, decl, location, "#{metadata}#{name}: #{type}")
     end
   end
 end
