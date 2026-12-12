@@ -23,12 +23,12 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 | Rename a parameter, and a keyword's label at calls | all | `param` | checked |
 | Write the inferred return type | TS (infer function return type), rust-analyzer | `annotate` | checked |
 | Reorder parameters | IntelliJ, ReSharper, Rope (change signature) | `reorder` | checked |
+| Add a parameter with a default | IntelliJ, Rope (change signature) | `add` (a keyword) | checked |
 
 ## Planned, in order
 
 | Refactoring | Found in | Ruby with RBS |
 | --- | --- | --- |
-| Add a parameter with a default | IntelliJ, Rope | a new optional or keyword parameter; calls stay |
 | Pull up and push down a method | IntelliJ, ReSharper | through the RBS hierarchy |
 | Inline and extract a local variable | all | Prism only; the checker confirms the types stay |
 | Rename a constant or a class | all | needs the constant references in the calls JSON |

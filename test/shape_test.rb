@@ -111,6 +111,32 @@ class ShapeTest < Minitest::Test
     assert_equal ["unit is not an order of amount,unit"], kind(lines, "blocker").map { _1["reason"] }
   end
 
+  def test_adds_a_keyword_with_a_default_and_leaves_every_call
+    status, lines, = tydy("add", "Tally#weigh", "rounded", "false", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file("lib/shop.rb"), "def weigh(amount, unit, rounded: false)"
+    assert_includes file("lib/shop.rb"), "weigh(@cart.sum, \"kg\")"
+    assert_includes file("sig/shop.rbs"), "  def weigh: (::Integer amount, ::String unit, ?rounded: bool) -> ::String"
+    assert_equal "tydy add Tally#weigh rounded false", kind(lines, "result").first["command"]
+  end
+
+  def test_refuses_a_default_it_cannot_type_without_a_type
+    status, lines, = tydy("add", "Tally#weigh", "scale", "Shelf.new")
+
+    assert_equal 1, status
+    assert_equal ["the default Shelf.new is not a literal tydy can type"], kind(lines, "blocker").map { _1["reason"] }
+  end
+
+  def test_takes_the_type_of_the_default_from_type
+    status, lines, = tydy("add", "Tally#weigh", "note", "\"\"", "--type", "String?", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file("lib/shop.rb"), "def weigh(amount, unit, note: \"\")"
+    assert_includes file("sig/shop.rbs"), "?note: String?) -> ::String"
+    assert_equal 'tydy add Tally#weigh note \"\" --type String?', kind(lines, "result").first["command"]
+  end
+
   def test_writes_the_return_type_steep_infers_where_the_signature_says_untyped
     status, lines, = tydy("annotate", "Tally#heavy?", "--write")
 

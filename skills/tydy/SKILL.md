@@ -22,6 +22,7 @@ Your job is to choose the step, read what blocks it, fix the types, and run it a
 | A positional argument a reader cannot tell apart (`record!(score, person)`) | `tydy keyword METHOD PARAM` |
 | A parameter name that says how, not what (`h`, `opts`) | `tydy param METHOD OLD NEW` |
 | Arguments in an order a reader trips on (`weigh("kg", amount)` next to `price(amount, "yen")`) | `tydy reorder METHOD A,B,...` |
+| A method that must take something new, before any caller passes it | `tydy add METHOD NAME DEFAULT [--type TYPE]` |
 | A signature that returns `untyped` where the code knows the type | `tydy annotate METHOD` |
 
 A method in the wrong class is the common case. When its body reads another object's facts and nothing of its own, move it to that object. When it reads both, extract the part that reads the other object first, then move that.

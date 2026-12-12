@@ -1,0 +1,47 @@
+# Generated from lib/tydy/add.rb with RBS::Inline
+
+module Tydy
+  # A keyword parameter with a default added to a method, in the def and
+  # the signature. Every call stays as it is and gets the default, so it is
+  # the first step of a change that passes something new. A keyword, not an
+  # optional positional, because a call's positions keep their meaning.
+  # A call that passes a hash without braces to a method that took no
+  # keywords refuses it: Ruby would read that hash as the keywords.
+  class Add < Param
+    LITERALS: Hash[Class, String]
+
+    @default: String
+
+    @type: String?
+
+    @added: RBS::Types::t?
+
+    # @rbs rename: Rename
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs name: String
+    # @rbs default: String
+    # @rbs type: String?
+    def initialize: (Rename rename, Source source, Hierarchy hierarchy, name: String, default: String, ?type: String?) -> void
+
+    private
+
+    def plan: () -> void
+
+    # The type the signature gets: the one given, or the class of a literal.
+    # @rbs line: Integer
+    def added_type: (Integer line) -> RBS::Types::t?
+
+    # Before a double splat or a block parameter, which Ruby wants last.
+    # @rbs definition: Prism::DefNode
+    # @rbs params: Prism::ParametersNode?
+    def insert: (Prism::DefNode definition, Prism::ParametersNode? params) -> void
+
+    # @rbs found: Rename::Edit
+    # @rbs took_keywords: bool
+    def check_call: (Rename::Edit found, bool took_keywords) -> void
+
+    # @rbs fn: RBS::Types::Function
+    def with_keyword: (RBS::Types::Function fn) -> RBS::Types::Function?
+  end
+end

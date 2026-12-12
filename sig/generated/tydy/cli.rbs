@@ -66,6 +66,12 @@ module Tydy
     # @rbs options: Hash[Symbol, untyped]
     def annotate: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
 
+    # An argument a shell would split or expand, such as a default of
+    # `"box"`, is quoted, so the command replays as printed. A method name
+    # is left as written.
+    # @rbs word: String
+    def quoted: (String word) -> String
+
     # No call of the method is lost or added, no call lost its type, and
     # every diagnostic stays.
     # @rbs before: Calls

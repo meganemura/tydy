@@ -27,6 +27,7 @@ module Tydy
         tydy keyword METHOD PARAM [options] turn the last positional parameter into a keyword
         tydy param METHOD OLD NEW [options] rename a parameter; a keyword is renamed at every call too
         tydy reorder METHOD A,B,... [options] put the required positional parameters in a new order
+        tydy add METHOD NAME DEFAULT [--type TYPE] [options] add a keyword parameter with a default; calls stay
         tydy annotate METHOD [options]      write the return type Steep infers where the signature says untyped
 
       METHOD is Owner#name or Owner.name, as RBS names it (Room#score, Room.find).
@@ -63,6 +64,7 @@ module Tydy
       when "delete" then change(args, options, "delete", []) { |r, s, h, _| Delete.new(r, s, h) }
       when "private" then change(args, options, "private", []) { |r, s, h, _| Privatize.new(r, s, h) }
       when "drop" then change(args, options, "drop", %w[PARAM]) { |r, s, h, a| Drop.new(r, s, h, param: a.fetch(0)) }
+      when "add" then change(args, options, "add", %w[NAME DEFAULT]) { |r, s, h, a| Add.new(r, s, h, name: a.fetch(0), default: a.fetch(1), type: options[:type]) }
       when "reorder" then change(args, options, "reorder", %w[ORDER]) { |r, s, h, a| Reorder.new(r, s, h, order: a.fetch(0).split(",")) }
       when "keyword" then change(args, options, "keyword", %w[PARAM]) { |r, s, h, a| Keyword.new(r, s, h, param: a.fetch(0)) }
       when "param" then change(args, options, "param", %w[OLD NEW]) { |r, s, h, a| Param.new(r, s, h, from: a.fetch(0), to: a.fetch(1)) }
@@ -95,6 +97,7 @@ end
         o.on("--write") { options[:write] = true }
         o.on("--members") { options[:members] = true }
         o.on("--as NAME") { options[:as] = _1 }
+        o.on("--type TYPE") { options[:type] = _1 }
       end
     end
 
@@ -236,7 +239,7 @@ end
       after_calls = calls ? SteepCalls.new(root).calls : Calls.check(root, command: options[:checker])
       differences = unchanged(before_calls, after_calls, target)
       if differences.empty?
-        line(result: result.merge(verdict: "written", proof: "checked", command: ["tydy", command, *args].join(" ")))
+        line(result: result.merge(verdict: "written", proof: "checked", command: (["tydy", command, *args] + (options[:type] ? ["--type", options[:type].to_s] : [])).map { quoted(_1) }.join(" ")))
         0
       else
         before.each { |file, text| File.binwrite(File.join(root, file), text) }
@@ -254,6 +257,14 @@ end
       raise ArgumentError, "annotate takes METHOD" unless args.size == 1
       steep = SteepCalls.new(options[:root].to_s)
       change(args, options, "annotate", [], steep.calls) { |r, s, h, _| Annotate.new(r, s, h, types: steep) }
+    end
+
+    # An argument a shell would split or expand, such as a default of
+    # `"box"`, is quoted, so the command replays as printed. A method name
+    # is left as written.
+    # @rbs word: String
+    def quoted(word) #: String
+      word.match?(/[\s"'$`;|&()<>\\]/) ? Shellwords.escape(word) : word
     end
 
     # No call of the method is lost or added, no call lost its type, and

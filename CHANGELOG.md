@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `tydy add METHOD NAME DEFAULT [--type TYPE]` adds a keyword parameter with a default to the def and the signature, and leaves every call as it is. It is checked like a move.
+- The `command` a write prints quotes an argument a shell would split or expand.
 - `tydy reorder METHOD A,B,...` puts the required positional parameters in a new order, at the def, every call, and the signature. A call whose arguments might see each other's effects refuses it. It is checked like a move.
 - `tydy param METHOD OLD NEW` renames a parameter in the def, the body, the `# @rbs` comments, and the signature, and a keyword's label at every call. It is checked like a move.
 - `tydy annotate METHOD` writes the return type Steep infers where the signature returns `untyped`, in the RBS and in an rbs-inline `#:` comment. It is checked like a move.
