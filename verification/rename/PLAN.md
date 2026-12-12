@@ -1288,3 +1288,21 @@ allowed the write. The absolute spelling and the same relative
 name outside `Lib` continued to refer to `::Object`. Next compare
 the declaration selected by the written name and its normalized
 target, retaining those two unaffected cases.
+
+### Follow-up on inline annotation ranges
+
+A checked class rename changed `"open #: Old"` and heredoc text
+that looked like inline annotations. Even an edit confined to
+a real comment could change `"label Old" | Old` to
+`"label New" | New` in regenerated RBS. The planner now reads
+Prism comment spans and limits rename candidates to RBS name
+tokens. A replay checks the emitted ranges and two observed Ruby
+strings, and the regression regenerates the signature containing
+the quoted string and symbol. The checker for byte containment
+can be reused when additional inline annotation forms are parsed.
+
+A record label can still look like a class name to the lexer.
+In `@rbs return: ({ Old: Integer } | Old)?`, renaming the class
+to `New` also rewrote the `Old:` key in regenerated RBS. Use
+parsed type-name locations to preserve record keys and other
+annotation roles that share the same token kind.

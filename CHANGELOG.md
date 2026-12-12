@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `class` and `delete-class` scan parsed inline comments for type-name references. Renaming preserves Ruby strings, heredocs and RBS literal types that contain text matching a class name.
 - `class` and `delete-class` check the namespace of qualified RBS class and module aliases, constants, type aliases and interfaces. Renaming an owner updates the declaration even if its target stays the same.
 - `class` and `delete-class` follow RBS type parameter bounds and defaults even without imports. They also check module self types and their arguments inside the module’s scope.
 - `tydy class` preserves RBS type references when a wildcard loses the old name or starts shadowing an existing alias with the new name. Update explicit imports of the renamed class first.

@@ -1201,6 +1201,24 @@ bundle exec ruby declaration_owner.rb --emit > /tmp/TydyDeclarationOwner.lean
 lake env lean -DwarningAsError=true /tmp/TydyDeclarationOwner.lean
 ```
 
+## Editing inline annotations
+
+[inline_comment.rb](inline_comment.rb) renames `Old` in an
+rbs-inline file. The fixture contains two Ruby methods that return
+annotation-like text, a comment with a multibyte prefix and an RBS
+union containing a string literal, a symbol literal and a class
+name. CRuby returns the same string bytes after the rename. The
+Ruby regression regenerates the RBS and checks the resolved types.
+
+[InlineComment.lean](InlineComment.lean) checks that each candidate
+edit lies wholly within an allowed range. Given comment ranges
+that are disjoint from a protected literal, every accepted
+comment edit is also disjoint from that literal. The replay checks
+the three edits against their annotation and name ranges, and
+rejects candidate edits inside the Ruby and RBS strings.
+Prism supplies the Ruby spans. The RBS lexer supplies the name
+tokens used by the planner.
+
 ## JSON Lines
 
 From this directory run `.lake/build/bin/rename-check`. Send one object per

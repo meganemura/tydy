@@ -142,6 +142,11 @@ module Tydy
     # nesting of that class, the way the RBS resolves it.
     def comments: () -> void
 
+    # Binary lexer input keeps the end of each uppercase token in bytes.
+    # Literal types and comments have their own token kinds.
+    # @rbs annotation: String
+    def inline_name_ends: (String annotation) -> Array[Integer]
+
     # @rbs path: String
     # @rbs text: String
     # @rbs stop: Integer

@@ -361,20 +361,32 @@ module Tydy
       resolver = RBS::Resolver::TypeNameResolver.build(@env)
       @read.each do |path|
         text = @source.text(path)
-        next unless text.include?("rbs_inline: enabled")
-        offset = 0
-        text.each_line do |line|
-          if line.match?(/\A\s*#\s*(:|@rbs|\[)/) || line.match?(/#:\s/)
-            start = line.index("#").to_i
-            line.to_enum(:scan, /(?<![\w:])(?:::)?(?:[A-Z]\w*::)*#{Regexp.escape(name)}\b/).each do
-              match = Regexp.last_match or next
-              next if match.begin(0).to_i < start
-              stop = offset + line[0, match.end(0).to_i].to_s.bytesize
-              comment(path, text, stop, match[0].to_s, resolver)
-            end
+        entries = @source.tree(path).comments.grep(Prism::InlineComment)
+        next unless entries.any? { _1.location.slice.chomp == "# rbs_inline: enabled" }
+        entries.each do |entry|
+          location = entry.location
+          annotation = location.slice
+          marker = entry.trailing? ? /\A#:\s/ : /\A#\s*(?:[:\[]|@rbs\b)/
+          next unless annotation.match?(marker)
+          type_name_ends = inline_name_ends(annotation)
+          annotation.to_enum(:scan, /(?<![\w:])(?:::)?(?:[A-Z]\w*::)*#{Regexp.escape(name)}\b/).each do
+            match = Regexp.last_match or next
+            stop = annotation[0, match.end(0).to_i].to_s.bytesize
+            next unless type_name_ends.include?(stop)
+            comment(path, text, location.start_offset + stop, match[0].to_s, resolver)
           end
-          offset += line.bytesize
         end
+      end
+    end
+
+    # Binary lexer input keeps the end of each uppercase token in bytes.
+    # Literal types and comments have their own token kinds.
+    # @rbs annotation: String
+    def inline_name_ends(annotation) #: Array[Integer]
+      offset = annotation[/\A#\s*:/]&.bytesize || 1
+      payload = annotation.byteslice(offset..).to_s.b
+      RBS::Parser.lex(payload).value.filter_map do |token|
+        offset + token.location.end_pos if token.type == :tUIDENT
       end
     end
 
