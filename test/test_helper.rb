@@ -10,7 +10,7 @@ require "tydy"
 module FixtureProject
   FIXTURES = File.expand_path("fixtures", __dir__)
 
-  # Runs the command on a copy of a fixture, with Steep in this process, and
+  # Runs the command on a copy of a fixture, with Steep or the checker CI selects, and
   # gives the exit status, the JSON lines, and the copy.
   def tydy(*args, fixture: "shop")
     @copy ||= begin
@@ -20,7 +20,7 @@ module FixtureProject
     end
     out = StringIO.new
     err = StringIO.new
-    status = Tydy::CLI.new(out, err).run([*args, "--root", @copy, "--checker", "steep"])
+    status = Tydy::CLI.new(out, err).run([*args, "--root", @copy, "--checker", ENV.fetch("TYDY_TEST_CHECKER", "steep")])
     [status, out.string.lines.map { JSON.parse(_1) }, err.string]
   end
 

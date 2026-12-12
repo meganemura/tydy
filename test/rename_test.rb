@@ -49,6 +49,19 @@ class RenameTest < Minitest::Test
     assert_equal ["::Cart#lines already exists", "send(:sum) names the method by a literal"], kind(lines, "blocker").map { _1["reason"] }
   end
 
+  def test_only_an_undeclared_instance_variable_needs_a_declaration
+    tydy()
+    File.write(File.join(@copy, "lib/shop.rb"), original("lib/shop.rb").sub("thing.label", "[@missing.label, @known.label]"))
+    File.write(File.join(@copy, "sig/shop.rbs"), original("sig/shop.rbs").sub("class Report\n", "class Report\n  @known: untyped\n"))
+
+    status, lines, = tydy("refs", "Line#label", "--members")
+    assert_equal 1, status
+    assert_equal [
+      "the type is lost at ivar at line 56 in ::Report#loose: declare the instance variable in the class's RBS",
+      "the type is lost at ivar at line 56 in ::Report#loose"
+    ], kind(lines, "blocker").map { _1["fix"] }
+  end
+
   def test_refuses_a_name_a_template_spells
     status, lines, = tydy("rename", "Cart#box_total", "boxed")
 
@@ -81,6 +94,16 @@ class RenameTest < Minitest::Test
     assert_equal 0, status
     assert_equal true, kind(lines, "result").first["complete"]
     assert_equal 5, kind(lines, "reference").size
+  end
+
+  def test_refs_keeps_the_target_first_and_orders_overrides_independently_of_load_order
+    tydy()
+    File.write(File.join(@copy, "lib/shop.rb"), "\nclass Bundle < Item\n  def total = 1\nend\n", mode: "a")
+    File.write(File.join(@copy, "sig/shop.rbs"), "\nclass Bundle < Item\n  def total: () -> Integer\nend\n", mode: "a")
+    status, lines, = tydy("refs", "Item#total")
+
+    assert_equal 0, status
+    assert_equal ["::Item#total", "::Bundle#total", "::Gift#total"], lines.last.dig("result", "family")
   end
 
   def test_a_usage_error_exits_two

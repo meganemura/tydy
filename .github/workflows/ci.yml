@@ -77,3 +77,10 @@ jobs:
           SCARP_GEM_PATH="$(bundle exec ruby -e 'print Gem.path.join(File::PATH_SEPARATOR)')"
           export SCARP_RBS_DIR SCARP_GEM_PATH
           scarp check
+          # Exercise refs, writes and rollbacks with the same binary. Bundler
+          # hides the scarp gem from the Ruby process that runs these tests.
+          TYDY_TEST_CHECKER="$(ruby -rscarp -e 'print Scarp.executable')"
+          export TYDY_TEST_CHECKER
+          bundle exec bin/test test/rename_test.rb test/require_keyword_test.rb \
+            test/data_keywords_test.rb test/definition_test.rb \
+            test/signature_diagnostics_test.rb test/controller_test.rb

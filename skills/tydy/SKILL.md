@@ -18,7 +18,7 @@ tydy refs 'Item#total'
 tydy rename 'Item#total' price_total
 ```
 
-The plan ends with this result.
+The plan ends with this result. The requested method comes first in `family`, followed by the other declarations in owner name order.
 
 ```json
 {"result":{"method":"::Item#total","to":"price_total","family":["::Item#total","::Gift#total"],"edits":5,"elsewhere":1,"blockers":0,"assumptions":0,"verdict":"renamable"}}
@@ -124,7 +124,13 @@ Start with the row that matches the goal. Open just that group's guide for prere
 | Calls change after extraction | Keep type guards, assignments used later and side effects in the caller. Try a smaller range. |
 | A new RBS diagnostic appears | Follow the signature path and line in `reason`. Check interface requirements, module self types and generated declarations. |
 
-If the evidence still cannot establish a safe change, report the unresolved site and its consequence. Do not apply the proposed edits piecemeal.
+For example, in a copy of the shop fixture where `Report#loose` reads `@missing.label` instead of `thing.label`, `tydy refs 'Line#label' --members --checker steep` reports this blocker.
+
+```json
+{"blocker":{"path":"lib/shop.rb","line":56,"reason":"the receiver is untyped, so the call may reach ::Line#label","fix":"the type is lost at ivar at line 56 in ::Report#loose: declare the instance variable in the class's RBS"}}
+```
+
+Check the values assigned to the variable before declaring its type. If the evidence still cannot establish a safe change, report the unresolved site and its consequence. Do not apply the proposed edits piecemeal.
 
 ## Verify and record one step
 

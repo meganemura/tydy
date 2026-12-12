@@ -55,7 +55,9 @@ module Tydy
         break if grown.size == owners.size
         owners = grown
       end
-      owners.map { target.in(_1) }
+      # The two checkers can load library declarations in different orders.
+      # Keep the requested owner first and make the rest of the report stable.
+      [target.owner, *owners.drop(1).sort].map { target.in(_1) }
     end
 
     # Kernel declarations the target hides. Kernel's instance methods are

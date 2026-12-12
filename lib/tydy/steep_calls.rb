@@ -230,7 +230,13 @@ module Tydy
           nil
         end
         break unless type == "untyped"
-        links << { "node" => current.type.to_s, "start" => start_of(current), "type" => type }
+        link = { "node" => current.type.to_s, "start" => start_of(current), "type" => type } #: Hash[String, untyped]
+        # Steep falls back to untyped only for an undeclared ivar read.
+        # A read of an explicitly untyped ivar has no such diagnostic.
+        if current.type == :ivar
+          link["in_type_env"] = typing.errors.none? { _1.diagnostic_code == "Ruby::FallbackAny" && _1.node.equal?(current) }
+        end
+        links << link
         current = %i[send csend].include?(current.type) ? current.children[0] : nil
       end
       if (last = links.last)

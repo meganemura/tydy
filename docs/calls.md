@@ -22,6 +22,6 @@ Another checker that prints these fields can stand in for both.
 | `calls[].method_name`, `start` | Where the call is. The column counts characters. |
 | `calls[].kind` | `typed` calls are sorted by `method_decls`. Any other kind on a call with the name blocks. |
 | `calls[].method_decls` | The declarations the call reached, as RBS names them (`::Item#total`, `::Room.find`). |
-| `calls[].receiver_chain` | For an `untyped` receiver: the links of the receiver, the last with `context` (`class_name`, `method_name`). It becomes the fix a blocker suggests. |
+| `calls[].receiver_chain` | For an `untyped` receiver: the links of the receiver, the last with `context` (`class_name`, `method_name`). On an instance variable, `in_type_env: false` tells the blocker to suggest declaring the variable. |
 | `calls[].receiver_type`, `return_type`, `diagnostics` | Compared before and after a write. |
 | `targets[].signature_files`, `libraries` | The RBS the hierarchy is built from. |

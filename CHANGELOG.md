@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Method families list the requested owner first, followed by the other owners in name order, so the report is stable across checkers.
+- With `--checker steep`, a blocker now suggests declaring an instance variable in RBS when the receiver lost its type at an undeclared read, as it does with Scarp.
 - The gem ships an RBS manifest so `rbs -r tydy validate` can resolve the RBS, Logger and Prism types without the checkout.
 - The tydy skill now groups commands by task and links to six guides with examples of successful writes, refusals and rollbacks. Copy the whole skill directory when updating.
 - The Steep checker now validates RBS files too. A new signature diagnostic restores the files even when every Ruby file still has a typing.
