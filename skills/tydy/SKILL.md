@@ -38,6 +38,12 @@ Running `tydy rename 'Item#total' price_total --checker steep` reports this bloc
 {"blocker":{"path":"","line":0,"reason":"::SaleItem#price_total already exists","fix":"choose another name"}}
 ```
 
+If Ruby and RBS both declare an empty `SaleItem < Item` and only `extension.rb` reopens `SaleItem` to define `price_total` on line 2, the same command reports the Ruby definition. Keep the extension in the review even if the Steepfile skips it.
+
+```json
+{"blocker":{"path":"extension.rb","line":2,"reason":"::SaleItem#price_total already exists in Ruby","fix":"choose another name"}}
+```
+
 If `Sticker#text` returns `__method__.to_s`, running `tydy rename 'Sticker#text' caption --checker steep` reports the following.
 Check whether callers need the original name before editing by hand. The same applies to `__callee__`.
 

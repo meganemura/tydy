@@ -46,8 +46,8 @@ method then redirects the call on the subclass, even though the declared
 receiver type stays the same. The script compares the actual owner and result
 in CRuby with the Lean verdict for each concrete receiver.
 
-The gem ships none of this verification code. See [PLAN.md](PLAN.md) for
-the observations that motivated these cases.
+The gem ships none of this verification code. See the [Lean adoption plan](../PLAN.md)
+and the [experimental results](PLAN.md) for the decisions behind these cases.
 
 ## What Lean proves
 

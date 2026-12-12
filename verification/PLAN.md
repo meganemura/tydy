@@ -10,21 +10,29 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** The new validator rejects the loss of an unrelated method
-even when the observed call still reaches its original owner. But a conflicting
-definition omitted from both RBS and the checked Ruby files changed a shop bill
-from 100 to 0 after a successful rename. Checking the supplied path cannot
-guarantee that the inputs include every definition.
+**Why the order changed.** The edit validator caught a changed table that
+left an observed call untouched. A real rewrite could still miss an occupied
+name in a Ruby file outside the Steepfile. The planner now checks direct
+definitions there for known receivers. This leaves a more fundamental
+question than adding modules. How does the validator know it has every
+receiver path? See the [rename experiments](rename/PLAN.md).
 
-**Do next.** Check for literal destination definitions in project Ruby files
-outside the type check, including descendants. Keep the unrelated-owner and
-opposite-kind cases available. Defer modules and new refactorings.
+**Next action.** Check coverage for a closed, single-inheritance fixture.
+Enumerate possible receivers independently of the submitted paths. Start
+with an inventory from the original Ruby classes and literal call sites.
+Compare it with RBS and the evidence supplied to the validator. Treat an
+unknown subclass as insufficient evidence.
 
-**Exit test.** Reproduce the change with a reopened class, require a refusal
-before writing and byte-identical project files. Recheck the original positive
-examples. If this works, prioritize missing receiver paths and the evidence
-needed to identify them. If legitimate renames are refused, refine the
-receiver test before increasing coverage.
+**Exit test.** Introduce a Ruby-only subclass, omit a path, and duplicate a
+different path to keep counts equal. Each missing receiver must prevent a
+certificate. Prove in Lean that every member of the supplied inventory has
+a validated path and inherits the declaration-origin guarantee. State the
+remaining assumption that the inventory itself is complete.
+
+**Then decide.** If a path can still be omitted, improve extraction before
+adding language features. If coverage holds, test a small return-value
+semantics on the same fixtures. Keep mixins and additional refactorings
+behind that decision.
 
 ## Route to stronger guarantees
 

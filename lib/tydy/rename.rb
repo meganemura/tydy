@@ -13,6 +13,7 @@ module Tydy
     # @rbs @strict: bool
     # @rbs @members: bool
     # @rbs @owners: Array[String]
+    # @rbs @receivers: Array[String]
     # @rbs @member_symbols: Hash[String, Array[Integer]]
     # @rbs @singleton_defs: Array[String]
     # @rbs @member: bool
@@ -59,6 +60,7 @@ module Tydy
       @strict = strict
       @family = hierarchy.family(target)
       @owners = @family.map { _1.delete_suffix(target.separator + target.name) }
+      @receivers = @owners | @owners.flat_map { @hierarchy.below(_1) }.sort
       @edits = []
       @blockers = []
       @assumptions = []
@@ -196,8 +198,7 @@ module Tydy
       # A call typed as the parent can run on a child that inherits the
       # old name but already answers the new one. Checking the same call
       # after the edit still sees only the parent.
-      receivers = @owners | @owners.flat_map { @hierarchy.below(_1) }.sort
-      receivers.each do |owner|
+      @receivers.each do |owner|
         next unless @hierarchy.answers?(owner, target.kind, new_name)
         next unless @owners.include?(owner) || @hierarchy.answers?(owner, target.kind, target.name)
         refuse("", 0, "#{target.in(owner).delete_suffix(target.name)}#{new_name} already exists", "choose another name")
@@ -382,13 +383,19 @@ module Tydy
         if n.name.to_s == "method_missing" && (v.singleton || n.receiver) && target.kind == :instance && @owners.any? { @hierarchy.under?(_1, v.owner) }
           refuse(path, line, "#{v.owner}.method_missing may pass a class-level call of #{target.name} to the instance method", "rename by hand, with the class-level calls")
         end
+        # Reopening a class outside the Steepfile can introduce a method
+        # that neither the RBS nor the before/after diagnostics mention.
+        kind = (v.singleton || n.receiver) ? :singleton : :instance
+        if n.name.to_s == new_name && kind == target.kind && @receivers.include?(v.owner) &&
+            (n.receiver.nil? || n.receiver.is_a?(Prism::SelfNode)) && !@hierarchy.answers?(v.owner, target.kind, new_name)
+          refuse(path, line, "#{v.owner}#{target.separator}#{new_name} already exists in Ruby", "choose another name")
+        end
         return unless n.name.to_s == target.name
         # Ruby defines a def in a block on whatever class the block runs in
         # (`included do`, `Module.new do`), which the nesting does not say.
         if @owners.include?(v.owner) && v.scopes.any? { _1.is_a?(Prism::BlockNode) || _1.is_a?(Prism::LambdaNode) }
           return refuse(path, line, "def #{n.name} is inside a block, which may define it on another class or module", "move the def out of the block, or change it by hand")
         end
-        kind = (v.singleton || n.receiver) ? :singleton : :instance
         @singleton_defs << v.owner if kind == :singleton
         both = ["#{v.owner}##{n.name}", "#{v.owner}.#{n.name}"]
         # `def self?.x` in the RBS makes the two one family; two separate

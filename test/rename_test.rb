@@ -128,6 +128,33 @@ class RenameTest < Minitest::Test
     assert_equal rbs, file("sig/shop.rbs")
   end
 
+  def test_a_reopened_descendant_can_intercept_the_new_name_outside_the_steepfile
+    tydy()
+    ruby = original("lib/shop.rb") + "class SaleItem < Item\nend\n"
+    rbs = original("sig/shop.rbs") + "class SaleItem < Item\nend\n"
+    extension = "class SaleItem\n  def price_total = 0\nend\n"
+    files = { "lib/shop.rb" => ruby, "sig/shop.rbs" => rbs, "extension.rb" => extension }
+    files.each { |path, text| File.write(File.join(@copy, path), text) }
+
+    status, lines, = tydy("rename", "Item#total", "price_total", "--write")
+    assert_equal 1, status, lines.inspect
+    assert_equal "refused", lines.last.dig("result", "verdict")
+    assert_equal [{ "path" => "extension.rb", "line" => 2, "reason" => "::SaleItem#price_total already exists in Ruby",
+                    "fix" => "choose another name" }], kind(lines, "blocker")
+    files.each { |path, text| assert_equal text, file(path) }
+  end
+
+  def test_a_different_receiver_or_method_kind_does_not_intercept_the_new_name
+    tydy()
+    extension = "class Item\n  def self.price_total = 0\nend\nclass Box\n  def price_total = 0\nend\n"
+    File.write(File.join(@copy, "extension.rb"), extension)
+
+    status, lines, = tydy("rename", "Item#total", "price_total", "--write")
+    assert_equal 0, status, lines.inspect
+    assert_equal "written", lines.last.dig("result", "verdict")
+    assert_equal extension, file("extension.rb")
+  end
+
   def test_refuses_a_method_that_observes_its_own_name_even_inside_a_block
     tydy()
     %w[__method__ __callee__].each do |read|

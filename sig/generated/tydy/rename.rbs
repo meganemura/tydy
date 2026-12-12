@@ -19,6 +19,8 @@ module Tydy
 
     @member_symbols: Hash[String, Array[Integer]]
 
+    @receivers: Array[String]
+
     @owners: Array[String]
 
     @members: bool

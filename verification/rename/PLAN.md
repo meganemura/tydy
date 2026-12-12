@@ -67,3 +67,16 @@ to a rollback when Steep's undeclared-method diagnostic changed. Moving
 that definition into a separate Ruby file outside the Steepfile hid the
 diagnostic. The same rename then returned proven and changed the bill.
 This makes source coverage the immediate priority.
+
+## Fourth review • 2026-12-12
+
+A direct Ruby definition in a reopened descendant now blocks the plan.
+In the reproducer the original bill of 100 stayed 100. Previously it became
+0. A different class and a singleton method with that name still allowed
+the instance rename. The regression in `test/rename_test.rb` also checks
+that refusal leaves the extension, the main source and the signatures
+unchanged.
+
+The guard uses the descendants known to RBS. A missing class could still
+remove a receiver from consideration. The next experiment therefore moves
+from checking one path to checking coverage of an independent inventory.

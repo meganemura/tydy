@@ -132,6 +132,7 @@ METHOD は RBS の書き方で `Owner#name` か `Owner.name` です。
   ほかのクラスにメソッドを定義する可能性があります。
   `class_methods do` の中の def は、ActiveSupport::Concern と同じく `ClassMethods` モジュールのメソッドとして扱います。
 - ライブラリが宣言している仲間のメソッドや、対象クラスまたは旧名を継承する子孫のクラスが RBS 上ですでに持っている新しい名前。
+- それらのクラスに改名先のメソッドを定義する Ruby の `def`。Steepfile の検査対象外のファイルも調べます。継承関係の判定には RBS を使います。
 - 名前を変更するメソッドの定義内で、`__method__` や `__callee__` を直接読んでいる場合。
 
 クラス本体やその中のブロックで、レシーバーを省略した呼び出しに渡すシンボル（`before_action :require_host`、`rescue_from E, with: :handle`、`included do` の中の `after_update :touch_room`）は、メソッドと一緒に名前を変更します。
