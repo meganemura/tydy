@@ -4,7 +4,8 @@
 module Tydy
   # A method that nothing calls, removed with its signature. The rename plan
   # finds every place the name occurs, so a call, a literal in a dispatch,
-  # or an untyped receiver that might reach it refuses the delete.
+  # an untyped receiver that might reach it, or another literal that
+  # spells the name refuses the delete.
   class Delete < Plan
     # @rbs rename: Rename
     # @rbs source: Source
@@ -25,6 +26,9 @@ module Tydy
     def plan #: void
       return unless alone? && plain_places? && find_def
       calls.each { refuse(_1.path, line_of(_1), "a call reaches #{target}", "remove the call first, or inline the method") }
+      # A literal that spells the name, such as a route's "desk#greet" or a
+      # callback, may still call the method after it is gone.
+      @rename.spelled.each { refuse(_1.path, _1.line, _1.reason, "remove what names the method first") }
       return unless blockers.empty?
       span = def_span or return
       edit(@def_path, span[0], span[1], "", "def")

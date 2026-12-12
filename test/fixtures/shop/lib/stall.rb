@@ -20,7 +20,10 @@ module Bazaar
     def capped = [price, LIMIT].min
 
     def shown = "#{@price} yen"
+
+    def open_stall = "open"
   end
 end
 
 Bazaar::Stall.new(100).gross
+ROUTES = { "/stall" => "bazaar/stall#open_stall" }.freeze

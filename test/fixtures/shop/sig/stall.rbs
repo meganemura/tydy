@@ -16,5 +16,8 @@ module Bazaar
     def capped: () -> Integer
 
     def shown: () -> String
+
+    def open_stall: () -> String
   end
 end
+ROUTES: Hash[String, String]

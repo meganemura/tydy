@@ -29,6 +29,11 @@ module Tydy
     MEMBER_CALLS = %w[new [] with].freeze #: Array[String]
 
     attr_reader :calls #: Calls
+
+    # The assumptions about a literal that spells the method's name: a
+    # rename leaves the literal, but a delete would leave it naming nothing.
+    attr_reader :spelled #: Array[Assumption]
+
     attr_reader :target #: Target
     attr_reader :new_name #: String
     attr_reader :family #: Array[String]
@@ -57,6 +62,7 @@ module Tydy
       @edits = []
       @blockers = []
       @assumptions = []
+      @spelled = []
       @left = 0
       @member_symbols = {} #: Hash[String, Array[Integer]]
       @singleton_defs = [] #: Array[String]
@@ -110,6 +116,14 @@ module Tydy
     # @rbs fix: String?
     def refuse(path, line, reason, fix = nil) #: void
       @blockers << Blocker.new(path: path, line: line, reason: reason, fix: fix)
+    end
+
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs reason: String
+    def assume_literal(path, line, reason) #: void
+      spelled << Assumption.new(path: path, line: line, reason: reason)
+      assume(path, line, reason)
     end
 
     # @rbs path: String
@@ -470,6 +484,11 @@ module Tydy
     # @rbs n: Prism::SymbolNode | Prism::StringNode
     # @rbs checked: bool
     def literal(path, v, n, checked) #: void
+      # Rails routes name an action as "controller#action", and a router
+      # sends that name to the controller's public method.
+      if n.is_a?(Prism::StringNode) && (action = n.unescaped[%r{\A[a-z0-9_/]+#([^#\s]+)\z}, 1]) && names.include?(action)
+        return assume_literal(path, n.location.start_line, "the string #{n.unescaped.inspect} names #{action} as an action, which a router calls by name")
+      end
       return unless names.include?(n.unescaped)
       return if (@member_symbols[path] || []).include?(n.location.start_offset)
       line = n.location.start_line
@@ -478,13 +497,13 @@ module Tydy
       if body && target.kind == :instance && (@owners.include?(body[0]) || @owners.any? { @hierarchy.under?(body[0], _1) })
         loc = n.is_a?(Prism::SymbolNode) ? n.value_loc : n.content_loc
         edit(path, loc, new_bare, "callback") if loc
-        assume(path, line, "#{body[1]}(:#{n.unescaped}) in the body of #{body[0]} names the method, as a callback does; it is renamed with it")
+        assume_literal(path, line, "#{body[1]}(:#{n.unescaped}) in the body of #{body[0]} names the method, as a callback does; it is renamed with it")
       elsif parent
         refuse(path, line, "#{parent}(:#{n.unescaped}) names the method by a literal", "rename by hand, or call the method directly")
       elsif !checked && !private?
         refuse(path, line, "#{n.is_a?(Prism::SymbolNode) ? "the symbol :#{n.unescaped}" : "the string #{n.unescaped.inspect}"} in a file the type checker did not read", "add the file to the Steepfile's check")
       else
-        assume(path, line, "a literal #{n.unescaped.inspect} spells the name")
+        assume_literal(path, line, "a literal #{n.unescaped.inspect} spells the name")
       end
     end
 

@@ -3,7 +3,8 @@
 module Tydy
   # A method that nothing calls, removed with its signature. The rename plan
   # finds every place the name occurs, so a call, a literal in a dispatch,
-  # or an untyped receiver that might reach it refuses the delete.
+  # an untyped receiver that might reach it, or another literal that
+  # spells the name refuses the delete.
   class Delete < Plan
     # @rbs rename: Rename
     # @rbs source: Source

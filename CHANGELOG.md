@@ -5,6 +5,7 @@
 - The Steep checker now validates RBS files too. A new signature diagnostic restores the files even when every Ruby file still has a typing.
 - `pull-up` refuses to expose public methods on sibling Rails controllers. Keep the action where it is and share a private helper.
 - `extract` can move an early return out of a method with a nullable return type. A flag distinguishes returning nil from continuing.
+- A delete refuses a method that a literal spells, such as a route string (`"desk#greet"`) or a callback symbol. Before, it took the literal as an assumption and removed an action a router still called. A plan also takes a string of the form `controller#action` as naming the action.
 - `delete` checks whether RBS still requires an implementation. `encapsulate` verifies the new reader and refuses split bodies checked against a single declaration. Both checks run even when the checker hides missing definitions.
 - `tydy require-keyword METHOD PARAM` makes a keyword required and supplies its literal default at calls that omitted it.
 - `tydy inline-param METHOD PARAM` moves a literal shared by every call into a local variable and removes the required positional parameter.

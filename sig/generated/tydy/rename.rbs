@@ -85,6 +85,10 @@ module Tydy
 
     attr_reader calls: Calls
 
+    # The assumptions about a literal that spells the method's name: a
+    # rename leaves the literal, but a delete would leave it naming nothing.
+    attr_reader spelled: Array[Assumption]
+
     attr_reader target: Target
 
     attr_reader new_name: String
@@ -128,6 +132,11 @@ module Tydy
     # @rbs reason: String
     # @rbs fix: String?
     def refuse: (String path, Integer line, String reason, ?String? fix) -> void
+
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs reason: String
+    def assume_literal: (String path, Integer line, String reason) -> void
 
     # @rbs path: String
     # @rbs line: Integer

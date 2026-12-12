@@ -411,6 +411,13 @@ class ShapeTest < Minitest::Test
     assert_equal ["the name is also a callback, which this change does not carry"], kind(lines, "blocker").map { _1["reason"] }
   end
 
+  def test_refuses_to_delete_an_action_a_route_string_names
+    status, lines, = tydy("delete", "Bazaar::Stall#open_stall")
+
+    assert_equal 1, status
+    assert_equal ["the string \"bazaar/stall#open_stall\" names open_stall as an action, which a router calls by name"], kind(lines, "blocker").map { _1["reason"] }
+  end
+
   def test_deletes_a_method_with_the_diagnostics_in_its_body
     status, lines, = tydy("delete", "Counter#leftover_count", "--write")
 
