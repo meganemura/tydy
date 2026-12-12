@@ -10,25 +10,19 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [Explicit arguments](rename/type_arguments.rb)
-revealed two changes hidden by the same nil return. An old
-annotation could select a different alias. Parenthesizing an
-expanded first argument could hide the second one from Steep.
+**What changed.** The [class type arguments replay](rename/class_type_arguments.rb)
+uses the same checked argument positions as alias expansion. A
+nested argument follows a class rename and a second argument
+keeps its root binding. Deletion refuses the remaining reference.
 
-**Next action.** Apply the same observation to `class` and
-`delete-class`. A surviving `pick() # $ Old` may silently
-switch to a root class when `Lib::Old` disappears.
+**Next action.** Compare alias expansion in handwritten
+signatures with `use` directives. Resolve each reference before
+rewriting it and leave no direct import of the removed alias.
 
-**Exit test.** Observe every explicit argument returned by
-Steep before and after a rename. Require the intended class at
-the same positions and retain the root class where intended.
-Refuse deletion if an argument still names the removed class.
-Check qualified names, nested types and unparsed input.
-
-**Then decide.** Extend alias expansion to handwritten RBS
-with imports. Check a wildcard, overlapping directives and a
-direct import whose target would disappear. Keep signatures
-owned by generators outside the writable scope.
+**Exit test.** Compare independently resolved signatures before
+and after the edit. Cover a wildcard, an explicit import and an
+overlapping alias. Preserve unrelated signatures and refuse edits
+that would leave a dangling import.
 
 ## Route to stronger guarantees
 

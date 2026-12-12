@@ -2379,3 +2379,10 @@ original annotation with the original file's ordered imports and
 writes absolute names in the destination. Lean compares the resolved
 type before the move, after the move, and after regenerating RBS. A
 control with the stale short names resolves to a different type.
+
+[class_type_arguments.rb](class_type_arguments.rb) observes both
+explicit arguments before and after a class rename. It reuses
+the same positional proof and keeps the unrelated root class
+binding. A stale edit changes the first argument from
+`Array[::Lib::Old]` to `Array[::Old]` while the call still returns
+nil. A delete of the local class is also refused.

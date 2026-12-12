@@ -469,7 +469,8 @@ module Tydy
       resolver = RBS::Resolver::TypeNameResolver.build(@env)
       @read.each do |path|
         text = @source.text(path)
-        entries = @source.tree(path).comments.grep(Prism::InlineComment)
+        entries = @source.tree(path).comments.filter_map { |entry| entry if entry.is_a?(Prism::InlineComment) }
+        argument_comments(path, entries, resolver)
         next unless entries.any? { _1.location.slice.chomp == "# rbs_inline: enabled" }
         groups = @source.comment_groups(path)
         use_groups, annotations = groups.partition { TypeImports.inline_source(_1.last) }
@@ -491,6 +492,54 @@ module Tydy
             stop = annotation[0, match.end(0).to_i].to_s.bytesize
             next unless type_name_ends.include?(stop)
             comment(path, text, location.start_offset + stop, match[0].to_s, resolver, imports)
+          end
+        end
+      end
+    end
+
+    # Steep attaches # $ to a call's selector line and resolves its
+    # arguments in the Ruby namespace without the rbs-inline imports.
+    # @rbs path: String
+    # @rbs entries: Array[Prism::InlineComment]
+    # @rbs resolver: RBS::Resolver::TypeNameResolver
+    def argument_comments(path, entries, resolver) #: void
+      annotations = [] #: Array[[Prism::Location, String]]
+      entries.each do |entry|
+        code = TypeArguments.payload(entry.location.slice)
+        annotations << [entry.location, code] if code && code.match?(/\b#{Regexp.escape(name)}\b/)
+      end
+      return if annotations.empty?
+
+      selectors = {} #: Hash[Integer, Array[Prism::Location]]
+      @source.each_visit(path) do |visit|
+        node = visit.node
+        if node.is_a?(Prism::CallNode) && (!node.receiver || node.call_operator_loc) && (selector = node.message_loc)
+          (selectors[selector.start_line] ||= []) << selector
+        end
+      end
+      annotations.each do |location, code|
+        line = location.start_line
+        calls = selectors[line]
+        next unless calls
+        contexts = calls.map { nesting_at(path, _1.start_offset) }.uniq
+        types = TypeArguments.parse(code)
+        if !types || contexts.length != 1 || !(nesting = contexts.first)
+          refuse(path, line, "the explicit type arguments cannot be resolved", "write one complete type application per selector line")
+          next
+        end
+        base = location.end_offset - code.bytesize
+        types.each do |type|
+          type.map_type_name do |written, loc, _|
+            resolved = resolver.resolve(written, context: nesting.first)
+            if resolved && resolved.to_namespace.path.first(@old.to_namespace.path.size) == @old.to_namespace.path
+              if span = loc&.[](:name)
+                renamed = [*@old.namespace.path, @new.to_sym, *resolved.to_namespace.path.drop(@old.to_namespace.path.size)]
+                edit_text(path, base + span.start_pos, base + span.end_pos, "::" + renamed.join("::"), "comment")
+              else
+                refuse(path, line, "an explicit type argument has no name range", "qualify the argument first")
+              end
+            end
+            written
           end
         end
       end

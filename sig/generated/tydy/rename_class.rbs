@@ -172,6 +172,13 @@ module Tydy
     # nesting of that class, the way the RBS resolves it.
     def comments: () -> void
 
+    # Steep attaches # $ to a call's selector line and resolves its
+    # arguments in the Ruby namespace without the rbs-inline imports.
+    # @rbs path: String
+    # @rbs entries: Array[Prism::InlineComment]
+    # @rbs resolver: RBS::Resolver::TypeNameResolver
+    def argument_comments: (String path, Array[Prism::InlineComment] entries, RBS::Resolver::TypeNameResolver resolver) -> void
+
     # Parsed type names come with their byte ranges. Use the lexical
     # ranges for older annotation forms the RBS parser cannot project.
     # @rbs annotation: String

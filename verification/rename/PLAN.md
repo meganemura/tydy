@@ -1600,3 +1600,20 @@ and deletions. After that, revisit the refusal to expand aliases
 in handwritten RBS with imports. A wildcard can leave enough
 information in the resolved type tree while a direct import
 could still point to a removed declaration.
+
+## Seventy-first review
+
+A rename now finds the class inside an explicit Steep type
+argument without requiring rbs-inline to be enabled. [The replay](class_type_arguments.rb)
+compares a nested reference and a separate argument naming the
+root class. The latter is unchanged, and the former follows the
+renamed class. The same site blocks a deletion. A detached
+comment stays untouched.
+
+The replay observes arguments from Steep. Ruby source traversal
+identifies the selector line and lexical namespace. The current
+projection checks every position in the observed list, including
+the argument that did not change. Next, compare the meaning of
+alias references in handwritten signatures with imports and
+require a regenerated or independently resolved control for every
+widened case.
