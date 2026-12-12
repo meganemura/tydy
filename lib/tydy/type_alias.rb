@@ -7,6 +7,7 @@ module Tydy
   class TypeAlias
     # @rbs @source: Source
     # @rbs @env: RBS::Environment
+    # @rbs @resolver: RBS::Resolver::TypeNameResolver
     # @rbs @files: Hash[String, RBS::Source::RBS]
     # @rbs @name: RBS::TypeName
     # @rbs @replacement: String
@@ -28,6 +29,7 @@ module Tydy
       @source = source
       @before = calls
       @env = Hierarchy.load(calls, source.root).env
+      @resolver = RBS::Resolver::TypeNameResolver.build(@env)
       @candidates = []
       @edits = []
       @blockers = []
@@ -321,11 +323,13 @@ module Tydy
       return unless ok?
       rename_at(path, loc[:name], "definition")
       @files.each do |file, src|
-        next unless rename_directives_safe?(file, src, names, dest)
+        imported = Set[] #: Set[String]
+        next unless rename_directives_safe?(file, src, names, dest, imported)
         @bindings[file] = aliases(src).map do |type|
           if type.name == @name
             if type.args.empty?
-              rename_at(file, type.location&.[](:name), "signature")
+              reference = type.location&.[](:name)
+              rename_at(file, reference, "signature") unless reference && imported.include?(reference.source)
             else
               refuse(file, type.location&.start_line || 0, "the alias takes no arguments", "correct the reference first")
             end
@@ -352,7 +356,8 @@ module Tydy
     # @rbs src: RBS::Source::RBS
     # @rbs names: Regexp
     # @rbs dest: RBS::TypeName
-    def rename_directives_safe?(path, src, names, dest) #: bool
+    # @rbs imported: Set[String]?
+    def rename_directives_safe?(path, src, names, dest, imported = nil) #: bool
       return true unless src.buffer.content.match?(names)
       src.directives.each do |directive|
         case directive
@@ -361,16 +366,39 @@ module Tydy
             return !!refuse(path, 1, "type name resolution is disabled", "enable name resolution before renaming the alias")
           end
         when RBS::AST::Directives::Use
-          return false unless survives?(path, directive, 1)
+          if imported
+            return false unless rename_import(path, directive, imported)
+          else
+            return false unless survives?(path, directive, 1)
+          end
           directive.clauses.each do |clause|
             next unless clause.is_a?(RBS::AST::Directives::Use::SingleClause) && clause.type_name.name == dest.name
-            namespace = clause.type_name.namespace.absolute!
-            namespace = @env.normalize_module_name(namespace.to_type_name).to_namespace unless namespace.path.empty?
-            if namespace == dest.namespace
+            if TypeImports.target(clause.type_name, @resolver) == dest
               return !!refuse(path, clause.location&.start_line || 1, "an import would start referring to #{dest}", "remove or change that import first")
             end
           end
         end
+      end
+      true
+    end
+
+    # Keep the local key even when the source spelled it implicitly. The
+    # preview checks whether a later import changes any binding that uses it.
+    # @rbs path: String
+    # @rbs directive: RBS::AST::Directives::Use
+    # @rbs imported: Set[String]
+    def rename_import(path, directive, imported) #: bool
+      directive.clauses.each do |clause|
+        next unless clause.is_a?(RBS::AST::Directives::Use::SingleClause)
+        next unless TypeImports.target(clause.type_name, @resolver) == @name
+        loc = clause.location&.[](:type_name)
+        unless loc && loc.start_line == loc.end_line
+          return !!refuse(path, clause.location&.start_line || 1, "cannot locate the alias in the import", "place its name on one line")
+        end
+        key = (clause.new_name || clause.type_name.name).to_s
+        replacement = clause.new_name ? @replacement : "#{@replacement} as #{key}"
+        rename_at(path, loc, "signature", replacement)
+        imported.add(key)
       end
       true
     end
@@ -414,7 +442,8 @@ module Tydy
     # @rbs path: String
     # @rbs loc: RBS::Location?
     # @rbs why: String
-    def rename_at(path, loc, why) #: void
+    # @rbs replacement: String
+    def rename_at(path, loc, why, replacement = @replacement) #: void
       unless loc && loc.source.split("::").last == @name.name.to_s
         return refuse(path, loc&.start_line || 0, "cannot locate the alias name", "spell the alias out in the signature")
       end
@@ -422,7 +451,7 @@ module Tydy
         return refuse(path, loc.start_line, "the alias occurs in a generated file", "rename it in the generator input and regenerate the signature")
       end
       last = loc.buffer.content[0, loc.end_pos].to_s.bytesize
-      edits << Rename::Edit.new(path: path, from: last - @name.name.to_s.bytesize, to: last, text: @replacement, why: why)
+      edits << Rename::Edit.new(path: path, from: last - @name.name.to_s.bytesize, to: last, text: replacement, why: why)
     end
 
     # @rbs sources: Hash[String, RBS::Source::RBS]
@@ -614,7 +643,7 @@ module Tydy
     def survives?(path, directive, first) #: bool
       directive.clauses.each do |clause|
         next unless clause.is_a?(RBS::AST::Directives::Use::SingleClause)
-        if @env.normalize_type_name(clause.type_name.absolute!) == @name
+        if TypeImports.target(clause.type_name, @resolver) == @name
           line = first + (clause.location&.start_line || 1) - 1
           return !!refuse(path, line, "the use directive names #{@name}", "remove or change that import first")
         end
@@ -703,7 +732,6 @@ module Tydy
         return refuse(path, loc.start_line, "cannot read the explicit type arguments", "write a complete # $ list after a checked call")
       end
       contexts = offsets.map { comment_context(path, _1) }.uniq
-      resolver = RBS::Resolver::TypeNameResolver.build(@env)
       base = loc.end_offset - code.bytesize
       start = edits.size
       args.each do |arg|
@@ -711,7 +739,7 @@ module Tydy
         collect_aliases(arg, uses)
         uses.sort_by { _1.location&.start_pos || 0 }.each do |use|
           next unless use.name.name == @name.name
-          if contexts.map { resolver.resolve(use.name, context: _1) == @name }.uniq.size > 1
+          if contexts.map { @resolver.resolve(use.name, context: _1) == @name }.uniq.size > 1
             return refuse(path, loc.start_line, "more than one namespace can bind the explicit type arguments", "move the checked call to a separate line")
           end
           comment_type(path, use, base, nil, contexts.first, use.equal?(arg))
@@ -751,7 +779,7 @@ module Tydy
       return unless type.name.name == @name.name
       location = type.location or return refuse(path, 0, "the alias has no source range", "use a handwritten type")
       target = imports&.resolve?(type.name) || type.name
-      resolved = RBS::Resolver::TypeNameResolver.build(@env).resolve(target, context: context)
+      resolved = @resolver.resolve(target, context: context)
       unless resolved && type.args.empty?
         return refuse(path, @source.text(path).byteslice(0, base).to_s.count("\n") + 1, "the alias #{type.name} is unresolved", "use the absolute RBS name")
       end

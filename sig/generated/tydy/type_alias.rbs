@@ -18,6 +18,8 @@ module Tydy
 
     @files: Hash[String, RBS::Source::RBS]
 
+    @resolver: RBS::Resolver::TypeNameResolver
+
     @env: RBS::Environment
 
     @source: Source
@@ -109,7 +111,15 @@ module Tydy
     # @rbs src: RBS::Source::RBS
     # @rbs names: Regexp
     # @rbs dest: RBS::TypeName
-    def rename_directives_safe?: (String path, RBS::Source::RBS src, Regexp names, RBS::TypeName dest) -> bool
+    # @rbs imported: Set[String]?
+    def rename_directives_safe?: (String path, RBS::Source::RBS src, Regexp names, RBS::TypeName dest, ?Set[String]? imported) -> bool
+
+    # Keep the local key even when the source spelled it implicitly. The
+    # preview checks whether a later import changes any binding that uses it.
+    # @rbs path: String
+    # @rbs directive: RBS::AST::Directives::Use
+    # @rbs imported: Set[String]
+    def rename_import: (String path, RBS::AST::Directives::Use directive, Set[String] imported) -> bool
 
     # @rbs names: Regexp
     # @rbs dest: RBS::TypeName
@@ -119,7 +129,8 @@ module Tydy
     # @rbs path: String
     # @rbs loc: RBS::Location?
     # @rbs why: String
-    def rename_at: (String path, RBS::Location? loc, String why) -> void
+    # @rbs replacement: String
+    def rename_at: (String path, RBS::Location? loc, String why, ?String replacement) -> void
 
     # @rbs sources: Hash[String, RBS::Source::RBS]
     def preview: (?Hash[String, RBS::Source::RBS] sources) -> RBS::Environment

@@ -695,13 +695,32 @@ type menu = [state, ::state]
 
 Run `tydy rename-type Box::state status --write`. The unqualified reference
 in the tuple follows the renamed alias and the root reference stays intact.
-An import that names the declaration directly must be changed first.
 
 ```jsonl
 {"edit":{"path":"sig/box.rbs","line":2,"kind":"definition","text":"status"}}
 {"edit":{"path":"sig/box.rbs","line":3,"kind":"signature","text":"status"}}
 {"edit":{"path":"sig/box.rbs","line":3,"kind":"signature","text":"status"}}
 {"edit":{"path":"sig/menu.rbs","line":3,"kind":"signature","text":"status"}}
+{"result":{"type":"Box::state","to":"status","edits":4,"blockers":0,"verdict":"written","proof":"checked","command":"tydy rename-type Box::state status"}}
+```
+
+With the same `Box` declaration in a fresh copy, replace `sig/menu.rbs` with
+a direct import and a reference to its local name.
+
+```rbs
+use Box::state
+type featured = state
+```
+
+The same rename writes `use Box::status as state` and keeps
+`type featured = state`. An existing `as` key stays as written too.
+An import in a library that the command cannot change still blocks the rename.
+
+```jsonl
+{"edit":{"path":"sig/box.rbs","line":2,"kind":"definition","text":"status"}}
+{"edit":{"path":"sig/box.rbs","line":3,"kind":"signature","text":"status"}}
+{"edit":{"path":"sig/box.rbs","line":3,"kind":"signature","text":"status"}}
+{"edit":{"path":"sig/menu.rbs","line":1,"kind":"signature","text":"status as state"}}
 {"result":{"type":"Box::state","to":"status","edits":4,"blockers":0,"verdict":"written","proof":"checked","command":"tydy rename-type Box::state status"}}
 ```
 

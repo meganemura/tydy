@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Renaming a type alias retargets its direct handwritten imports while keeping their local names. Import checks follow nested namespaces through module and class aliases.
+
 - `block` refuses when project code can replace the core `Symbol#to_proc` used by the call.
 
 - `rename-type` can rename an alias in handwritten signatures with imports. It rejects direct imports that would change their targets and references that would start resolving to a different alias.

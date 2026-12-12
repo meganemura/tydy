@@ -205,12 +205,7 @@ module Tydy
         return clause.namespace.absolute!
       end
 
-      name = clause.type_name.absolute!
-      namespace = name.namespace
-      if !namespace.empty? && (owner = resolver.resolve_namespace(namespace.to_type_name, context: nil))
-        namespace = owner.to_namespace
-      end
-      RBS::TypeName.new(namespace: namespace, name: name.name).to_namespace
+      TypeImports.target(clause.type_name, resolver).to_namespace
     end
 
     # @rbs uses: Array[RBS::AST::Directives::Use]

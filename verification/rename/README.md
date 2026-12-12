@@ -1494,6 +1494,12 @@ can resolve to a different root alias, so the proof rejects that
 capture. The exact edit comparison keeps the import and
 neighboring declarations intact.
 
+The [direct import replay](rename_alias_imports.rb) checks explicit and
+implicit local keys. It also preserves a direct import hidden by a later
+wildcard. Dropping the new `as tea` changes an optional reference to the
+root alias. Lean verifies the retargeted direct keys and compares the actual
+RBS bindings at each of the four reference sites.
+
 The [tuple replay](annotation_tuple.rb) extracts the five-line return type of
 `MethodTypeAnnotation.build`. It compares the nominal first position, the
 union under the middle Array and the final union. The proof works for any

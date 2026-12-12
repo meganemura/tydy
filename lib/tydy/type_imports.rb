@@ -35,5 +35,19 @@ module Tydy
       uses.each { |directive| directive.clauses.each { map.build_map(_1) } }
       map
     end
+
+    # Resolve the whole owner path, including alias prefixes. The leaf is
+    # kept even when its declaration does not exist yet.
+    # @rbs name: RBS::TypeName
+    # @rbs resolver: RBS::Resolver::TypeNameResolver
+    def target(name, resolver) #: RBS::TypeName
+      name = name.absolute!
+      namespace = name.namespace
+      if !namespace.empty? && (owner = resolver.resolve_namespace(namespace.to_type_name, context: nil))
+        RBS::TypeName.new(namespace: owner.to_namespace, name: name.name)
+      else
+        name
+      end
+    end
   end
 end

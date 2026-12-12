@@ -145,11 +145,42 @@ class RenameTypeTest < Minitest::Test
     assert_includes plan.blockers.first.reason, "which alias"
   end
 
-  def test_shadowed_direct_import_still_refers_to_the_old_alias
-    signature = "use Box::state as saved\nuse Box::other as saved\nclass Box\n  type other = Integer\nend\n"
+  def test_a_direct_import_keeps_its_local_key
+    explicit = "use Box::state as saved\ntype menu = [saved, Box::state]\n"
+    implicit = "use Box::state\ntype record = [state, Box::state]\n"
+    write("sig/explicit.rbs", explicit)
+    write("sig/implicit.rbs", implicit)
+
+    status, lines, = tydy("rename-type", "Box::state", "status", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_equal explicit.gsub("Box::state", "Box::status"), file("sig/explicit.rbs")
+    expected = implicit.sub("use Box::state", "use Box::status as state").sub("Box::state]", "Box::status]")
+    assert_equal expected, file("sig/implicit.rbs")
+  end
+
+  def test_a_shadowed_direct_import_is_rewritten_without_changing_its_key
+    signature = "use Box::state as saved\nuse Other::*\nmodule Other\n  type saved = Integer\nend\ntype menu = saved\n"
     write("sig/imports.rbs", signature)
-    assert_refused "use directive names"
-    assert_equal signature, file("sig/imports.rbs")
+
+    status, lines, = tydy("rename-type", "Box::state", "status", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_equal signature.sub("Box::state", "Box::status"), file("sig/imports.rbs")
+  end
+
+  def test_an_unused_read_only_direct_import_stops_the_edit
+    checked = Tydy::SteepCalls.check(@copy)
+    env = checked.env
+    buffer = RBS::Buffer.new(name: Pathname("dependency.rbs"), content: "use Box::state as saved\n")
+    _, directives, declarations = RBS::Parser.parse_signature(buffer)
+    env.add_source(RBS::Source::RBS.new(buffer, directives, declarations))
+    before = Tydy::Calls.new(checked.json, env: env.resolve_type_names)
+    source = Tydy::Source.new(@copy, before.ruby_paths)
+    plan = Tydy::TypeAlias.new(before, source, name: "Box::state", to: "status")
+
+    refute plan.ok?
+    assert_includes plan.blockers.first.reason, "use directive names"
   end
 
   def test_an_unused_direct_import_cannot_start_referring_to_the_new_alias
@@ -157,6 +188,29 @@ class RenameTypeTest < Minitest::Test
     write("sig/imports.rbs", signature)
     assert_refused "an import would start referring"
     assert_equal signature, file("sig/imports.rbs")
+  end
+
+  def test_rename_follows_a_nested_namespace_through_a_module_alias
+    write("sig/lib.rbs", "module Lib\n  module Nested\n    type packet = String\n  end\nend\nmodule Store = Lib\n")
+    original = "use Store::Nested::packet as saved\ntype mail = [saved, Store::Nested::packet]\n"
+    write("sig/imports.rbs", original)
+
+    status, rows, = tydy("rename-type", "Lib::Nested::packet", "payload", "--write")
+
+    assert_equal 0, status, rows.inspect
+    assert_equal original.gsub("::packet", "::payload"), file("sig/imports.rbs")
+  end
+
+  def test_a_shadowed_import_through_a_namespace_alias_cannot_capture_the_new_name
+    write("sig/lib.rbs", "module Lib\n  module Nested\n    type packet = String\n  end\nend\nmodule Store = Lib\n")
+    original = "use Store::Nested::payload as saved\nuse Box::state as saved\ntype mail = saved\n"
+    write("sig/imports.rbs", original)
+
+    status, rows, = tydy("rename-type", "Lib::Nested::packet", "payload", "--write")
+
+    assert_equal 1, status, rows.inspect
+    assert_includes kind(rows, "blocker").first.fetch("reason"), "an import would start referring"
+    assert_equal original, file("sig/imports.rbs")
   end
 
   def test_refuses_an_existing_declaration

@@ -1860,3 +1860,29 @@ yield theorem retains its premise of the ordinary symbol
 converter after argument evaluation. Project code loaded outside
 the source scan and indirect metaprogramming remain outside that
 check.
+
+## Seventy-seventh review
+
+The [direct alias import replay](rename_alias_imports.rb) compares
+four resolved references before and after a rename. A direct
+import keeps its local key, whether written explicitly or supplied
+by the old name. Omitting the synthesized key in the control
+changes the optional position to a root alias. A later wildcard
+keeps winning for the shadowed reference. Lean checks the
+ordered direct bindings and separately accepts only the observed
+reference mapping.
+
+The owner lookup now follows namespace aliases across the
+entire path. A nested import can target an existing alias, or a
+spelling that has no declaration yet. A pre-existing import of
+the destination blocks a rename even if another clause shadows
+it. An unused import outside the writable signatures still
+blocks the rename. The final preview compares the resolved
+references, including those in read-only dependencies.
+
+The type argument experiments found a different limit in Prism
+selector collection. A heredoc can contain a Ruby comment and a
+call inside interpolation without producing an attached type
+application in Steep. The ordinary quoted version attaches the
+same argument. Compare the two and preserve the ignored comment
+bytes when rewriting an alias.

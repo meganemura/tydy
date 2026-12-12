@@ -15,5 +15,11 @@ module Tydy
     # @rbs uses: Array[RBS::AST::Directives::Use]
     # @rbs table: RBS::Environment::UseMap::Table
     def self?.map: (Array[RBS::AST::Directives::Use] uses, RBS::Environment::UseMap::Table table) -> RBS::Environment::UseMap
+
+    # Resolve the whole owner path, including alias prefixes. The leaf is
+    # kept even when its declaration does not exist yet.
+    # @rbs name: RBS::TypeName
+    # @rbs resolver: RBS::Resolver::TypeNameResolver
+    def self?.target: (RBS::TypeName name, RBS::Resolver::TypeNameResolver resolver) -> RBS::TypeName
   end
 end

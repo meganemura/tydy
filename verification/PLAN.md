@@ -10,24 +10,23 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** The [parser replay](rename/inline_parser.rb)
-renames `module_context` under the existing handwritten RBS import.
-It checks all six reference positions and their common union.
-Preflight resolves affected external signatures from their original
-spelling so an old resolved tree cannot hide wildcard capture.
+**What changed.** The [direct import replay](rename/rename_alias_imports.rb)
+preserves the key of a renamed type alias in a handwritten import,
+including an implicit key and an import hidden by a later wildcard.
+Nested paths through module aliases use the resolved namespace.
 
-**Next action.** Test renaming the target of a direct import that keeps
-a separate local key, such as `use Box::state as saved`. The planner
-currently refuses this form even when retaining `saved` would
-preserve every reference.
+**Next action.** Use the heredoc counterexample from the shared RBS
+research to refine which Prism selectors can attach to `# $`
+annotations. Compare heredoc interpolation with an equivalent
+ordinary string.
 
-**Exit test.** Compare both the import's target and its local key.
-Include a later wildcard, an overridden import and a read-only source
-that cannot be rewritten. Check the complete signature edits and
-verify that unqualified users of `saved` keep their intended binding.
+**Exit test.** Observe Steep's attached type arguments in both programs.
+Keep the ignored comment in the heredoc while updating the active
+argument in the ordinary string. Check both resulting programs
+produce the same string in CRuby.
 
-**Then decide.** Distinguish an explicitly stable local name from a
-direct import whose short name would also move.
+**Then decide.** Distinguish the covered selector range rule from
+other attachment rules where the visible candidate is insufficient.
 
 ## Route to stronger guarantees
 

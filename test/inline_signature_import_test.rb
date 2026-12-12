@@ -65,4 +65,26 @@ class InlineSignatureImportTest < Minitest::Test
     check("# resolve-type-names: false\nuse Lib::*", "::Lib::tea", nil, reason: "resolution is disabled")
     check("# Generated automatically\nuse Lib::*", "tea", nil, reason: "use is generated")
   end
+
+  def test_an_unused_direct_import_through_a_nested_namespace_blocks_inlining
+    aliases = <<~RBS
+      module Lib
+        module Nested
+          type packet = String
+          type menu = packet
+        end
+      end
+      module Store = Lib
+    RBS
+    original = "use Store::Nested::packet as saved\nuse Store::Nested::menu as saved\n"
+    File.write(File.join(@copy, "sig/items.rbs"), aliases)
+    File.write(File.join(@copy, "sig/consumer.rbs"), original)
+
+    status, rows, = tydy("inline-type", "Lib::Nested::packet", "--write")
+
+    assert_equal 1, status, rows.inspect
+    assert_includes kind(rows, "blocker").first.fetch("reason"), "use directive names"
+    assert_equal original, file("sig/consumer.rbs")
+    assert_equal aliases, file("sig/items.rbs")
+  end
 end
