@@ -40,6 +40,31 @@ class TypeArgumentContextTest < Minitest::Test
     assert_includes file("sig/items.rbs"), "type menu = (::String)"
   end
 
+  def test_refuses_an_explicit_type_argument_after_a_crlf_line_ending
+    source = SOURCE.gsub("\n", "\r\n")
+    path = File.join(@copy, "lib/items.rb")
+    File.binwrite(path, source)
+
+    status, rows, = tydy("inline-type", "Lib::tea", "--write")
+
+    assert_equal 1, status, rows.inspect
+    assert_includes kind(rows, "blocker").map { _1["reason"] },
+                    "cannot verify explicit type arguments after a CRLF line ending"
+    assert_equal source, File.binread(path)
+    assert_equal SIGNATURE, File.binread(File.join(@copy, "sig/items.rbs"))
+  end
+
+  def test_accepts_a_candidate_with_no_crlf_before_its_type_argument
+    source = SOURCE.sub(/\n\z/, "\r\n")
+    path = File.join(@copy, "lib/items.rb")
+    File.binwrite(path, source)
+
+    status, rows, = tydy("inline-type", "Lib::tea", "--write")
+
+    assert_equal 0, status, rows.inspect
+    assert_equal source.sub("# $ tea", "# $ ::String"), File.binread(path)
+  end
+
   def test_skips_a_comment_without_a_call_selector
     source = <<~RUBY
       module Lib

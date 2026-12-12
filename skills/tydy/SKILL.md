@@ -837,6 +837,19 @@ an interior argument to a multiline `Data.define` call when Steep
 skips it. A comment on the factory's own selector or a trailing type
 assertion can make that interior argument active. The final check
 compares the attachment sites before and after the edit.
+When a possible argument follows a CRLF line ending, Steep's
+comment offsets can differ from those in the original file.
+`inline-type` refuses when such a comment could refer to the
+alias. Keep the alias or convert the source to LF.
+
+In a CRLF copy with `pick() # $ tea` on line 4 of `lib/ticket.rb`,
+`tydy inline-type Lib::tea --write --checker steep` reports the refused edit.
+
+```jsonl
+{"edit":{"path":"sig/ticket.rbs","line":4,"kind":"signature","text":"(::String)"}}
+{"blocker":{"path":"lib/ticket.rb","line":4,"reason":"cannot verify explicit type arguments after a CRLF line ending","fix":"keep the alias or convert the source file to LF"}}
+{"result":{"type":"Lib::tea","edits":1,"blockers":1,"verdict":"refused"}}
+```
 
 With a parenthesized call, `tydy block FILE:LINE NAME` can keep
 a comment before the symbol argument. A comment inside the

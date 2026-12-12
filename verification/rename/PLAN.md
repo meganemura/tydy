@@ -1942,6 +1942,13 @@ replay compares coordinates and resolved types separately in Lean
 and rejects that relocation. CRuby returns equal record members
 and contents for each accepted change.
 
+A separate CRLF fixture exposed a coordinate mismatch. Steep parses
+with normalized newlines and reads the comment from its original
+buffer. Scarp still reads the argument, so the editor refuses when
+a relevant comment after CRLF has a possible selector. The refusal
+preserves the Ruby and RBS bytes. The mixed-ending control accepts
+a comment before the first CRLF.
+
 Files without a Steep typing still use the conservative selector
 scan. Next compare available attachment evidence from both checker
 backends for rewrites that intentionally move selectors.

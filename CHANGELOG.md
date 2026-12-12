@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - `inline-type` follows the explicit type arguments Steep attaches in checked Ruby files. It verifies their call sites after the edit.
+- `inline-type` refuses possible explicit type argument references after a CRLF line ending, where Steep's comment offsets can differ from the original file.
 
 - `inline-type` leaves `# $` comments inside heredoc interpolation alone when Steep cannot attach them to a call.
 

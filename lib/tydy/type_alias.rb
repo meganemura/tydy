@@ -686,10 +686,20 @@ module Tydy
       return if !uses.empty? && !imports
       enabled = comments.any? { _1.last.chomp == "# rbs_inline: enabled" }
       observed = @before.type_argument_sites[path]&.group_by(&:first)
+      first_crlf = @source.text(path).index("\r\n")
       selectors = nil #: Hash[Integer, Array[Integer]]?
       comments.each do |loc, text|
         next unless text.match?(/\b#{Regexp.escape(@name.name.to_s)}\b/)
         if (args = TypeArguments.payload(text))
+          # Steep computes comment offsets after removing CR from a
+          # newline, then applies them to the original RBS buffer.
+          if first_crlf && first_crlf < loc.start_offset
+            candidates = selectors ||= TypeArguments.selectors(@source, path)
+            if candidates.key?(loc.start_line) || observed&.key?(loc.start_line)
+              refuse(path, loc.start_line, "cannot verify explicit type arguments after a CRLF line ending", "keep the alias or convert the source file to LF")
+            end
+            next
+          end
           offsets = if observed
             observed[loc.start_line]&.map { |_, line, column| @source.offset(path, line, column) }
           else

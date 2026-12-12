@@ -2502,6 +2502,12 @@ the ordinary string, where expanding the alias replaces it with
 `::String`. Lean checks the observed argument lists and rejects
 dropping the attached argument in the ordinary string.
 
+With Steep 2.1, the Ruby parser normalizes CRLF and the RBS
+buffer keeps the original line endings. The same comment range
+can point to different text after a CRLF. The editor refuses
+possible explicit argument references past that boundary.
+The LF and mixed-ending controls compare the resulting bytes.
+
 [type_argument_factory.rb](type_argument_factory.rb) verifies seven
 factory layouts. Steep's standalone parser supplies the attachment
 sites and its type checker supplies the argument types. The alias
