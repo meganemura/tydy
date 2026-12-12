@@ -152,6 +152,45 @@ module SymbolProcReplay
     end
   end
 
+  def overridden_converter_control
+    source = <<~RUBY
+      class Symbol
+        def to_proc = ->(*) { "overridden" }
+      end
+
+      class Basket
+        def sizes(names)
+          names.map(&:size)
+        end
+      end
+    RUBY
+    signature = <<~RBS
+      class Basket
+        def sizes: (Array[String]) -> Array[Integer]
+      end
+    RBS
+    after = source.sub("map(&:size)", "map { _1.size }")
+    [source, after].zip([["overridden"], [3]]).each do |code, expected|
+      program = code + 'puts JSON.generate(Basket.new.sizes(["tea"]))'
+      out, err, status = Open3.capture3(Gem.ruby, "-rjson", "-e", program)
+      raise err unless status.success?
+      raise out unless JSON.parse(out) == expected
+    end
+    Dir.mktmpdir("tydy-symbol-converter") do |dir|
+      %w[lib sig].each { Dir.mkdir(File.join(dir, _1)) }
+      path = File.join(dir, "lib/items.rb")
+      File.write(path, source)
+      File.write(File.join(dir, "sig/items.rbs"), signature)
+      FileUtils.cp(File.join(__dir__, "../../test/fixtures/shop/Steepfile"), dir)
+      out = StringIO.new
+      status = Tydy::CLI.new(out, $stderr).run(%W[block lib/items.rb:7 size --root #{dir} --checker steep --write])
+      rows = out.string.lines.map { JSON.parse(_1) }
+      raise out.string unless status == 1 &&
+        rows.any? { _1.dig("blocker", "reason") == "Symbol#to_proc may change at lib/items.rb:2" }
+      raise "refusal changed the file" unless File.read(path) == source
+    end
+  end
+
   def lean(result, trace)
     outcome = result == :burned ? ".error \"burned\"" : ".ok #{result.to_json}"
     effects = trace.map { |label, suffix| "(#{label.to_json}, #{suffix.to_json})" }.join(", ")
@@ -163,6 +202,7 @@ module SymbolProcReplay
     extra_argument
     protected_control
     protected_alias_control
+    overridden_converter_control
     examples = [[], ["tea", "🍵"], ["tea", "burned", "untouched"]].map do |labels|
       before_result, before_trace = observe(SOURCE, labels)
       after_result, after_trace = observe(after, labels)
@@ -201,6 +241,20 @@ module SymbolProcReplay
       example : Receiver.bind withMeasure "source" true "measure" = false :=
         alias_visibility_retained withEarlier "source" "measure" (by decide) true
 
+      def overriddenConverter (_ : Send String) (_ : Unit) : Receiver.Result Unit String String :=
+        (.ok "overridden", ())
+      def explicitSize (message : Send String) (_ : Unit) : Receiver.Result Unit String String :=
+        (.ok (toString message.receiver.length), ())
+
+      theorem overriddenResult :
+          run symbolic overriddenConverter "missing" () [["tea"]] = (.ok ["overridden"], ()) := rfl
+      theorem explicitResult :
+          run (expanded "nil") explicitSize "missing" () [["tea"]] = (.ok ["3"], ()) := rfl
+      example : run symbolic overriddenConverter "missing" () [["tea"]] ≠
+          run (expanded "nil") explicitSize "missing" () [["tea"]] := by
+        rw [overriddenResult, explicitResult]
+        simp
+
       example : symbolic ["self"] = expanded "nil" ["self"] := rfl
       example : run symbolic publicDispatch "missing" () [["self"]] ≠
           run (expanded "nil") directDispatch "missing" () [["self"]] := by intro h; cases h
@@ -211,4 +265,4 @@ end
 abort "usage: symbol_proc.rb [--emit]" unless [[], ["--emit"]].include?(ARGV)
 proof = SymbolProcReplay.proof
 DirectShop.replay(proof, true)
-puts ARGV.empty? ? "Matched three CRuby return/effect traces and distinguished extra arguments and protected dispatch." : proof
+puts ARGV.empty? ? "Matched three CRuby return/effect traces and distinguished extra arguments, protected dispatch and a replaced symbol converter." : proof

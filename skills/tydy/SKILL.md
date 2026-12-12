@@ -832,6 +832,19 @@ this refusal.
 {"result":{"block":"measure","at":"lib/items.rb:7","edits":0,"blockers":1,"verdict":"refused"}}
 ```
 
+A project can override the conversion of a symbol into a block.
+For example, start `lib/items.rb` with `class Symbol` and
+`def to_proc = ->(*) { "overridden" }`. Put a
+`names.map(&:size)` call in `Basket#sizes` on line 7. Give it the
+RBS method type `(Array[String]) -> Array[Integer]`.
+Running `tydy block lib/items.rb:7 size --write --checker steep`
+produces the following refusal.
+
+```jsonl
+{"blocker":{"path":"lib/items.rb","line":7,"reason":"Symbol#to_proc may change at lib/items.rb:2","fix":"keep the symbol proc or check the override before expanding it"}}
+{"result":{"block":"size","at":"lib/items.rb:7","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
 In a copy of the shop, add `class TeaHolder` with `BASE = "Tea"` and a matching `BASE: String` declaration. Add an empty `TeaShelf` class to Ruby and RBS. Only `lib/tea_shelf.rb` begins with `# frozen_string_literal: true`. Running `tydy move-constant TeaHolder::BASE TeaShelf --write --checker steep` would turn a mutable string into a frozen one.
 
 ```jsonl

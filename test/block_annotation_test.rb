@@ -168,4 +168,46 @@ class BlockAnnotationTest < Minitest::Test
     assert_equal source, file("lib/items.rb")
   end
 
+  def test_refuses_a_project_override_of_symbol_to_proc
+    overrides = [
+      "class ::Symbol\n  def to_proc = ->(*) { 0 }\nend",
+      "::Symbol.class_eval do\n  define_method(:to_proc) { ->(*) { 0 } }\nend",
+      "class ::Symbol\n  def custom = ->(*) { 0 }\n  alias to_proc custom\nend",
+      "class ::Symbol\n  undef to_proc\nend",
+      "module Override\n  def to_proc = ->(*) { 0 }\nend\n::Symbol.prepend(Override)"
+    ]
+    overrides.each do |override|
+      source = <<~RUBY
+        #{override}
+        class Basket
+          def sizes(names)
+            names.map(&:size)
+          end
+        end
+      RUBY
+      File.write(File.join(@copy, "lib/items.rb"), source)
+      line = source.lines.index { _1.include?("map") }.to_i + 1
+      status, rows, = tydy("block", "lib/items.rb:#{line}", "size", "--write")
+
+      assert_equal 1, status, rows.inspect
+      assert_match(/Symbol#to_proc may change/, kind(rows, "blocker").first.fetch("reason"))
+      assert_equal source, file("lib/items.rb")
+    end
+  end
+
+  def test_an_unrelated_symbol_extension_does_not_block_the_edit
+    source = <<~RUBY
+      ::Symbol.class_eval do
+        def unrelated = true
+      end
+
+      class Basket
+        def sizes(names)
+          names.map(&:size)
+        end
+      end
+    RUBY
+    check(source, source.sub("map(&:size)", "map { _1.size }"), line: 7)
+  end
+
 end

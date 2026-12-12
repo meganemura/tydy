@@ -1844,3 +1844,19 @@ Next try a direct import that has its own local key, such as
 `use Box::state as saved`. Keep the key and recheck the target
 and reference sites. In particular, a later wildcard can override
 a direct import even when that import is still present.
+
+### Replacing the symbol converter
+
+A direct `Symbol#to_proc` override can ignore the method chosen
+by the symbol. In the new [control](symbol_proc.rb), Steep
+previously checked the block edit even though CRuby changed the
+array from `["overridden"]` to `[3]`. The planner examines direct
+reopenings of Symbol, literal class evaluation, explicit method
+changes, and include or prepend calls that could replace the
+converter. The command refuses the observed rewrite.
+
+The replay checks both runtime results in Lean. The singleton
+yield theorem retains its premise of the ordinary symbol
+converter after argument evaluation. Project code loaded outside
+the source scan and indirect metaprogramming remain outside that
+check.

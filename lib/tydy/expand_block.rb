@@ -81,11 +81,71 @@ module Tydy
         return refuse("a block around it uses numbered parameters, so _1 would not parse", "write the block out by hand with a named parameter")
       end
       return unless yields_one?(node)
+      if (override = symbol_proc_override)
+        path, location = override
+        return refuse("Symbol#to_proc may change at #{path}:#{location.start_line}", "keep the symbol proc or check the override before expanding it")
+      end
       if (protected = protected_method)
         path, location = protected
         return refuse("#{@name} can be protected at #{path}:#{location.start_line}", "keep the symbol proc or use a public method")
       end
       write_out(node)
+    end
+
+    # The symbol conversion can itself run a project-defined method.
+    # Recognize ordinary reopenings of the core class and direct evals.
+    def symbol_proc_override #: [String, Prism::Location]?
+      @source.ruby_paths.each do |path|
+        next unless @source.text(path).match?(/\bSymbol\b/)
+        @source.each_visit(path) do |visit|
+          node = visit.node
+          if node.is_a?(Prism::CallNode)
+            receiver = node.receiver&.slice
+            if %w[::Symbol ::Object::Symbol].include?(receiver) ||
+                (visit.owner == "::Object" && %w[Symbol Object::Symbol].include?(receiver))
+              block = node.block
+              if %i[class_eval module_eval class_exec module_exec].include?(node.name)
+                return [path, node.location] if node.arguments || !block.is_a?(Prism::BlockNode)
+                return [path, node.location] if block.breadth_first_search { changes_symbol_proc?(_1) }
+              elsif changes_symbol_proc?(node, explicit: true)
+                return [path, node.location]
+              end
+            end
+          end
+          next unless %w[::Symbol ::Object::Symbol].include?(visit.owner) && !visit.singleton
+          return [path, node.location] if changes_symbol_proc?(node)
+        end
+      end
+      nil
+    end
+
+    # @rbs node: Prism::Node
+    # @rbs explicit: bool
+    def changes_symbol_proc?(node, explicit: false) #: bool
+      case node
+      when Prism::DefNode
+        !node.receiver && node.name == :to_proc
+      when Prism::AliasMethodNode
+        target = node.new_name
+        target.is_a?(Prism::SymbolNode) && target.unescaped == "to_proc"
+      when Prism::UndefNode
+        node.names.any? { _1.is_a?(Prism::SymbolNode) && _1.unescaped == "to_proc" }
+      when Prism::CallNode
+        return false if !explicit && node.receiver && !node.receiver.is_a?(Prism::SelfNode)
+        return true if %i[include prepend].include?(node.name)
+        return false unless %i[define_method alias_method remove_method undef_method].include?(node.name)
+        args = node.arguments&.arguments || []
+        names = %i[define_method alias_method].include?(node.name) ? args.take(1) : args
+        names.any? do |name|
+          if name.is_a?(Prism::SymbolNode) || name.is_a?(Prism::StringNode)
+            name.unescaped == "to_proc"
+          else
+            true
+          end
+        end
+      else
+        false
+      end
     end
 
     # An explicit receiver can reach a protected method when self is

@@ -2493,3 +2493,8 @@ The symbol-proc replay includes a protected method reached
 through two Ruby aliases. Making the original method public
 keeps both aliases protected. The command refuses the edit
 and the proof checks the alias visibility after the update.
+
+The same replay checks a project that overrides `Symbol#to_proc`.
+CRuby returns a different array after the naive edit even though
+the type checker accepts it. With this override in the project,
+the planner refuses to expand the symbol proc.

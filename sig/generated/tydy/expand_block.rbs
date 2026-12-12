@@ -48,6 +48,14 @@ module Tydy
 
     def plan: () -> void
 
+    # The symbol conversion can itself run a project-defined method.
+    # Recognize ordinary reopenings of the core class and direct evals.
+    def symbol_proc_override: () -> [ String, Prism::Location ]?
+
+    # @rbs node: Prism::Node
+    # @rbs explicit: bool
+    def changes_symbol_proc?: (Prism::Node node, ?explicit: bool) -> bool
+
     # An explicit receiver can reach a protected method when self is
     # related to its owner. A symbol proc uses public dispatch in CRuby.
     def protected_method: () -> [ String, Prism::Location ]?
