@@ -181,6 +181,15 @@ In a small shop where `Cart#line` returns a `Line` and `Line#line` returns a str
 {"result":{"method":"::Cart#line","to":"first_line","family":["::Cart#line"],"edits":3,"elsewhere":1,"blockers":0,"assumptions":0,"verdict":"written","proof":"proven","input":"36ddf5946535674463aabac7e7fb57e33d85b839214ef529643f438ba9e0aa9a","command":"tydy rename ::Cart#line first_line"}}
 ```
 
+A mutable string can be shared by several reads. In a copy of the shop fixture, `TeaLabel#create` assigns `text = "Tea"` on line 3 of `lib/tea_label.rb`, runs `text << "!"`, then returns `text`. Running `tydy inline-local lib/tea_label.rb:3 --write --checker steep` leaves it unchanged.
+
+```jsonl
+{"blocker":{"path":"lib/tea_label.rb","line":3,"reason":"inlining text may create a different string at each read","fix":"keep the local or read it once at the start of the next statement"}}
+{"result":{"local":"text","at":"lib/tea_label.rb:3","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
+Keep the local to return the mutated string. Even one read inside a block can run several times.
+
 In a copy of the shop fixture where `Report#loose` reads `@missing.label` instead of `thing.label`, `tydy refs 'Line#label' --members --checker steep` reports this blocker.
 
 ```json

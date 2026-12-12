@@ -4,12 +4,11 @@ module Tydy
   # A local variable set once, with its value put where it is read and the
   # assignment removed. Prism alone decides it: the value runs later after
   # the change, and maybe more than once, so tydy writes it only when that
-  # cannot be told apart. Either the value is inert (a literal, a constant,
-  # self, or a local no one sets again) and may be read any number of
-  # times, or it is read once, in the next statement, where nothing else
-  # runs before the read. The checker run after the write keeps every type.
+  # cannot be told apart. An inert value may be read any number of
+  # times. Other values must be read once, in the next statement, where
+  # nothing else runs before the read. The checker run after the write keeps every type.
   class InlineLocal
-    # Values that read the same wherever and however often they run.
+    # Simple expressions. Repeating a string or a local needs an additional check.
     INERT: Array[Class]
 
     # Nodes that may skip, repeat, or delay what is under them.

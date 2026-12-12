@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - `extract-constant` and `move-constant` now distinguish a nested class or module missing from RBS from an outer one with the same name.
+- `inline-local` refuses to duplicate a mutable string literal, including a single read in a repeated block. This preserves shared mutations and object identity.
 - `split-flag METHOD POSITION TRUE_NAME FALSE_NAME` suggests two public wrappers for boolean literals. Steep checks proposed Ruby, RBS and calls together in memory and reports excluded calls separately.
 - A Ruby subclass missing from the relevant RBS hierarchy now blocks a rename when its named parent can receive the method, even outside the Steepfile.
 - `rename` also checks direct Ruby definitions of the destination on known receivers, including classes reopened outside the Steepfile.

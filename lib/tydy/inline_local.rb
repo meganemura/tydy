@@ -5,12 +5,11 @@ module Tydy
   # A local variable set once, with its value put where it is read and the
   # assignment removed. Prism alone decides it: the value runs later after
   # the change, and maybe more than once, so tydy writes it only when that
-  # cannot be told apart. Either the value is inert (a literal, a constant,
-  # self, or a local no one sets again) and may be read any number of
-  # times, or it is read once, in the next statement, where nothing else
-  # runs before the read. The checker run after the write keeps every type.
+  # cannot be told apart. An inert value may be read any number of
+  # times. Other values must be read once, in the next statement, where
+  # nothing else runs before the read. The checker run after the write keeps every type.
   class InlineLocal
-    # Values that read the same wherever and however often they run.
+    # Simple expressions. Repeating a string or a local needs an additional check.
     INERT = [Prism::IntegerNode, Prism::FloatNode, Prism::StringNode, Prism::SymbolNode, Prism::NilNode,
       Prism::TrueNode, Prism::FalseNode, Prism::SelfNode, Prism::ConstantReadNode, Prism::ConstantPathNode,
       Prism::LocalVariableReadNode].freeze #: Array[Class]
@@ -76,11 +75,14 @@ module Tydy
       if inert?(value, scope)
         reads.each { replace(_1, value) }
       else
-        return refuse("#{@name} is read #{reads.size} times, and its value runs code", "set its value to an inert one first, or read it once") unless reads.size == 1
         index = statements.body.index(write_node).to_i
         following = statements.body[index + 1]
         read = reads.fetch(0)
-        unless following && first_to_run?(following, read)
+        unless reads.size == 1 && following && first_to_run?(following, read)
+          if value.is_a?(Prism::StringNode)
+            return refuse("inlining #{@name} may create a different string at each read", "keep the local or read it once at the start of the next statement")
+          end
+          return refuse("#{@name} is read #{reads.size} times, and its value runs code", "set its value to an inert one first, or read it once") unless reads.size == 1
           return refuse("the value runs code, and other code runs between the assignment and the read", "move the read up, or inline by hand")
         end
         replace(read, value)
@@ -143,6 +145,9 @@ module Tydy
     # @rbs scope: Prism::Node
     def inert?(value, scope) #: bool
       return false unless INERT.any? { value.is_a?(_1) }
+      # A block can repeat even one syntactic read. Each evaluation of a
+      # mutable literal would allocate a new object and lose shared mutations.
+      return value.frozen? if value.is_a?(Prism::StringNode)
       return true unless value.is_a?(Prism::LocalVariableReadNode)
       return false unless value.depth.zero?
       writes, = uses(scope, value.name)
