@@ -126,6 +126,12 @@ module Tydy
     # @rbs why: String
     def replace: (String path, RBS::Location loc, Integer base, String why) -> void
 
+    # A removed alias must not remain in a direct import, even if a
+    # later clause overrides that name. Wildcards can stay in place.
+    # @rbs path: String
+    # @rbs groups: Array[[Prism::Location, String]]
+    def inline_imports: (String path, Array[[ Prism::Location, String ]] groups) -> RBS::Environment::UseMap?
+
     # Parse the type part only. A keyword label or a parameter can
     # have exactly the same name as an alias.
     # @rbs path: String
@@ -134,6 +140,7 @@ module Tydy
     # @rbs path: String
     # @rbs type: RBS::Types::Alias
     # @rbs base: Integer
-    def comment_type: (String path, RBS::Types::Alias type, Integer base) -> void
+    # @rbs imports: RBS::Environment::UseMap?
+    def comment_type: (String path, RBS::Types::Alias type, Integer base, RBS::Environment::UseMap? imports) -> void
   end
 end

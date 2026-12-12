@@ -475,12 +475,42 @@ module Tydy
       edits << Rename::Edit.new(path: path, from: from, to: from + loc.source.bytesize, text: @replacement, why: why)
     end
 
+    # A removed alias must not remain in a direct import, even if a
+    # later clause overrides that name. Wildcards can stay in place.
+    # @rbs path: String
+    # @rbs groups: Array[[Prism::Location, String]]
+    def inline_imports(path, groups) #: RBS::Environment::UseMap?
+      uses = [] #: Array[RBS::AST::Directives::Use]
+      groups.each do |loc, body|
+        source = TypeImports.inline_source(body)
+        begin
+          directive = TypeImports.parse_inline(source) if source
+        rescue RBS::ParsingError
+          directive = nil
+        end
+        unless directive
+          return refuse(path, loc.start_line, "cannot read the inline use directive", "put one valid use directive in each annotation")
+        end
+        directive.clauses.each do |clause|
+          if clause.is_a?(RBS::AST::Directives::Use::SingleClause) && @env.normalize_type_name(clause.type_name.absolute!) == @name
+            return refuse(path, loc.start_line, "the use directive names #{@name}", "remove or change that import first")
+          end
+        end
+        uses << directive
+      end
+      TypeImports.map(uses, TypeImports.table(@env).compute_children)
+    end
+
     # Parse the type part only. A keyword label or a parameter can
     # have exactly the same name as an alias.
     # @rbs path: String
     def comments(path) #: void
-      comments = @source.comment_groups(path)
-      imports = comments.any? { |_, body| body.match?(/\A#\s*@rbs\s+use\b/) }
+      groups = @source.comment_groups(path)
+      return unless groups.any? { _1.last.match?(/\b#{Regexp.escape(@name.name.to_s)}\b/) }
+      uses, comments = groups.partition { TypeImports.inline_source(_1.last) }
+      imports = inline_imports(path, uses) unless uses.empty?
+      return if !uses.empty? && !imports
+      enabled = comments.any? { _1.last.chomp == "# rbs_inline: enabled" }
       comments.each do |loc, text|
         next unless text.match?(/\A#\s*(?::|@rbs|@type|\[)/) && text.match?(/\b#{Regexp.escape(@name.name.to_s)}\b/)
         match = text.match(/\A#(?:\s*:|\s*@rbs\s+@?\w+:|\s*@type\s+var\s+\w+:)\s*(.+)\z/m)
@@ -496,10 +526,13 @@ module Tydy
           # positions as in a handwritten signature.
           references = [] #: Array[RBS::Types::Alias]
           collect_aliases(type, references) if type
-          if imports && references.any? { _1.name.name == @name.name && !_1.name.absolute? }
+          # Steep reads its own assertions without rbs-inline's map.
+          leading = loc.start_line_slice.byteslice(0, loc.start_column).to_s.strip.empty?
+          inline = enabled && leading && (text.match?(/\A#\s*@rbs\b/) || (text.start_with?("#:") && type.is_a?(RBS::MethodType)))
+          if imports && !inline && references.any? { _1.name.name == @name.name && !_1.name.absolute? }
             refuse(path, loc.start_line, "a use directive may redirect the alias", "qualify it in the type comment")
           else
-            references.sort_by { _1.location&.start_pos || 0 }.each { comment_type(path, _1, base) }
+            references.sort_by { _1.location&.start_pos || 0 }.each { comment_type(path, _1, base, imports) }
           end
         rescue RBS::ParsingError
           refuse(path, loc.start_line, "cannot parse the type comment", "write the type on one line")
@@ -510,7 +543,8 @@ module Tydy
     # @rbs path: String
     # @rbs type: RBS::Types::Alias
     # @rbs base: Integer
-    def comment_type(path, type, base) #: void
+    # @rbs imports: RBS::Environment::UseMap?
+    def comment_type(path, type, base, imports) #: void
       return unless type.name.name == @name.name
       location = type.location or return refuse(path, 0, "the alias has no source range", "use a handwritten type")
       context = nil #: RBS::Resolver::context
@@ -523,7 +557,8 @@ module Tydy
           context = [context, RBS::TypeName.parse(owner.start_with?("::") ? owner : "#{outer}::#{owner}")]
         end
       end
-      resolved = RBS::Resolver::TypeNameResolver.build(@env).resolve(type.name, context: context)
+      target = imports&.resolve?(type.name) || type.name
+      resolved = RBS::Resolver::TypeNameResolver.build(@env).resolve(target, context: context)
       unless resolved && type.args.empty?
         return refuse(path, @source.text(path).byteslice(0, base).to_s.count("\n") + 1, "the alias #{type.name} is unresolved", "use the absolute RBS name")
       end

@@ -10,25 +10,25 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [Three multiline annotations](rename/continuation.rb)
-kept their comment markers, original byte ranges outside the
-edit and generated type. Restoring the previous Ruby source
-selected a different alias in each regenerated signature.
+**What changed.** [Inline imports](rename/inline_imports.rb)
+now select the alias to expand in leading declarations.
+Independent regeneration preserved five edits. A direct
+import of a removed alias still requires a separate change.
 
-**Next action.** Check whether `inline-type` can safely expand
-an alias imported by `# @rbs use`. The current command asks for
-a qualified name even when the actual rbs-inline directives
-could resolve the reference unambiguously.
+**Next action.** Check explicit type arguments in Steep's `# $`
+comments. With a root alias for Integer and a nested alias for
+String, an unchanged `pick() # $ tea` can select the other alias
+when `Lib::tea` is expanded. The method returns nil either way.
 
-**Exit test.** Compare the type exposed before editing, after
-editing and after regeneration. Cover a wildcard, a namespace
-alias, reversed directive order, a root alias and an absolute
-reference. Leave no direct import of the removed alias behind.
-Do not assume that a Steep assertion sees the same imports.
+**Exit test.** Observe the arguments resolved by Steep on both
+sides of a real edit. Compare each position, including another
+type argument, and check the unchanged root alias. Preserve
+literal values and labels. Keep uncertain parses out of writes.
 
-**Then decide.** Measure the remaining refusals for handwritten
-RBS files that also contain imports. Distinguish generated
-signatures and avoid taking ownership of their source.
+**Then decide.** Revisit handwritten RBS files with `use`
+directives. The resolved declarations may contain enough
+information to distinguish a safe wildcard from a dangling
+direct import.
 
 ## Route to stronger guarantees
 

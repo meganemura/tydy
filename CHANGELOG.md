@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `inline-type` follows inline imports in leading rbs-inline method and return annotations. Direct imports of the deleted alias and ambiguous Steep assertions still require manual changes.
 - `rename-type-param` refuses a change that would redirect a bound in a generated RBS constructor, including an inherited or aliased initializer.
 - `inline-type` expands aliases in type parameter bounds and defaults, including method bounds continued across Ruby comments. Qualify references in comments that depend on an inline import.
 - `class` resolves wildcard imports and namespace aliases in Ruby type annotations. References to the renamed class stay correct when rbs-inline regenerates signatures, including when the import or the reference spans several comment lines.

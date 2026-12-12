@@ -43,6 +43,7 @@ bundle exec ruby verification/rename/parameter_sites.rb
 bundle exec ruby verification/rename/declaration_owner.rb
 bundle exec ruby verification/rename/alias_capture.rb
 bundle exec ruby verification/rename/continuation.rb
+bundle exec ruby verification/rename/inline_imports.rb
 bundle exec ruby verification/rename/constructor_bound.rb
 bundle exec ruby verification/rename/inline_bound.rb
 bundle exec ruby verification/rename/type_variable.rb
@@ -1389,6 +1390,36 @@ this directory after building the project.
 ```sh
 bundle exec ruby continuation.rb --emit > /tmp/TydyContinuation.lean
 lake env lean -DwarningAsError=true /tmp/TydyContinuation.lean
+```
+
+### Expanding imported aliases
+
+[inline_imports.rb](inline_imports.rb) compares a handwritten
+method, an independently regenerated method and another alias.
+It exercises a wildcard, an imported namespace, both orders of
+two overlapping imports and an absolute name. Restoring a stale
+Ruby annotation redirects it to the root alias for Integer or
+an earlier import for Symbol. A sixth edit leaves a direct import
+dangling even though a later clause wins. It must be refused.
+
+[InlineImports.lean](InlineImports.lean) combines the existing
+checks for reference sites and alias expansion. With an equivalent
+replacement and unchanged meanings for other names, every observed
+site keeps its meaning. Every explicit import still has a target.
+The destination type can already exist. RBS and rbs-inline supply
+the effective names in the snapshots. The proof assumes the site
+list and the relevant declarations are complete.
+
+The product uses inline imports in enabled Ruby files for leading
+`@rbs` declarations and `#:` method types. Steep can give a trailing
+assertion or a variable annotation a different interpretation.
+The command still asks for qualification in those cases.
+
+Run from this directory after building the project.
+
+```sh
+bundle exec ruby inline_imports.rb --emit > /tmp/TydyInlineImports.lean
+lake env lean -DwarningAsError=true /tmp/TydyInlineImports.lean
 ```
 
 ## JSON Lines

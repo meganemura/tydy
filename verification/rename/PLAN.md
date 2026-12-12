@@ -1517,3 +1517,32 @@ Keep this check and compare both interpretations before extending the
 coverage of trailing annotations. For `inline-type`, start with
 declaration annotations whose regenerated type references can be
 checked independently.
+
+## Sixty-ninth review • 2026-12-13
+
+Five [real alias expansions](inline_imports.rb) kept the meaning
+of a handwritten method, an independently generated method and
+a second alias. Reversing overlapping imports selected a different
+alias. Restoring the original Ruby annotation after deleting the
+local alias produced Integer in one case and Symbol in another,
+where both should have produced String.
+
+The [proof](InlineImports.lean) combines the existing site
+comparison with expansion. If every other name retains its
+meaning and the replacement denotes the removed alias, each
+observed site keeps its meaning. A removed name cannot remain in
+the direct imports, even in an earlier clause masked by a later
+one. Tests include a direct import through a module alias.
+
+The Ruby planner shares the import table with class renames and
+constant moves. A leading method type or `@rbs` declaration in an
+enabled file can use that table. A trailing assertion or a Steep
+variable annotation may have another interpretation and still
+requires qualification.
+
+Steep's explicit type arguments need separate coverage. For
+`def pick: [A] () -> nil`, both versions of `pick() # $ tea`
+return nil. The command reported a checked write, yet observing
+`Steep::AST::Node::TypeApplication#types` revealed a change from
+`::Lib::tea` to `::tea`. The former denoted String and the latter
+Integer. Check argument positions and resolved types next.

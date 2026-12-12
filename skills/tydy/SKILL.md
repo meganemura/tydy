@@ -611,7 +611,42 @@ Run `tydy inline-type Lib::tea --write` again. The comment edit now lands on lin
 {"result":{"type":"Lib::tea","edits":4,"blockers":0,"verdict":"written","proof":"checked","command":"tydy inline-type Lib::tea"}}
 ```
 
-If the Ruby file uses `# @rbs use`, qualify the name in the comment first so the import cannot redirect it.
+Start again with a fresh shop copy. In `sig/items.rbs` define two aliases named `tea`. The method uses the nested one.
+
+```rbs
+type tea = Integer
+module Lib
+  type tea = String
+  type other = Symbol
+  type menu = tea
+end
+class Kept
+  def value: () -> ::Lib::tea?
+end
+```
+
+In `lib/items.rb`, use a wildcard to bring the nested alias into scope.
+
+```ruby
+# rbs_inline: enabled
+# @rbs use Lib::*
+class Kept
+  # @rbs return: tea?
+  def value = nil
+end
+```
+
+Run `tydy inline-type Lib::tea --write`. The annotation becomes `# @rbs return: (::String)?` so regeneration does not select the root alias.
+
+```jsonl
+{"edit":{"path":"sig/items.rbs","line":5,"kind":"signature","text":"(::String)"}}
+{"edit":{"path":"sig/items.rbs","line":8,"kind":"signature","text":"(::String)"}}
+{"edit":{"path":"lib/items.rb","line":4,"kind":"comment","text":"(::String)"}}
+{"edit":{"path":"sig/items.rbs","line":3,"kind":"definition","text":""}}
+{"result":{"type":"Lib::tea","edits":4,"blockers":0,"verdict":"written","proof":"checked","command":"tydy inline-type Lib::tea"}}
+```
+
+Remove any direct `# @rbs use Lib::tea` before deleting the alias. If an inline import could affect a trailing `#:` assertion or `# @type var`, qualify the type in that comment first. Steep may resolve those names independently.
 
 In a copy of the shop, add `class TeaHolder` with `BASE = "Tea"` and a matching `BASE: String` declaration. Add an empty `TeaShelf` class to Ruby and RBS. Only `lib/tea_shelf.rb` begins with `# frozen_string_literal: true`. Running `tydy move-constant TeaHolder::BASE TeaShelf --write --checker steep` would turn a mutable string into a frozen one.
 
