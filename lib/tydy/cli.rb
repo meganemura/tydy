@@ -36,6 +36,7 @@ module Tydy
         tydy push-down METHOD SUBCLASS [options] move a public method to the one subclass every call's receiver is typed as
         tydy encapsulate CLASS @NAME [options] read an instance variable through a private reader in the class's methods
         tydy class OLD NEW [--move-file] [options] rename a class or a module, its RBS types, and with --move-file its files
+        tydy inline-constant CONSTANT [options] put a constant's literal value in place of every reference, and remove it
         tydy block FILE:LINE NAME [options] write &:NAME on that line out as { _1.NAME }, when the method yields one value
         tydy annotate METHOD [options]      write the return type Steep infers where the signature says untyped
 
@@ -80,6 +81,7 @@ module Tydy
       when "param" then change(args, options, "param", %w[OLD NEW]) { |r, s, h, a| Param.new(r, s, h, from: a.fetch(0), to: a.fetch(1)) }
       when "annotate" then annotate(args, options)
       when "block" then block(args, options)
+      when "inline-constant" then inline_constant(args, options)
       when "constant" then constant(args, options)
       when "class" then rename_class(args, options)
       when "inline-local" then inline_local(args, options)
@@ -96,14 +98,14 @@ module Tydy
       2
     end
 
-private
+    private
 
-# scarp prints the same calls about 20 times faster, so it is the
-# default where it is installed; Steep is what every RBS project has.
-def default_checker #: Array[String]
-  found = ENV.fetch("PATH", "").split(File::PATH_SEPARATOR).any? { File.executable?(File.join(_1, "scarp")) }
-  found ? ["scarp"] : ["steep"]
-end
+    # scarp prints the same calls about 20 times faster, so it is the
+    # default where it is installed; Steep is what every RBS project has.
+    def default_checker #: Array[String]
+      found = ENV.fetch("PATH", "").split(File::PATH_SEPARATOR).any? { File.executable?(File.join(_1, "scarp")) }
+      found ? ["scarp"] : ["steep"]
+    end
 
     # @rbs options: Hash[Symbol, untyped]
     def parser(options) #: OptionParser
@@ -304,18 +306,31 @@ end
 
 # @rbs args: Array[String]
 # @rbs options: Hash[Symbol, untyped]
-def block(args, options) #: Integer
-  raise ArgumentError, "block takes FILE:LINE and NAME" unless args.size == 2
-  match = args.fetch(0).match(/\A(.+):(\d+)\z/) or raise ArgumentError, "the place is FILE:LINE, not #{args[0]}"
+def inline_constant(args, options) #: Integer
+  raise ArgumentError, "inline-constant takes CONSTANT" unless args.size == 1
   root = options[:root].to_s
   before_calls = load_calls(options)
-  source = Source.new(root, before_calls.ruby_paths)
-  plan = ExpandBlock.new(before_calls, source, Hierarchy.load(before_calls, root), path: match[1].to_s, line: match[2].to_i, name: args.fetch(1))
+  plan = InlineConstant.new(before_calls, Source.new(root, before_calls.ruby_paths), Hierarchy.load(before_calls, root), old: args.fetch(0))
   plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
   plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
-  result = { block: args.fetch(1), at: args.fetch(0), edits: plan.edits.size, blockers: plan.blockers.size } #: Hash[Symbol, untyped]
-  written(plan, result, before_calls, options, ["tydy", "block", *args].join(" "))
+  result = { constant: plan.target, edits: plan.edits.size, blockers: plan.blockers.size } #: Hash[Symbol, untyped]
+  written(plan, result, before_calls, options, ["tydy", "inline-constant", *args].join(" "))
 end
+
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def block(args, options) #: Integer
+      raise ArgumentError, "block takes FILE:LINE and NAME" unless args.size == 2
+      match = args.fetch(0).match(/\A(.+):(\d+)\z/) or raise ArgumentError, "the place is FILE:LINE, not #{args[0]}"
+      root = options[:root].to_s
+      before_calls = load_calls(options)
+      source = Source.new(root, before_calls.ruby_paths)
+      plan = ExpandBlock.new(before_calls, source, Hierarchy.load(before_calls, root), path: match[1].to_s, line: match[2].to_i, name: args.fetch(1))
+      plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
+      plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
+      result = { block: args.fetch(1), at: args.fetch(0), edits: plan.edits.size, blockers: plan.blockers.size } #: Hash[Symbol, untyped]
+      written(plan, result, before_calls, options, ["tydy", "block", *args].join(" "))
+    end
 
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]

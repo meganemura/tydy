@@ -27,6 +27,7 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 | Add a parameter with a default | IntelliJ, Rope (change signature) | `add` (a keyword) | checked |
 | Rename a constant | all | `constant` (a value, not a class) | checked |
 | Rename a class or a module | all | `class` (`--move-file` moves the file an autoloader reads) | proven |
+| Inline a constant | IntelliJ, ReSharper | `inline-constant` (a literal whose value is the same object each time) | checked |
 | Inline a local variable | all | `inline-local` | checked |
 | Extract a local variable | all | `extract-local` | checked |
 | Pull up a method | IntelliJ, ReSharper, Rope | `pull-up` (a public method) | checked |

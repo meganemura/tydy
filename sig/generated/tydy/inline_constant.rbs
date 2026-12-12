@@ -1,0 +1,62 @@
+# Generated from lib/tydy/inline_constant.rb with RBS::Inline
+
+module Tydy
+  # A constant whose value is a literal, put in place of every reference
+  # that resolves to it, with its assignment and its RBS declaration
+  # removed. References are found the way a constant's rename finds them.
+  # A literal that reads the same object wherever it is written (a number,
+  # a symbol, nil, true, false) goes anywhere; a string goes only where
+  # every file involved freezes its string literals, because a constant's
+  # string is one object and each literal makes another.
+  class InlineConstant < Constant
+    @assignments: Array[[ String, Prism::ConstantWriteNode ]]
+
+    @references: Array[[ String, Prism::Node ]]
+
+    SAME: Array[Class]
+
+    # @rbs calls: Calls
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs old: String
+    def initialize: (Calls calls, Source source, Hierarchy hierarchy, old: String) -> void
+
+    private
+
+    def plan: () -> void
+
+    # Each resolved write and read, kept whole: a path such as Rate::FULL
+    # becomes the literal, not Rate:: and the literal.
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    # @rbs context: RBS::Resolver::context
+    def reference: (String path, Prism::Node node, RBS::Resolver::context context) -> void
+
+    # @rbs path: String
+    # @rbs value: Prism::Node
+    def literal?: (String path, Prism::Node value) -> bool
+
+    # @rbs path: String
+    def frozen?: (String path) -> bool
+
+    # @rbs path: String
+    # @rbs node: Prism::ConstantWriteNode
+    def remove_statement: (String path, Prism::ConstantWriteNode node) -> void
+
+    # Removes the lines from `from` to `to`, the comments right above them,
+    # and the blank line below when one is above too.
+    # @rbs path: String
+    # @rbs from: Integer
+    # @rbs to: Integer
+    # @rbs why: String
+    def remove_lines: (String path, Integer from, Integer to, String why) -> void
+
+    # @rbs text: String
+    # @rbs offset: Integer
+    def start_of_line: (String text, Integer offset) -> Integer
+
+    # @rbs path: String
+    # @rbs offset: Integer
+    def line_at: (String path, Integer offset) -> Integer
+  end
+end

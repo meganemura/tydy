@@ -26,6 +26,7 @@ Your job is to choose the step, read what blocks it, fix the types, and run it a
 | A method that must take something new, before any caller passes it | `tydy add METHOD NAME DEFAULT [--type TYPE]` |
 | A constant whose name says how, not what | `tydy constant OLD NEW` |
 | A class or a module whose name is not the domain's word | `tydy class OLD NEW --move-file` |
+| A constant that names a literal no reader needs a name for | `tydy inline-constant CONSTANT` |
 | A local that only names a value once, read on the next line | `tydy inline-local FILE:LINE` |
 | An expression a reader has to work out (`items.sum(&:price) * (100 + tax) / 100`) | `tydy extract-local FILE:LINE TEXT NAME` |
 | A method every subclass needs, written in one of them | `tydy pull-up METHOD` |
@@ -104,6 +105,20 @@ tydy block lib/shop.rb:295 size --write
 ```json
 {"edit":{"path":"lib/shop.rb","line":295,"kind":"block","text":" { _1.size }"}}
 {"result":{"block":"size","at":"lib/shop.rb:295","edits":1,"blockers":0,"verdict":"written","proof":"checked","command":"tydy block lib/shop.rb:295 size"}}
+```
+
+A constant that only names a literal:
+
+```sh
+tydy inline-constant Rate::STANDARD --write
+```
+
+```json
+{"edit":{"path":"lib/shop.rb","line":168,"kind":"def","text":""}}
+{"edit":{"path":"lib/shop.rb","line":172,"kind":"reference","text":"10"}}
+{"edit":{"path":"lib/shop.rb","line":182,"kind":"reference","text":"10"}}
+{"edit":{"path":"sig/shop.rbs","line":82,"kind":"signature","text":""}}
+{"result":{"constant":"::Rate::STANDARD","edits":4,"blockers":0,"verdict":"written","proof":"checked","command":"tydy inline-constant Rate::STANDARD"}}
 ```
 
 A class in a file of its name:

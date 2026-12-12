@@ -367,4 +367,21 @@ class ShapeTest < Minitest::Test
     assert_equal 1, status
     assert_equal ["the type checker reports an error at the call of each_with_index"], kind(lines, "blocker").map { _1["reason"] }
   end
+
+  def test_inlines_a_constant_that_holds_a_literal
+    status, lines, = tydy("inline-constant", "Rate::STANDARD", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file("lib/shop.rb"), "class Rate\n  REDUCED = 8\n"
+    assert_includes file("lib/shop.rb"), "food ? REDUCED : 10"
+    assert_includes file("lib/shop.rb"), "  def tax\n    10\n  end\n"
+    refute_includes file("sig/shop.rbs"), "STANDARD"
+  end
+
+  def test_refuses_to_inline_a_constant_named_by_a_literal
+    status, lines, = tydy("inline-constant", "Rate::REDUCED")
+
+    assert_equal 1, status
+    assert_equal ["const_get(:REDUCED) names REDUCED by a literal"], kind(lines, "blocker").map { _1["reason"] }
+  end
 end
