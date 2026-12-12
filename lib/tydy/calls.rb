@@ -157,5 +157,30 @@ module Tydy
     def diagnostics #: Array[[String, Hash[String, untyped]]]
       files.flat_map { |f| Array(f["diagnostics"]).map { [f["path"].to_s, _1] } }
     end
+
+    # Rechecking allocates fresh numbers to type variables. Keep their
+    # names and compare the number of occurrences of each call per line.
+    # @rbs after: Calls
+    # @rbs shifts: Array[[String, Integer, Integer]]
+    def differences(after, shifts) #: Array[[String, Integer, Integer]]
+      a = call_counts(shifts)
+      b = after.call_counts([])
+      (a.keys | b.keys).filter_map { |k| [k, a[k].to_i, b[k].to_i] unless a[k] == b[k] }
+    end
+
+    # @rbs shifts: Array[[String, Integer, Integer]]
+    def call_counts(shifts) #: Hash[String, Integer]
+      list = each_call.map do |c|
+        delta = shifts.sum { |path, line, count| c.path == path && c.line >= line ? count : 0 }
+        [c.path, c.line + delta, c.kind, c.name, c.receiver_type, c.data["return_type"], c.decls.sort].to_s
+      end
+      list += diagnostics.map do |path, d|
+        line = d.dig("start", "line").to_i
+        delta = shifts.sum { |file, at, count| file == path && line >= at ? count : 0 }
+        [path, line + delta, d["code"], d["message"]].to_s
+      end
+      list += untyped_paths
+      list.map { _1.gsub(/\b([A-Z][A-Za-z_]*)\(\d+\)/, '\1(_)') }.tally
+    end
   end
 end

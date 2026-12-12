@@ -13,6 +13,7 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 | Rename a method, its overrides, and its signatures | all | `rename` | proven |
 | Rename a Data member and its keyword arguments | TS (rename property) | `rename --members` | checked |
 | Find references | all | `refs` | |
+| Inline a parameter | IntelliJ | `inline-param` (one fixed literal at every call) | checked |
 | Use named arguments | Roslyn | `data-keywords` (one call to a plain Data constructor) | checked |
 | Extract a type alias | TypeScript, rust-analyzer | `extract-type` (one type in a method signature) | checked |
 | Inline a type alias | rust-analyzer | `inline-type` (a local, nonrecursive alias without type parameters) | checked |

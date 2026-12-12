@@ -1,0 +1,9 @@
+class Pricing
+  def charge: (Integer, Symbol) -> [Integer, Symbol]
+  def prices: () -> Array[[Integer, Symbol]]
+end
+
+class Fee
+  def charge: (Integer, Symbol) -> [Integer, Symbol]
+  def fee: () -> [Integer, Symbol]
+end

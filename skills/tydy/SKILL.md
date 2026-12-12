@@ -13,6 +13,7 @@ Your job is to choose the step, read what blocks it, fix the types, and run it a
 | What you see | Step |
 | --- | --- |
 | A name that says how, not what, or that hides a library method (`open`, `format`) | `tydy rename METHOD NEW` |
+| Every caller passes the same literal for a required positional parameter | `tydy inline-param METHOD PARAM` |
 | A call such as `Size.new(w, h)` whose arguments are easy to mix up | `tydy data-keywords FILE:LINE` |
 | A repeated type in a handwritten signature | `tydy extract-type FILE:LINE:COLUMN NAME` |
 | A handwritten RBS alias whose definition is clearer at each use | `tydy inline-type TYPE` |
@@ -55,6 +56,23 @@ METHOD is `Owner#name` or `Owner.name`, as RBS names it.
 3. Fix the types, not the code: most blockers are an `untyped` receiver, and the fix says where the type was lost.
 4. Run the plan again until it has no blocker, then add `--write`.
 5. Exit 3 means the checker saw a different program after the write; tydy put the files back. Read the `difference` lines.
+
+Move a literal passed by every caller into the method as a local variable. A change to a receiver type in the body puts the files back.
+
+```sh
+tydy inline-param Pricing#charge currency --write
+```
+
+```json
+{"edit":{"path":"lib/pricing.rb","line":9,"kind":"call","text":""}}
+{"edit":{"path":"lib/pricing.rb","line":9,"kind":"call","text":""}}
+{"edit":{"path":"lib/pricing.rb","line":4,"kind":"def","text":"amount"}}
+{"edit":{"path":"lib/pricing.rb","line":5,"kind":"local","text":"    currency = :jpy\n"}}
+{"edit":{"path":"lib/pricing.rb","line":3,"kind":"signature","text":"  #: (Integer) -> [ Integer, Symbol ]\n"}}
+{"edit":{"path":"lib/pricing.rb","line":2,"kind":"signature","text":""}}
+{"edit":{"path":"sig/pricing.rbs","line":2,"kind":"signature","text":"  def charge: (::Integer) -> [ ::Integer, ::Symbol ]\n"}}
+{"result":{"method":"::Pricing#charge","edits":7,"blockers":0,"verdict":"written","proof":"checked","command":"tydy inline-param Pricing#charge currency"}}
+```
 
 Name the arguments of one Data constructor call. The member order in Ruby, the tuple from `.members` and the two `.new` signatures must agree.
 

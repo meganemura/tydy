@@ -44,20 +44,10 @@ module Tydy
     # their targets, multiplicities and types.
     # @rbs after: Calls
     def differences(after) #: Array[[String, Integer, Integer]]
-      a = keys(@calls)
-      b = keys(after)
-      (a.keys | b.keys).filter_map { |k| [k, a[k].to_i, b[k].to_i] unless a[k] == b[k] }
+      @calls.differences(after, [])
     end
 
     private
-
-    # @rbs checked: Calls
-    def keys(checked) #: Hash[String, Integer]
-      list = checked.each_call.map { |c| [c.path, c.line, c.kind, c.name, c.receiver_type, c.data["return_type"], c.decls.sort].to_s }
-      list += checked.diagnostics.map { |path, d| [path, d.dig("start", "line"), d["code"], d["message"]].to_s }
-      list += checked.untyped_paths
-      list.map { _1.gsub(/\b([A-Z][A-Za-z_]*)\(\d+\)/, '\1(_)') }.tally
-    end
 
     # @rbs reason: String
     # @rbs fix: String

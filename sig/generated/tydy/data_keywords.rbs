@@ -33,9 +33,6 @@ module Tydy
 
     private
 
-    # @rbs checked: Calls
-    def keys: (Calls checked) -> Hash[String, Integer]
-
     # @rbs reason: String
     # @rbs fix: String
     def refuse: (String reason, String fix) -> nil

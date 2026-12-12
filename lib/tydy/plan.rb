@@ -131,6 +131,51 @@ module Tydy
       hit
     end
 
+    # Moving a value between the caller and the method can change when
+    # it is evaluated and how often. Accept only immutable literal values.
+    # @rbs node: Prism::Node
+    def literal(node) #: String?
+      case node
+      when Prism::SymbolNode
+        node.slice if node.slice.match?(/\A:[a-zA-Z_]\w*[!?=]?\z/)
+      when Prism::IntegerNode
+        node.slice if node.value.abs < 2**30
+      when Prism::NilNode, Prism::TrueNode, Prism::FalseNode
+        node.slice
+      end
+    end
+
+    def parameter_change? #: bool?
+      assumptions.each { refuse(_1.path, _1.line, _1.reason, "make every reference explicit before changing the parameters") }
+      return unless ok? && alone? && plain_places? && find_def
+      definition = @def or return
+      line = definition.location.start_line
+      return refuse(@def_path, line, "no call reaches #{target}", "add a typed call first") if calls.empty?
+      unless @rename.edits.count { _1.why == "signature" } == 1
+        return refuse(@def_path, line, "expected one signature for #{target}", "declare the method once in RBS")
+      end
+      @source.each_visit(@def_path) do |visit|
+        next unless visit.scopes.include?(definition)
+        node = visit.node
+        if node.is_a?(Prism::SuperNode) || node.is_a?(Prism::ForwardingSuperNode) || node.is_a?(Prism::ForwardingParameterNode) ||
+           (node.is_a?(Prism::CallNode) && %i[binding local_variables eval].include?(node.name))
+          return refuse(@def_path, node.location.start_line, "the method forwards or inspects its arguments", "keep the parameter list intact")
+        end
+      end
+      true
+    end
+
+    # Map the original line through inserted assignments and deleted
+    # annotations. Only columns can change within a surviving statement.
+    # @rbs after: Calls
+    def compare_calls(after) #: Array[[String, Integer, Integer]]
+      shifts = edits.filter_map do |e|
+        diff = e.text.count("\n") - @source.text(e.path).byteslice(e.from, e.to - e.from).to_s.count("\n")
+        [e.path, line_of(e), diff] unless diff.zero?
+      end #: Array[[String, Integer, Integer]]
+      @rename.calls.differences(after, shifts)
+    end
+
     # Each signature line of the method, as [path, start, stop, text], or
     # nil after refusing one that spans lines or shares one.
     def signature_lines #: Array[[String, Integer, Integer, String]]?

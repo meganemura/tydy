@@ -74,6 +74,18 @@ module Tydy
     # @rbs found: Rename::Edit
     def call_at: (Rename::Edit found) -> Prism::CallNode?
 
+    # Moving a value between the caller and the method can change when
+    # it is evaluated and how often. Accept only immutable literal values.
+    # @rbs node: Prism::Node
+    def literal: (Prism::Node node) -> String?
+
+    def parameter_change?: () -> bool?
+
+    # Map the original line through inserted assignments and deleted
+    # annotations. Only columns can change within a surviving statement.
+    # @rbs after: Calls
+    def compare_calls: (Calls after) -> Array[[ String, Integer, Integer ]]
+
     # Each signature line of the method, as [path, start, stop, text], or
     # nil after refusing one that spans lines or shares one.
     def signature_lines: () -> Array[[ String, Integer, Integer, String ]]?

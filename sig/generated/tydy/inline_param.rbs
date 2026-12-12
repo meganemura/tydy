@@ -1,0 +1,19 @@
+# Generated from lib/tydy/inline_param.rb with RBS::Inline
+
+module Tydy
+  # The argument goes away as in Drop, but its binding stays. A local
+  # assignment before the first statement also keeps shadowing in blocks.
+  class InlineParam < Drop
+    # @rbs after: Calls
+    def differences: (Calls after) -> Array[[ String, Integer, Integer ]]
+
+    private
+
+    def plan: () -> void
+
+    # Remove only the literal and an adjacent comma. Rebuilding the whole
+    # argument list would overwrite edits to nested calls.
+    # @rbs index: Integer
+    def common_value: (Integer index) -> String?
+  end
+end

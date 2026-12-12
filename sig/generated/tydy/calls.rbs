@@ -87,5 +87,14 @@ module Tydy
     def named: (String name) -> Array[Call]
 
     def diagnostics: () -> Array[[ String, Hash[String, untyped] ]]
+
+    # Rechecking allocates fresh numbers to type variables. Keep their
+    # names and compare the number of occurrences of each call per line.
+    # @rbs after: Calls
+    # @rbs shifts: Array[[String, Integer, Integer]]
+    def differences: (Calls after, Array[[ String, Integer, Integer ]] shifts) -> Array[[ String, Integer, Integer ]]
+
+    # @rbs shifts: Array[[String, Integer, Integer]]
+    def call_counts: (Array[[ String, Integer, Integer ]] shifts) -> Hash[String, Integer]
   end
 end
