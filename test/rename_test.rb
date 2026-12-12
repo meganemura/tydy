@@ -32,6 +32,28 @@ class RenameTest < Minitest::Test
     assert_equal original("lib/shop.rb"), file("lib/shop.rb")
   end
 
+  def test_the_inner_call_of_a_chain_with_the_same_name_and_start
+    tydy()
+    File.write(File.join(@copy, "lib/sticker.rb"), <<~RUBY, mode: "a")
+      class Board
+        def text = Sticker.new
+        def display = text.text
+      end
+    RUBY
+    File.write(File.join(@copy, "sig/sticker.rbs"), <<~RBS, mode: "a")
+      class Board
+        def text: () -> Sticker
+        def display: () -> String
+      end
+    RBS
+
+    status, lines, = tydy("rename", "Board#text", "sticker", "--write")
+    assert_equal 0, status, lines.inspect
+    assert_equal "proven", lines.last.dig("result", "proof")
+    assert_includes file("lib/sticker.rb"), "def display = sticker.text"
+    assert_includes file("sig/sticker.rbs"), "def sticker: () -> Sticker"
+  end
+
   def test_refuses_a_call_on_an_untyped_receiver_and_says_where_the_type_was_lost
     status, lines, = tydy("rename", "Line#label", "name", "--members", "--write")
 

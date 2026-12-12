@@ -260,11 +260,23 @@ module Tydy
     # @rbs call: Calls::Call
     def rewrite_call(call) #: void
       at = @source.offset(call.path, call.line, call.column)
-      visit = @source.visits_at(call.path, at).find do |v|
+      matches = @source.visits_at(call.path, at).select do |v|
         n = v.node
         n.respond_to?(:message_loc) && n.message_loc&.slice == target.bare
       end
-      if visit
+      # In text.text the calls start together but can reach different owners.
+      # Older calls documents lack the end position, so never guess from order.
+      if matches.size > 1
+        if (finish = call.data["end"])
+          last = @source.offset(call.path, finish["line"].to_i, finish["column"].to_i)
+          matches = matches.select { _1.node.location.end_offset == last }
+        end
+        unless matches.size == 1
+          return refuse(call.path, call.line, "calls named #{target.bare} start together and the checker did not distinguish them",
+            "regenerate the calls JSON with end positions or split the chain")
+        end
+      end
+      if (visit = matches.first)
         loc = visit.node.message_loc
         edit(call.path, loc, new_bare, "call") if loc
         capture_check(call, visit)

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- A rename can change the inner call of a chain like `text.text` while leaving the outer call to a different owner alone.
 - Method families list the requested owner first, followed by the other owners in name order, so the report is stable across checkers.
 - With `--checker steep`, a blocker now suggests declaring an instance variable in RBS when the receiver lost its type at an undeclared read, as it does with Scarp.
 - The gem ships an RBS manifest so `rbs -r tydy validate` can resolve the RBS, Logger and Prism types without the checkout.

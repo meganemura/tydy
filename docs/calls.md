@@ -19,7 +19,7 @@ Another checker that prints these fields can stand in for both.
 | --- | --- |
 | `files[].kind` | A `ruby` file supplies calls and diagnostics. A `signature` file supplies RBS diagnostics, even when the checker can still type the Ruby files. |
 | `files[].status` | `typed` means the checker read the file. A name in any other Ruby file blocks a rename. |
-| `calls[].method_name`, `start` | Where the call is. The column counts characters. |
+| `calls[].method_name`, `start`, `end` | Where the call is. Columns count characters. The exclusive end distinguishes calls with the same name and start, such as the two calls in `text.text`. Without it, tydy refuses an ambiguous edit. |
 | `calls[].kind` | `typed` calls are sorted by `method_decls`. Any other kind on a call with the name blocks. |
 | `calls[].method_decls` | The declarations the call reached, as RBS names them (`::Item#total`, `::Room.find`). |
 | `calls[].receiver_chain` | For an `untyped` receiver: the links of the receiver, the last with `context` (`class_name`, `method_name`). On an instance variable, `in_type_env: false` tells the blocker to suggest declaring the variable. |

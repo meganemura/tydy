@@ -119,12 +119,19 @@ Start with the row that matches the goal. Open just that group's guide for prere
 | --- | --- |
 | Untyped receiver | Follow the first untyped link. Correct the parameter or instance variable contract, or try `annotate` on a producer returning `untyped`. |
 | Same name reaches several owners | Inspect the RBS family. Check the actual object types before narrowing. An interface call may need a coordinated API change. |
+| Calls with the same name start together | Regenerate calls JSON with end positions or rerun with the checker. In `line.line`, both calls start at the same column. The first may reach `Cart#line` and the second `Line#line`. |
 | An unchecked file, template, callback or route names the target | Find the runtime entry point. Extend check coverage where appropriate. Preserve public names that the framework still uses. |
 | A block hides a send or a splat hides an argument | Try `block` for a single yielded value. Trace the actual keys or positions before expanding forwarded arguments. |
 | Calls change after extraction | Keep type guards, assignments used later and side effects in the caller. Try a smaller range. |
 | A new RBS diagnostic appears | Follow the signature path and line in `reason`. Check interface requirements, module self types and generated declarations. |
 
-For example, in a copy of the shop fixture where `Report#loose` reads `@missing.label` instead of `thing.label`, `tydy refs 'Line#label' --members --checker steep` reports this blocker.
+In a small shop where `Cart#line` returns a `Line` and `Line#line` returns a string, `tydy rename 'Cart#line' first_line --write` changes `line.line` to `first_line.line`. Check that the other call stays in place.
+
+```json
+{"result":{"method":"::Cart#line","to":"first_line","family":["::Cart#line"],"edits":3,"elsewhere":1,"blockers":0,"assumptions":0,"verdict":"written","proof":"proven","input":"36ddf5946535674463aabac7e7fb57e33d85b839214ef529643f438ba9e0aa9a","command":"tydy rename ::Cart#line first_line"}}
+```
+
+In a copy of the shop fixture where `Report#loose` reads `@missing.label` instead of `thing.label`, `tydy refs 'Line#label' --members --checker steep` reports this blocker.
 
 ```json
 {"blocker":{"path":"lib/shop.rb","line":56,"reason":"the receiver is untyped, so the call may reach ::Line#label","fix":"the type is lost at ivar at line 56 in ::Report#loose: declare the instance variable in the class's RBS"}}

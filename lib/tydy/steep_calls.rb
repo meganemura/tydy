@@ -209,6 +209,9 @@ module Tydy
         "method_name" => call.method_name.to_s, "node" => node.type.to_s, "start" => start_of(node),
         "kind" => kind, "receiver_type" => call.receiver_type.to_s, "return_type" => call.return_type.to_s
       } #: Hash[String, untyped]
+      if (range = node.location.expression)
+        out["end"] = { "line" => range.last_line, "column" => range.last_column }
+      end
       out["method_decls"] = call.method_decls.map { _1.method_name.to_s }.uniq if kind == "typed"
       out["receiver_chain"] = chain(node, call, typing) if kind == "untyped"
       out
