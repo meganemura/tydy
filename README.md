@@ -44,9 +44,9 @@ When something might reach the method and the types do not say, tydy refuses and
 | --- | --- |
 | `tydy refs METHOD` | Every place that reaches METHOD. `complete` is true when nothing else might. |
 | `tydy data-keywords FILE:LINE` | Adds member names to one positional call of a plain Data constructor. Requires both forms of `.new` and the `.members` tuple in RBS. |
-| `tydy extract-type FILE:LINE:COLUMN NAME` | Names one type in a handwritten RBS method signature. Select its first character, counting from 1. Other matches are suggestions. |
+| `tydy extract-type FILE:LINE:COLUMN NAME` | Names one type in a handwritten RBS method signature. Select its first character, counting from 1. It lists other occurrences in the same class or module as suggestions and leaves them unchanged. |
 | `tydy inline-type TYPE` | Expands a project-local RBS alias at its uses and removes its declaration. Requires Steep. Keep public, generic and recursive aliases. |
-| `tydy fill-case FILE:LINE` | Lists the symbols in the subject’s type that no `when` names. Uses Steep and never writes. |
+| `tydy fill-case FILE:LINE` | Lists the symbols in the subject’s type that no `when` names. It uses Steep and leaves the file unchanged, including any fallback branch. |
 | `tydy rename METHOD NEW` | Plans the rename. Exit 0 when it can be written, 1 when it is refused. |
 | `tydy rename METHOD NEW --write` | Writes it and checks it. Exit 3 when the program changed, and the files are put back. |
 | `tydy extract FILE:FIRST-LAST NEW` | Plans a new private method from those lines, typed by Steep where the lines start. `--write` writes the method, the call, and the RBS line. |
