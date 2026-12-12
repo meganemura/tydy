@@ -1,12 +1,12 @@
 # frozen_string_literal: true
 
-# Encapsulation can alter both an edited probe and an untouched one.
+# A new private method can affect an untouched availability check.
 require "test_helper"
 
 class DefinedReaderTest < Minitest::Test
   include FixtureProject
 
-  def check(probe, reason, local: false, extra: nil)
+  def check(probe, reason, local: false, extra: nil, extract: false)
     @copy = Dir.mktmpdir("defined")
     %w[lib sig].each { Dir.mkdir(File.join(@copy, _1)) }
     File.write(File.join(@copy, "Steepfile"), original("Steepfile"))
@@ -30,13 +30,16 @@ class DefinedReaderTest < Minitest::Test
     File.write(File.join(@copy, "lib/ticket.rb"), source)
     File.write(File.join(@copy, "sig/ticket.rbs"), signature)
     File.write(File.join(@copy, "other.rb"), extra) if extra
-    status, rows, = tydy("encapsulate", "Ticket", "@title", "--write")
+    command = extract ? ["extract", "lib/ticket.rb:3", "title"] : ["encapsulate", "Ticket", "@title"]
+    status, rows, = tydy(*command, "--write")
     if reason
       assert_equal 1, status, rows.inspect
       blocker = kind(rows, "blocker").fetch(0)
       assert_equal reason, blocker["reason"]
       assert_equal extra ? "other.rb" : "lib/ticket.rb", blocker["path"]
+      assert_equal extra ? 2 : 6, blocker["line"]
       assert blocker["fix"]
+      assert_equal extra, file("other.rb") if extra
       assert_equal source, file("lib/ticket.rb")
       assert_equal signature, file("sig/ticket.rbs")
     else
@@ -44,6 +47,19 @@ class DefinedReaderTest < Minitest::Test
       assert_includes file("lib/ticket.rb"), "def label\n    title\n"
       assert_includes file("lib/ticket.rb"), probe
     end
+  end
+
+  def test_method_extraction_cannot_change_a_probe_outside_the_selection
+    check("defined?(title)", "defined? observes whether title exists", extract: true)
+  end
+
+  def test_method_extraction_reports_the_probe_in_the_subclass_file
+    check("defined?(label)", "defined? observes whether title exists", extract: true,
+          extra: "class Pass < Ticket\n  def probe = defined?(title)\nend\n")
+  end
+
+  def test_method_extraction_preserves_an_untouched_field_probe
+    check("defined?(@title)", nil, extract: true)
   end
 
   def test_reader_cannot_replace_an_observed_instance_variable

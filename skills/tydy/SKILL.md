@@ -221,6 +221,13 @@ When `Ticket#run` instead returns `defined?(title)`, adding a reader could turn 
 {"result":{"reader":"title","edits":0,"blockers":1,"verdict":"refused"}}
 ```
 
+Method extraction can also introduce `title`. In the same shop copy with `defined?(title)`, running `tydy extract lib/ticket.rb:4 title --write --checker steep` reports the probe on line 7. Choose a different name for the helper. A check of `@title` on line 7 can stay in place because the extraction changes only the selected read.
+
+```jsonl
+{"blocker":{"path":"lib/ticket.rb","line":7,"reason":"defined? observes whether title exists","fix":"choose another method name"}}
+{"result":{"method":"::Ticket#title","from":"lib/ticket.rb:4-4","signature":"() -> void","parameters":[],"returns":[],"blockers":1,"verdict":"refused"}}
+```
+
 | Signal | What to try |
 | --- | --- |
 | Untyped receiver | Follow the first untyped link. Correct the parameter or instance variable contract, or try `annotate` on a producer returning `untyped`. |

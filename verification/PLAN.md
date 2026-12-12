@@ -10,24 +10,23 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The private reader theorem](rename/Receiver.lean)
-distinguishes a changed instance variable probe and a newly available
-method. The planner checks both, including implicit calls in Ruby
-files outside the checker's input.
+**What changed.** [The probe list theorem](rename/Receiver.lean)
+covers extraction and encapsulation together. Both create a private
+method, but only encapsulation rewrites field probes. The same inventory
+caught four changed method checks and one changed field check.
 
-**Next action.** Apply the availability check to method extraction.
-At `b8b220b`, extracting an ordinary read into a private method named
-`title` changed an untouched `defined?(title)` from nil to method.
-The same edit preserved `defined?(@title)` because it did not rewrite
-the probe itself.
+**Next action.** Check literal reflection on private method names.
+At `8ba7eb0`, both commands changed `respond_to?(:title, true)` and
+`self.class.private_method_defined?(:title)` from false to true.
+A one-argument `respond_to?(:title)` stayed false.
 
-**Exit test.** Compare the two rewrites under the same probe inventory.
-Refuse a changed method probe and preserve a field probe, an unrelated
-method and a same-named local. Verify Ruby and RBS on real extractions.
-Include an implicit probe in a second file.
+**Exit test.** Distinguish checks that include private methods from
+those that exclude them. Cover string and symbol names, a different
+name and an unknown visibility flag. Verify both commands with real
+Ruby and RBS, including a probe outside the edited method.
 
-**Then decide.** Test whether other ways to observe method availability
-can detect the new private method even when there is no direct probe.
+**Then decide.** Evaluate reflective dispatch and dynamic names using
+concrete observations. Record any scope limits of static name matching.
 
 ## Route to stronger guarantees
 

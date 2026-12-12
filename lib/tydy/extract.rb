@@ -127,8 +127,9 @@ module Tydy
     # @rbs reason: String
     # @rbs fix: String?
     # @rbs line: Integer?
-    def refuse(reason, fix = nil, line = nil) #: nil
-      @blockers << Rename::Blocker.new(path: path, line: line || @first, reason: reason, fix: fix)
+    # @rbs file: String
+    def refuse(reason, fix = nil, line = nil, file: path) #: nil
+      @blockers << Rename::Blocker.new(path: file, line: line || @first, reason: reason, fix: fix)
       nil
     end
 
@@ -186,6 +187,9 @@ module Tydy
       target = Target.parse(method)
       if @hierarchy.answers?(owner, :instance, name) || @hierarchy.family(target).size > 1
         refuse("#{method} already exists, or a class of its hierarchy declares #{name}", "choose another name")
+      end
+      if (probe = @source.private_method_probe(name))
+        refuse("defined? observes whether #{name} exists", "choose another method name", probe[1], file: probe[0])
       end
       locals = @ancestors.flat_map do |n|
         case n

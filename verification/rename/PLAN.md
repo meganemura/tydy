@@ -636,3 +636,17 @@ An extraction at `b8b220b` also introduced a private method and changed
 the result of a probe for that name. The field probe stayed intact.
 Separate name introduction from rewriting a field when checking this
 case next.
+
+## Thirty-sixth review • 2026-12-13
+
+Adding a private method by extraction preserved a field probe outside
+the selected statement. Encapsulation changed that probe. Both changed
+an untouched probe for the new name. The project source check now
+reports the actual probe location even in a separate unchecked file.
+
+[The proof](Receiver.lean) checks ordered lists of direct probes for
+either transformation. Real commands preserved five lists and refused
+five edits that changed a result. The same experiment at `8ba7eb0` found
+a gap for reflection. Asking whether the receiver answers the new name
+changed only when private methods were included. Check that distinction
+and explicit private method queries next.

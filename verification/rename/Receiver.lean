@@ -325,5 +325,34 @@ theorem reader_iff (slot : Slot V) (methods : String → Bool) (reader : String)
     · simp [same, inspect, replaceField, bind]
   | localRead => simp [inspect, replaceField]
 
+/-- Method extraction introduces a helper without rewriting the observed
+    variable at a different site. -/
+theorem introduced_iff (slot : Slot V) (methods : String → Bool) (name : String)
+    (fresh : methods name = false) (probe : ReaderProbe) :
+    inspect slot methods probe = inspect slot (bind methods name true) probe ↔
+      probe ≠ .send name := by
+  cases probe with
+  | field | localRead => simp [inspect]
+  | send other =>
+    by_cases same : other = name
+    · simp [same, inspect, bind, fresh, observed]
+    · simp [same, inspect, bind]
+
+/-- Compare the answers in order. Both commands add a private method.
+    Only encapsulation also rewrites field probes. -/
+theorem probes_iff (slot : Slot V) (methods : String → Bool) (name : String)
+    (fresh : methods name = false) (rewriteField : Bool) (probes : List ReaderProbe) :
+    probes.map (inspect slot methods) =
+      (probes.map (if rewriteField then replaceField name else id)).map
+        (inspect slot (bind methods name true)) ↔
+      .send name ∉ probes ∧ (rewriteField = true → .field ∉ probes) := by
+  induction probes with
+  | nil => simp
+  | cons head tail ih =>
+    simp only [List.map_cons, List.cons.injEq, ih]
+    cases rewriteField <;>
+      simp [introduced_iff slot methods name fresh, reader_iff slot methods name fresh,
+        not_or, eq_comm, and_assoc, and_left_comm, and_comm]
+
 end Defined
 end Receiver

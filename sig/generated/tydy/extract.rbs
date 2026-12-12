@@ -92,7 +92,8 @@ module Tydy
     # @rbs reason: String
     # @rbs fix: String?
     # @rbs line: Integer?
-    def refuse: (String reason, ?String? fix, ?Integer? line) -> nil
+    # @rbs file: String
+    def refuse: (String reason, ?String? fix, ?Integer? line, ?file: String) -> nil
 
     # The innermost def around the lines, and the statements the lines hold.
     def locate: () -> bool?

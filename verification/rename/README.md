@@ -232,10 +232,18 @@ is still a local. The `assigned_nil` theorem distinguishes the missing
 field from a field set to nil even though ordinary reads return nil in
 both cases.
 
-[defined_reader.rb](defined_reader.rb) runs the real `encapsulate`
-command, extracts both probes and compares CRuby observations before
-assignment, after assigning nil and after assigning a string. Even the
-unsafe candidates preserve the ordinary read. The proof assumes an
+[defined_reader.rb](defined_reader.rb) compares `encapsulate` and
+`extract` using the same probe lists. Extraction also introduces a
+private method but leaves the observed field expression alone. The
+`introduced_iff` theorem isolates this difference. The `probes_iff`
+theorem covers ordered lists of arbitrary length under both edits.
+Each replay checks that the proposed list actually matches the modeled
+transformation. Ruby and RBS must match the expected edits on success
+and stay untouched on refusal.
+
+CRuby checks each probe before assignment, after assigning nil and
+after assigning a string. Even the unsafe candidates preserve the
+ordinary read. The proof assumes an
 implicit receiver, a fixed method table apart from the new reader and
 ordinary field access. The planner conservatively checks implicit calls
 inside compound probes across project Ruby files, including unchecked
