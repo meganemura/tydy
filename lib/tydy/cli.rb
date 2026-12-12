@@ -17,6 +17,7 @@ module Tydy
     USAGE = <<~TEXT #: String
       Usage:
         tydy refs METHOD [options]          every place that reaches METHOD, and every place that might
+        tydy fill-case FILE:LINE           list symbols left out of the when clauses, using Steep
         tydy rename METHOD NEW [options]    plan the rename; with --write, write it and check it
         tydy extract FILE:FIRST-LAST NEW    move those lines into a new private method; runs Steep
         tydy inline METHOD [options]        put the body in place of every call, and remove the method
@@ -71,6 +72,7 @@ module Tydy
       command = args.shift
       case command
       when "refs" then refs(args, options)
+      when "fill-case" then fill_case(args, options)
       when "rename" then rename(args, options)
       when "extract" then extract(args, options)
       when "inline" then inline(args, options)
@@ -157,6 +159,48 @@ module Tydy
         differences.first(20).each { |k, a, b| line(difference: { key: k, before: a, after: b }) }
         line(result: result.merge(verdict: "not the same, put back", differences: differences.size))
       end
+    end
+
+    # Listing the values a case leaves to else is safe. Adding a when
+    # would call === again and can make the fallback unreachable to Steep.
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def fill_case(args, options) #: Integer
+      raise ArgumentError, "fill-case takes FILE:LINE" unless args.size == 1
+      raise ArgumentError, "fill-case only lists symbols, omit --write" if options[:write]
+      raise ArgumentError, "fill-case needs Steep's expression types, omit --calls" if options[:calls]
+      at = args.fetch(0)
+      match = at.match(/\A(.+):(\d+)\z/) or raise ArgumentError, "the place is FILE:LINE"
+      path = match[1].to_s
+      number = match[2].to_i
+      root = options[:root].to_s
+      steep = SteepCalls.new(root)
+      checked = steep.calls
+      source = Source.new(root, checked.ruby_paths)
+      cases = [] #: Array[Prism::CaseNode]
+      if checked.ruby_paths.include?(path) && source.ruby_paths.include?(path) && source.tree(path).success?
+        source.each_visit(path) do |visit|
+          node = visit.node
+          cases << node if node.is_a?(Prism::CaseNode) && node.location.start_line == number
+        end
+      end
+      node = cases.first
+      if cases.size != 1 || !node || !node.predicate
+        line(blocker: { path: path, line: number, reason: "expected one case with a subject", fix: "select the case line of a case/when in a file Steep checks" })
+      elsif !(values = steep.symbols_at(path, node.predicate.location))
+        line(blocker: { path: path, line: number, reason: "the subject has no finite set of symbols", fix: "give it a literal union such as :paid | :open" })
+      else
+        conditions = node.conditions.flat_map { _1.conditions }
+        literals = conditions.filter_map { _1.unescaped.to_sym if _1.is_a?(Prism::SymbolNode) }
+        if conditions.size == literals.size
+          missing = values - literals
+          line(result: { at: at, missing: missing.map(&:inspect).sort, complete: missing.empty? })
+          return 0
+        end
+        line(blocker: { path: path, line: number, reason: "a when is not a symbol literal", fix: "list the symbols explicitly in each when" })
+      end
+      line(result: { at: at, verdict: "refused" })
+      1
     end
 
     # @rbs args: Array[String]

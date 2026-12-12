@@ -56,6 +56,7 @@ bundle exec tydy rename 'Item#total' price_total
 | コマンド | すること |
 | --- | --- |
 | `tydy refs METHOD` | METHOD に届く所をすべて出します。ほかに届きうる所がなければ `complete` が true です。 |
+| `tydy fill-case FILE:LINE` | Steep がその行で絞り込んだ型から、どの `when` にも書かれていないシンボルを表示します。ファイルは変更しません。 |
 | `tydy rename METHOD NEW` | 名前の変更を計画します。書けるなら終了コード 0、断るなら 1 です。 |
 | `tydy rename METHOD NEW --write` | 書き込んで確かめます。プログラムが変わったら終了コード 3 で、ファイルは元に戻ります。 |
 | `tydy extract FILE:FIRST-LAST NEW` | その行を新しい private メソッドにする計画を出します。型は、その行の始まりで Steep が知っているものです。`--write` で、メソッドと呼び出しと RBS の 1 行を書きます。 |

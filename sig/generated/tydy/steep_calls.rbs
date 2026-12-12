@@ -37,6 +37,12 @@ module Tydy
     # @rbs last: Integer
     def type_at: (String path, Integer first, Integer last) -> untyped
 
+    # Expand in this file's target, after flow typing has removed values
+    # already handled by a guard. A broad Symbol has no finite list.
+    # @rbs path: String
+    # @rbs loc: Prism::Location
+    def symbols_at: (String path, Prism::Location loc) -> Array[Symbol]?
+
     # The type Steep gives what a method returns, read from its body: the last
     # expression's type with every `return`'s value, outside nested defs and
     # lambdas, as RBS text; nil when Steep did not type the def.

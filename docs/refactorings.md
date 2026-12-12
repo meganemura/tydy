@@ -13,6 +13,7 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 | Rename a method, its overrides, and its signatures | all | `rename` | proven |
 | Rename a Data member and its keyword arguments | TS (rename property) | `rename --members` | checked |
 | Find references | all | `refs` | |
+| List missing cases | Go (gopls Fill switch) | `fill-case` (symbol literals left to the fallback) | |
 | Extract method | all | `extract` (a `return` in the middle of the method too, through a value that is not nil) | checked |
 | Inline method | TS, IntelliJ, rust-analyzer, Rope | `inline` | checked |
 | Use an existing method for a duplicate expression | Rope (Use Function) | `use-method` (a private helper of one parameter) | checked |

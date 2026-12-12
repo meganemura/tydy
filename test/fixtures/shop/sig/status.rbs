@@ -1,0 +1,5 @@
+class Status
+  type state = :paid | :void | :open
+  def price: (state) -> Integer?
+  def count: (:paid | :void | :open) -> Integer?
+end

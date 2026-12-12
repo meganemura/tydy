@@ -39,7 +39,16 @@ module Steep
     end
 
     module Types
+      class Factory
+        def deep_expand_alias: (untyped) -> untyped
+      end
+
+      class Literal
+        attr_reader value: untyped
+      end
+
       class Union
+        attr_reader types: Array[untyped]
         def self.build: (types: Array[untyped]) -> untyped
       end
     end

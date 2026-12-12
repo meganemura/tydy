@@ -87,6 +87,24 @@ module Tydy
       typing.type_of(node: node)
     end
 
+    # Expand in this file's target, after flow typing has removed values
+    # already handled by a guard. A broad Symbol has no finite list.
+    # @rbs path: String
+    # @rbs loc: Prism::Location
+    def symbols_at(path, loc) #: Array[Symbol]?
+      target = @project.target_for_source_path(Pathname(path)) or return
+      subtyping = @service.signature_services.fetch(target.name).current_subtyping or return
+      type = type_at(path, loc.start_character_offset, loc.end_character_offset) or return
+      expanded = subtyping.factory.deep_expand_alias(type) or return
+      members = expanded.is_a?(Steep::AST::Types::Union) ? expanded.types : [expanded]
+      values = [] #: Array[Symbol]
+      members.each do |member|
+        return unless member.is_a?(Steep::AST::Types::Literal) && member.value.is_a?(Symbol)
+        values << member.value
+      end
+      values.uniq
+    end
+
     # The type Steep gives what a method returns, read from its body: the last
     # expression's type with every `return`'s value, outside nested defs and
     # lambdas, as RBS text; nil when Steep did not type the def.
