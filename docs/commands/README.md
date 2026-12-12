@@ -62,3 +62,7 @@ METHOD is `Owner#name` or `Owner.name`, as RBS names it.
 | `--calls FILE` | Read the calls JSON from a file. |
 | `--members` | Rename a Data member too. `to_h` and `inspect` show the new name, so the result is `checked`, not `proven`. |
 | `--strict` | A literal that spells the name (`{total: 1}`) blocks too. |
+
+---
+
+[Japanese](README.ja.md)
