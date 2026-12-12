@@ -258,6 +258,18 @@ leaves the original argument in place.
 ```
 
 
+A trailing assertion on an array or call can also travel with a
+direct positional argument on its own line. In a copy with
+`[1] #: Array[String | Integer]` on line 5, running
+`tydy extract-local lib/tray.rb:5 '[1]' saved --write --checker steep`
+keeps the assertion on the array.
+
+```jsonl
+{"edit":{"path":"lib/tray.rb","line":4,"kind":"assignment","text":"    saved = [1] #: Array[String | Integer]\n"}}
+{"edit":{"path":"lib/tray.rb","line":5,"kind":"read","text":"saved"}}
+{"result":{"local":"saved","at":"lib/tray.rb:5","edits":2,"blockers":0,"verdict":"written","proof":"checked","command":"tydy extract-local lib/tray.rb:5 [1] saved"}}
+```
+
 Check the enclosing method before choosing a name in a block. In a shop copy, `PriceBook#price` sets `chosen = :before`, iterates over `rows` and returns `chosen`. Line 5 contains `entry&.fetch(:after)`. The assignment `chosen = :after` would overwrite the method's local even when `entry` is nil. Running `tydy extract-local lib/price_book.rb:5 :after chosen --write --checker steep` reports the following.
 
 ```jsonl

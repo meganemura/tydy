@@ -52,6 +52,8 @@ module Tydy
       return refuse("the statement shares its line with other code", "put it on a line of its own") unless indent.strip.empty?
       annotation = type_argument_to_move(node, statement, scope)
       return unless ok?
+      annotation ||= type_assertion_to_move(node, statement, scope)
+      return unless ok?
       finish = node.location.end_offset
       suffix = ""
       if annotation
@@ -92,11 +94,7 @@ module Tydy
         return unless selectors.any? { loc.start_offset <= _1 && _1 < loc.end_offset }
         if node.is_a?(Prism::CallNode) && !node.block && (selector = node.message_loc) &&
             selectors == [selector.start_offset] && (comment = comments.first)
-          body = scope.body if scope.is_a?(Prism::DefNode)
-          outer = statement.is_a?(Prism::LocalVariableWriteNode) ? statement.value : statement
-          if body.is_a?(Prism::StatementsNode) && body.body.include?(statement) &&
-              outer.is_a?(Prism::CallNode) && !outer.receiver && !outer.block &&
-              outer.arguments&.arguments&.any? { _1.equal?(node) } && comment.start_offset >= loc.end_offset &&
+          if direct_method_argument?(node, statement, scope) && comment.start_offset >= loc.end_offset &&
               @source.text(@path).byteslice(loc.end_offset...comment.start_offset).to_s.strip.empty?
             return comment
           end
@@ -104,6 +102,53 @@ module Tydy
       end
       refuse("cannot preserve the explicit type arguments during extraction", "keep the call and its type annotation together")
       nil
+    end
+
+    # An assertion on its own argument line supplies a type hint to the
+    # expression itself. Keep that hint on the right side of the new
+    # assignment. An assertion elsewhere can belong to an enclosing node.
+    # @rbs node: Prism::Node
+    # @rbs statement: Prism::Node
+    # @rbs scope: Prism::Node
+    def type_assertion_to_move(node, statement, scope) #: Prism::Location?
+      loc = node.location
+      comment = @source.tree(@path).comments.grep(Prism::InlineComment).find do |entry|
+        (loc.start_line..loc.end_line).cover?(entry.location.start_line) && type_assertion?(entry.location.slice)
+      end
+      return unless comment
+
+      at = comment.location
+      text = @source.text(@path)
+      first_crlf = text.index("\r\n")
+      if loc.start_line == loc.end_line && loc.end_offset <= at.start_offset &&
+          (!first_crlf || first_crlf >= at.start_offset) &&
+          loc.start_line_slice.byteslice(0, loc.start_column).to_s.strip.empty? &&
+          text.byteslice(loc.end_offset...at.start_offset).to_s.strip.empty? &&
+          direct_method_argument?(node, statement, scope) &&
+          (node.is_a?(Prism::ArrayNode) || (node.is_a?(Prism::CallNode) && !node.block))
+        return at
+      end
+
+      refuse("cannot preserve the type assertion during extraction", "keep the expression and its type assertion together")
+    end
+
+    # @rbs comment: String
+    def type_assertion?(comment) #: bool
+      match = comment.match(/\A#[ \t]*:[ \t]*(.+)\z/)
+      !!(match && RBS::Parser.parse_type(match[1].to_s.strip, require_eof: true))
+    rescue RBS::ParsingError
+      false
+    end
+
+    # @rbs node: Prism::Node
+    # @rbs statement: Prism::Node
+    # @rbs scope: Prism::Node
+    def direct_method_argument?(node, statement, scope) #: bool
+      body = scope.body if scope.is_a?(Prism::DefNode)
+      return false unless body.is_a?(Prism::StatementsNode) && body.body.include?(statement)
+      outer = statement.is_a?(Prism::LocalVariableWriteNode) ? statement.value : statement
+      return false unless outer.is_a?(Prism::CallNode) && !outer.receiver && !outer.block
+      !!outer.arguments&.arguments&.any? { _1.equal?(node) }
     end
 
     # An ordinary symbol has no computation to skip. Keep the receiver

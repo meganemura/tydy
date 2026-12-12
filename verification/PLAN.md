@@ -10,23 +10,21 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** The [same-name replay](rename/same_name_type_arguments.rb)
-pairs calls with distinct literal roles and rejects a duplicate
-role. A second example checks the bytes and observed arguments of
-two identical call spellings by using their places in the Ruby
-tree. It exports the two edits and both selector intervals.
+**What changed.** The [type assertion replay](rename/extract_type_assertion.rb)
+shows that the old extraction changed the array's inferred type and
+moved the assertion to a local read. Carrying the comment keeps both
+observations. All three Ruby results agree.
 
-**Next action.** Try the corresponding observations for a type
-assertion. Measure the value expression, the local read and the
-argument seen by the outer call separately.
+**Next action.** Check the inverse inline-local edit. Independently
+identify where the assertion attaches in the assignment and at the
+destination, including a nested or enclosing expression.
 
-**Exit test.** Distinguish an edit that leaves an assertion on the
-local read from one that carries it with the expression. Check
-what Steep infers for each site and compare CRuby effects.
+**Exit test.** A round trip keeps the assertion target and inferred
+type of the selected expression. A control that changes the target
+reports the mismatch even when the outer call and diagnostics agree.
 
-**Then decide.** State which static observations the edit should
-preserve. Keep the runtime claim tied to observed execution and
-the checked source fragment.
+**Then decide.** Use the independently checked attachment and type
+evidence to extend the supported syntax one case at a time.
 
 ## Route to stronger guarantees
 

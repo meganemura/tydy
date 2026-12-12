@@ -2527,6 +2527,12 @@ refuses both, although CRuby's result and effects agree. Lean
 compares Steep's observed argument lists. The two other edits
 keep their attachment behavior.
 
+[extract_type_assertion.rb](extract_type_assertion.rb) compares
+the array type and the assertion's subject before and after the
+real `extract-local` edit. The old shape moved the assertion to a
+local read. Lean distinguishes that control even though all
+three Ruby values and Steep diagnostics agree.
+
 [extract_type_arguments.rb](extract_type_arguments.rb) follows an
 attached argument through the extraction and inverse inlining.
 Steep observes the same owner and resolved argument at all three

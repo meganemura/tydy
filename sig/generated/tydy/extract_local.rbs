@@ -31,6 +31,22 @@ module Tydy
     # @rbs scope: Prism::Node
     def type_argument_to_move: (Prism::Node node, Prism::Node statement, Prism::Node scope) -> Prism::Location?
 
+    # An assertion on its own argument line supplies a type hint to the
+    # expression itself. Keep that hint on the right side of the new
+    # assignment. An assertion elsewhere can belong to an enclosing node.
+    # @rbs node: Prism::Node
+    # @rbs statement: Prism::Node
+    # @rbs scope: Prism::Node
+    def type_assertion_to_move: (Prism::Node node, Prism::Node statement, Prism::Node scope) -> Prism::Location?
+
+    # @rbs comment: String
+    def type_assertion?: (String comment) -> bool
+
+    # @rbs node: Prism::Node
+    # @rbs statement: Prism::Node
+    # @rbs scope: Prism::Node
+    def direct_method_argument?: (Prism::Node node, Prism::Node statement, Prism::Node scope) -> bool
+
     # An ordinary symbol has no computation to skip. Keep the receiver
     # and every other argument in place. Only follow direct argument
     # and keyword-value paths, never a branch or an enclosing block.

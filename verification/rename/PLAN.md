@@ -2052,3 +2052,20 @@ positions from character positions.
 Next measure attachment and inferred values for a trailing
 type assertion, using separate observations of the initial
 expression, the resulting local read and the outer call.
+
+## Extracting a directly asserted expression
+
+Steep inferred `Array[String | Integer]` for an asserted
+array argument. After the old extraction, the assertion attached
+to the local read and the moved array narrowed to `Array[Integer]`.
+The call type, diagnostics, and Ruby value all stayed the same.
+
+The checked edit carries the assertion to the right side of the
+new assignment for a single-line array or call used as a direct
+argument in an ordinary method. The independent replay checks
+both the assertion target and the array's inferred type in Lean.
+An enclosing call or a preceding CRLF would need a separate
+attachment check, so the editor leaves those cases in place.
+
+Next test the inverse edit and independently check whether an
+assertion applies to the selected expression in enclosing syntax.
