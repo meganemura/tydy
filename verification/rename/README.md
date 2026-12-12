@@ -31,6 +31,7 @@ bundle exec ruby verification/rename/modifier.rb
 bundle exec ruby verification/rename/index_receiver.rb
 bundle exec ruby verification/rename/block_local.rb
 bundle exec ruby verification/rename/early_symbol.rb
+bundle exec ruby verification/rename/diagnostic_range.rb
 bundle exec ruby verification/rename/dispatch.rb
 bundle exec ruby verification/rename/local_dispatch.rb
 bundle exec ruby verification/rename/hierarchies.rb
@@ -846,6 +847,40 @@ bundle exec ruby symbol_survey.rb
 [symbol_survey.rb](symbol_survey.rb) compares planner decisions with
 the allowance enabled and disabled. It uses the name `component`.
 It runs no type checks and writes no files.
+
+## Where Steep reports a missing namespace
+
+[diagnostic_range.rb](diagnostic_range.rb) extracts `:name` from
+`entry.decl.location&.aref(:name)` in Steep 2.1.0's signature
+validator at line 674. It checks the original digest, exact edited
+bytes and both local bindings. Inlining restores the original.
+The copied project checks just this file with RBS, logger and Prism
+libraries. The released gem omits Steep's own signatures. A
+`written` result with `proof: checked` in this setup gives no
+assurance that Steep itself is fully typed.
+
+The experiment runs the pinned method, its edit and two fixed
+mutations in isolated modules. A real RBS environment and Steep
+checker validate `type Missing::price = Integer`. All four runs
+produce one `RBS::UnknownTypeName` with the same message. With a
+`# Café` comment and two spaces of indentation, the original and
+edit highlight `Missing::price` at [14, 28). Using `:keyword`
+highlights `type` at [9, 13). Using `:eq` highlights `=` at [29, 30).
+
+[DiagnosticRange.lean](DiagnosticRange.lean) reconstructs this alias
+form and calculates the token boundaries from its text. Positions
+count Unicode scalar values from the beginning of the file. The
+proof compares file, code, header and span, and shows exactly which
+key locates the name. It reuses the earlier symbol proof for the
+edit. Parsing, runtime observation and transcription remain trusted.
+These observations cover two layouts of one alias and stop at
+Steep's diagnostic object. From this directory run
+
+```sh
+lake build DiagnosticRange
+bundle exec ruby diagnostic_range.rb --emit > /tmp/TydyLocations.lean
+lake env lean -DwarningAsError=true /tmp/TydyLocations.lean
+```
 
 ## JSON Lines
 

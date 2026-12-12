@@ -10,23 +10,23 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [Early symbol preparation](rename/EarlySymbol.lean)
-now permits two real extractions in the RBS validator, with checks on
-the edited local bindings and on the value passed to the outer call.
+**What changed.** [The diagnostic check](rename/DiagnosticRange.lean)
+now follows an extracted location key into Steep's missing namespace
+diagnostic. The expected message alone missed four wrong ranges.
 
-**Next action.** Test the same edit at Steep 2.1.0's signature
-validator line 674. Use an RBS alias with a missing namespace to
-follow the location argument into an actual diagnostic.
+**Next action.** Fix the checked deletion of an unrelated declaration
+when `inline-constant` removes RBS lines after a multibyte prefix.
+The RBS parser counts Unicode scalar values. The file editor uses
+bytes. Check other operations sharing that removal path.
 
-**Exit test.** Restore the original bytes after a real round trip.
-Require the alias name range as well as the expected error code
-and message. Change the symbol to another valid location key and
-detect the resulting range mismatch, even when the code is unchanged.
-Keep product type checking separate from this runtime observation.
+**Exit test.** Keep an adjacent constant declaration byte-for-byte
+in the real CLI output for ASCII, Japanese and supplementary text.
+Show how to compute the correct byte interval and include the
+previously accepted deletion as a negative control.
 
-**Then decide.** Determine how much of the diagnostic contract can
-be checked independently from the source and whether other changes
-can preserve the location while invalidating a different field.
+**Then decide.** Look for remaining raw character offsets passed to
+byte edits. Keep Steep's language server UTF-16 position convention
+as a separate experiment.
 
 ## Route to stronger guarantees
 

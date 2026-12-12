@@ -988,3 +988,31 @@ For a missing namespace, selecting `:keyword` or `:eq` instead of
 `:name` preserved the diagnostic code and message but highlighted a
 different source range. Follow the actual argument through to the
 diagnostic next.
+
+## Fifty-fourth review • 2026-12-13
+
+At Steep 2.1.0's validator line 674, extraction and inlining of
+`:name` restored every byte. The released gem lacks Steep's own
+signatures. The CLI's successful check on a one-file project
+cannot establish all the receiver types here. We used the pinned
+validator with real RBS declarations to observe what reaches the
+diagnostic.
+
+[The observation check](DiagnosticRange.lean) derives token spans
+from the alias text in Unicode scalar values. Both layouts produced
+the expected file, error code, header and name span before and after
+extraction. Four changes to the selected component across those
+layouts preserved the error code and header while selecting the
+keyword or equals sign.
+
+Preserving Steep's internal position can still leave an editor
+highlighting the wrong text. A same-line annotation containing a
+supplementary character made the formatter's column differ from the
+UTF-16 column. This needs a separate check of the protocol default,
+server response and unit conversion.
+
+The more immediate problem is an edit that mixes those scalar
+positions with UTF-8 byte offsets. With a Japanese comment before
+`class Tea`, inlining `NUM` deleted an adjacent `KEEP` declaration
+from the signature. The CLI reported a checked write. Fix this
+data loss in the shared constant removal path first.

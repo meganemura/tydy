@@ -49,16 +49,16 @@ module EarlySymbol
     end
   end
 
-  def proof(code, line)
+  def proof(code, line, insertion: line - 3, literal: ":type_params")
     tree = Prism.parse(code)
     assignment = tree.value.breadth_first_search do |node|
-      node.is_a?(Prism::LocalVariableWriteNode) && node.location.start_line == line - 3
+      node.is_a?(Prism::LocalVariableWriteNode) && node.location.start_line == insertion
     end
     call = tree.value.breadth_first_search do |node|
       node.is_a?(Prism::CallNode) && node.location.start_line == line + 1 && node.name == :aref
     end
     read = call.arguments.arguments.first
-    unless tree.success? && assignment.value.is_a?(Prism::SymbolNode) && assignment.value.slice == ":type_params" &&
+    unless tree.success? && assignment.value.is_a?(Prism::SymbolNode) && assignment.value.slice == literal &&
            call.safe_navigation? && call.arguments.arguments.one? && read.is_a?(Prism::LocalVariableReadNode) &&
            read.name == assignment.name
       abort "unexpected symbol binding"
@@ -165,6 +165,8 @@ module EarlySymbol
   end
 end
 
-abort "usage: early_symbol.rb [--emit]" unless [[], ["--emit"]].include?(ARGV)
-proof = EarlySymbol.run
-puts ARGV.empty? ? "Restored two RBS validation calls. Compared twelve pairs of argument identities, traces and exceptions." : proof
+if $PROGRAM_NAME == __FILE__
+  abort "usage: early_symbol.rb [--emit]" unless [[], ["--emit"]].include?(ARGV)
+  proof = EarlySymbol.run
+  puts ARGV.empty? ? "Restored two RBS validation calls. Compared twelve pairs of argument identities, traces and exceptions." : proof
+end
