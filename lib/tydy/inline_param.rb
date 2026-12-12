@@ -56,7 +56,7 @@ module Tydy
         line = line_of(found)
         call = call_at(found)
         args = Array(call&.arguments&.arguments)
-        arg = args[index]
+        arg = args.fetch(index, nil)
         unless call && arg && args.none? { _1.is_a?(Prism::SplatNode) || _1.is_a?(Prism::ForwardingArgumentsNode) }
           return refuse(path, line, "the call may forward #{@param}", "pass each argument explicitly")
         end
@@ -69,7 +69,7 @@ module Tydy
         first = value
         from = arg.location.start_offset
         to = arg.location.end_offset
-        if (following = args[index + 1])
+        if (following = args.fetch(index + 1, nil))
           to = following.location.start_offset
         elsif index.positive?
           from = args.fetch(index - 1).location.end_offset

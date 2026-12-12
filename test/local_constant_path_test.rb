@@ -83,6 +83,17 @@ class LocalConstantPathTest < Minitest::Test
     assert_includes file("lib/label.rb"), "provider::VALUE.upcase"
   end
 
+  def test_a_relative_path_with_a_static_root_can_be_repeated
+    status, lines, = transform("text = Product::Tag::VALUE\n    text + text")
+    assert_equal 0, status, lines.inspect
+    assert_includes file("lib/label.rb"), "Product::Tag::VALUE + Product::Tag::VALUE"
+  end
+
+  def test_a_constant_read_alone_is_not_an_assignment
+    reason = assert_refused("Product::Tag::VALUE")
+    assert_equal "no statement on this line sets a local variable", reason
+  end
+
   def test_static_absolute_paths_can_still_be_repeated
     status, lines, = transform("text = ::Product::Tag::VALUE\n    text + text")
     assert_equal 0, status, lines.inspect

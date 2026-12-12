@@ -97,12 +97,13 @@ module Tydy
     # statements and the scope (def, block, or file) whose local it sets.
     def assignment #: [Prism::LocalVariableWriteNode, Prism::StatementsNode, Prism::Node]?
       found = nil #: [Prism::LocalVariableWriteNode, Prism::StatementsNode, Prism::Node]?
+      # @type var walk: ^(Prism::Node, Prism::Node) -> void
       walk = ->(node, scope) do
         case node
         when Prism::StatementsNode
           node.body.each do |statement|
             if statement.is_a?(Prism::LocalVariableWriteNode) && statement.location.start_line == @line && statement.depth.zero?
-              found ||= [statement, node, scope]
+              found = [statement, node, scope] unless found
             end
           end
         end
@@ -147,11 +148,12 @@ module Tydy
     # @rbs node: Prism::Node
     def simple_node?(node) #: bool
       return INERT.any? { node.is_a?(_1) } unless node.is_a?(Prism::ConstantPathNode)
-      parent = node.parent
-      while parent.is_a?(Prism::ConstantPathNode)
-        parent = parent.parent
+      path = node
+      while (parent = path.parent)
+        return parent.is_a?(Prism::ConstantReadNode) unless parent.is_a?(Prism::ConstantPathNode)
+        path = parent
       end
-      !parent || parent.is_a?(Prism::ConstantReadNode)
+      true
     end
 
     # A literal, a constant, self, or a local that nothing sets after the

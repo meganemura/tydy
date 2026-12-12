@@ -24,6 +24,29 @@ class InlineParamTest < Minitest::Test
     assert_equal [[1, :jpy], [2, :jpy]], scope.const_get(:Pricing).new.prices
   end
 
+  def test_removing_the_only_argument_consumes_a_trailing_comma
+    tydy()
+    File.write(File.join(@copy, PATH), <<~CODE)
+      class Pricing
+        def charge(currency)
+          currency
+        end
+
+        def prices
+          [charge(:jpy,), charge(:jpy)]
+        end
+      end
+    CODE
+    File.write(File.join(@copy, SIG), "class Pricing\n  def charge: (Symbol) -> Symbol\n  def prices: () -> Array[Symbol]\nend\n")
+    status, lines, = tydy(*ARGS)
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file(PATH), "[charge(), charge()]"
+    scope = Module.new
+    scope.module_eval(file(PATH))
+    assert_equal [:jpy, :jpy], scope.const_get(:Pricing).new.prices
+  end
+
   def test_conflict_reports_both_calls
     text = original(PATH).sub(", charge(2, :jpy)", ",\n     charge(2, :usd)")
     lines = refused(text)

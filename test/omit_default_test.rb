@@ -20,6 +20,14 @@ class OmitDefaultTest < Minitest::Test
     assert_equal [100, 220], invoice.amounts
   end
 
+  def test_a_last_keyword_can_leave_a_trailing_comma_after_the_positional_argument
+    text = matching.sub("payable(100, tax: nil)", "payable(100, tax: nil,)")
+    prepare(text)
+    before = invoice.amounts
+    check_write(text.sub("payable(100, tax: nil,)", "payable(100,)"))
+    assert_equal before, invoice.amounts
+  end
+
   def test_first_middle_last_only_and_bare
     text = <<~RUBY
       class Invoice

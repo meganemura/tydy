@@ -130,7 +130,7 @@ module Tydy
       from = match.location.start_offset
       to = match.location.end_offset
       text = ""
-      if (following = args[index + 1])
+      if (following = args.fetch(index + 1, nil))
         to = following.location.start_offset
       elsif index.positive?
         from = args.fetch(index - 1).location.end_offset
