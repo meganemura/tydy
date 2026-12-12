@@ -49,6 +49,17 @@ class FitsTest < Minitest::Test
     refute_includes kind(lines, "candidate").map { _1.fetch("name") }, "fee"
   end
 
+  def test_a_method_rescue_keeps_prior_locals_only_in_the_protected_body
+    change(SOURCE, "pay(amount: 0)", "pay(amount: 0)\n  rescue ArgumentError\n    pay(amount: 0)")
+    status, lines, = fits
+    assert_equal 0, status
+    assert_includes kind(lines, "candidate").map { _1.fetch("name") }, "fee"
+
+    status, lines, = fits(at: "#{SOURCE}:11:5")
+    assert_equal 0, status
+    refute_includes kind(lines, "candidate").map { _1.fetch("name") }, "fee"
+  end
+
   def test_rejects_a_shadowed_block_argument
     change(SOURCE, "pay(amount: 0)", "[1].each { |tax| pay(amount: 0) }")
     status, lines, = fits(at: "#{SOURCE}:9:22")

@@ -119,7 +119,15 @@ module Tydy
           names[arg.name] = arg.location.start_line if arg.location.end_offset < before
         end
       end
-      if (body = definition.body).is_a?(Prism::StatementsNode)
+      body = definition.body
+      # A method-level rescue wraps even the straight-line statements
+      # in a BeginNode. An exception can skip any assignment, so never
+      # carry these bindings into the rescue or ensure clause.
+      if body.is_a?(Prism::BeginNode)
+        body = body.statements
+        return names unless body && before < body.location.end_offset
+      end
+      if body.is_a?(Prism::StatementsNode)
         body.body.each do |statement|
           break if statement.location.end_offset >= before
           names[statement.name] ||= statement.location.start_line if statement.is_a?(Prism::LocalVariableWriteNode)

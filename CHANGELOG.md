@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - `inline-call METHOD FILE:LINE` changes one call to the method a public wrapper forwards to, preserving the wrapper for other clients.
+- `fits` includes earlier local assignments in the protected body of a method with a rescue or ensure clause.
 - `rename` refuses a plan with no edits before it can report a successful write. It distinguishes a missing method from one with no editable occurrences in the project.
 - `tydy fits FILE:LINE:COLUMN --keyword NAME` lists in-scope values Steep accepts for an existing keyword. It never writes a replacement.
 - `tydy rename-ivar CLASS @OLD @NEW` renames an instance variable across class reopenings and its handwritten RBS declaration, keeping public method names.

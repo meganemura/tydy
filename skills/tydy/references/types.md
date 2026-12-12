@@ -86,6 +86,7 @@ tydy inline-type Status::state --write
 When choosing a value for an existing keyword, select the first character of the call, including its receiver. Use a single typed signature with an explicit keyword and a simple literal or local as its value. This query is for direct calls inside a method, outside blocks.
 
 In the `fits` fixture, `pay(amount: 0)` follows `return 0 unless tax`. The guard narrowed `tax` from `Integer?` to `Integer`.
+Adding a method-level `rescue ArgumentError` with a second `pay(amount: 0)` leaves the following result for the first call unchanged. Only the first call can rely on the assignment to `fee`.
 
 ```sh
 tydy fits lib/invoice.rb:9:5 --keyword amount
