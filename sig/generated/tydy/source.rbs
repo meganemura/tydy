@@ -75,6 +75,8 @@ module Tydy
     # @rbs offset: Integer
     def visits_at: (String path, Integer offset) -> Array[Visit]
 
+    def project_files: () -> Array[String]
+
     private
 
     # @rbs node: Prism::Node
@@ -83,8 +85,6 @@ module Tydy
     # @rbs scopes: Array[Prism::Node]
     # @rbs &block: (Visit) -> void
     def visit: (Prism::Node node, Array[String] nesting, bool singleton, Array[Prism::Node] scopes) { (Visit) -> void } -> void
-
-    def project_files: () -> Array[String]
 
     # @rbs path: String
     def ruby?: (String path) -> bool

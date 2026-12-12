@@ -41,6 +41,7 @@ module Tydy
         tydy class OLD NEW [--move-file] [options] rename a class or a module, its RBS types, and with --move-file its files
         tydy delete-class NAME [options]  remove a class or a module that nothing names, and a file that holds nothing else
         tydy inline-constant CONSTANT [options] put a constant's literal value in place of every reference, and remove it
+        tydy inline-type TYPE              expand a non-generic RBS alias in a project and remove it
         tydy extract-constant FILE:LINE TEXT NAME [options] name a literal as a constant of its class
         tydy block FILE:LINE NAME [options] write &:NAME on that line out as { _1.NAME }, when the method yields one value
         tydy annotate METHOD [options]      write the return type Steep infers where the signature says untyped
@@ -89,6 +90,7 @@ module Tydy
       when "annotate" then annotate(args, options)
       when "block" then block(args, options)
       when "inline-constant" then inline_constant(args, options)
+      when "inline-type" then inline_type(args, options)
       when "extract-constant" then extract_constant(args, options)
       when "constant" then constant(args, options)
       when "class" then rename_class(args, options)
@@ -201,6 +203,39 @@ module Tydy
       end
       line(result: { at: at, verdict: "refused" })
       1
+    end
+
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def inline_type(args, options) #: Integer
+      raise ArgumentError, "inline-type takes TYPE" unless args.size == 1
+      raise ArgumentError, "inline-type needs Steep's resolved signatures, omit --calls" if options[:calls]
+      root = options[:root].to_s
+      calls = SteepCalls.check(root)
+      plan = TypeAlias.new(calls, Source.new(root, calls.ruby_paths), name: args.fetch(0))
+      plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
+      plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }) }
+      result = { type: args.fetch(0), edits: plan.edits.size, blockers: plan.blockers.size } #: Hash[Symbol, untyped]
+      unless plan.ok? && options[:write]
+        line(result: result.merge(verdict: plan.ok? ? "possible" : "refused"))
+        return plan.ok? ? 0 : 1
+      end
+      before = plan.write
+      keep = false
+      begin
+        after = SteepCalls.check(root)
+        differences = plan.differences(after)
+        if differences.empty?
+          keep = true
+          line(result: result.merge(verdict: "written", proof: "checked", command: "tydy inline-type #{args.fetch(0)}"))
+          0
+        else
+          put_back_report(result, differences, calls, after)
+          3
+        end
+      ensure
+        before.each { |file, text| File.binwrite(File.join(root, file), text) } unless keep
+      end
     end
 
     # @rbs args: Array[String]

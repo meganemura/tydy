@@ -43,6 +43,7 @@ When something might reach the method and the types do not say, tydy refuses and
 | Command | What it does |
 | --- | --- |
 | `tydy refs METHOD` | Every place that reaches METHOD. `complete` is true when nothing else might. |
+| `tydy inline-type TYPE` | Expands a project-local RBS alias at its uses and removes its declaration. Requires Steep. Keep public, generic and recursive aliases. |
 | `tydy fill-case FILE:LINE` | Lists the symbols in the subject’s type that no `when` names. Uses Steep and never writes. |
 | `tydy rename METHOD NEW` | Plans the rename. Exit 0 when it can be written, 1 when it is refused. |
 | `tydy rename METHOD NEW --write` | Writes it and checks it. Exit 3 when the program changed, and the files are put back. |

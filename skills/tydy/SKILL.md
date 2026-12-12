@@ -13,6 +13,7 @@ Your job is to choose the step, read what blocks it, fix the types, and run it a
 | What you see | Step |
 | --- | --- |
 | A name that says how, not what, or that hides a library method (`open`, `format`) | `tydy rename METHOD NEW` |
+| A handwritten RBS alias whose definition is clearer at each use | `tydy inline-type TYPE` |
 | A `case` on a finite set of symbols | `tydy fill-case FILE:LINE` |
 | Lines in a long method that do one thing | `tydy extract FILE:FIRST-LAST NEW` |
 | A method that only forwards to one expression | `tydy inline METHOD` |
@@ -51,6 +52,18 @@ METHOD is `Owner#name` or `Owner.name`, as RBS names it.
 3. Fix the types, not the code: most blockers are an `untyped` receiver, and the fix says where the type was lost.
 4. Run the plan again until it has no blocker, then add `--write`.
 5. Exit 3 means the checker saw a different program after the write; tydy put the files back. Read the `difference` lines.
+
+Expand a project-local alias in handwritten signatures and type comments. Keep the alias if another project uses it. The checker runs again after the edit.
+
+```sh
+tydy inline-type Status::state --write
+```
+
+```json
+{"edit":{"path":"sig/status.rbs","line":3,"kind":"signature","text":"(:paid | :void | :open)"}}
+{"edit":{"path":"sig/status.rbs","line":2,"kind":"definition","text":""}}
+{"result":{"type":"Status::state","edits":2,"blockers":0,"verdict":"written","proof":"checked","command":"tydy inline-type Status::state"}}
+```
 
 List the symbols without an explicit branch. Steep accounts for earlier guards and expands type aliases. An `else` may already handle these values. Adding a `when` can make that fallback unreachable, so this command only reports the names.
 

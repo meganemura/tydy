@@ -1,0 +1,78 @@
+# Generated from lib/tydy/type_alias.rb with RBS::Inline
+
+module Tydy
+  # Locate type names in resolved signatures. Spelling alone cannot tell
+  # Cart::item from Order::item, or a type from a parameter of that name.
+  class TypeAlias
+    @before: Calls
+
+    @replacement: String
+
+    @name: RBS::TypeName
+
+    @files: Hash[String, RBS::Source::RBS]
+
+    @env: RBS::Environment
+
+    @source: Source
+
+    attr_reader edits: Array[Rename::Edit]
+
+    attr_reader blockers: Array[Rename::Blocker]
+
+    # @rbs calls: Calls
+    # @rbs source: Source
+    # @rbs name: String
+    def initialize: (Calls calls, Source source, name: String) -> void
+
+    def ok?: () -> bool
+
+    def write: () -> Hash[String, String]
+
+    # The only runtime source edits are in comments. Even the positions
+    # of the calls should agree.
+    # @rbs after: Calls
+    def differences: (Calls after) -> Array[[ String, Integer, Integer ]]
+
+    private
+
+    # @rbs calls: Calls
+    def keys: (Calls calls) -> Hash[String, Integer]
+
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs reason: String
+    # @rbs fix: String
+    def refuse: (String path, Integer line, String reason, String fix) -> nil
+
+    def inline: () -> void
+
+    # Follow through containers too: Array[tree] can refer back to tree.
+    # @rbs type: untyped
+    # @rbs chain: Array[RBS::TypeName]
+    def closed?: (untyped type, Array[RBS::TypeName] chain) -> bool
+
+    # @rbs path: String
+    def generated?: (String path) -> bool
+
+    # @rbs path: String
+    # @rbs src: RBS::Source::RBS
+    def references: (String path, RBS::Source::RBS src) -> void
+
+    # @rbs path: String
+    # @rbs loc: RBS::Location
+    # @rbs base: Integer
+    # @rbs why: String
+    def replace: (String path, RBS::Location loc, Integer base, String why) -> void
+
+    # Parse the type part only. A keyword label or a parameter can
+    # have exactly the same name as an alias.
+    # @rbs path: String
+    def comments: (String path) -> void
+
+    # @rbs path: String
+    # @rbs type: untyped
+    # @rbs base: Integer
+    def comment_type: (String path, untyped type, Integer base) -> void
+  end
+end
