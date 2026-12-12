@@ -5,15 +5,15 @@ namespace GuardShop
 open SplitLocal
 
 def original : Code :=
-  .assign "parts" "text" (.send "strip")
-    (.branch "parts" "empty?" (.done "text")
-    (.assign "parts" "parts" (.send "upcase")
-    (.done "parts")))
+  .assign "parts" "text" [⟨"strip", .none⟩]
+    (.branch "parts" [⟨"empty?", .none⟩] (.done "text" [])
+    (.assign "parts" "parts" [⟨"upcase", .none⟩]
+    (.done "parts" [])))
 def rewritten : Code :=
-  .assign "parts" "text" (.send "strip")
-    (.branch "parts" "empty?" (.done "text")
-    (.assign "segments" "parts" (.send "upcase")
-    (.done "segments")))
+  .assign "parts" "text" [⟨"strip", .none⟩]
+    (.branch "parts" [⟨"empty?", .none⟩] (.done "text" [])
+    (.assign "segments" "parts" [⟨"upcase", .none⟩]
+    (.done "segments" [])))
 
 theorem accepted : check ["text"] ["text"] original rewritten = true := by decide
 

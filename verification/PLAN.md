@@ -10,25 +10,26 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** The [guarded split](rename/GuardShop.lean) preserves the
-predicate's effects, including an exception, and checks the reaching
-assignment of every read on both paths. CRuby distinguished a stale read
-in the predicate, early return and fall-through. The shop's actual
-ProductCode method still needs chained sends and a conditional pop.
+**What changed.** The [catalog certificate](rename/Catalog.lean)
+checks an actual ProductCode split. A swapped pop and last returned
+the expected string on one input, but the trace changed. The checker
+caught it. The proof now covers chained sends with literal arguments
+and calls whose result is discarded. It still takes a fixed fixture.
 
-**Next action.** Validate a real split of ProductCode#describe in the
-shop fixture. Model literal arguments and ordered calls, including the
-discarded result of pop. Compare the enclosing file and RBS so an edit
-to the unrelated captured method cannot go unnoticed.
+**Next action.** Check before and after Ruby and RBS files supplied on
+disk. Parse them without loading or executing the input program. Reuse
+the catalog translation and Lean theorem. Explain unsupported evidence
+separately from a failed comparison. Keep this an opt-in experiment.
 
-**Exit test.** Regenerate the certificate from the fixture. Exercise
-the early return, both mutation paths and a throwing call in CRuby.
-Reject changed literals, dropped effects and stale receivers. Rerun
-all prior certificates with `sh verification/check.sh`.
+**Exit test.** Check a real split and an independent example with
+different class, method and local names. Regenerate a replayable proof
+from the files. Reject stale reads and changes outside the method.
+Keep an untrusted file containing executable Ruby inert, and reject
+unsupported constructs without emitting a successful verdict.
 
-**Then decide.** If this works, address the gap between experiments
-on fixed methods and validating an arbitrary input pair from disk.
-If the mutation can be reordered undetected, fix the call model first.
+**Then decide.** Measure which unsupported forms occur in real code.
+If any input can bypass the extraction checks, repair that boundary
+before expanding the method fragment or integrating with the CLI.
 
 ## Route to stronger guarantees
 

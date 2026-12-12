@@ -22,6 +22,7 @@ bundle exec ruby verification/rename/forward.rb
 bundle exec ruby verification/rename/effects.rb
 bundle exec ruby verification/rename/split_local.rb
 bundle exec ruby verification/rename/split_local.rb --guard
+bundle exec ruby verification/rename/catalog.rb
 ```
 
 - `Audit.lean` checks the named theorems and walks declarations in the
@@ -63,6 +64,9 @@ bundle exec ruby verification/rename/split_local.rb --guard
 - `split_local.rb` compares reads before and after a local split. The
   `--guard` variant checks both paths of an early return and a predicate
   that raises.
+- `catalog.rb` splits the second assignment in the shop's
+  `ProductCode#describe` and checks the order of its calls, including
+  a conditional `pop`.
 
 The generated cart takes an `Item`. Its one call can reach different methods
 when the cart receives a `Gift` or a `BoxedGift`. In particular, a subclass
@@ -387,7 +391,7 @@ outcome. A lookup failure on both sides cannot count as success. For
 every input and initial state, the two runs return the same value or
 exception and the same final state. The shared interpretation of a call
 can include a heap or trace in the state. It takes only the method name,
-receiver and state. It cannot inspect the caller's local variables, source
+optional literal argument, receiver and state. It cannot inspect the caller's local variables, source
 locations or spelling of the assignment. Calls are assumed to terminate
 with a value or exception.
 
@@ -439,14 +443,58 @@ runs `upcase` after the predicate. Returning `0` or raising `ArgumentError`
 stops after the predicate. These probes exercise the operational model
 independently of the RBS contract.
 
-The trusted Prism translation adds only a conditional return of one local
+The Prism translation for this example accepts a return of one local
 guarded by an ordinary `empty?` call on a local, without arguments or a
 block. It rejects safe navigation, explicit alternatives and other
-predicates. The full catalog example still needs conditional mutation and
-calls with arguments.
+predicates.
 
 ```sh
 bundle exec ruby verification/rename/split_local.rb --guard --certificate > /tmp/GuardShop.lean
 diff -u verification/rename/GuardShop.lean /tmp/GuardShop.lean
 (cd verification/rename && lake build && lake env lean -DwarningAsError=true GuardShop.lean)
+```
+
+## Checking the catalog method
+
+[The catalog experiment](catalog.rb) copies the shop's
+[ProductCode](../../test/fixtures/shop/lib/product_code.rb), RBS and
+Steepfile into a temporary directory. It runs
+`tydy split-local lib/product_code.rb:7 segments --write`. The result is
+
+```ruby
+parts = text.split(" & ")
+return parts.join(" + ") if parts.size > 1
+
+segments = text.delete_prefix("::").split("::")
+segments.pop if segments.last == "Item"
+segments.join("/")
+```
+
+[Catalog.lean](Catalog.lean) checks each expression as one local read
+followed by an ordered list of calls. A call takes zero arguments, a
+string literal or an integer literal. `SplitLocal.eval_pair` proves that
+the second call consumes the first call's result and updated state.
+`perform_success` shows that discarding the return value of `pop` keeps
+the changed state for `join`. `eval_error` and `perform_error` show where
+evaluation stops when a call raises.
+
+The proof uses the same shared call and truthiness assumptions as the
+simpler splits. A value can be a reference into a heap represented by
+the state. The call interpretation handles any allocation of literal
+arguments. The trusted reader accepts only the catalog's method names
+and plain shop literals. It compares the RBS and the bytes surrounding
+the method body, including `captured`, independently of the Lean proof.
+
+CRuby exercises a bundle, a path ending in `Item` and a path that keeps
+its last segment. A separate probe wraps methods on the individual
+strings and arrays to observe calls. One case raises after the array
+has changed and checks that `join` never runs. Swapping `last` and
+`pop` still returns `"Shop/Tea"` for `"::Shop::Tea::Item"`. The changed
+call order is observable and fails validation. Other checks cover stale
+receivers, changed literals, missing effects and edits to `captured`.
+
+```sh
+bundle exec ruby verification/rename/catalog.rb --certificate > /tmp/Catalog.lean
+diff -u verification/rename/Catalog.lean /tmp/Catalog.lean
+(cd verification/rename && lake build && lake env lean -DwarningAsError=true Catalog.lean)
 ```

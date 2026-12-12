@@ -15,3 +15,5 @@ for example in shop hierarchies coverage forward effects split_local; do
 done
 echo "Checking split_local with an early return"
 ruby -S bundle exec ruby verification/rename/split_local.rb --guard
+echo "Checking ProductCode#describe"
+ruby -S bundle exec ruby verification/rename/catalog.rb

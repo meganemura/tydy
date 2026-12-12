@@ -5,15 +5,15 @@ namespace SplitShop
 open SplitLocal
 
 def original : Code :=
-  .assign "parts" "text" .copy
-    (.assign "parts" "parts" (.send "strip")
-    (.assign "parts" "parts" (.send "upcase")
-    (.done "parts")))
+  .assign "parts" "text" []
+    (.assign "parts" "parts" [⟨"strip", .none⟩]
+    (.assign "parts" "parts" [⟨"upcase", .none⟩]
+    (.done "parts" [])))
 def rewritten : Code :=
-  .assign "parts" "text" .copy
-    (.assign "segments" "parts" (.send "strip")
-    (.assign "parts" "segments" (.send "upcase")
-    (.done "parts")))
+  .assign "parts" "text" []
+    (.assign "segments" "parts" [⟨"strip", .none⟩]
+    (.assign "parts" "segments" [⟨"upcase", .none⟩]
+    (.done "parts" [])))
 
 theorem accepted : check ["text"] ["text"] original rewritten = true := by decide
 

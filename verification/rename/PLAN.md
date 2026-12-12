@@ -221,3 +221,19 @@ caller-local names or locations and a common pure truthiness function.
 It does not prove the Prism translation correct. The next real fixture
 needs two chains of sends and one conditional mutation before the final
 join. Retain the state change even though the result of pop is unused.
+
+## Fifteenth review • 2026-12-12
+
+The shop's ProductCode#describe now has a replayable certificate. The
+general theorem threads the state and result through each call, keeps
+the effects of a discarded result and stops on an exception. CRuby
+covered both paths of the guarded mutation, the early return and an
+exception after pop mutated the array. Eight changed programs failed
+validation, including a call-order change that returned the same text.
+Eight unsupported inputs or edits outside the method also failed.
+
+The unchanged surrounding bytes and RBS are checked by Ruby. The
+theorem assumes common semantics for each literal argument and send.
+The extractor is still tied to a fixture. Next accept ordinary files,
+isolate CRuby probes to trusted fixtures and make missing evidence
+visible to someone reviewing a proposed change.
