@@ -2495,6 +2495,13 @@ namespace. The original comment would resolve to a different
 alias after deletion. Lean checks the observed argument with the
 same positional proof and rejects the stale observation.
 
+[type_argument_heredoc.rb](type_argument_heredoc.rb) compares
+heredoc interpolation and ordinary quoted interpolation. CRuby
+returns the same string in both. Steep only attaches an argument in
+the ordinary string, where expanding the alias replaces it with
+`::String`. Lean checks the observed argument lists and rejects
+dropping the attached argument in the ordinary string.
+
 [block_type_arguments.rb](block_type_arguments.rb) compares the
 type argument lists observed by Steep around two symbol-to-block
 edits. The attached type argument stays attached and the detached

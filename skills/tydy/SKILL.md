@@ -826,6 +826,11 @@ ending in `pick(); end; end; end; sink() # $ tea` can report:
 {"result":{"type":"Lib::tea","edits":1,"blockers":1,"verdict":"refused"}}
 ```
 
+Steep skips an explicit type comment on a call in heredoc interpolation
+when that line lies beyond the heredoc opener. `inline-type` keeps the
+comment bytes. In an ordinary quoted interpolation the same comment
+can be active and require updating.
+
 With a parenthesized call, `tydy block FILE:LINE NAME` can keep
 a comment before the symbol argument. A comment inside the
 symbol argument needs its own line outside that argument. A

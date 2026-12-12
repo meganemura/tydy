@@ -20,14 +20,31 @@ module Tydy
     # @rbs path: String
     def selectors(source, path) #: Hash[Integer, Array[Integer]]
       offsets = {} #: Hash[Integer, Array[Integer]]
+      outside = Set.new #: Set[Integer]
       source.each_visit(path) do |visit|
         node = visit.node
+        if (node.is_a?(Prism::InterpolatedStringNode) || node.is_a?(Prism::InterpolatedXStringNode)) && node.heredoc?
+          exclude_heredoc_selectors(node, node.location.end_line, outside)
+        end
         if node.is_a?(Prism::CallNode) && (!node.receiver || node.call_operator_loc) && (selector = node.message_loc)
-          (offsets[selector.start_line] ||= []) << selector.start_offset
+          (offsets[selector.start_line] ||= []) << selector.start_offset unless outside.include?(selector.start_offset)
         end
       end
       offsets
     end
+
+    # Steep's ancestor expression range ends at the heredoc opener,
+    # even when Prism still exposes the interpolation and its calls.
+    # @rbs node: Prism::Node
+    # @rbs last_line: Integer
+    # @rbs outside: Set[Integer]
+    def exclude_heredoc_selectors(node, last_line, outside) #: void
+      if node.is_a?(Prism::CallNode) && (selector = node.message_loc) && selector.start_line > last_line
+        outside.add(selector.start_offset)
+      end
+      node.compact_child_nodes.each { exclude_heredoc_selectors(_1, last_line, outside) }
+    end
+    private_class_method :exclude_heredoc_selectors
 
     # Keep every location relative to the complete payload. Reject an
     # unconsumed suffix even if Steep would accept the shorter list.

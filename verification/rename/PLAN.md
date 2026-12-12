@@ -1902,3 +1902,23 @@ then compares their independently observed Steep arguments in Lean.
 Next, check whether the inverse inline-local rewrite can prove the
 comment still attaches in its new context. Include a declaration
 factory, which can suppress an argument's type application.
+
+## Seventy-eighth review
+
+The [interpolation replay](type_argument_heredoc.rb) runs two
+versions of one program in CRuby. Each returns `"ready\n"`
+before and after the type alias is inlined. The heredoc contains
+a real Prism comment and a selector inside the interpolation.
+Steep's expression range ends on the opener line, so no type
+application is attached. In an ordinary quoted interpolation the
+same argument resolves to the local alias and expands to `::String`.
+Lean checks both observed lists and distinguishes the missing
+argument in the quoted control.
+
+The shared selector inventory excludes calls beyond their
+interpolation's heredoc opener. The editor leaves the ignored
+comment bytes intact. Tests also cover a command heredoc. The
+type alias rename keeps its general type-comment refusal. Other
+attachment cases remain open. Next compare the special argument ranges of
+`Data.define` and `::Data.define` with qualified receivers and
+the body of a passed block.

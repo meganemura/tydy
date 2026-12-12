@@ -15,6 +15,13 @@ module Tydy
     # @rbs path: String
     def self?.selectors: (Source source, String path) -> Hash[Integer, Array[Integer]]
 
+    # Steep's ancestor expression range ends at the heredoc opener,
+    # even when Prism still exposes the interpolation and its calls.
+    # @rbs node: Prism::Node
+    # @rbs last_line: Integer
+    # @rbs outside: Set[Integer]
+    def self?.exclude_heredoc_selectors: (Prism::Node node, Integer last_line, Set[Integer] outside) -> void
+
     # Keep every location relative to the complete payload. Reject an
     # unconsumed suffix even if Steep would accept the shorter list.
     # @rbs code: String

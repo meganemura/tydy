@@ -10,23 +10,23 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** The [direct import replay](rename/rename_alias_imports.rb)
-preserves the key of a renamed type alias in a handwritten import,
-including an implicit key and an import hidden by a later wildcard.
-Nested paths through module aliases use the resolved namespace.
+**What changed.** The [heredoc replay](rename/type_argument_heredoc.rb)
+keeps a `# $` comment that Steep skips and expands the alias in
+the equivalent ordinary interpolation. Steep's observed argument
+lists and CRuby's return values agree with the expected edits.
 
-**Next action.** Use the heredoc counterexample from the shared RBS
-research to refine which Prism selectors can attach to `# $`
-annotations. Compare heredoc interpolation with an equivalent
-ordinary string.
+**Next action.** Compare the corresponding attachment rule for
+multiline factory arguments. Start with `Data.define` and
+`::Data.define`, then check a qualified lookalike and block bodies.
 
-**Exit test.** Observe Steep's attached type arguments in both programs.
-Keep the ignored comment in the heredoc while updating the active
-argument in the ordinary string. Check both resulting programs
-produce the same string in CRuby.
+**Exit test.** A checked type refactoring should preserve comments on
+factory argument lines that Steep skips and expand only actual type
+arguments in the controls. Pin the attachment independently of the
+editor and compare both programs in Lean.
 
-**Then decide.** Distinguish the covered selector range rule from
-other attachment rules where the visible candidate is insufficient.
+**Then decide.** See whether one range check covers multiple cases
+before extending it to declaration headers. Keep the rule limited to
+the source constructs with independent evidence.
 
 ## Route to stronger guarantees
 
