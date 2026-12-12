@@ -288,6 +288,30 @@ without overrides of reflection or dynamic handling of missing methods.
 Method body execution and the exact text of CRuby's diagnostics are
 outside this model.
 
+## Following a local method name
+
+[LocalDispatch.lean](LocalDispatch.lean) analyzes writes to a local
+from the lookup backwards. A direct assignment stops the search.
+A guarded assignment contributes a possible name and keeps earlier
+values reachable. An uncovered path leaves the result unknown.
+`origins_iff` proves exact coverage for independent branch choices.
+`preserved_iff` connects the resulting decision to dispatch on every
+path with a known target under the same fresh method assumptions.
+
+[local_dispatch.rb](local_dispatch.rb) runs both commands and reads
+the local through TracePoint just before the send. For each version
+it compares 56 observations with the assignment history extracted by
+Prism. Each fixture has at most one guard. Repeated correlated guards
+in a real program can make the independent choice model conservative.
+
+The planner handles consecutive assignments of symbols or frozen string
+literals in the same method and simple one-sided guards. It distinguishes
+a possible match from a local it cannot resolve. The latter blocks direct
+self lookups in affected instance methods, including known descendants.
+The check does not establish the receiver of arbitrary calls, analyze
+mutable strings or follow names through other expressions. Absence of
+a blocker is not a proof for such code.
+
 ## JSON Lines
 
 From this directory run `.lake/build/bin/rename-check`. Send one object per

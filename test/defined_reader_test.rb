@@ -37,7 +37,7 @@ class DefinedReaderTest < Minitest::Test
       blocker = kind(rows, "blocker").fetch(0)
       assert_equal reason, blocker["reason"]
       assert_equal extra ? "other.rb" : "lib/ticket.rb", blocker["path"]
-      assert_equal extra ? 2 : 6, blocker["line"]
+      assert_equal extra ? 2 : 6 + probe.count("\n"), blocker["line"]
       assert blocker["fix"]
       assert_equal extra, file("other.rb") if extra
       assert_equal source, file("lib/ticket.rb")
@@ -47,6 +47,36 @@ class DefinedReaderTest < Minitest::Test
       assert_includes file("lib/ticket.rb"), "def label\n    title\n"
       assert_includes file("lib/ticket.rb"), probe
     end
+  end
+
+  def test_the_name_can_come_from_a_local_assignment
+    check("key = :title\n    send(key)", "send may observe the new private method title", extract: true)
+  end
+
+  def test_an_unconditional_overwrite_kills_the_old_name
+    check("key = :title\n    key = :label\n    send(key)", nil)
+  end
+
+  def test_an_optional_overwrite_can_leave_the_old_name
+    check("key = :title\n    key = :label if flag\n    send(key)", "send may observe the new private method title",
+          param: %w[flag bool])
+  end
+
+  def test_an_optional_overwrite_can_introduce_the_name
+    check("key = :label\n    key = :title unless flag\n    send(key)", "send may observe the new private method title",
+          param: %w[flag bool], extract: true)
+  end
+
+  def test_an_unknown_parameter_is_not_evidence_for_one_name
+    check("send(key)", "send reads key, whose method name is unknown", param: %w[key Symbol])
+  end
+
+  def test_a_grouped_assignment_can_override_a_previous_name
+    check("key = :label\n    send((key = :title; key))", "send reads key, whose method name is unknown", extract: true)
+  end
+
+  def test_the_public_visibility_filter_still_applies_to_a_local
+    check("key = :title\n    respond_to?(key)", nil, result: "bool")
   end
 
   def test_send_can_start_calling_the_new_helper

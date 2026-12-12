@@ -188,8 +188,8 @@ module Tydy
       if @hierarchy.answers?(owner, :instance, name) || @hierarchy.family(target).size > 1
         refuse("#{method} already exists, or a class of its hierarchy declares #{name}", "choose another name")
       end
-      if (probe = @source.private_method_probe(name))
-        refuse(probe[2], "choose another method name", probe[1], file: probe[0])
+      if (probe = @source.private_method_probe(name) { @hierarchy.under?(_1, owner) })
+        refuse(probe[2], probe[3] || "choose another method name", probe[1], file: probe[0])
       end
       locals = @ancestors.flat_map do |n|
         case n

@@ -11,6 +11,7 @@ import GuardShop
 import Catalog
 import PriceTag
 import LineOf
+import LocalDispatch
 import Allocation
 import ConstantParent
 import LiteralSharing
@@ -45,6 +46,7 @@ run_cmd do
                  ``Receiver.Defined.assigned_nil, ``Receiver.Defined.reader_iff,
                  ``Receiver.Defined.introduced_iff, ``Receiver.Defined.probes_iff,
                  ``Receiver.Reflection.preserved_iff, ``Receiver.Reflection.dispatch_iff,
+                 ``LocalDispatch.origins_iff, ``LocalDispatch.unknown_iff, ``LocalDispatch.changed_iff, ``LocalDispatch.preserved_iff,
                  ``Receiver.send_skipped, ``Receiver.validated, ``LineOf.preserves,
                  ``Allocation.shared_value, ``Allocation.duplicated_value,
                  ``Allocation.mutation_lost, ``Allocation.append_argument, ``Allocation.identity,
@@ -57,7 +59,7 @@ run_cmd do
     let some (.thmInfo _) := env.find? claim | throwError "Missing theorem {claim}"
   let modules := #[`Rename, `Coverage, `Returns, `Main, `Shop, `Forward, `ForwardShop,
                   `Effects, `EffectShop, `RaiseShop, `ArgumentOrder, `SplitLocal, `SplitShop, `GuardShop, `Catalog,
-                  `InlineLocal, `PriceTag, `Receiver, `LineOf, `Allocation, `ConstantParent, `LiteralSharing, `ConstantMove]
+                  `InlineLocal, `PriceTag, `Receiver, `LocalDispatch, `LineOf, `Allocation, `ConstantParent, `LiteralSharing, `ConstantMove]
   for mod in env.header.moduleNames, data in env.header.moduleData do
     unless modules.contains mod do continue
     for decl in data.constNames do

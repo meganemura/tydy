@@ -83,8 +83,8 @@ module Tydy
     def plan #: void
       return refuse("", 0, "#{@ivar} is not an instance variable name") unless @ivar.match?(/\A@[a-z_][A-Za-z0-9_]*\z/)
       return unless find_type && reader_free?
-      if (probe = @source.private_method_probe(reader))
-        return refuse(probe[0], probe[1], probe[2], "keep the instance variable or update the availability check by hand")
+      if (probe = @source.private_method_probe(reader) { @hierarchy.under?(_1, @owner) })
+        return refuse(probe[0], probe[1], probe[2], probe[3] || "keep the instance variable or update the availability check by hand")
       end
       bodies = [] #: Array[[String, Prism::ClassNode]]
       @read.each do |path|

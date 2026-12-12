@@ -10,25 +10,23 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The dispatch theorem](rename/Receiver.lean)
-compares the result of reflective lookup with a weaker check of the
-exception class. Both commands now protect literal names, including
-public-only operations whose reason for failure changes.
+**What changed.** [The local dispatch proof](rename/LocalDispatch.lean)
+covers conditional writes and distinguishes preserved, changed and
+unresolved lookups. Both commands keep the earlier name reachable
+when the latest assignment can be skipped.
 
-**Next action.** Recover evidence from local names. At `7654c3c`,
-extracting a method changed `name = :title` followed by `send(name)`
-from a rescued failure to an actual call. Overwriting the name with
-`:label` preserved the behavior. A conditional overwrite left a difference
-for one branch.
+**Next action.** Follow a copied symbol through a later reassignment.
+Saving `key` in `saved`, changing `key` and calling `send(saved)` still
+produces an unresolved-name refusal. The original value matters even
+when the final value of `key` is statically known.
 
-**Exit test.** Distinguish unconditional and conditional overwrites.
-Use symbols, explicit assignment order and a local read at the lookup
-site. Verify both commands, including unaffected names, and state which
-bindings or control flow the planner cannot establish. Avoid treating
-every dynamic name as evidence for a particular target.
+**Exit test.** Distinguish a saved target from an unrelated saved name
+under both commands. Verify the local values at the send with CRuby
+and connect the proof to the actual assignment positions. Keep
+unsupported aliases and writes explicit, including mutable strings.
 
-**Then decide.** Check whether aliasing or mutation can invalidate
-the recovered name, especially for mutable strings.
+**Then decide.** Measure how often the current checks have sufficient
+evidence on real repository examples before expanding the fragment.
 
 ## Route to stronger guarantees
 

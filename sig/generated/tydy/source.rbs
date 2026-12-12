@@ -121,7 +121,8 @@ module Tydy
     # even in a subclass or a file the checker did not visit. Match
     # decoded literal names because an escape may hide the spelling.
     # @rbs name: String
-    def private_method_probe: (String name) -> [ String, Integer, String ]?
+    # @rbs &affected: (String) -> bool
+    def private_method_probe: (String name) { (String) -> bool } -> [ String, Integer, String, String? ]?
 
     # In show(name:) and {name:} the read covers the key and its colon.
     # Insert the value after the key instead of replacing the entire token.
@@ -147,6 +148,13 @@ module Tydy
     def project_files: () -> Array[String]
 
     private
+
+    # Trace the last assignments in the same method, nearest first.
+    # A conditional assignment leaves the previous value reachable. A
+    # direct assignment stops the search. Unsupported flow stays unknown.
+    # @rbs visit: Visit
+    # @rbs key: Prism::LocalVariableReadNode
+    def local_method_names: (Visit visit, Prism::LocalVariableReadNode key) -> Array[String]?
 
     # Parentheses can otherwise hide a literal name or a false flag.
     # @rbs node: Prism::Node?

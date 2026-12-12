@@ -181,7 +181,8 @@ module Tydy
     # even in a subclass or a file the checker did not visit. Match
     # decoded literal names because an escape may hide the spelling.
     # @rbs name: String
-    def private_method_probe(name) #: [String, Integer, String]?
+    # @rbs &affected: (String) -> bool
+    def private_method_probe(name, &affected) #: [String, Integer, String, String?]?
       ruby_paths.each do |path|
         contents = text(path)
         next unless contents.include?("defined?") || PRIVATE_PROBES.any? { contents.include?(_1.to_s) }
@@ -192,20 +193,37 @@ module Tydy
             call = probe.value.breadth_first_search do |node|
               node.is_a?(Prism::CallNode) && !node.receiver && node.name.to_s == name
             end
-            return [path, call.location.start_line, "defined? observes whether #{name} exists"] if call
+            return [path, call.location.start_line, "defined? observes whether #{name} exists", nil] if call
           when Prism::CallNode
             next unless PRIVATE_PROBES.include?(probe.name)
             args = probe.arguments&.arguments or next
-            key = ungroup(args.first)
-            next unless (key.is_a?(Prism::SymbolNode) || key.is_a?(Prism::StringNode)) && key.unescaped == name
-            if PUBLIC_LOOKUPS.include?(probe.name)
-              return [path, probe.location.start_line, "#{probe.name} may report #{name} as private instead of missing"]
-            end
             # The second flag of private_method_defined? controls
             # inheritance, so false still checks the class itself.
             flag = ungroup(args[1])
             next if probe.name == :respond_to? && (!flag || flag.is_a?(Prism::FalseNode) || flag.is_a?(Prism::NilNode))
-            return [path, probe.location.start_line, "#{probe.name} may observe the new private method #{name}"]
+            key = ungroup(args.first)
+            case key
+            when Prism::SymbolNode, Prism::StringNode
+              next unless key.unescaped == name
+            when Prism::LocalVariableReadNode
+              # A grouped expression can write the name before reading it.
+              names = key.equal?(args.first) ? local_method_names(visit, key) : nil
+              unless names
+                # Only attribute an unknown name to a receiver we can
+                # connect to the new method. The key need not equal it.
+                next if visit.singleton || !affected.call(visit.owner)
+                next unless !probe.receiver || probe.receiver.is_a?(Prism::SelfNode) || probe.receiver.slice == "self.class"
+                return [path, probe.location.start_line, "#{probe.name} reads #{key.name}, whose method name is unknown",
+                        "use an explicit method name or keep the existing code"]
+              end
+              next unless names.include?(name)
+            else
+              next
+            end
+            if PUBLIC_LOOKUPS.include?(probe.name)
+              return [path, probe.location.start_line, "#{probe.name} may report #{name} as private instead of missing", nil]
+            end
+            return [path, probe.location.start_line, "#{probe.name} may observe the new private method #{name}", nil]
           end
         end
       end
@@ -280,6 +298,39 @@ module Tydy
     end
 
     private
+
+    # Trace the last assignments in the same method, nearest first.
+    # A conditional assignment leaves the previous value reachable. A
+    # direct assignment stops the search. Unsupported flow stays unknown.
+    # @rbs visit: Visit
+    # @rbs key: Prism::LocalVariableReadNode
+    def local_method_names(visit, key) #: Array[String]?
+      scope = visit.scopes.last
+      return unless scope.is_a?(Prism::DefNode) && key.depth.zero?
+      body = scope.body
+      return unless body.is_a?(Prism::StatementsNode)
+      at = body.body.index { _1.location.start_offset == visit.node.location.start_offset } or return
+      names = [] #: Array[String]
+      body.body.take(at).reverse_each do |statement|
+        guarded = false
+        if statement.is_a?(Prism::IfNode) || statement.is_a?(Prism::UnlessNode)
+          guarded = true
+          return if statement.is_a?(Prism::IfNode) ? statement.subsequent : statement.else_clause
+          test = statement.predicate
+          return unless test.is_a?(Prism::LocalVariableReadNode) || test.is_a?(Prism::InstanceVariableReadNode)
+          branch = statement.statements
+          return unless branch && branch.body.one?
+          statement = branch.body.fetch(0)
+        end
+        return unless statement.is_a?(Prism::LocalVariableWriteNode)
+        value = statement.value
+        return unless value.is_a?(Prism::SymbolNode) || (value.is_a?(Prism::StringNode) && value.frozen?)
+        next unless statement.name == key.name
+        names << value.unescaped
+        return names unless guarded
+      end
+      nil
+    end
 
     # Parentheses can otherwise hide a literal name or a false flag.
     # @rbs node: Prism::Node?

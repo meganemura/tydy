@@ -256,6 +256,20 @@ A public-only lookup can also change. With `public_method(:title).call rescue ni
 {"result":{"method":"::Ticket#title","from":"lib/ticket.rb:4-4","signature":"() -> void","parameters":[],"returns":[],"blockers":1,"verdict":"refused"}}
 ```
 
+The name in `send(name)` can come from an assignment. In a shop copy, `Ticket#run` assigns `name = :title` before `send(name) rescue "missing"`. Running `tydy extract lib/ticket.rb:4 title --write --checker steep` reports the same risk as a literal send.
+
+```jsonl
+{"blocker":{"path":"lib/ticket.rb","line":8,"reason":"send may observe the new private method title","fix":"choose another method name"}}
+{"result":{"method":"::Ticket#title","from":"lib/ticket.rb:4-4","signature":"() -> void","parameters":[],"returns":[],"blockers":1,"verdict":"refused"}}
+```
+
+An unconditional `name = :label` before the send can clear the blocker. A conditional assignment can leave `:title` in place. When the assignment is `name = [:title].first`, tydy cannot establish the name from the assignments it supports. The same command reports this separately.
+
+```jsonl
+{"blocker":{"path":"lib/ticket.rb","line":8,"reason":"send reads name, whose method name is unknown","fix":"use an explicit method name or keep the existing code"}}
+{"result":{"method":"::Ticket#title","from":"lib/ticket.rb:4-4","signature":"() -> void","parameters":[],"returns":[],"blockers":1,"verdict":"refused"}}
+```
+
 | Signal | What to try |
 | --- | --- |
 | Untyped receiver | Follow the first untyped link. Correct the parameter or instance variable contract, or try `annotate` on a producer returning `untyped`. |

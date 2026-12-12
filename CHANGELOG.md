@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Before adding a private method, `extract` and `encapsulate` follow simple local assignments of symbols and frozen strings used in reflection. A conditional overwrite keeps the previous name in consideration. An unresolved local on an affected receiver has its own blocker.
 - `extract` and `encapsulate` check literal names in reflective sends and method lookups. A public-only lookup can still raise the same exception class while reporting a private method in place of a missing one.
 - `extract` and `encapsulate` check literal names in `respond_to?` and `private_method_defined?` before adding a private method. Omitting the second argument to `respond_to?`, or passing false or nil, still permits the edit.
 - `extract` checks if its new private method could make an implicit call visible to `defined?`. It reports the file and line of the probe, even when it is outside the extraction site.

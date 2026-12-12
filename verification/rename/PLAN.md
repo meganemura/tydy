@@ -679,3 +679,18 @@ Only literal names were covered. At `7654c3c`, assigning the name to a
 local before the send exposed the same behavior change. An unconditional
 overwrite removed it, while a conditional one retained it on one path.
 Check the evidence available at the local read next.
+
+## Thirty-ninth review • 2026-12-13
+
+The local read determines which assignment matters. A later unconditional
+write rules out a previous value, while a guard can leave it reachable.
+[The proof](LocalDispatch.lean) characterizes all origins under independent
+branch choices and connects a preserved verdict to every dispatch.
+The two commands preserved four edits, refused six changed lookups
+and separately refused four unresolved inputs. TracePoint recorded
+56 local values per version across the fixtures.
+
+The planner can establish simple immutable assignments. Copying the
+local still causes an unresolved-name refusal, even if a later write
+only changes the original variable. Trace the saved value at the copy
+site next. Keep mutation outside the immutable assignment model.
