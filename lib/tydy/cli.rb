@@ -47,6 +47,7 @@ module Tydy
         tydy delete-class NAME [options]  remove a class or a module that nothing names, and a file that holds nothing else
         tydy inline-constant CONSTANT [options] put a constant's literal value in place of every reference, and remove it
         tydy unify-overloads METHOD        merge two private RBS overloads that differ at one argument
+        tydy rename-type TYPE NEW         rename a project-local type alias in handwritten RBS
         tydy inline-type TYPE              expand a non-generic RBS alias in a project and remove it
         tydy extract-type FILE:LINE:COLUMN NAME    name one type in a handwritten RBS method signature
         tydy extract-constant FILE:LINE TEXT NAME [options] name a literal as a constant of its class
@@ -109,7 +110,7 @@ module Tydy
       when "inline-constant" then inline_constant(args, options)
       when "move-constant" then move_constant(args, options)
       when "unify-overloads" then unify_overloads(args, options)
-      when "inline-type", "extract-type" then inline_type(args, options, command)
+      when "inline-type", "extract-type", "rename-type" then inline_type(args, options, command)
       when "extract-constant" then extract_constant(args, options)
       when "constant" then constant(args, options)
       when "class" then rename_class(args, options)
@@ -244,14 +245,18 @@ module Tydy
     # @rbs command: String
     def inline_type(args, options, command) #: Integer
       extract = command == "extract-type"
-      expected = extract ? "FILE:LINE:COLUMN and NAME" : "TYPE"
-      raise ArgumentError, "#{command} takes #{expected}" unless args.size == (extract ? 2 : 1)
+      rename = command == "rename-type"
+      expected = extract ? "FILE:LINE:COLUMN and NAME" : (rename ? "TYPE and NEW" : "TYPE")
+      raise ArgumentError, "#{command} takes #{expected}" unless args.size == (extract || rename ? 2 : 1)
       raise ArgumentError, "#{command} needs Steep’s resolved signatures, omit --calls" if options[:calls]
       root = options[:root].to_s
       calls = SteepCalls.check(root)
-      plan = TypeAlias.new(calls, Source.new(root, calls.ruby_paths), name: args.fetch(-1), at: extract ? args.fetch(0) : nil)
+      name = rename ? args.fetch(0) : args.fetch(-1)
+      plan = TypeAlias.new(calls, Source.new(root, calls.ruby_paths), name: name, at: extract ? args.fetch(0) : nil, to: rename ? args.fetch(1) : nil)
       plan.candidates.each { |l, col| line(candidate: { path: args.fetch(0).sub(/:\d+:\d+\z/, ""), line: l, column: col }) }
-      signature_change(plan, calls, options, { type: args.fetch(-1) }, [command, *args])
+      target = { type: name } #: Hash[Symbol, String]
+      target[:to] = args.fetch(1) if rename
+      signature_change(plan, calls, options, target, [command, *args])
     end
 
     # @rbs args: Array[String]

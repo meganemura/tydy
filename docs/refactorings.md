@@ -19,6 +19,7 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 | Use named arguments | Roslyn | `data-keywords` (one call to a plain Data constructor) | checked |
 | Unify overloads | [typescript-eslint](https://typescript-eslint.io/rules/unified-signatures/) | `unify-overloads` (a private RBS method with one differing argument type) | checked |
 | Extract a type alias | TypeScript, rust-analyzer | `extract-type` (one type in a method signature) | checked |
+| Rename a type alias | rust-analyzer | `rename-type` (a project-local alias and its resolved references in handwritten RBS) | checked |
 | Inline a type alias | rust-analyzer | `inline-type` (a local, nonrecursive alias without type parameters) | checked |
 | Find values of the expected type | GHC (typed hole fits) | `fits` (existing keyword arguments, suggestions only) | |
 | List missing cases | Go (gopls Fill switch) | `fill-case` (symbol literals left to the fallback) | |

@@ -11,8 +11,10 @@ module Tydy
     # @rbs @name: RBS::TypeName
     # @rbs @replacement: String
     # @rbs @before: Calls
-
+    # @rbs @renamed: RBS::TypeName?
+    # @rbs @bindings: Hash[String, Array[RBS::TypeName]]
     # @rbs @expected: RBS::Types::t?
+
     attr_reader :candidates #: Array[[Integer, Integer]]
     attr_reader :edits #: Array[Rename::Edit]
     attr_reader :blockers #: Array[Rename::Blocker]
@@ -21,7 +23,8 @@ module Tydy
     # @rbs source: Source
     # @rbs name: String
     # @rbs at: String?
-    def initialize(calls, source, name:, at: nil) #: void
+    # @rbs to: String?
+    def initialize(calls, source, name:, at: nil, to: nil) #: void
       @source = source
       @before = calls
       @env = Hierarchy.load(calls, source.root).env
@@ -29,6 +32,7 @@ module Tydy
       @edits = []
       @blockers = []
       @files = {}
+      @bindings = {}
       @replacement = ""
       raise ArgumentError, "expected a type alias such as Cart::totals" unless name.match?(/\A(?:::)?(?:[A-Z]\w*::)*[a-z]\w*\z/)
       @name = RBS::TypeName.parse(name).absolute!
@@ -40,7 +44,13 @@ module Tydy
         refuse("", 0, "not all signatures belong to one environment", "check the project in one Steep target")
         return
       end
-      at ? extract(at) : inline
+      if to
+        rename(to)
+      elsif at
+        extract(at)
+      else
+        inline
+      end
     end
 
     def ok? #: bool
@@ -52,9 +62,7 @@ module Tydy
       edits.group_by(&:path).each do |path, list|
         text = @source.text(path)
         before[path] = text
-        out = text.dup
-        list.sort_by(&:from).reverse_each { |edit| out[edit.from...edit.to] = edit.text.b }
-        File.binwrite(File.join(@source.root, path), out)
+        File.binwrite(File.join(@source.root, path), edited(text, list))
       end
       before
     rescue StandardError
@@ -70,7 +78,11 @@ module Tydy
       b = keys(after)
       changes = (a.keys | b.keys).filter_map { |k| [k, a[k].to_i, b[k].to_i] unless a[k] == b[k] } #: Array[[String, Integer, Integer]]
       env = after.env
-      if @expected
+      if (dest = @renamed)
+        unless env && after.targets.one? && after.signature_paths.sort == @files.keys.sort && preserved?(env, dest)
+          changes << ["definition or references of #{dest}", 1, 0]
+        end
+      elsif @expected
         changes << ["definition of #{@name}", 1, 0] unless env && env.type_alias_decls[@name]&.decl&.type == @expected
       else
         changes << ["removed #{@name}", 1, 0] unless env && !env.type_alias_decls.key?(@name)
@@ -80,13 +92,27 @@ module Tydy
 
     private
 
-    # A call can now report the alias instead of its definition. Expand
-    # just that name in the type tree, leaving unrelated aliases alone.
+    # @rbs text: String
+    # @rbs list: Array[Rename::Edit]
+    def edited(text, list) #: String
+      out = text.b
+      list.sort_by(&:from).reverse_each { |edit| out[edit.from...edit.to] = edit.text.b }
+      out
+    end
+
+    # Only an alias node can change. A record key, string or symbol with
+    # the same spelling in a call's type must compare exactly.
     # @rbs text: String?
-    def normalized(text) #: String?
+    # @rbs before: bool
+    def normalized(text, before) #: String?
       return unless text
       type = RBS::Parser.parse_type(text, require_eof: true)
-      type ? expand(type).to_s : text
+      return text unless type
+      if (dest = @renamed)
+        return type.to_s unless before
+        return type.map_type_name { |name, _, node| node.is_a?(RBS::Types::Alias) && name == @name ? dest : name }.to_s
+      end
+      expand(type).to_s
     rescue RBS::ParsingError
       text
     end
@@ -102,9 +128,13 @@ module Tydy
 
     # @rbs calls: Calls
     def keys(calls) #: Hash[String, Integer]
-      list = calls.each_call.map { |c| [c.path, c.line, c.column, c.name, c.kind, normalized(c.receiver_type), normalized(c.data["return_type"]), c.decls.sort].to_s }
+      before = calls.equal?(@before)
+      list = calls.each_call.map do |c|
+        [c.path, c.line, c.column, c.name, c.kind, normalized(c.receiver_type, before), normalized(c.data["return_type"], before), c.decls.sort].to_s
+      end
       list += calls.diagnostics.map { |path, d| [path, d].to_s }
       list += calls.untyped_paths
+      return list.tally if @renamed
       list.map { _1.gsub(/\b([A-Z][A-Za-z_]*)\(\d+\)/, '\1(_)') }.tally
     end
 
@@ -187,6 +217,171 @@ module Tydy
         @candidates << [loc.start_line, loc.start_column + 1]
       end
       part.each_type { |child| similar(child, selected) }
+    end
+
+    # Re-resolve the prospective files, including those without edits. A new
+    # declaration can silently capture a use of an alias in an outer scope.
+    # @rbs to: String
+    def rename(to) #: void
+      unless @before.targets.one?
+        return refuse("Steepfile", 0, "alias resolution needs one Steep target", "check all signatures in one target")
+      end
+      decl = @env.type_alias_decls[@name]&.decl
+      loc = decl&.location
+      unless decl && loc && @files.key?(loc.buffer.name.to_s)
+        return refuse("", 0, "#{@name} is not a project type alias", "choose an alias in a checked signature")
+      end
+      path = loc.buffer.name.to_s
+      unless to.match?(/\A[a-z]\w*\z/) && RBS::Parser.parse_type(to, require_eof: true).is_a?(RBS::Types::Alias)
+        return refuse(path, loc.start_line, "#{to} is not an alias name", "use an unqualified lowercase name")
+      end
+      dest = RBS::TypeName.new(namespace: @name.namespace, name: to.to_sym)
+      if @env.type_alias_decls.key?(dest)
+        return refuse(path, loc.start_line, "#{dest} is already declared", "choose a free name in this namespace")
+      end
+      unless decl.type_params.empty?
+        return refuse(path, loc.start_line, "the alias is generic", "keep aliases with type parameters")
+      end
+      return unless closed?(decl.type, [@name])
+      @renamed = dest
+      @replacement = to
+      names = /\b(?:#{Regexp.escape(@name.name.to_s)}|#{Regexp.escape(to)})\b/
+      outside_signatures(names)
+      return unless ok?
+      rename_at(path, loc[:name], "definition")
+      @files.each do |file, src|
+        if src.directives.any? && src.buffer.content.match?(names)
+          refuse(file, 1, "a directive may affect alias resolution", "use explicit type names without directives")
+          next
+        end
+        @bindings[file] = aliases(src).map do |type|
+          if type.name == @name
+            if type.args.empty?
+              rename_at(file, type.location&.[](:name), "signature")
+            else
+              refuse(file, type.location&.start_line || 0, "the alias takes no arguments", "correct the reference first")
+            end
+            dest
+          else
+            type.name
+          end
+        end
+      end
+      return unless ok?
+      if @source.project_files.any? { _1.end_with?(".gemspec") } && edits.any? { _1.path.start_with?("sig/") }
+        return refuse(path, loc.start_line, "a gem may publish #{@name}", "keep aliases used by public signatures")
+      end
+      unless preserved?(preview, dest)
+        refuse(path, loc.start_line, "#{dest} would change which alias a reference reaches", "qualify shadowed references or choose a fresh name")
+      end
+    rescue RBS::BaseError
+      refuse("", 0, "cannot resolve the renamed signatures", "choose a fresh lowercase alias and check the RBS")
+    end
+
+    # @rbs names: Regexp
+    def outside_signatures(names) #: void
+      @env.each_rbs_source do |src|
+        path = src.buffer.name.to_s
+        next if @files.key?(path) || !src.buffer.content.match?(names)
+        if aliases(src).any? { _1.name == @name }
+          refuse(path, 0, "a library uses #{@name}", "keep aliases used outside the project")
+        end
+      end
+      (@source.project_files.grep(/\.rbs\z/) - @files.keys).each do |file|
+        next unless File.file?(File.join(@source.root, file)) && @source.text(file).match?(names)
+        refuse(file, 0, "an unchecked signature may refer to either name", "add the signature to the Steep target")
+      end
+      @source.ruby_paths.each do |file|
+        next unless @source.text(file).match?(names)
+        continuation = 0
+        @source.tree(file).comments.each do |comment|
+          loc = comment.location
+          next unless loc.start_line == continuation || loc.slice.match?(/\A#\s*(?::|@rbs|@type|\[|\|)/)
+          continuation = loc.end_line + 1
+          next unless loc.slice.match?(names)
+          refuse(file, loc.start_line, "a type comment may refer to either name", "move its type to a checked handwritten signature")
+        end
+      end
+    end
+
+    # Leave a relative or absolute namespace exactly as written.
+    # @rbs path: String
+    # @rbs loc: RBS::Location?
+    # @rbs why: String
+    def rename_at(path, loc, why) #: void
+      unless loc && loc.source.split("::").last == @name.name.to_s
+        return refuse(path, loc&.start_line || 0, "cannot locate the alias name", "spell the alias out in the signature")
+      end
+      if generated?(path)
+        return refuse(path, loc.start_line, "the alias occurs in a generated file", "rename it in the generator input and regenerate the signature")
+      end
+      last = loc.buffer.content[0, loc.end_pos].to_s.bytesize
+      edits << Rename::Edit.new(path: path, from: last - @name.name.to_s.bytesize, to: last, text: @replacement, why: why)
+    end
+
+    def preview #: RBS::Environment
+      env = @env.unload(@files.values.map { _1.buffer.name }.to_set)
+      by_path = edits.group_by(&:path)
+      @files.each do |path, src|
+        content = edited(src.buffer.content, by_path.fetch(path, [])).force_encoding(Encoding::UTF_8)
+        buffer = RBS::Buffer.new(name: src.buffer.name, content: content)
+        _, dirs, decls = RBS::Parser.parse_signature(buffer)
+        env.add_source(RBS::Source::RBS.new(buffer, dirs, decls))
+      end
+      env.resolve_type_names
+    end
+
+    # @rbs env: RBS::Environment
+    # @rbs dest: RBS::TypeName
+    def preserved?(env, dest) #: bool
+      return false if env.type_alias_decls.key?(@name)
+      return false unless env.type_alias_decls[dest]&.decl&.type == @env.type_alias_decls.fetch(@name).decl.type
+      found = {} #: Hash[String, Array[RBS::TypeName]]
+      env.each_rbs_source do |src|
+        path = src.buffer.name.to_s
+        found[path] = aliases(src).map(&:name) if @files.key?(path)
+      end
+      found == @bindings
+    end
+
+    # Compare in traversal order. Columns move when a name changes length
+    # and the same line can mention two different aliases with the same tail.
+    # @rbs src: RBS::Source::RBS
+    def aliases(src) #: Array[RBS::Types::Alias]
+      result = [] #: Array[RBS::Types::Alias]
+      src.declarations.each { collect_aliases(_1, result) }
+      result
+    end
+
+    # @rbs node: untyped
+    # @rbs result: Array[RBS::Types::Alias]
+    def collect_aliases(node, result) #: void
+      if node.respond_to?(:type_params)
+        node.type_params.each do |param|
+          [param.upper_bound_type, param.lower_bound_type, param.default_type].compact.each { collect_aliases(_1, result) }
+        end
+      end
+      case node
+      when RBS::AST::Declarations::Class, RBS::AST::Declarations::Module, RBS::AST::Declarations::Interface
+        node.super_class&.args&.each { collect_aliases(_1, result) } if node.is_a?(RBS::AST::Declarations::Class)
+        if node.is_a?(RBS::AST::Declarations::Module)
+          node.self_types.each do |t|
+            t.args.each { collect_aliases(_1, result) } if t.is_a?(RBS::AST::Declarations::Module::Self)
+          end
+        end
+        node.members.each { collect_aliases(_1, result) }
+      when RBS::AST::Members::MethodDefinition
+        node.overloads.each { collect_aliases(_1.method_type, result) }
+      when RBS::AST::Members::Include, RBS::AST::Members::Extend, RBS::AST::Members::Prepend
+        node.args.each { collect_aliases(_1, result) }
+      else
+        result << node if node.is_a?(RBS::Types::Alias)
+        if node.respond_to?(:each_type)
+          node.each_type { collect_aliases(_1, result) }
+        elsif node.respond_to?(:type)
+          collect_aliases(node.type, result)
+        end
+      end
     end
 
     def inline #: void

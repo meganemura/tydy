@@ -51,6 +51,22 @@ tydy extract-type sig/shop.rbs:144:15 labels --write
 
 This names `Array[String]` at one position. `candidate` records identify other occurrences in the same class or module. Only the `edit` records are applied. Decide whether each suggestion expresses the same concept, then locate it again in the edited file. Avoid editing generated signatures as a source of truth.
 
+## rename-type
+
+Use one Steep target. Give the alias its namespace and supply a lowercase new name without a namespace. Keep published, generic and recursive aliases. The plan refuses generated references and type comments that could refer to either name.
+
+```sh
+tydy rename-type Status::state phase --write
+```
+
+```jsonl
+{"edit":{"path":"sig/status.rbs","line":2,"kind":"definition","text":"phase"}}
+{"edit":{"path":"sig/status.rbs","line":3,"kind":"signature","text":"phase"}}
+{"result":{"type":"Status::state","to":"phase","edits":2,"blockers":0,"verdict":"written","proof":"checked","command":"tydy rename-type Status::state phase"}}
+```
+
+The union stays in the declaration. Parameters, record keys and aliases in unrelated scopes keep their spelling. If a nested alias would capture a reference, qualify that reference first or choose another name.
+
 ## inline-type
 
 Expand a local, nonrecursive alias without type parameters when the expansion makes each use clearer. Its declaration is removed. Keep published aliases and documented definitions. Account for other RBS files and type comments before removing a name.

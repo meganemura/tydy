@@ -4,6 +4,12 @@ module Tydy
   # Locate type names in resolved signatures. Spelling alone cannot tell
   # Cart::item from Order::item, or a type from a parameter of that name.
   class TypeAlias
+    @expected: RBS::Types::t?
+
+    @bindings: Hash[String, Array[RBS::TypeName]]
+
+    @renamed: RBS::TypeName?
+
     @before: Calls
 
     @replacement: String
@@ -16,7 +22,6 @@ module Tydy
 
     @source: Source
 
-    # @rbs @expected: RBS::Types::t?
     attr_reader candidates: Array[[ Integer, Integer ]]
 
     attr_reader edits: Array[Rename::Edit]
@@ -27,7 +32,8 @@ module Tydy
     # @rbs source: Source
     # @rbs name: String
     # @rbs at: String?
-    def initialize: (Calls calls, Source source, name: String, ?at: String?) -> void
+    # @rbs to: String?
+    def initialize: (Calls calls, Source source, name: String, ?at: String?, ?to: String?) -> void
 
     def ok?: () -> bool
 
@@ -40,10 +46,15 @@ module Tydy
 
     private
 
-    # A call can now report the alias instead of its definition. Expand
-    # just that name in the type tree, leaving unrelated aliases alone.
+    # @rbs text: String
+    # @rbs list: Array[Rename::Edit]
+    def edited: (String text, Array[Rename::Edit] list) -> String
+
+    # Only an alias node can change. A record key, string or symbol with
+    # the same spelling in a call's type must compare exactly.
     # @rbs text: String?
-    def normalized: (String? text) -> String?
+    # @rbs before: bool
+    def normalized: (String? text, bool before) -> String?
 
     # @rbs type: RBS::Types::t
     def expand: (RBS::Types::t type) -> RBS::Types::t
@@ -65,6 +76,35 @@ module Tydy
     # @rbs part: untyped
     # @rbs selected: untyped
     def similar: (untyped part, untyped selected) -> void
+
+    # Re-resolve the prospective files, including those without edits. A new
+    # declaration can silently capture a use of an alias in an outer scope.
+    # @rbs to: String
+    def rename: (String to) -> void
+
+    # @rbs names: Regexp
+    def outside_signatures: (Regexp names) -> void
+
+    # Leave a relative or absolute namespace exactly as written.
+    # @rbs path: String
+    # @rbs loc: RBS::Location?
+    # @rbs why: String
+    def rename_at: (String path, RBS::Location? loc, String why) -> void
+
+    def preview: () -> RBS::Environment
+
+    # @rbs env: RBS::Environment
+    # @rbs dest: RBS::TypeName
+    def preserved?: (RBS::Environment env, RBS::TypeName dest) -> bool
+
+    # Compare in traversal order. Columns move when a name changes length
+    # and the same line can mention two different aliases with the same tail.
+    # @rbs src: RBS::Source::RBS
+    def aliases: (RBS::Source::RBS src) -> Array[RBS::Types::Alias]
+
+    # @rbs node: untyped
+    # @rbs result: Array[RBS::Types::Alias]
+    def collect_aliases: (untyped node, Array[RBS::Types::Alias] result) -> void
 
     def inline: () -> void
 

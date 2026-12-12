@@ -55,8 +55,12 @@ module Tydy
       files.concat(signatures.map { signature_file(_1) })
       env = @project.targets.map { @service.signature_services.fetch(_1.name).latest_env }.first
       # The environment comes with the calls, so the targets need no library paths.
-      target = { "signature_files" => signatures.map(&:to_s), "libraries" => [] } #: Hash[String, untyped]
-      Calls.new({ "version" => 1, "files" => files, "targets" => [target] }, env: env)
+      targets = @project.targets.map do |target|
+        paths = signatures.select { target.possible_signature_file?(_1) }
+        libraries = [] #: Array[Hash[String, String]]
+        { "signature_files" => paths.map(&:to_s), "libraries" => libraries }
+      end
+      Calls.new({ "version" => 1, "files" => files, "targets" => targets }, env: env)
     end
 
     # The type of each local variable where a line and a column stand, as
