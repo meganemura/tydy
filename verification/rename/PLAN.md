@@ -1771,3 +1771,9 @@ and exercises the new source guard. The planner checks protected
 definitions and visibility directives in the Ruby project before
 changing the call. Runtime visibility changes outside the examined
 source remain a premise of the send model.
+
+A CRuby control also found that `alias value source` inherits
+`source`'s protected visibility even after a bare `public`.
+The current guard checks the names in explicit declarations and
+visibility directives. Follow alias links before relying on the
+same-dispatch premise for calls that reach Ruby method aliases.
