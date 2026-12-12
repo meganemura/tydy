@@ -1952,3 +1952,23 @@ a comment before the first CRLF.
 Files without a Steep typing still use the conservative selector
 scan. Next compare available attachment evidence from both checker
 backends for rewrites that intentionally move selectors.
+
+## Eightieth review
+
+The old local inlining could turn the detached annotation in
+`saved # $ String` into an active argument when `saved` became
+`pick()`. It could also insert a multiline value into a call,
+leaving the annotation after a closing parenthesis on another
+line. Both backends accepted those edits. The [replay](inline_type_arguments.rb)
+checks the independently observed argument lists and the same
+CRuby values and effects in both counterexamples.
+
+The guard refuses edits that can introduce those attachment
+changes. An ordinary call with a direct same-line argument
+keeps its annotation when the replacement also fits on one
+line. Substitution of a single-line literal does not add a
+selector. A value with an embedded type argument still needs
+evidence that the comment can move with its call.
+
+Next try the inverse of the checked extraction for one positional
+argument, including the declaration factory refusal.

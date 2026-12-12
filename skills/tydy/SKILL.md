@@ -864,6 +864,13 @@ separate line. These two inputs produce the following refusals.
 {"result":{"block":"size","at":"lib/items.rb:4","edits":0,"blockers":1,"verdict":"refused"}}
 ```
 
+`inline-local` checks whether substituting a value would change a
+`# $` comment's attachment. For example, replacing the local read
+in `saved # $ String` with `pick()` would activate the comment.
+In `use(saved) # $ String`, a single-line replacement of the
+argument keeps the annotation on the outer call. A multiline
+replacement can move the comment to another line and is refused.
+
 An explicit block can reach a protected method that a symbol
 proc cannot reach. For example, give `Probe` a
 `protected def value = :protected` and a public

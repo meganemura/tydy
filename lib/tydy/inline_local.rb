@@ -72,6 +72,9 @@ module Tydy
       value = write_node.value
       return refuse("the value holds a heredoc, whose body cannot move with it", "inline by hand") if heredoc?(value)
       return refuse("#{@name} is read before it is set") if reads.any? { _1.location.start_offset < write_node.location.end_offset }
+      unless preserves_type_arguments?(value, reads)
+        return refuse("inlining could change where explicit type arguments attach", "keep the local assignment or move the type arguments by hand")
+      end
       if !value.is_a?(Prism::LocalVariableReadNode) && reads.any? { @source.syntax_observed?(@path, _1) }
         return refuse("defined? observes #{@name} as a local variable and may skip its value", "keep the local assignment before defined?")
       end
@@ -254,7 +257,7 @@ module Tydy
     # @rbs value: Prism::Node
     def replace(read, value) #: void
       text = value.slice
-      text = "(#{text})" unless bare?(value) || (own_argument?(read) && !keyword_operator?(value))
+      text = "(#{text})" unless bare?(value) || (argument_call(read) && !keyword_operator?(value))
       from = @source.substitution_start(@path, read)
       text = " #{text}" if from == read.location.end_offset
       edit(from, read.location.end_offset, text, "read")
@@ -263,7 +266,7 @@ module Tydy
     # A whole argument, or a keyword's value, of a call with parentheses:
     # the commas and the parentheses already end it.
     # @rbs read: Prism::Node
-    def own_argument?(read) #: bool
+    def argument_call(read) #: Prism::CallNode?
       found = @source.tree(@path).value.breadth_first_search do |node|
         next false unless node.is_a?(Prism::CallNode) && node.closing_loc
         Array(node.arguments&.arguments).any? do |arg|
@@ -271,7 +274,33 @@ module Tydy
           same.(arg) || (arg.is_a?(Prism::KeywordHashNode) && arg.elements.any? { _1.is_a?(Prism::AssocNode) && same.(_1.value) })
         end
       end
-      !found.nil?
+      found if found.is_a?(Prism::CallNode)
+    end
+
+    # A trailing annotation can become active when the local read becomes a
+    # call. A multiline value can move the comment away from an active call.
+    # An ordinary outer selector on the same line keeps owning the comment
+    # when only its direct argument changes and no other lines are added.
+    # @rbs value: Prism::Node
+    # @rbs reads: Array[Prism::LocalVariableReadNode]
+    def preserves_type_arguments?(value, reads) #: bool
+      comments = @source.tree(@path).comments.grep(Prism::InlineComment).filter_map do |comment|
+        loc = comment.location
+        loc if TypeArguments.payload(loc.slice)
+      end
+      return true if comments.empty?
+      loc = value.location
+      return false if comments.any? { loc.start_offset <= _1.start_offset && _1.end_offset <= loc.end_offset }
+      lines = comments.map(&:start_line)
+      destinations = reads.select { lines.include?(_1.location.start_line) }
+      return true if destinations.empty?
+      return false unless loc.start_line == loc.end_line
+      return true unless value.breadth_first_search { _1.is_a?(Prism::CallNode) }
+      destinations.all? do |read|
+        parent = argument_call(read)
+        parent && !parent.safe_navigation? && (!parent.receiver || parent.call_operator_loc) &&
+          parent.message_loc&.start_line == read.location.start_line
+      end
     end
 
     # `a and b`, `a or b`, and `not a` cannot stand as an argument.

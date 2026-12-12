@@ -95,7 +95,15 @@ module Tydy
     # A whole argument, or a keyword's value, of a call with parentheses:
     # the commas and the parentheses already end it.
     # @rbs read: Prism::Node
-    def own_argument?: (Prism::Node read) -> bool
+    def argument_call: (Prism::Node read) -> Prism::CallNode?
+
+    # A trailing annotation can become active when the local read becomes a
+    # call. A multiline value can move the comment away from an active call.
+    # An ordinary outer selector on the same line keeps owning the comment
+    # when only its direct argument changes and no other lines are added.
+    # @rbs value: Prism::Node
+    # @rbs reads: Array[Prism::LocalVariableReadNode]
+    def preserves_type_arguments?: (Prism::Node value, Array[Prism::LocalVariableReadNode] reads) -> bool
 
     # `a and b`, `a or b`, and `not a` cannot stand as an argument.
     # @rbs value: Prism::Node

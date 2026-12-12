@@ -10,23 +10,22 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** The [factory replay](rename/type_argument_factory.rb)
-follows Steep's observed attachment sites in checked Ruby files.
-It keeps ignored comments and expands the alias in active arguments.
-Lean checks the sites and resolved argument lists. Moving an
-argument to another call fails the site comparison.
+**What changed.** The [local inlining replay](rename/inline_type_arguments.rb)
+distinguishes two edits that change type argument attachment
+while preserving CRuby's return and effects. The command refuses
+both and still permits a single-line argument when its outer
+call keeps the annotation.
 
-**Next action.** Compare both checker backends when a checked rewrite
-can move an attached type argument. Start with the existing local
-extraction and symbol block examples.
+**Next action.** Try inlining the result of the checked local
+extraction in the same project. Carry the existing argument
+back to a direct positional call over a separate line.
 
-**Exit test.** Distinguish attachments absent in parsed source from
-type arguments omitted by a backend's call report. Reject a changed
-site when observable behavior and aggregate diagnostics agree.
+**Exit test.** Independently check that the type argument moves
+with its original call, the bytes round-trip, and a declaration
+factory that would suppress the argument still blocks the edit.
 
-**Then decide.** Pass through reliable evidence where the checker
-supplies it. Retain the conservative guard when the projection
-is unavailable.
+**Then decide.** Use attachment evidence where available and
+keep the conservative guard for other cases.
 
 ## Route to stronger guarantees
 

@@ -2514,6 +2514,13 @@ sites and its type checker supplies the argument types. The alias
 inlining preserves both the sites and the CRuby record contents.
 Lean detects a moved argument even though both layouts have one site.
 
+[inline_type_arguments.rb](inline_type_arguments.rb) compares
+four local inlinings. One activates a previously ignored comment
+and another moves a type argument off its selector. The editor
+refuses both, although CRuby's result and effects agree. Lean
+compares Steep's observed argument lists. The two other edits
+keep their attachment behavior.
+
 [block_type_arguments.rb](block_type_arguments.rb) compares the
 type argument lists observed by Steep around two symbol-to-block
 edits. The attached type argument stays attached and the detached
