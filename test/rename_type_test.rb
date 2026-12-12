@@ -110,6 +110,55 @@ class RenameTypeTest < Minitest::Test
     assert_includes file("sig/parent.rbs"), "[::status, Box::status]"
   end
 
+  def test_retains_wildcard_and_namespace_imports
+    wildcard = "use Box::*\ntype state = Integer\ntype menu = [state, ::state]\n"
+    namespace = "use Box as Wrapped\ntype pair = { inside: Wrapped::state, outside: ::state }\n"
+    write("sig/wildcard.rbs", wildcard)
+    write("sig/namespace.rbs", namespace)
+
+    status, lines, = tydy("rename-type", "Box::state", "status", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_equal wildcard.sub("[state,", "[status,"), file("sig/wildcard.rbs")
+    assert_equal namespace.sub("Wrapped::state", "Wrapped::status"), file("sig/namespace.rbs")
+  end
+
+  def test_wildcard_cannot_start_hiding_an_existing_reference
+    signature = "use Box::*\ntype status = Integer\ntype summary = [state, status]\n"
+    write("sig/wildcard.rbs", signature)
+    assert_refused "which alias"
+    assert_equal signature, file("sig/wildcard.rbs")
+  end
+
+  def test_external_signatures_are_resolved_again_before_the_edit
+    checked = Tydy::SteepCalls.check(@copy)
+    env = checked.env
+    text = "use Box::*\ntype status = Integer\ntype summary = status\n"
+    buffer = RBS::Buffer.new(name: Pathname("dependency.rbs"), content: text)
+    _, directives, declarations = RBS::Parser.parse_signature(buffer)
+    env.add_source(RBS::Source::RBS.new(buffer, directives, declarations))
+    before = Tydy::Calls.new(checked.json, env: env.resolve_type_names)
+    source = Tydy::Source.new(@copy, before.ruby_paths)
+    plan = Tydy::TypeAlias.new(before, source, name: "Box::state", to: "status")
+
+    refute plan.ok?
+    assert_includes plan.blockers.first.reason, "which alias"
+  end
+
+  def test_shadowed_direct_import_still_refers_to_the_old_alias
+    signature = "use Box::state as saved\nuse Box::other as saved\nclass Box\n  type other = Integer\nend\n"
+    write("sig/imports.rbs", signature)
+    assert_refused "use directive names"
+    assert_equal signature, file("sig/imports.rbs")
+  end
+
+  def test_an_unused_direct_import_cannot_start_referring_to_the_new_alias
+    signature = "use Wrapper::status as saved\nclass Wrapper = Box\n"
+    write("sig/imports.rbs", signature)
+    assert_refused "an import would start referring"
+    assert_equal signature, file("sig/imports.rbs")
+  end
+
   def test_refuses_an_existing_declaration
     write("sig/taken.rbs", "type Box::status = String\n")
     assert_refused "already declared"

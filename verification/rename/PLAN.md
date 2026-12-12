@@ -1820,3 +1820,27 @@ leaves the alias binding intact. The implementation follows
 known spellings across project files and conservatively joins
 owners. Computed alias names and runtime changes outside the
 source scan remain premises of the same-dispatch argument.
+
+## Seventy-sixth review
+
+The [InlineParser replay](inline_parser.rb) renames
+`RBS::InlineParser::Parser::module_context` to `parser_context`.
+The existing import stays in place. The alias definition and six
+references change, with the same resolved union at all six positions.
+An alternate file leaves one stale reference and gives that
+spelling a root binding. Lean rejects the resulting capture and
+compares the actual edit with independently found byte spans.
+
+The rename planner now accepts handwritten files with unrelated
+imports when the preview preserves the alias bindings. Tests
+cover a wildcard, a namespace alias, a qualified root reference
+and wildcard capture in a read-only dependency. Affected external
+RBS files are parsed again for the preview. Unchecked signatures,
+type comments and generated references still use their existing
+guards. A direct import of the old alias or a dangling import
+that would start resolving to the new alias still blocks the edit.
+
+Next try a direct import that has its own local key, such as
+`use Box::state as saved`. Keep the key and recheck the target
+and reference sites. In particular, a later wildcard can override
+a direct import even when that import is still present.

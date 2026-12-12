@@ -10,22 +10,24 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** The [annotation tuple replay](rename/annotation_tuple.rb)
-extracts and inlines the five-line return type of
-`MethodTypeAnnotation.build` in RBS 4.3.0. It checks the three positions,
-the value sets inside an Array and the final union. The byte proof compares
-the two full outputs in chunks. Embedded comments still stop the extraction.
+**What changed.** The [parser replay](rename/inline_parser.rb)
+renames `module_context` under the existing handwritten RBS import.
+It checks all six reference positions and their common union.
+Preflight resolves affected external signatures from their original
+spelling so an old resolved tree cannot hide wildcard capture.
 
-**Next action.** Try renaming `RBS::InlineParser::Parser::module_context`
-in its handwritten signature with an unrelated `use` directive. The
-rename planner currently refuses files containing directives.
+**Next action.** Test renaming the target of a direct import that keeps
+a separate local key, such as `use Box::state as saved`. The planner
+currently refuses this form even when retaining `saved` would
+preserve every reference.
 
-**Exit test.** Verify the declaration and all six references, keep
-unrelated imports and bytes intact, and reject a direct or wildcard
-import that would leave a dangling target or change an existing name.
+**Exit test.** Compare both the import's target and its local key.
+Include a later wildcard, an overridden import and a read-only source
+that cannot be rewritten. Check the complete signature edits and
+verify that unqualified users of `saved` keep their intended binding.
 
-**Then decide.** Compare which import checks can be shared across
-renaming, extracting and expanding without weakening the guarantees.
+**Then decide.** Distinguish an explicitly stable local name from a
+direct import whose short name would also move.
 
 ## Route to stronger guarantees
 

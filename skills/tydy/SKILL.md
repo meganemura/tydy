@@ -683,6 +683,28 @@ Run `tydy inline-type Lib::tea --write`. The definition edit removes both lines.
 {"result":{"type":"Lib::tea","edits":2,"blockers":0,"verdict":"written","proof":"checked","command":"tydy inline-type Lib::tea"}}
 ```
 
+For a rename through a wildcard import, put `type state = :open | :done` and
+`def show: (state) -> state` inside `class Box` in `sig/box.rbs`.
+Define `Box#show` to return its argument in Ruby, and add `sig/menu.rbs`.
+
+```rbs
+use Box::*
+type state = Integer
+type menu = [state, ::state]
+```
+
+Run `tydy rename-type Box::state status --write`. The unqualified reference
+in the tuple follows the renamed alias and the root reference stays intact.
+An import that names the declaration directly must be changed first.
+
+```jsonl
+{"edit":{"path":"sig/box.rbs","line":2,"kind":"definition","text":"status"}}
+{"edit":{"path":"sig/box.rbs","line":3,"kind":"signature","text":"status"}}
+{"edit":{"path":"sig/box.rbs","line":3,"kind":"signature","text":"status"}}
+{"edit":{"path":"sig/menu.rbs","line":3,"kind":"signature","text":"status"}}
+{"result":{"type":"Box::state","to":"status","edits":4,"blockers":0,"verdict":"written","proof":"checked","command":"tydy rename-type Box::state status"}}
+```
+
 For extraction from a signature with imports and a superclass, put the following in `sig/catalog.rbs` and define `class CatalogParser < Object` with `def process(_input) = nil` in `lib/catalog.rb`.
 
 ```rbs

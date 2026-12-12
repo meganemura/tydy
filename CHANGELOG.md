@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `rename-type` can rename an alias in handwritten signatures with imports. It rejects direct imports that would change their targets and references that would start resolving to a different alias.
+
 - `block` also checks literal Ruby alias chains when deciding whether the called method can be protected.
 
 - `extract-type` accepts a selected type spanning several lines. It preserves surrounding comments and refuses if the selected type itself contains a comment.

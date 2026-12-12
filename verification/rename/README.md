@@ -1486,6 +1486,14 @@ real writes. The final signature has the original two branches
 with qualified names and parentheses. The byte proof fixes the
 header and argument offsets independently of Tydy's edits.
 
+It also renames `module_context` to `parser_context` in the
+signature containing the unrelated `use`. The declaration and
+all six references change. Both names describe the same union at
+each observed position. A stale spelling at `current_module!`
+can resolve to a different root alias, so the proof rejects that
+capture. The exact edit comparison keeps the import and
+neighboring declarations intact.
+
 The [tuple replay](annotation_tuple.rb) extracts the five-line return type of
 `MethodTypeAnnotation.build`. It compares the nominal first position, the
 union under the middle Array and the final union. The proof works for any

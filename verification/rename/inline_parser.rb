@@ -9,6 +9,7 @@ module InlineParser
 
   OWNER = "::RBS::InlineParser::Parser"
   CONTEXT = "#{OWNER}::module_context"
+  RENAMED_CONTEXT = "#{OWNER}::parser_context"
   DIAGNOSTIC = "::RBS::InlineParser::Diagnostic::t"
   BODY_NODE = "#{OWNER}::body_node"
 
@@ -279,6 +280,65 @@ module InlineParser
       end Roundtrip
     LEAN
   end
+
+  def rename_context(dir)
+    project(dir)
+    sig = dir.join("sig/inline_parser.rbs")
+    code = dir.join("lib/inline_parser.rb")
+    before, ruby = sig.read, code.read
+    raise unless Digest::SHA256.hexdigest(before) == "91d919e68fd1032cd149a1fd9be40b53e4dac8fc9919e09fe9a3cbaa712a948b"
+    members, original, diagnostics = snapshot(dir, CONTEXT)
+    raise unless members == %w[::RBS::AST::Ruby::Declarations::ClassDecl ::RBS::AST::Ruby::Declarations::ModuleDecl]
+    raise unless original.size == 6 && original.values.uniq == [[CONTEXT]]
+
+    out = StringIO.new
+    status = Tydy::CLI.new(out, $stderr).run(%W[rename-type #{CONTEXT} parser_context --root #{dir} --write])
+    raise out.string unless status.zero? && JSON.parse(out.string.lines.last).dig("result", "verdict") == "written"
+    after = sig.read
+    body, actual, observed = snapshot(dir, RENAMED_CONTEXT)
+    raise unless body == members && actual == original.transform_values { [RENAMED_CONTEXT] } && observed == diagnostics
+    raise unless code.read == ruby && after == before.gsub(/\bmodule_context\b/, "parser_context")
+
+    pieces = []
+    rest = before
+    while (match = rest.match(/\bmodule_context\b/))
+      pieces << [match.pre_match, match[0], "parser_context"]
+      rest = match.post_match
+    end
+    raise unless pieces.size == 7
+    sig.write(after.sub("current_module!: () -> parser_context", "current_module!: () -> module_context"))
+    dir.join("sig/sentinel.rbs").write("type module_context = Integer\n")
+    _, broken, = snapshot(dir, RENAMED_CONTEXT)
+    site = "current_module!.return"
+    raise unless broken == actual.merge(site => ["::module_context"])
+    expanded = original.transform_values { members }
+    <<~LEAN
+      namespace RenameContext
+      def prior := #{CONTEXT.to_json}
+      def renamed := #{RENAMED_CONTEXT.to_json}
+      def members : List String := #{members.to_json}
+      def before : List Site := #{rows(original)}
+      def actual : List Site := #{rows(actual)}
+      def expanded : List Site := #{rows(expanded)}
+      def broken : List Site := #{rows(broken)}
+      example (key : String) (accepts : String → Prop) :
+          permits before key (fun t => if t = prior then ∃ m ∈ members, accepts m else accepts t)
+            ↔ permits actual key (fun t => if t = renamed then ∃ m ∈ members, accepts m else accepts t) :=
+        (preserves prior members before expanded (by decide) key accepts).trans
+          (preserves renamed members actual expanded (by decide) key accepts).symm
+      example : check renamed members broken expanded = false := by decide
+      def edits : List Edit := [#{pieces.map { |p| "⟨#{p.map(&:to_json).join(", ")}⟩" }.join(",\n    ")}]
+      def rest := #{rest.to_json}
+      def source := #{before.to_json}
+      def output := #{after.to_json}
+      example : write edits 0 (bytes source) = bytes output := by
+        have hs : source = render Edit.original rest edits := by decide +kernel
+        have ho : output = render Edit.replacement rest edits := by decide +kernel
+        rw [hs, ho]
+        simpa using write_exact edits "" rest
+      end RenameContext
+    LEAN
+  end
 end
 
 if $PROGRAM_NAME == __FILE__
@@ -288,6 +348,7 @@ if $PROGRAM_NAME == __FILE__
     proof << Dir.mktmpdir { |dir| InlineParser.experiment(Pathname(dir), name) }
   end
   proof << Dir.mktmpdir { |dir| InlineParser.roundtrip(Pathname(dir)) }
+  proof << Dir.mktmpdir { |dir| InlineParser.rename_context(Pathname(dir)) }
   DirectShop.replay(proof, true)
-  puts ARGV.empty? ? "Checked eight RBS InlineParser expansion sites, two neighboring edits and the body_node round trip." : proof
+  puts ARGV.empty? ? "Checked InlineParser expansion, extraction and renaming, including six renamed references." : proof
 end

@@ -103,8 +103,17 @@ module Tydy
     # @rbs to: String
     def rename: (String to) -> void
 
+    # Check the directives separately from the resolved type references.
+    # Shadowed imports still carry their original targets.
+    # @rbs path: String
+    # @rbs src: RBS::Source::RBS
     # @rbs names: Regexp
-    def outside_signatures: (Regexp names) -> void
+    # @rbs dest: RBS::TypeName
+    def rename_directives_safe?: (String path, RBS::Source::RBS src, Regexp names, RBS::TypeName dest) -> bool
+
+    # @rbs names: Regexp
+    # @rbs dest: RBS::TypeName
+    def outside_signatures: (Regexp names, RBS::TypeName dest) -> Hash[String, RBS::Source::RBS]
 
     # Leave a relative or absolute namespace exactly as written.
     # @rbs path: String
@@ -112,7 +121,8 @@ module Tydy
     # @rbs why: String
     def rename_at: (String path, RBS::Location? loc, String why) -> void
 
-    def preview: () -> RBS::Environment
+    # @rbs sources: Hash[String, RBS::Source::RBS]
+    def preview: (?Hash[String, RBS::Source::RBS] sources) -> RBS::Environment
 
     # @rbs env: RBS::Environment
     # @rbs dest: RBS::TypeName

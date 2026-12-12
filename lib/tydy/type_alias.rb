@@ -317,14 +317,11 @@ module Tydy
       @renamed = dest
       @replacement = to
       names = /\b(?:#{Regexp.escape(@name.name.to_s)}|#{Regexp.escape(to)})\b/
-      outside_signatures(names)
+      external = outside_signatures(names, dest)
       return unless ok?
       rename_at(path, loc[:name], "definition")
       @files.each do |file, src|
-        if src.directives.any? && src.buffer.content.match?(names)
-          refuse(file, 1, "a directive may affect alias resolution", "use explicit type names without directives")
-          next
-        end
+        next unless rename_directives_safe?(file, src, names, dest)
         @bindings[file] = aliases(src).map do |type|
           if type.name == @name
             if type.args.empty?
@@ -342,20 +339,57 @@ module Tydy
       if @source.project_files.any? { _1.end_with?(".gemspec") } && edits.any? { _1.path.start_with?("sig/") }
         return refuse(path, loc.start_line, "a gem may publish #{@name}", "keep aliases used by public signatures")
       end
-      unless preserved?(preview, dest)
+      unless preserved?(preview(@files.merge(external)), dest)
         refuse(path, loc.start_line, "#{dest} would change which alias a reference reaches", "qualify shadowed references or choose a fresh name")
       end
     rescue RBS::BaseError
       refuse("", 0, "cannot resolve the renamed signatures", "choose a fresh lowercase alias and check the RBS")
     end
 
+    # Check the directives separately from the resolved type references.
+    # Shadowed imports still carry their original targets.
+    # @rbs path: String
+    # @rbs src: RBS::Source::RBS
     # @rbs names: Regexp
-    def outside_signatures(names) #: void
+    # @rbs dest: RBS::TypeName
+    def rename_directives_safe?(path, src, names, dest) #: bool
+      return true unless src.buffer.content.match?(names)
+      src.directives.each do |directive|
+        case directive
+        when RBS::AST::Directives::ResolveTypeNames
+          unless directive.value
+            return !!refuse(path, 1, "type name resolution is disabled", "enable name resolution before renaming the alias")
+          end
+        when RBS::AST::Directives::Use
+          return false unless survives?(path, directive, 1)
+          directive.clauses.each do |clause|
+            next unless clause.is_a?(RBS::AST::Directives::Use::SingleClause) && clause.type_name.name == dest.name
+            namespace = clause.type_name.namespace.absolute!
+            namespace = @env.normalize_module_name(namespace.to_type_name).to_namespace unless namespace.path.empty?
+            if namespace == dest.namespace
+              return !!refuse(path, clause.location&.start_line || 1, "an import would start referring to #{dest}", "remove or change that import first")
+            end
+          end
+        end
+      end
+      true
+    end
+
+    # @rbs names: Regexp
+    # @rbs dest: RBS::TypeName
+    def outside_signatures(names, dest) #: Hash[String, RBS::Source::RBS]
+      external = {} #: Hash[String, RBS::Source::RBS]
       @env.each_rbs_source do |src|
         path = src.buffer.name.to_s
         next if @files.key?(path) || !src.buffer.content.match?(names)
-        if aliases(src).any? { _1.name == @name }
+        refs = aliases(src)
+        if refs.any? { _1.name == @name }
           refuse(path, 0, "a library uses #{@name}", "keep aliases used outside the project")
+        elsif rename_directives_safe?(path, src, names, dest)
+          # Preview an external source from its original spelling, too.
+          # Reusing its resolved tree would hide capture by a new name.
+          @bindings[path] = refs.map(&:name)
+          external[path] = src
         end
       end
       (@source.project_files.grep(/\.rbs\z/) - @files.keys).each do |file|
@@ -373,6 +407,7 @@ module Tydy
           refuse(file, loc.start_line, "a type comment may refer to either name", "move its type to a checked handwritten signature")
         end
       end
+      external
     end
 
     # Leave a relative or absolute namespace exactly as written.
@@ -390,10 +425,11 @@ module Tydy
       edits << Rename::Edit.new(path: path, from: last - @name.name.to_s.bytesize, to: last, text: @replacement, why: why)
     end
 
-    def preview #: RBS::Environment
-      env = @env.unload(@files.values.map { _1.buffer.name }.to_set)
+    # @rbs sources: Hash[String, RBS::Source::RBS]
+    def preview(sources = @files) #: RBS::Environment
+      env = @env.unload(sources.values.map { _1.buffer.name }.to_set)
       by_path = edits.group_by(&:path)
-      @files.each do |path, src|
+      sources.each do |path, src|
         content = edited(src.buffer.content, by_path.fetch(path, [])).force_encoding(Encoding::UTF_8)
         buffer = RBS::Buffer.new(name: src.buffer.name, content: content)
         _, dirs, decls = RBS::Parser.parse_signature(buffer)
@@ -410,7 +446,7 @@ module Tydy
       found = {} #: Hash[String, Array[RBS::TypeName]]
       env.each_rbs_source do |src|
         path = src.buffer.name.to_s
-        found[path] = aliases(src).map(&:name) if @files.key?(path)
+        found[path] = aliases(src).map(&:name) if @bindings.key?(path)
       end
       found == @bindings
     end
