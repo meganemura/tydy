@@ -84,6 +84,7 @@ module Tydy
     # `NAME: Type` on the line after the header of the class's declaration
     # in the project's RBS.
     # @rbs type: String
-    def declare: (String type) -> void
+    # @rbs metadata: String
+    def declare: (String type, String metadata) -> void
   end
 end

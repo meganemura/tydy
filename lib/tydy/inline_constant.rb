@@ -54,7 +54,7 @@ module Tydy
         @edits.clear
         return
       end
-      remove_signature(sig, location)
+      remove_signature(sig, entry.decl, location)
     end
 
     # Each resolved write and read, kept whole: a path such as Rate::FULL
@@ -130,10 +130,25 @@ module Tydy
     # RBS positions count characters. Whole-line removal uses bytes and
     # must leave any adjacent declaration intact, even if no Ruby reads it.
     # @rbs path: String
+    # @rbs decl: RBS::AST::Declarations::Constant | RBS::AST::Ruby::Declarations::ConstantDecl
     # @rbs location: RBS::Location
-    def remove_signature(path, location) #: void
+    def remove_signature(path, decl, location) #: String?
       text = @source.text(path)
-      from = @source.offset(path, location.start_line, location.start_column)
+      at = @source.offset(path, location.start_line, location.start_column)
+      from = at
+      # Only cut metadata attached to this declaration by the RBS parser.
+      # A move needs the original spelling and order, including delimiters.
+      annotations = decl.is_a?(RBS::AST::Declarations::Constant) ? decl.annotations : [] #: Array[RBS::AST::Annotation]
+      [decl.comment, *annotations].compact.reverse_each do |part|
+        loc = part.location
+        last = loc && @source.offset(path, loc.end_line, loc.end_column)
+        unless loc && last && last <= from && text.byteslice(last, from - last).to_s.strip.empty?
+          @edits.clear
+          return refuse(path, location.start_line, "the RBS metadata for #{@old} has no separate, contiguous range",
+            "place its comment and annotations directly above the declaration")
+        end
+        from = @source.offset(path, loc.start_line, loc.start_column)
+      end
       to = @source.offset(path, location.end_line, location.end_column)
       first = start_of_line(text, from)
       last = text.index("\n", to) || text.bytesize
@@ -144,10 +159,12 @@ module Tydy
           "put the declaration on a line of its own")
       end
       remove_lines(path, from, to, "signature")
+      text.byteslice(from, at - from).to_s.force_encoding(Encoding::UTF_8)
     end
 
-    # Removes the lines from `from` to `to`, the comments right above them,
-    # and the blank line below when one is above too.
+    # Removes the selected lines and a blank line below when one is
+    # above too. Only Ruby scans for leading comments. In RBS a line
+    # starting with # can be part of the preceding member's literal.
     # @rbs path: String
     # @rbs from: Integer
     # @rbs to: Integer
@@ -160,7 +177,7 @@ module Tydy
       # Leading Ruby comments can control the whole file's encoding and
       # literal freezing. A top-level assignment must leave them in place.
       first = why == "def" ? @source.tree(path).value.statements.body.first : nil
-      while from.positive?
+      while why == "def" && from.positive?
         above = start_of_line(text, from - 1)
         break if first && above < first.location.start_offset
         break unless text.byteslice(above, from - above).to_s.strip.start_with?("#")

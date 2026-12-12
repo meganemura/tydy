@@ -34,6 +34,7 @@ bundle exec ruby verification/rename/early_symbol.rb
 bundle exec ruby verification/rename/diagnostic_range.rb
 bundle exec ruby verification/rename/signature_bytes.rb
 bundle exec ruby verification/rename/reader_metadata.rb
+bundle exec ruby verification/rename/constant_metadata.rb
 bundle exec ruby verification/rename/dispatch.rb
 bundle exec ruby verification/rename/local_dispatch.rb
 bundle exec ruby verification/rename/hierarchies.rb
@@ -946,6 +947,37 @@ against the model, including the order of annotations.
 lake build ReaderMetadata
 bundle exec ruby reader_metadata.rb --emit > /tmp/TydyMetadata.lean
 lake env lean -DwarningAsError=true /tmp/TydyMetadata.lean
+```
+
+## Which declaration keeps a constant's metadata?
+
+[constant_metadata.rb](constant_metadata.rb) runs `inline-constant`
+and `move-constant` on `Tea::NUM` with a Japanese comment containing
+a supplementary character and two annotations. The last annotation
+either shares the declaration line or sits just above it. The script
+checks the full file and parses both versions with RBS. Moving the
+constant also moves its metadata to `Jam::NUM`. Inlining removes it.
+In both cases `Tea::KEEP` and `Tea#value` keep their original tags.
+
+[ConstantMetadata.lean](ConstantMetadata.lean) checks one source
+declaration and an optional fresh destination. Acceptance implies
+that the old name disappears, the new name receives the same ordered
+metadata exactly once on a move, and all other names retain their
+entries in order. Four misplaced transfers to the following method
+and two changes to annotation order fail this check. The association
+of metadata with names is supplied by the parser. The proof does
+not interpret annotation contents or validate the constant's type.
+
+The planner takes the comment and annotation ranges from the actual
+declaration. Only whitespace may separate them. A comment inside
+a gap can be unattached, so the planner leaves such cases alone.
+The last line of a preceding multiline literal starting with `#`
+also stays in place.
+
+```sh
+lake build ConstantMetadata
+bundle exec ruby constant_metadata.rb --emit > /tmp/TydyConstMetadata.lean
+lake env lean -DwarningAsError=true /tmp/TydyConstMetadata.lean
 ```
 
 ## JSON Lines

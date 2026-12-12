@@ -17,6 +17,13 @@ def others (name : String) (xs : List Member) := xs.filter fun m => m.name != na
 def check (name : String) (before after : List Member) : Bool :=
   decide (others name after = before ∧ selected name after = [⟨name, []⟩])
 
+theorem selected_others (reader name : String) (xs : List Member) (different : name ≠ reader) :
+    selected name (others reader xs) = selected name xs := by
+  simp only [selected, others, List.filter_filter]
+  apply List.filter_congr
+  intro m _
+  by_cases h : m.name = name <;> simp [h, different]
+
 /-- Every original method retains its ordered metadata, even in the
     presence of other repeated names. -/
 theorem unchanged (reader name : String) (before after : List Member)
@@ -24,10 +31,7 @@ theorem unchanged (reader name : String) (before after : List Member)
     selected name after = selected name before := by
   obtain ⟨eq, _⟩ := of_decide_eq_true ok
   rw [← eq]
-  simp only [selected, others, List.filter_filter]
-  apply List.filter_congr
-  intro m _
-  by_cases h : m.name = name <;> simp [h, different]
+  exact (selected_others reader name after different).symm
 
 def attach (pending : List String) : List Member → List Member
   | [] => []

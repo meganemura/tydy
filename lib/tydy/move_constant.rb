@@ -81,8 +81,8 @@ module Tydy
         return refuse(body.first, body.last.location.start_line, "moving #{name} could change the string's contents, encoding or frozen state",
           "keep the constant here or match the file directives and literal indentation")
       end
-      remove_signature(sig, location)
-      declare(type) if blockers.empty?
+      metadata = remove_signature(sig, entry.decl, location) or return
+      declare(type, metadata) if blockers.empty?
     end
 
     # A body that started with the assignment keeps no blank line at its
@@ -239,7 +239,8 @@ module Tydy
     # `NAME: Type` on the line after the header of the class's declaration
     # in the project's RBS.
     # @rbs type: String
-    def declare(type) #: void
+    # @rbs metadata: String
+    def declare(type, metadata) #: void
       entry = @env.class_decls[@to] or return
       decl = entry.each_decl.find { own?(_1.location&.buffer&.name.to_s) }
       location = decl&.location #: untyped
@@ -252,7 +253,7 @@ module Tydy
       line_start = @source.offset(path, location.start_line, 0)
       start = @source.offset(path, location.start_line, location.start_column)
       indent = text.byteslice(line_start, start - line_start).to_s[/\A[ \t]*/].to_s + "  "
-      @edits << Rename::Edit.new(path: path, from: stop + 1, to: stop + 1, text: "#{indent}#{name}: #{type}\n", why: "signature")
+      @edits << Rename::Edit.new(path: path, from: stop + 1, to: stop + 1, text: "#{indent}#{metadata}#{name}: #{type}\n", why: "signature")
     end
   end
 end

@@ -10,23 +10,22 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The metadata proof](rename/ReaderMetadata.lean)
-checks which RBS member owns each annotation and comment. After a
-fix to `encapsulate`, adding a reader preserves these associations
-in the observed files.
+**What changed.** [The constant metadata check](rename/ConstantMetadata.lean)
+now verifies removal and transfer of ordered comments and annotations
+in actual CLI outputs.
 
-**Next action.** Keep a constant's annotations with its declaration
-through `inline-constant` and `move-constant`. Use the locations
-supplied by the RBS parser and keep the earlier line checks.
+**Next action.** Apply the same ownership check to `delete-class` in
+a shared signature. Share the conversion of RBS member locations
+and contiguous metadata ranges with the constant operations.
 
-**Exit test.** Ensure removal drops the target's metadata and a
-move transfers it to the new owner. Check the RBS AST for adjacent
-members, a comment with two annotations and multibyte prefixes.
-Detect the previously accepted transfer to a following method.
+**Exit test.** Keep a surviving class free of the deleted class's
+documentation and annotations. Test ASCII, Japanese and supplementary
+prefixes. Distinguish a class's own declaration from an external
+reference and refuse shared code lines. Compare RBS ASTs as well as
+bytes. Keep the Ruby and RBS edits separate in the evidence.
 
-**Then decide.** Look for further position conversions in class
-edits and declaration insertion. Keep the language server's UTF-16
-contract separate from the editor's UTF-8 byte positions.
+**Then decide.** Check other class edits for raw character positions
+passed to byte operations and verify the handling of qualified names.
 
 ## Route to stronger guarantees
 

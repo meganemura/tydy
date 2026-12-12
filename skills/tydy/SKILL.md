@@ -437,6 +437,13 @@ When removing a constant declaration, both commands check that it occupies its o
 {"result":{"constant":"::Tea::NUM","edits":0,"blockers":1,"verdict":"refused"}}
 ```
 
+Put documentation before the annotations it describes. In a fresh shop copy add `class Tea` with `NUM = 3` to `lib/tea.rb`. In `sig/tea.rbs`, put `class Tea`, `%a{unit}`, `# separate`, `NUM: Integer` and `end` on five lines. The parser leaves this comment unattached. Running `tydy inline-constant Tea::NUM --write --checker steep` preserves it.
+
+```jsonl
+{"blocker":{"path":"sig/tea.rbs","line":4,"reason":"the RBS metadata for ::Tea::NUM has no separate, contiguous range","fix":"place its comment and annotations directly above the declaration"}}
+{"result":{"constant":"::Tea::NUM","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
 In a copy of the shop, add `class TeaHolder` with `BASE = "Tea"` and a matching `BASE: String` declaration. Add an empty `TeaShelf` class to Ruby and RBS. Only `lib/tea_shelf.rb` begins with `# frozen_string_literal: true`. Running `tydy move-constant TeaHolder::BASE TeaShelf --write --checker steep` would turn a mutable string into a frozen one.
 
 ```jsonl

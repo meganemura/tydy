@@ -30,10 +30,14 @@ module ReaderMetadata
     abort "unexpected class" unless declarations.one? && decl.name.to_s == "Tea"
     decl.members.grep(RBS::AST::Members::MethodDefinition).map do |member|
       abort "unexpected method" unless member.kind == :instance
-      tags = member.annotations.map { |tag| "annotation #{tag.string}" }
-      tags.unshift("comment #{member.comment.string}") if member.comment
-      [member.name, tags]
+      [member.name, tags(member)]
     end
+  end
+
+  def tags(member)
+    tags = member.annotations.map { |tag| "annotation #{tag.string}" }
+    tags.unshift("comment #{member.comment.string}") if member.comment
+    tags
   end
 
   def members(xs)
@@ -92,6 +96,8 @@ module ReaderMetadata
   end
 end
 
-abort "usage: reader_metadata.rb [--emit]" unless [[], ["--emit"]].include?(ARGV)
-proof = ReaderMetadata.run
-puts ARGV.empty? ? "Checked three reader insertions. Rejected six changes of annotation or comment owner." : proof
+if $PROGRAM_NAME == __FILE__
+  abort "usage: reader_metadata.rb [--emit]" unless [[], ["--emit"]].include?(ARGV)
+  proof = ReaderMetadata.run
+  puts ARGV.empty? ? "Checked three reader insertions. Rejected six changes of annotation or comment owner." : proof
+end

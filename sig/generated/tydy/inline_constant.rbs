@@ -48,11 +48,13 @@ module Tydy
     # RBS positions count characters. Whole-line removal uses bytes and
     # must leave any adjacent declaration intact, even if no Ruby reads it.
     # @rbs path: String
+    # @rbs decl: RBS::AST::Declarations::Constant | RBS::AST::Ruby::Declarations::ConstantDecl
     # @rbs location: RBS::Location
-    def remove_signature: (String path, RBS::Location location) -> void
+    def remove_signature: (String path, RBS::AST::Declarations::Constant | RBS::AST::Ruby::Declarations::ConstantDecl decl, RBS::Location location) -> String?
 
-    # Removes the lines from `from` to `to`, the comments right above them,
-    # and the blank line below when one is above too.
+    # Removes the selected lines and a blank line below when one is
+    # above too. Only Ruby scans for leading comments. In RBS a line
+    # starting with # can be part of the preceding member's literal.
     # @rbs path: String
     # @rbs from: Integer
     # @rbs to: Integer

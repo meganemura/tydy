@@ -83,6 +83,8 @@ module SignatureBytes
   end
 end
 
-abort "usage: signature_bytes.rb [--emit]" unless [[], ["--emit"]].include?(ARGV)
-proof = SignatureBytes.run
-puts ARGV.empty? ? "Preserved six complete RBS outputs. Detected four shifted line starts." : proof
+if $PROGRAM_NAME == __FILE__
+  abort "usage: signature_bytes.rb [--emit]" unless [[], ["--emit"]].include?(ARGV)
+  proof = SignatureBytes.run
+  puts ARGV.empty? ? "Preserved six complete RBS outputs. Detected four shifted line starts." : proof
+end

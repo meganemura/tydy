@@ -1074,3 +1074,25 @@ Deletion also changes which member follows an annotation. For
 moving the constant transferred all three strings to the following
 method. The moved constant arrived without metadata. Use the RBS
 node locations to determine what should travel with it.
+
+## Fifty-seventh review • 2026-12-13
+
+`inline-constant` and `move-constant` now cut the comment and
+annotations attached by RBS to the constant. A move copies the
+original text in order. Intervening text, such as an unattached
+comment, prevents the edit. RBS removal no longer scans preceding
+lines for comments, which protected the last line of another
+declaration's multiline string.
+
+[The metadata comparison](ConstantMetadata.lean) reuses the reader
+model's projection by name. Four actual edits retained the metadata
+of every unaffected declaration. All four transfers to a following
+method and both reversals of annotation order failed the check.
+
+The same issue occurs at class scope. Deleting `Gone` from a shared
+signature with `# Doc` and `%a{gone}` attached to it transferred
+both to `Kept` in a checked write. A multibyte prefix can also make
+the planner see the class's own declaration as a reference. Reuse
+the deletion check and share the conversion from RBS coordinates to
+byte intervals. Steep's language server reports another set of
+positions to editors. Its UTF-16 client contract stays separate.
