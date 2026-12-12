@@ -237,3 +237,24 @@ theorem assumes common semantics for each literal argument and send.
 The extractor is still tied to a fixture. Next accept ordinary files,
 isolate CRuby probes to trusted fixtures and make missing evidence
 visible to someone reviewing a proposed change.
+
+## Sixteenth review • 2026-12-12
+
+The [file verifier](check_split.rb) accepted a real split of the catalog
+method and an independent Label#trim example. Both generated proofs
+replayed. A stale predicate receiver, a change in captured and an RBS
+edit failed separately. A Ruby file containing an executable write
+left no marker. Unavailable RBS, blocks, reflection and oversized guard
+expansions were reported as unsupported. One guarded effect already
+duplicates its continuation, so this iteration permits only one.
+
+A 48-character argument made Lean wrap its message mid-proposition.
+Matching that text had classified a genuine counterexample as a tool
+error. The disk verifier now reports a changed binding only after Lean
+proves the negative result. That test passes with both short and long
+names. Prism also omitted a coding=us-ascii directive from magic_comments.
+The file reader now checks comment syntax in addition to the parser flag.
+
+The extraction boundary still needs evidence from real source files.
+Measure the candidate methods and rejection reasons before broadening
+the fragment. Keep acquisition of evidence separate from proof replay.

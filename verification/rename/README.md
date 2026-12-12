@@ -23,6 +23,7 @@ bundle exec ruby verification/rename/effects.rb
 bundle exec ruby verification/rename/split_local.rb
 bundle exec ruby verification/rename/split_local.rb --guard
 bundle exec ruby verification/rename/catalog.rb
+bundle exec ruby verification/rename/split_files.rb
 ```
 
 - `Audit.lean` checks the named theorems and walks declarations in the
@@ -498,3 +499,72 @@ bundle exec ruby verification/rename/catalog.rb --certificate > /tmp/Catalog.lea
 diff -u verification/rename/Catalog.lean /tmp/Catalog.lean
 (cd verification/rename && lake build && lake env lean -DwarningAsError=true Catalog.lean)
 ```
+
+## Checking a split from files
+
+[check_split.rb](check_split.rb) reads four ordinary files. Run it from
+the repository root with the development bundle and a built Lean project.
+
+```sh
+(cd verification/rename && lake build)
+bundle exec ruby verification/rename/check_split.rb 'ProductCode#describe' \
+  before.rb before.rbs after.rb after.rbs
+```
+
+For a split of the shop's line 7, the output is
+
+```json
+{"status":"verified","target":"ProductCode#describe","from":"parts","to":"segments","line":7}
+```
+
+| Exit | Status | Meaning |
+| --- | --- | --- |
+| 0 | `verified` | Lean accepted the generated preservation theorem. |
+| 1 | `failed` | The edit is outside the requested split or the binding check proved false. |
+| 2 | `unsupported` | Evidence is missing or outside the accepted source fragment. |
+| 3 | `error` | The verifier could not run or replay the proof. |
+
+The last three cases report a reason. For a changed binding the verifier
+proves `check = false` with Lean. A failure to build the positive proof
+alone is insufficient. To save the positive proof, require a successful
+exit before replaying the generated source.
+
+```sh
+bundle exec ruby verification/rename/check_split.rb --certificate 'ProductCode#describe' \
+  before.rb before.rbs after.rb after.rbs > /tmp/SplitProof.lean &&
+  (cd verification/rename && lake env lean -DwarningAsError=true /tmp/SplitProof.lean)
+```
+
+The verifier reads the Ruby and RBS files as data. It never loads them
+or executes supplied Ruby or Lean. The proof contains the target and four
+SHA256 digests in comments. Recompute these or regenerate the proof when
+reviewing different files. Lean proves preservation for the extracted
+programs. Parsing, checking the edit boundaries and translating those
+programs remain trusted Ruby steps.
+
+- Accept one top-level class without a superclass and distinct ordinary
+  instance method definitions. Choose a method with one required local
+  parameter and RBS type `(String) -> String`, optionally naming that
+  parameter. The RBS file must have one matching class and only instance
+  methods. It must stay byte-identical.
+- Change one assignment of a repeatedly written local to a fresh local.
+  Only that destination and its reads may change. The reader checks the
+  entire source after undoing the renamed local tokens. This also rules
+  out formatting edits and changes to unrelated methods. The proof checks
+  only the selected method under the shared call assumptions above.
+- Use assignments and a final local or call chain. A conditional may
+  return one expression or guard one discarded send. The allowlist is
+  `strip`, `upcase`, `empty?`, `size`, `last`, `pop`, `split`,
+  `delete_prefix`, `join`, `==` and `>`, with the argument forms in
+  [split_source.rb](split_source.rb). No blocks, safe navigation,
+  reflection, magic comments or `__END__`. Comments containing `:` or
+  `=` are conservatively rejected.
+- Inputs are ASCII, up to 32 KiB per file, with names up to 48 characters,
+  up to 20 statements in the target and four calls per chain. At most
+  one guarded effect is supported because its two paths share a suffix
+  that the generator emits twice.
+
+[split_files.rb](split_files.rb) runs a real split, checks a separate
+`Label#trim` example and replays both proofs. It tests long names, stale
+reads, edits outside the target, missing signatures and inert Ruby code.
+The trusted CRuby probes in other experiments only run on their fixtures.

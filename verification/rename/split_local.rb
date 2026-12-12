@@ -94,7 +94,7 @@ guard = ARGV.delete("--guard")
 before, line, mod = guard ? [GUARDED, 5, "GuardShop"] : [SOURCE, 4, "SplitShop"]
 source, signature = SplitFixture.split(before, SIGNATURE, line)
 original = extract(before, SIGNATURE)
-certificate = SplitFixture.render(original, extract(source, signature), mod)
+certificate = SplitSource.render(original, extract(source, signature), mod)
 expected = if guard
              before.sub("parts = parts.upcase", "segments = parts.upcase").sub("    parts\n", "    segments\n")
            else
@@ -139,7 +139,7 @@ else
   invalid << [source, signature.sub("String text", "untyped text")]
 end
 mutants.each do |mutant, (input, expected)|
-  proof = SplitFixture.render(original, extract(mutant, signature), mod)
+  proof = SplitSource.render(original, extract(mutant, signature), mod)
   SplitFixture.reject_mutant(proof)
   abort "unexpected mutant result" unless observe(mutant, input) == expected && observe(source, input) != expected
 end

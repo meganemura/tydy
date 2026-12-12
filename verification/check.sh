@@ -17,3 +17,5 @@ echo "Checking split_local with an early return"
 ruby -S bundle exec ruby verification/rename/split_local.rb --guard
 echo "Checking ProductCode#describe"
 ruby -S bundle exec ruby verification/rename/catalog.rb
+echo "Checking supplied source pairs"
+ruby -S bundle exec ruby verification/rename/split_files.rb

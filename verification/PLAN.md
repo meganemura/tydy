@@ -10,26 +10,26 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** The [catalog certificate](rename/Catalog.lean)
-checks an actual ProductCode split. A swapped pop and last returned
-the expected string on one input, but the trace changed. The checker
-caught it. The proof now covers chained sends with literal arguments
-and calls whose result is discarded. It still takes a fixed fixture.
+**What changed.** The [file verifier](rename/check_split.rb) checks a
+proposed split without executing supplied Ruby. It accepted the real
+catalog edit and an independent class. When the binding comparison
+fails, a second Lean proof distinguishes a counterexample from a tool
+failure. Only a narrow fragment has been exercised.
 
-**Next action.** Check before and after Ruby and RBS files supplied on
-disk. Parse them without loading or executing the input program. Reuse
-the catalog translation and Lean theorem. Explain unsupported evidence
-separately from a failed comparison. Keep this an opt-in experiment.
+**Next action.** Measure coverage on actual repository code. Identify
+methods with repeated local assignments, then classify the first
+unsupported assumption for each candidate. Keep the scan read-only.
+Separate the enclosing file restrictions from the expression grammar
+and from the evidence required by a real split.
 
-**Exit test.** Check a real split and an independent example with
-different class, method and local names. Regenerate a replayable proof
-from the files. Reject stale reads and changes outside the method.
-Keep an untrusted file containing executable Ruby inert, and reject
-unsupported constructs without emitting a successful verdict.
+**Exit test.** Produce repeatable counts for the library and the shop.
+Cross-check the catalog method against the disk verifier. Report at
+least one concrete missed method and the exact missing evidence.
+Rerun existing checks before proposing a wider fragment.
 
-**Then decide.** Measure which unsupported forms occur in real code.
-If any input can bypass the extraction checks, repair that boundary
-before expanding the method fragment or integrating with the CLI.
+**Then decide.** Choose the smallest extension that admits a real
+candidate. If the first barrier hides a deeper unsupported construct,
+measure that second barrier before changing the validator.
 
 ## Route to stronger guarantees
 
