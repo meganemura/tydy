@@ -142,15 +142,13 @@ module Tydy
       method = parts.find { _1.is_a?(RBS::MethodType) }
       return unless method.is_a?(RBS::MethodType)
       param = method.type_params.find { _1.location&.[](:name)&.start_loc == [@line, @column] } or return
-      outer = [] #: Array[Symbol]
       parts.each do |part|
         case part
         when RBS::AST::Declarations::Class, RBS::AST::Declarations::Module, RBS::AST::Declarations::Interface
-          outer = part.type_params.map(&:name)
-          break
+          return [method, param, part.type_params.map(&:name)]
         end
       end
-      [method, param, outer]
+      [method, param, []]
     end
 
     # @rbs type: RBS::Types::t

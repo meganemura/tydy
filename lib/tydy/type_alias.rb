@@ -510,9 +510,9 @@ module Tydy
     def comment_type(path, type, base) #: void
       if type.is_a?(RBS::Types::Alias) && type.name.name == @name.name && type.location
         context = nil #: RBS::Resolver::context
-        node = @source.tree(path).value #: Prism::Node?
-        while node
-          node = node.compact_child_nodes.find { _1.location.start_offset <= base && base < _1.location.end_offset }
+        node = @source.tree(path).value #: Prism::Node
+        while (inner = node.compact_child_nodes.find { _1.location.start_offset <= base && base < _1.location.end_offset })
+          node = inner
           if node.is_a?(Prism::ClassNode) || node.is_a?(Prism::ModuleNode)
             outer = context ? context[1].to_s : ""
             owner = node.constant_path.slice

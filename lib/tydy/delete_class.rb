@@ -33,7 +33,7 @@ module Tydy
         text = File.binread(File.join(@source.root, e.path))
         first = text.byteslice(0, e.from).to_s.count("\n") + 1
         last = text.byteslice(0, e.to).to_s.count("\n")
-        old = spans[e.path]
+        old = spans.fetch(e.path, nil)
         spans[e.path] = old ? ([old.begin, first].min..[old.end, last].max) : (first..last)
       end
       gone.each { spans[_1] = 1..(File.binread(File.join(@source.root, _1)).count("\n") + 1) }

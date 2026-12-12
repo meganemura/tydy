@@ -32,7 +32,7 @@ module Tydy
       if @env.class_decls.key?(@old)
         return refuse("", 0, "#{@old} is a class or a module", "inline a constant that holds a value")
       end
-      entry = @env.constant_decls[@old]
+      entry = @env.constant_decls.fetch(@old, nil)
       return refuse("", 0, "#{@old} has no constant declaration in the RBS") unless entry
       location = entry.decl.location or return refuse("", 0, "the declaration of #{@old} has no place in a file")
       sig = relative(location.buffer.name.to_s)

@@ -43,6 +43,14 @@ class FitsTest < Minitest::Test
     assert_equal 0, lines.last.dig("result", "candidates")
   end
 
+  def test_a_later_assignment_is_not_a_candidate_at_an_earlier_call
+    change(SOURCE, "pay(amount: 0)", "pay(amount: 0)\n    later = 2\n    later")
+    status, lines, = fits
+    assert_equal 0, status, lines.inspect
+    assert_includes kind(lines, "candidate").map { _1["name"] }, "fee"
+    refute_includes kind(lines, "candidate").map { _1["name"] }, "later"
+  end
+
   def test_no_suggestion_for_a_conditional_binding
     change(SOURCE, "fee = 5", "fee = 5 if tax")
     _, lines, = fits

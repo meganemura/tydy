@@ -533,6 +533,49 @@ class ShapeTest < Minitest::Test
     refute_includes file("lib/kiosk.rb"), "sticker"
   end
 
+  def test_missing_constant_declarations_block_rename_and_inline_before_writing
+    [%w[constant Rate::MISSING FULL], %w[inline-constant Rate::MISSING]].each do |args|
+      status, lines, = tydy(*args, "--write")
+
+      assert_equal 1, status, lines.inspect
+      assert_equal ["::Rate::MISSING has no constant declaration in the RBS"], kind(lines, "blocker").map { _1["reason"] }
+      assert_empty kind(lines, "edit")
+      %w[lib/shop.rb sig/shop.rbs].each { assert_equal original(_1), file(_1) }
+    end
+  end
+
+  def test_deletes_both_reopenings_in_a_shared_file
+    tydy()
+    File.open(File.join(@copy, "lib/shop.rb"), "a") { _1.puts "\nclass Bell\nend" }
+
+    status, lines, = tydy("delete-class", "Bell", "--write")
+
+    assert_equal 0, status, lines.inspect
+    refute_includes file("lib/shop.rb"), "class Bell"
+    assert_includes file("lib/shop.rb"), "class Coupon"
+  end
+
+  def test_class_rename_reaches_a_nested_annotation_and_a_top_level_one
+    tydy()
+    File.write(File.join(@copy, "lib/labels.rb"), <<~RUBY)
+      # rbs_inline: enabled
+      #: Coupon
+      module Labels
+        class Tag
+          #: () -> Coupon
+          def issue = Coupon.new("TEN")
+        end
+      end
+    RUBY
+    File.write(File.join(@copy, "sig/labels.rbs"), "module Labels\n  class Tag\n    def issue: () -> Coupon\n  end\nend\n")
+
+    status, lines, = tydy("class", "Coupon", "Voucher", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file("lib/labels.rb"), "#: Voucher"
+    assert_includes file("lib/labels.rb"), "#: () -> Voucher"
+  end
+
   def test_deletes_a_class_that_shares_its_file
     status, lines, = tydy("delete-class", "Bell", "--write")
 

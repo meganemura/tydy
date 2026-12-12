@@ -87,7 +87,7 @@ module Tydy
       if @env.class_decls.key?(@old)
         return refuse("", 0, "#{@old} is a class or a module, which an autoloader finds by its file's name", "run tydy class")
       end
-      entry = @env.constant_decls[@old]
+      entry = @env.constant_decls.fetch(@old, nil)
       return refuse("", 0, "#{@old} has no constant declaration in the RBS", "declare it, with `#:` after the assignment in rbs-inline") unless entry
       return unless free?
       signature(entry)

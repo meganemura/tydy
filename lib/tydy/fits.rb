@@ -129,7 +129,7 @@ module Tydy
       end
       if body.is_a?(Prism::StatementsNode)
         body.body.each do |statement|
-          break if statement.location.end_offset >= before
+          return names if statement.location.end_offset >= before
           names[statement.name] ||= statement.location.start_line if statement.is_a?(Prism::LocalVariableWriteNode)
         end
       end

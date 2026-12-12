@@ -39,6 +39,24 @@ class TypeAliasTest < Minitest::Test
     assert_includes file("lib/market.rb"), "#: ((::String) entry) -> (::String)"
   end
 
+  def test_only_the_nested_alias_in_the_selected_namespace_changes
+    prepare("type price = String\nmodule Market\n  class Tag\n    type price = Integer\n  end\nend\n")
+    File.write(File.join(@copy, "lib/market.rb"), <<~CODE)
+      #: price
+      module Market
+        class Tag
+          #: price
+          def cost = 1
+        end
+      end
+    CODE
+
+    status, lines, = tydy("inline-type", "Market::Tag::price", "--write")
+    assert_equal 0, status, lines.inspect
+    assert_includes file("lib/market.rb"), "#: price\nmodule Market"
+    assert_includes file("lib/market.rb"), "    #: (::Integer)\n"
+  end
+
   def test_recursive_aliases_cannot_be_deleted
     prepare("type branch = Array[leaf]\ntype leaf = branch | nil\n")
     status, lines, = tydy("inline-type", "branch", "--write")

@@ -72,6 +72,12 @@ class RenameTypeParamTest < Minitest::Test
     refused("#{SIG}:90:3", "Item", "starts here")
   end
 
+  def test_an_interface_declaration_parameter_cannot_be_captured
+    write(SIG, "interface _Wrapper[Outer]\n  def wrap: [T] (T) -> Outer\nend\n")
+    write(RUBY_PATH, "")
+    refused(AT, "Outer", "conflict")
+  end
+
   def test_refuses_generated_linked_published_and_invalid_signatures
     write(SIG, "# Generated from parcel_wrap.rb\n" + original(SIG))
     refused("#{SIG}:3:14", "Item", "generated")

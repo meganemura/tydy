@@ -289,9 +289,8 @@ module Tydy
     # @rbs offset: Integer
     def nesting_at(path, offset) #: [RBS::Resolver::context]?
       context = nil #: RBS::Resolver::context
-      node = @source.tree(path).value #: Prism::Node?
-      while node
-        inner = node.compact_child_nodes.find { _1.location.start_offset <= offset && offset < _1.location.end_offset }
+      node = @source.tree(path).value #: Prism::Node
+      while (inner = node.compact_child_nodes.find { _1.location.start_offset <= offset && offset < _1.location.end_offset })
         if inner.is_a?(Prism::ClassNode) || inner.is_a?(Prism::ModuleNode)
           owner = defined_name(inner.constant_path, context) or return nil
           context = [context, owner]
