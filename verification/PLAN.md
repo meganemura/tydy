@@ -10,23 +10,22 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** The [extraction and inlining replay](rename/extract_type_arguments.rb)
-checks the original Ruby bytes, the extracted local, and the
-source restored by inlining. The call keeps its resolved type
-argument in both directions. A declaration factory and a CRLF
-move still require evidence that the argument will survive.
+**What changed.** The [paired replay](rename/local_type_argument_pairs.rb)
+records both calls through extraction and inlining. It accepts a
+change in source order while the arguments follow the same calls.
+It also exports controls with a moved comment and exchanged types.
 
-**Next action.** Test the same round trip when the outer call has
-its own type argument on a different line.
+**Next action.** Identify corresponding calls when the two
+selectors have the same method name. Compare a stable positional
+or structural label with a caller that duplicates the label.
 
-**Exit test.** Record independently resolved arguments for both
-calls before, between, and after the writes. Keep the outer
-comment bytes and reject a candidate that attaches the inner
-comment to the outer call.
+**Exit test.** Check that distinct roles preserve their resolved
+arguments despite the edit. Reject an ambiguous label or a missing
+observation before describing the argument correspondence.
 
-**Then decide.** Use call-site correspondence beyond a single
-observed application only after the independent test distinguishes
-the callers.
+**Then decide.** Use the smallest supported correspondence in the
+planner after the checker evidence distinguishes absent arguments
+from an incomplete observation.
 
 ## Route to stronger guarantees
 

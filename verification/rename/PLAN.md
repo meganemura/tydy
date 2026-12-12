@@ -2008,3 +2008,24 @@ place until the attachment can be checked.
 
 Next compare the inner and outer attachment sites when both calls
 have explicit type arguments on separate lines.
+
+## Eighty-second review
+
+The [paired replay](local_type_argument_pairs.rb) checks an
+ordinary two-call round trip. The outer `use` reads
+`::Symbol` and the inner `pick` reads `::String`. Extraction
+changes the source order of the call sites. Inlining restores the
+original bytes. The moved-comment and swapped-type controls change
+these associations and preserve the CRuby return value and trace.
+
+The replay checks one unique Prism call of each name in every
+version. It resolves arguments in the active Steep method-type
+check and verifies the application sites independently in the
+parser. The JSON records contain both sites. A missing explicit
+application is represented as `null`, and incomplete observation
+fails before emitting a comparison. The shared comparison can
+preserve reordered rows while detecting both wrong associations.
+
+Next try a fixture with two calls of the same name. It will need
+an independently validated role or a conservative refusal when
+the call sites cannot be paired.

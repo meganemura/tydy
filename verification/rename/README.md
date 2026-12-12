@@ -2533,6 +2533,21 @@ Steep observes the same owner and resolved argument at all three
 stages. Lean checks the restored source bytes and detects the old
 extraction that left the comment behind.
 
+[local_type_argument_pairs.rb](local_type_argument_pairs.rb) follows
+both the inner and outer calls. Extraction changes their order in
+the source and keeps the resolved type at each call. A one-line
+control loses the inner application. An exchange of the two types
+keeps both attachments and changes what each call gets. The four
+sources return the same Ruby value and effects.
+
+The output with `--json` is one JSON object per comparison. Every
+observed site appears in both versions. A `null` value records that
+the site had no explicit arguments. A mismatch between the observed
+type checks and the independently parsed attachment sites fails
+before output. The `extract` and `inline` comparisons should
+preserve the pairs. The `collapse` and `swap` comparisons should
+report differences.
+
 [block_type_arguments.rb](block_type_arguments.rb) compares the
 type argument lists observed by Steep around two symbol-to-block
 edits. The attached type argument stays attached and the detached
