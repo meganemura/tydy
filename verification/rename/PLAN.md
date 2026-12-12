@@ -1452,3 +1452,21 @@ Next, address the split method bound from the previous review.
 Keep the original comment markers and line endings, verify the
 actual file after editing, and check rbs-inline's regenerated
 bound in a separate RBS environment.
+
+### Regenerating inline signatures after a class rename
+
+The reproduction from the sixty-third review is covered by
+[three generated examples](rename_sites.rb). The class planner now
+reads `@rbs use` in source order and qualifies references to the
+renamed class. The wildcard case kept `::Lib::New` after rbs-inline
+regenerated the file. Keeping the original annotation selected
+`::Gone` instead. A namespace alias and an import shadowed by a
+later clause provide two further controls. Lean compares resolved
+reference sites. The comparison relies on rbs-inline and the RBS
+resolver for the extraction of those sites.
+
+Share byte-preserving comment grouping with the alias-bound work.
+Then use the same regeneration check for a relative annotation
+on a moved constant. Direct imports of the target currently block
+the class rename and should be covered before allowing edits to
+those directives.

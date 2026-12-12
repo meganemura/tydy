@@ -93,6 +93,81 @@ class ClassInlineCommentTest < Minitest::Test
     assert_equal "[Old] (Old) -> Old", method_type(:identity)
   end
 
+  def test_generated_signature_preserves_wildcard_and_namespace_alias_references
+    before = <<~RUBY
+      # rbs_inline: enabled
+      # @rbs use Lib as L,
+      #   Lib::*
+
+      module Lib
+        class Old
+          class Tag
+          end
+        end
+      end
+
+      class Old
+      end
+
+      class Client
+        # @rbs return: Old?
+        def value = nil
+
+        # @rbs return:
+        #   L::Old::Tag?
+        def nested = nil
+
+        # @rbs return: ::Old?
+        def root = nil
+      end
+    RUBY
+    File.write(File.join(@copy, "lib/items.rb"), before)
+    generate
+    assert_equal "() -> ::Lib::Old?", method_type(:value)
+    assert_equal "() -> ::Lib::Old::Tag?", method_type(:nested)
+    assert_equal "() -> ::Old?", method_type(:root)
+
+    status, lines, = tydy("class", "Lib::Old", "New", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_equal before.sub("  class Old", "  class New")
+                       .sub("return: Old?", "return: ::Lib::New?")
+                       .sub("L::Old::Tag?", "::Lib::New::Tag?"), file("lib/items.rb")
+    2.times do |pass|
+      generate unless pass.zero?
+      assert_equal "() -> ::Lib::New?", method_type(:value)
+      assert_equal "() -> ::Lib::New::Tag?", method_type(:nested)
+      assert_equal "() -> ::Old?", method_type(:root)
+    end
+  end
+
+  def test_rename_refuses_an_explicit_inline_import_of_the_target
+    before = <<~RUBY
+      # rbs_inline: enabled
+      # @rbs use Lib::Old as Item
+
+      module Lib
+        class Old
+        end
+      end
+
+      class Client
+        # @rbs return: Item?
+        def value = nil
+      end
+    RUBY
+    File.write(File.join(@copy, "lib/items.rb"), before)
+    generate
+    assert_equal "() -> ::Lib::Old?", method_type(:value)
+
+    status, lines, = tydy("class", "Lib::Old", "New", "--write")
+
+    refute_equal 0, status
+    assert_includes lines.join("\n"), "use directive names ::Lib::Old"
+    assert_equal before, file("lib/items.rb")
+    assert_equal "() -> ::Lib::Old?", method_type(:value)
+  end
+
   private
 
   def generate

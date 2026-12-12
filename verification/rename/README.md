@@ -1222,7 +1222,17 @@ four edits against their annotation and name ranges, and rejects
 candidate edits inside the Ruby and RBS strings or on a record key.
 Prism supplies the Ruby spans. For parsed method annotations
 and type assertions, RBS supplies the type-name locations. The
-lexer supplies ranges for legacy forms, such as `@rbs use`.
+lexer supplies ranges for legacy forms. Adjacent annotation lines
+retain their original byte positions when parsed together.
+
+[rename_sites.rb](rename_sites.rb) also compares three rbs-inline
+fixtures with wildcard and namespace imports. It resolves each
+reference before the rename, immediately after the write, and
+after regenerating RBS from the edited Ruby. Lean checks that the
+regenerated references have their intended targets and match the
+edited signatures. Restoring the old Ruby annotations changes the
+wildcard target and leaves a dangling namespace-qualified type.
+An explicit import of the renamed declaration blocks the edit.
 
 ## When a new class name hides an existing alias
 

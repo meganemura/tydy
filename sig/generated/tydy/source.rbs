@@ -92,6 +92,12 @@ module Tydy
     # @rbs path: String
     def tree: (String path) -> Prism::ParseResult
 
+    # rbs-inline groups adjacent comments in one column. A deeper
+    # indent after the hash continues a type. Keep each byte offset
+    # by replacing only the continuation hash with one space.
+    # @rbs path: String
+    def comment_groups: (String path) -> Array[[ Prism::Location, String ]]
+
     # The byte offset of a line and a column that counts characters, as the
     # type checker counts them.
     # @rbs path: String

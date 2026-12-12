@@ -78,6 +78,17 @@ module Tydy
     # @rbs decls: Array[RBS::AST::Declarations::t]
     def declarations_in: (String path, RBS::Resolver::TypeNameResolver resolver, Array[RBS::AST::Directives::t] directives, Array[RBS::AST::Declarations::t] decls) -> void
 
+    # @rbs path: String
+    # @rbs uses: Array[RBS::AST::Directives::Use]
+    # @rbs first_line: Integer?
+    def imports_allow_edit?: (String path, Array[RBS::AST::Directives::Use] uses, ?Integer? first_line) -> bool
+
+    def use_table: () -> RBS::Environment::UseMap::Table
+
+    # @rbs uses: Array[RBS::AST::Directives::Use]
+    # @rbs table: RBS::Environment::UseMap::Table
+    def use_map: (Array[RBS::AST::Directives::Use] uses, RBS::Environment::UseMap::Table table) -> RBS::Environment::UseMap
+
     # @rbs uses: Array[RBS::AST::Directives::Use]
     # @rbs table: RBS::Environment::UseMap::Table
     def import_for: (Array[RBS::AST::Directives::Use] uses, RBS::Environment::UseMap::Table table) -> RBS::TypeName?
@@ -159,6 +170,14 @@ module Tydy
     # nesting of that class, the way the RBS resolves it.
     def comments: () -> void
 
+    # @rbs body: String
+    def inline_use: (String body) -> String?
+
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs body: String
+    def inline_imports: (String path, Integer line, String body) -> Array[RBS::AST::Directives::Use]
+
     # Parsed type names come with their byte ranges. Use the lexical
     # ranges for older annotation forms the RBS parser cannot project.
     # @rbs annotation: String
@@ -175,7 +194,8 @@ module Tydy
     # @rbs stop: Integer
     # @rbs written: String
     # @rbs resolver: RBS::Resolver::TypeNameResolver
-    def comment: (String path, String text, Integer stop, String written, RBS::Resolver::TypeNameResolver resolver) -> void
+    # @rbs imports: RBS::Environment::UseMap?
+    def comment: (String path, String text, Integer stop, String written, RBS::Resolver::TypeNameResolver resolver, RBS::Environment::UseMap? imports) -> void
 
     # The nesting of the classes and modules around an offset, or nil when
     # one of them is not in the RBS.

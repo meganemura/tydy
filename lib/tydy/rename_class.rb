@@ -151,23 +151,8 @@ module Tydy
         decls.each { declaration(path, _1, nil, resolver) }
         return
       end
-      uses.each do |directive|
-        directive.clauses.each do |clause|
-          target = case clause
-                   when RBS::AST::Directives::Use::SingleClause then clause.type_name.to_namespace
-                   when RBS::AST::Directives::Use::WildcardClause then clause.namespace
-                   end
-          if target && target.path.first(@old.to_namespace.path.size) == @old.to_namespace.path
-            return refuse(path, clause.location&.start_line || 0, "an RBS use directive names #{@old}",
-              "remove or change the import first")
-          end
-        end
-      end
-      table = RBS::Environment::UseMap::Table.new
-      table.known_types.merge(@env.class_decls.keys)
-      table.known_types.merge(@env.class_alias_decls.keys)
-      table.known_types.merge(@env.type_alias_decls.keys)
-      table.known_types.merge(@env.interface_decls.keys)
+      return unless imports_allow_edit?(path, uses)
+      table = use_table
       _, resolved = @env.resolve_signature(resolver, table.compute_children, directives, decls)
       if destination = rename_destination
         @prior_import[path] = import_for(uses, table)
@@ -182,12 +167,47 @@ module Tydy
       resolved.each { declaration(path, _1, nil, resolver) }
     end
 
+    # @rbs path: String
+    # @rbs uses: Array[RBS::AST::Directives::Use]
+    # @rbs first_line: Integer?
+    def imports_allow_edit?(path, uses, first_line = nil) #: bool
+      uses.each do |directive|
+        directive.clauses.each do |clause|
+          target = case clause
+                   when RBS::AST::Directives::Use::SingleClause then clause.type_name.to_namespace
+                   when RBS::AST::Directives::Use::WildcardClause then clause.namespace
+                   end
+          if target && target.path.first(@old.to_namespace.path.size) == @old.to_namespace.path
+            line = (first_line || 1) + (clause.location&.start_line || 1) - 1
+            refuse(path, line, "an RBS use directive names #{@old}", "remove or change the import first")
+            return false
+          end
+        end
+      end
+      true
+    end
+
+    def use_table #: RBS::Environment::UseMap::Table
+      table = RBS::Environment::UseMap::Table.new
+      table.known_types.merge(@env.class_decls.keys)
+      table.known_types.merge(@env.class_alias_decls.keys)
+      table.known_types.merge(@env.type_alias_decls.keys)
+      table.known_types.merge(@env.interface_decls.keys)
+      table
+    end
+
+    # @rbs uses: Array[RBS::AST::Directives::Use]
+    # @rbs table: RBS::Environment::UseMap::Table
+    def use_map(uses, table) #: RBS::Environment::UseMap
+      map = RBS::Environment::UseMap.new(table: table)
+      uses.each { |directive| directive.clauses.each { map.build_map(_1) } }
+      map
+    end
+
     # @rbs uses: Array[RBS::AST::Directives::Use]
     # @rbs table: RBS::Environment::UseMap::Table
     def import_for(uses, table) #: RBS::TypeName?
-      map = RBS::Environment::UseMap.new(table: table)
-      uses.each { |directive| directive.clauses.each { map.build_map(_1) } }
-      map.resolve?(RBS::TypeName.parse(@new))
+      use_map(uses, table).resolve?(RBS::TypeName.parse(@new))
     end
 
     # MethodType#each_type omits parameter bounds. Resolve these in
@@ -442,20 +462,45 @@ module Tydy
         text = @source.text(path)
         entries = @source.tree(path).comments.grep(Prism::InlineComment)
         next unless entries.any? { _1.location.slice.chomp == "# rbs_inline: enabled" }
-        entries.each do |entry|
-          location = entry.location
-          annotation = location.slice
-          marker = entry.trailing? ? /\A#:\s/ : /\A#\s*(?:[:\[]|@rbs\b)/
+        groups = @source.comment_groups(path)
+        use_groups, annotations = groups.partition { inline_use(_1.last) }
+        uses = use_groups.flat_map { |location, body| inline_imports(path, location.start_line, body) }
+        imports = use_map(uses, use_table.compute_children) unless uses.empty?
+        annotations.each do |location, annotation|
+          trailing = !location.start_line_slice.byteslice(0, location.start_column).to_s.strip.empty?
+          marker = trailing ? /\A#:\s/ : /\A#\s*(?:[:\[]|@rbs\b)/
           next unless annotation.match?(marker)
           type_name_ends = inline_name_ends(annotation)
           annotation.to_enum(:scan, /(?<![\w:])(?:::)?(?:[A-Z]\w*::)*#{Regexp.escape(name)}\b/).each do
             match = Regexp.last_match or next
             stop = annotation[0, match.end(0).to_i].to_s.bytesize
             next unless type_name_ends.include?(stop)
-            comment(path, text, location.start_offset + stop, match[0].to_s, resolver)
+            comment(path, text, location.start_offset + stop, match[0].to_s, resolver, imports)
           end
         end
       end
+    end
+
+    # @rbs body: String
+    def inline_use(body) #: String?
+      body[/\A#[ \t]*@rbs[ \t]+(use\b.*)/m, 1]
+    end
+
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs body: String
+    def inline_imports(path, line, body) #: Array[RBS::AST::Directives::Use]
+      source = inline_use(body) or return []
+      _, directives, declarations = RBS::Parser.parse_signature(source)
+      uses = directives.filter_map { |dir| dir if dir.is_a?(RBS::AST::Directives::Use) }
+      if uses.size != 1 || !declarations.empty?
+        refuse(path, line, "an rbs-inline use annotation could not be read", "put each use directive on its own annotation")
+        return []
+      end
+      imports_allow_edit?(path, uses, line) ? uses : []
+    rescue RBS::ParsingError
+      refuse(path, line, "an rbs-inline use annotation could not be read", "fix the use annotation first")
+      []
     end
 
     # Parsed type names come with their byte ranges. Use the lexical
@@ -528,13 +573,21 @@ module Tydy
     # @rbs stop: Integer
     # @rbs written: String
     # @rbs resolver: RBS::Resolver::TypeNameResolver
-    def comment(path, text, stop, written, resolver) #: void
+    # @rbs imports: RBS::Environment::UseMap?
+    def comment(path, text, stop, written, resolver, imports) #: void
       line = text.byteslice(0, stop).to_s.count("\n") + 1
       nesting = nesting_at(path, stop) or return refuse(path, line, "#{written} in an rbs-inline comment sits in a class the RBS does not know", "rename it there by hand")
       context = nesting.first
-      resolved = resolver.resolve(RBS::TypeName.parse(written), context: context)
+      type_name = RBS::TypeName.parse(written)
+      imported = imports&.resolve?(type_name)
+      resolved = resolver.resolve(imported || type_name, context: context)
       return refuse(path, line, "the RBS cannot resolve #{written} in an rbs-inline comment", "rename it there by hand") unless resolved
-      edit(path, stop - name.bytesize, stop, "comment") if resolved == @old
+      return unless resolved == @old
+      if imported && (destination = rename_destination)
+        edit_text(path, stop - written.bytesize, stop, destination.to_s, "comment")
+      else
+        edit(path, stop - name.bytesize, stop, "comment")
+      end
     end
 
     # The nesting of the classes and modules around an offset, or nil when

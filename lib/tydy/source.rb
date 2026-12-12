@@ -132,6 +132,37 @@ module Tydy
       @trees[path] ||= Prism.parse(text(path), filepath: path)
     end
 
+    # rbs-inline groups adjacent comments in one column. A deeper
+    # indent after the hash continues a type. Keep each byte offset
+    # by replacing only the continuation hash with one space.
+    # @rbs path: String
+    def comment_groups(path) #: Array[[Prism::Location, String]]
+      groups = [] #: Array[[Prism::Location, String]]
+      entries = tree(path).comments.grep(Prism::InlineComment)
+      index = 0
+      while (first = entries[index])
+        index += 1
+        start = last = first.location
+        body = start.slice.dup
+        marker = body[/\A#[ \t]*(?=@rbs\b)/]
+        if marker || body.start_with?("#:", "#[")
+          while (candidate = entries[index])
+            loc = candidate.location
+            break unless loc.start_column == start.start_column && loc.start_line == last.end_line + 1
+            gap = text(path).byteslice(last.end_offset...loc.start_offset).to_s
+            break unless gap.strip.empty?
+            first_text = loc.slice.index(/\S/, 1)
+            break unless first_text ? first_text > (marker&.size || 1) : marker
+            body << gap << " " << loc.slice[1..].to_s
+            last = loc
+            index += 1
+          end
+        end
+        groups << [start, body]
+      end
+      groups
+    end
+
     # The byte offset of a line and a column that counts characters, as the
     # type checker counts them.
     # @rbs path: String

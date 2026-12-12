@@ -50,6 +50,42 @@ module RenameSites
     [before, after, ImportSites.snapshot(dir, false, missed)]
   end
 
+  def regenerate(dir)
+    out, status = Open3.capture2e(Gem.ruby, Gem.bin_path("rbs-inline", "rbs-inline"),
+      "--output=sig", "lib", chdir: dir.to_s)
+    raise out unless status.success?
+  end
+
+  def inline_experiment(dir, header, written, old, outcome, stale)
+    %w[lib sig].each { dir.join(_1).mkdir }
+    dir.join("Steepfile").write("target :lib do\n  signature 'sig'\n  check 'lib'\nend\n")
+    items = dir.join("lib/items.rb")
+    consumer = dir.join("lib/consumer.rb")
+    items.write("# rbs_inline: enabled\n" + ImportSites::ITEMS)
+    consumer.write(<<~RUBY)
+      # rbs_inline: enabled
+      #{header}
+      class Kept
+        # @rbs return: #{written}?
+        def value = nil
+        # @rbs return: ::Gone?
+        def stable = nil
+      end
+    RUBY
+    original_source = consumer.read
+    regenerate(dir)
+    before = ImportSites.snapshot(dir, false, old)
+    out = StringIO.new
+    status = Tydy::CLI.new(out, $stderr).run(%W[class Lib::Gone New --write --root #{dir} --checker steep])
+    raise out.string unless status.zero? && JSON.parse(out.string.lines.last).dig("result", "verdict") == "written"
+    edited = ImportSites.snapshot(dir, false, outcome)
+    regenerate(dir)
+    regenerated = ImportSites.snapshot(dir, false, outcome)
+    consumer.write(original_source)
+    regenerate(dir)
+    [before, edited, regenerated, ImportSites.snapshot(dir, false, stale)]
+  end
+
   def run
     proof = +<<~LEAN
       import RenameSites
@@ -75,6 +111,24 @@ module RenameSites
       end
       proof << "end Case#{i}\n"
     end
+    [
+      ["# @rbs use Lib as L,\n#   Lib::*", "Gone", "::Lib::Gone", "::Lib::New", "::Gone"],
+      ["# @rbs use Lib as L", "L::Gone", "::Lib::Gone", "::Lib::New", "::Lib::Gone"],
+      ["# @rbs use Lib::*\n# @rbs use Lib::Other as Gone", "Gone", "::Lib::Other", "::Lib::Other", "::Lib::Other"]
+    ].each_with_index do |args, i|
+      before, edited, regenerated, stale = Dir.mktmpdir { |tmp| inline_experiment(Pathname(tmp), *args) }
+      proof << <<~LEAN
+        namespace Inline#{i}
+        def original : Snapshot := #{before}
+        def edited : Snapshot := #{edited}
+        def regenerated : Snapshot := #{regenerated}
+        def stale : Snapshot := #{stale}
+        theorem checked : renamed change original regenerated = true := by decide
+        example : check edited regenerated = true := by decide
+        example : renamed change original stale = #{args[3] == args[4]} := by decide
+        end Inline#{i}
+      LEAN
+    end
     DirectShop.replay(proof, true)
     proof
   end
@@ -82,4 +136,4 @@ end
 
 abort "usage: rename_sites.rb [--emit]" unless [[], ["--emit"]].include?(ARGV)
 proof = RenameSites.run
-puts ARGV.empty? ? "Checked seven class renames, one refusal and eight declaration-only controls." : proof
+puts ARGV.empty? ? "Checked seven class renames, one refusal, eight declaration-only controls and three regenerated signatures." : proof
