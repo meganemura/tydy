@@ -199,6 +199,15 @@ A method argument also starts as one object. In a copy of the shop with string f
 
 Here `saved = "tea"` followed by `pair(saved, "jam")` keeps both reads on the same object after inlining.
 
+The local's name matters inside a block. In a shop copy, `Ticket#pair(a)` returns `["jam"].map { |name| a }.first || ""`. The caller sets `name = "tea"` and calls `pair(name)`. Substituting `name` would read the block parameter and return `"jam"`. Running `tydy inline 'Ticket#pair' --write --checker steep` reports this risk.
+
+```jsonl
+{"blocker":{"path":"lib/ticket.rb","line":7,"reason":"a block in the method could capture name","fix":"pass a fresh local that the block does not bind"}}
+{"result":{"method":"::Ticket#pair","calls":0,"blockers":1,"verdict":"refused"}}
+```
+
+In this example, rename the block parameter to `item` or pass a fresh local named `saved`. Keep that local unchanged if a block can run later. A method that writes its parameter from a block can also change a caller's variable after inlining. Keep the method in that case.
+
 A string written in a method body also takes on the caller's file directives when copied there. In a copy of the shop, `Tea#title` returns `"Tea"` with freezing disabled. In `lib/ticket.rb`, which enables freezing, `Ticket#run(tea)` calls `tea.title`. Running `tydy inline 'Tea#title' --write --checker steep` refuses to turn the mutable result into a frozen one.
 
 ```jsonl

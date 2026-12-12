@@ -50,6 +50,43 @@ theorem read_swap_iff (get : S → V) (change : Action V S E) (s : S) :
   | mk outcome t =>
     cases outcome <;> simp [pair, swapped, step, read, capture, h]
 
+/-- The original passes a value before the body runs. After substitution
+    a read inside a block can instead see a name bound by that block.
+    Quantify over the block argument as well as all continuations. -/
+theorem block_read_iff (env : S → String → String) (name binder : String)
+    (change : Action String S E) (s : S) :
+    (∀ (value : String) (T : Type) (k : String → String → S → Result S E T),
+       pair (read (fun t => env t name)) change s k =
+       swapped (read (fun t => Receiver.bind (env t) binder value name)) change s k) ↔
+    ∀ y t, change s = (.ok y, t) → name ≠ binder ∧ env s name = env t name := by
+  by_cases eq : name = binder
+  · subst binder
+    cases h : change s with
+    | mk outcome t =>
+      cases outcome with
+      | error => simp [swapped, pair, read, step, h]
+      | ok y =>
+        constructor
+        · intro all
+          have one := all "tea" String (fun x _ u => (.ok x, u))
+          have two := all "jam" String (fun x _ u => (.ok x, u))
+          simp [pair, swapped, read, step, h, Receiver.bind] at one two
+          simp [one] at two
+        · intro ok
+          exact absurd rfl (ok y t rfl).1
+  · simpa [Receiver.bind, eq] using read_swap_iff (fun t => env t name) change s
+
+/-- A write to the parameter ordinarily leaves the caller's local table
+    alone. A write to the caller's binding can only agree if redundant. -/
+theorem block_write_iff (env : String → V) (name : String) (value : V) :
+    Receiver.bind env name value = env ↔ value = env name := by
+  constructor
+  · intro same
+    simpa [Receiver.bind] using congrFun same name
+  · intro h
+    funext key
+    by_cases eq : key = name <;> simp [Receiver.bind, eq, h]
+
 /-- An argument returning the same value without effects can cross even an
     argument that raises, provided it succeeds in every state. -/
 theorem swap_fixed (a b : Action V S E) (s : S) (k : V → V → S → Result S E R)

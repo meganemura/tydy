@@ -105,7 +105,8 @@ module Tydy
     # @rbs path: String
     # @rbs read: Prism::Node
     # @rbs computation: Prism::Node
-    def stable_read?: (String path, Prism::Node read, Prism::Node computation) -> bool
+    # @rbs deferred: bool
+    def stable_read?: (String path, Prism::Node read, Prism::Node computation, ?deferred: bool) -> bool
 
     def project_files: () -> Array[String]
 

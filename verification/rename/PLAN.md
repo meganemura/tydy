@@ -500,3 +500,23 @@ The next gap is lexical. A closure can write a caller's local before the
 inlined expression reads it. A block parameter can instead capture the
 substituted name. Both real edits passed type checking and changed the
 result from tea to jam. Check the two causes separately.
+
+## Twenty-eighth review • 2026-12-13
+
+An inline read can change at three points. A block parameter can capture
+the new name. An earlier call in the body can invoke a writer. A returned
+lambda can run after an assignment in the caller. In the opposite
+direction, a block assigning to a captured method parameter can write
+directly into the caller's local table. These four expansions all
+changed the result from tea to jam.
+
+[The binding theorems](ArgumentOrder.lean) characterize a read under
+one binder and the effect of a write on the outer table. The CLI
+refused all four expansions. A distinct block parameter and a writer
+of an unrelated local both passed. The planner conservatively treats
+blocks as potentially deferred.
+
+A further checked inline turned the bare method call name into a local
+read, changing jam! to tea!. Explicit parentheses and a self receiver
+both preserved dispatch in the same caller. Check this reverse capture
+at the actual replacement site next.

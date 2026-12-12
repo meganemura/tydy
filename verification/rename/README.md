@@ -22,6 +22,7 @@ bundle exec ruby verification/rename/forward.rb
 bundle exec ruby verification/rename/effects.rb
 bundle exec ruby verification/rename/argument_order.rb
 bundle exec ruby verification/rename/argument_read.rb
+bundle exec ruby verification/rename/inline_binding.rb
 bundle exec ruby verification/rename/split_local.rb
 bundle exec ruby verification/rename/split_local.rb --guard
 bundle exec ruby verification/rename/catalog.rb
@@ -863,6 +864,37 @@ the label text as the observation and treats the returned Tea as a token.
 The theorem does not prove the Prism analysis, dispatch after moving a
 method, or the stability of Ruby bindings exposed through reflection,
 concurrent writes or native code.
+
+## Substituting a local into a block
+
+`pair(name)` takes a snapshot of the value in `name`. Suppose the
+parameter is `a` and the body is `["jam"].map { |name| a }.first || ""`.
+Substituting the caller's spelling changes the read to a block parameter.
+Even when the binding stays the same, the read can occur after a write
+made by a closure. A returned lambda may defer it until the next
+assignment in the caller. In the other direction, a block assigning to a
+method parameter may start writing to the caller's local.
+
+[ArgumentOrder.block_read_iff](ArgumentOrder.lean) extends the read-swap
+criterion to one string-valued block binding. It quantifies over all
+values of the block parameter and all continuations. On every successful
+intervening computation, the binder must leave the name free and the
+value at that name must stay the same. On an exception the read is
+unobservable. `block_write_iff` characterizes when assigning to a
+caller's binding preserves the whole local table. Only assigning its
+existing value can do so.
+
+[inline_binding.rb](inline_binding.rb) compares four refused expansions
+and two written edits on CRuby. It uses Prism on the expansion to replay
+the block name cases and the captured write in Lean. The delayed reads
+exercise the shared-state model separately. The planner checks lexical
+scope and possible writes conservatively. For a read in a closure it
+also considers assignments after the call, even when a particular block
+runs immediately. A leading receiver still evaluates before body effects.
+
+The model assumes ordinary reads and the same intervening computation.
+It does not establish the parser's binding decisions or cover reflection,
+concurrency, arbitrary closure lifetimes or the rest of Ruby's control flow.
 
 ## When the parent of a constant path runs code
 

@@ -28,6 +28,7 @@ run_cmd do
                  ``Rename.Effects.preserves, ``Rename.Effects.first_raises, ``Rename.EffectShop.preserves,
                  ``Rename.RaiseShop.sample, ``Rename.RaiseShop.preserves,
                  ``ArgumentOrder.read_swap_iff, ``ArgumentOrder.captured_read,
+                 ``ArgumentOrder.block_read_iff, ``ArgumentOrder.block_write_iff,
                  ``ArgumentOrder.swap_iff, ``ArgumentOrder.swap_fixed, ``ArgumentOrder.drop_fixed,
                  ``ArgumentOrder.reorder, ``ArgumentOrder.reorder_and_drop_exception,
                  ``ArgumentOrder.inline_twice,

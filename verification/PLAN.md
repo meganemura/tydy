@@ -10,25 +10,25 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The body theorem](rename/LiteralSharing.lean)
-characterizes preservation of literal descriptors across arbitrary
-caller sequences. Method inlining now checks the complete proposed files,
-keeps leading directives and uses byte offsets for multibyte source.
+**What changed.** [The binding proofs](rename/ArgumentOrder.lean)
+identify when substituting a local across a block preserves a read or
+a write. Four actual expansions would have returned jam instead of tea.
+The planner now rejects all four and preserves independent controls.
 
-**Next action.** Check the binding used after substituting a local
-argument. Inlining `pair(name, change)` into `change.call + name` reads
-the local after a closure writes it. A different example substitutes
-`name` inside a block that binds its own parameter named `name`.
+**Next action.** Test capture in the reverse direction. A method body
+uses a bare call to `name`. Its caller has a local with the same name.
+After inlining, Ruby can parse that call as a local read. In a checked
+edit `name + a` changed the result from jam! to tea!.
 
-**Exit test.** Reproduce both changes from tea to jam on CRuby. Distinguish
-a delayed read of the same binding from a read captured by a different
-binding. Require the CLI to refuse both without writes and preserve a
-safe block with a distinct parameter and an independent local. Relate
-the first case to the existing read-swap theorem.
+**Exit test.** Reparse the actual caller, accounting for the replacement
+offset after substitution and other edits. Verify that the bare send
+survives. Compare the return and the missing call's effects on CRuby,
+refusing an unsafe change without writes. Keep `name()`, `self.name`
+and a caller without a conflicting binding eligible.
 
-**Then decide.** Check whether the callee can also write a captured
-parameter inside a block, and whether that becomes a write in the
-caller after removing the method.
+**Then decide.** Look at other call shapes that can hide or introduce a
+method send when a binding changes. Separate evidence about syntax from
+evidence about dispatch to a particular method.
 
 ## Route to stronger guarantees
 

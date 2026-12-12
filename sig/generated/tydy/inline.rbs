@@ -75,13 +75,19 @@ module Tydy
     def check_body: () -> void
 
     # @rbs node: Prism::Node
-    # @rbs line: Integer
-    def walk: (Prism::Node node, Integer line) -> void
+    # @rbs scopes: Integer
+    def walk: (Prism::Node node, Integer scopes) -> void
 
     def plan_calls: () -> void
 
     # @rbs node: Prism::Node
     def plain_call?: (Prism::Node node) -> bool
+
+    # A block can shadow a caller's local even when the two methods use
+    # different parameter names. Numbered parameters bind implicitly.
+    # @rbs node: Prism::LocalVariableReadNode
+    # @rbs name: Symbol
+    def captured?: (Prism::LocalVariableReadNode node, Symbol name) -> bool
 
     # The body's text with each parameter read as the argument's text.
     # @rbs body: Prism::Node

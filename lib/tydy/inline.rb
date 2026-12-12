@@ -146,12 +146,12 @@ module Tydy
       expression = Inline.expression(definition)
       return refuse(@def_path, line, "the body is not one expression", "extract the rest first, or inline by hand") unless expression
       @body = expression
-      walk(expression, line)
+      walk(expression, 0)
     end
 
     # @rbs node: Prism::Node
-    # @rbs line: Integer
-    def walk(node, line) #: void
+    # @rbs scopes: Integer
+    def walk(node, scopes) #: void
       at = node.location.start_line
       case node
       when Prism::ReturnNode, Prism::YieldNode, Prism::SuperNode, Prism::ForwardingSuperNode, Prism::DefNode,
@@ -159,7 +159,9 @@ module Tydy
         refuse(@def_path, at, "#{node.slice.split.first} means another thing outside the method")
       when Prism::LocalVariableWriteNode, Prism::LocalVariableOperatorWriteNode, Prism::LocalVariableOrWriteNode,
            Prism::LocalVariableAndWriteNode, Prism::LocalVariableTargetNode
-        refuse(@def_path, at, "the body sets a local variable, which would be the caller's") if node.depth.zero?
+        if node.depth.zero? || node.depth == scopes
+          refuse(@def_path, at, "the body sets a local variable, which could be the caller's", "keep the method or remove the assignment")
+        end
       when Prism::InstanceVariableReadNode, Prism::InstanceVariableWriteNode, Prism::SelfNode,
            Prism::InstanceVariableOperatorWriteNode, Prism::InstanceVariableOrWriteNode, Prism::InstanceVariableAndWriteNode
         @self_free = false
@@ -174,7 +176,8 @@ module Tydy
         end
         refuse(@def_path, at, "a string that spans lines would change with the indent") if node.location.start_line != node.location.end_line
       end
-      node.compact_child_nodes.each { walk(_1, line) }
+      inner = scopes + (node.is_a?(Prism::BlockNode) || node.is_a?(Prism::LambdaNode) ? 1 : 0)
+      node.compact_child_nodes.each { walk(_1, inner) }
     end
 
     def plan_calls #: void
@@ -213,6 +216,19 @@ module Tydy
       node.is_a?(Prism::CallNode) && node.name.to_s.match?(/\A[a-z_]/) && (node.arguments.nil? || !node.opening_loc.nil?)
     end
 
+    # A block can shadow a caller's local even when the two methods use
+    # different parameter names. Numbered parameters bind implicitly.
+    # @rbs node: Prism::LocalVariableReadNode
+    # @rbs name: Symbol
+    def captured?(node, name) #: bool
+      return false if node.depth.zero?
+      return true if /\A_[1-9]\z/.match?(name.to_s)
+      site = @source.visits_at(@def_path, node.location.start_offset).find { _1.node.equal?(node) } or return true
+      site.scopes.any? do |scope|
+        (scope.is_a?(Prism::BlockNode) || scope.is_a?(Prism::LambdaNode)) && scope.locals.include?(name)
+      end
+    end
+
     # The body's text with each parameter read as the argument's text.
     # @rbs body: Prism::Node
     # @rbs args: Array[Prism::Node]
@@ -221,12 +237,23 @@ module Tydy
     # @rbs strings: Hash[Integer, Prism::StringNode]
     def substitute(body, args, path, line, strings) #: String?
       parts = [] #: Array[[Integer, Integer, Prism::Node]]
+      # A leading receiver is still evaluated before any method body effect.
+      first = body
+      while first.is_a?(Prism::CallNode) && (receiver = first.receiver)
+        first = receiver
+      end
       seen = {} #: Hash[Integer, bool]
       stack = [[body, 0, false]] #: Array[[Prism::Node, Integer, bool]]
       while (entry = stack.pop)
         node, scopes, repeated = entry
         if node.is_a?(Prism::LocalVariableReadNode) && node.depth == scopes && (i = @params.index(node.name.to_s))
           arg = args.fetch(i)
+          if arg.is_a?(Prism::LocalVariableReadNode) && captured?(node, arg.name)
+            return refuse(path, line, "a block in the method could capture #{arg.name}", "pass a fresh local that the block does not bind")
+          end
+          if !node.equal?(first) && !@source.stable_read?(path, arg, body, deferred: scopes > 0)
+            return refuse(path, line, "inlining may delay the read of #{arg.slice} until its value changes", "save the value in a fresh local before the call")
+          end
           # Ruby allocates the argument once. Expanding it at two reads,
           # or at one read inside a loop, can create distinct objects.
           if arg.is_a?(Prism::StringNode) && !arg.frozen?

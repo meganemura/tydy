@@ -156,7 +156,8 @@ module Tydy
     # @rbs path: String
     # @rbs read: Prism::Node
     # @rbs computation: Prism::Node
-    def stable_read?(path, read, computation) #: bool
+    # @rbs deferred: bool
+    def stable_read?(path, read, computation, deferred: false) #: bool
       return false if read.is_a?(Prism::InstanceVariableReadNode)
       return true unless read.is_a?(Prism::LocalVariableReadNode)
       site = visits_at(path, read.location.start_offset).find { _1.node.equal?(read) } or return false
@@ -168,6 +169,13 @@ module Tydy
              Prism::LocalVariableAndWriteNode, Prism::LocalVariableTargetNode
           next unless node.name == read.name && visit.scopes[-1 - node.depth].equal?(scope)
           return false if node.depth > 0 || computation.breadth_first_search { _1.equal?(node) }
+          # A block may escape the call. Require direct assignments made
+          # before this read, outside any loop that could revisit them.
+          if deferred
+            statements = scope ? scope.body : tree(path).value.statements
+            return false unless statements.is_a?(Prism::StatementsNode) && statements.body.include?(node) &&
+              node.location.end_offset <= read.location.start_offset
+          end
         when Prism::CallNode
           next unless %i[binding eval local_variable_set].include?(node.name)
           return false if !scope || visit.scopes.include?(scope)
