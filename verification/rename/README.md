@@ -2480,3 +2480,8 @@ under ordinary symbol-proc semantics. A common dispatcher then
 gets the same sequence, including the state at its first
 failure. The replay checks concrete CRuby traces from the real
 edit and a two-value control that forwards an extra argument.
+
+The symbol-proc replay includes a protected method reached
+through two Ruby aliases. Making the original method public
+keeps both aliases protected. The command refuses the edit
+and the proof checks the alias visibility after the update.

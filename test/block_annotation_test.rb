@@ -139,4 +139,33 @@ class BlockAnnotationTest < Minitest::Test
     end
   end
 
+  def test_follows_protected_visibility_across_ruby_aliases
+    source = <<~RUBY
+      class Basket
+        protected def original = 3
+        public
+        alias intermediate original
+        alias_method :size, "intermediate"
+        public :original
+        def sizes = [self].map(&:size)
+      end
+    RUBY
+    signature = <<~RBS
+      class Basket
+        def original: () -> Integer
+        alias intermediate original
+        alias size intermediate
+        def sizes: () -> Array[Integer]
+      end
+    RBS
+    File.write(File.join(@copy, "lib/items.rb"), source)
+    File.write(File.join(@copy, "sig/items.rbs"), signature)
+
+    status, rows, = tydy("block", "lib/items.rb:7", "size", "--write")
+
+    assert_equal 1, status, rows.inspect
+    assert_equal "size can be protected at lib/items.rb:2", kind(rows, "blocker").first.fetch("reason")
+    assert_equal source, file("lib/items.rb")
+  end
+
 end

@@ -96,8 +96,38 @@ module SymbolProcReplay
         def labels: () -> Array[Symbol]
       end
     RBS
+    verify_protected(source, signature)
+  end
+
+  def protected_alias_control
+    source = <<~RUBY
+      class Ticket
+        protected def source = :protected
+        public
+        alias earlier source
+        alias_method :measure, "earlier"
+        public :source
+        def labels = [self].map(&:measure)
+      end
+    RUBY
+    signature = <<~RBS
+      class Ticket
+        def source: () -> Symbol
+        alias earlier source
+        alias measure earlier
+        def labels: () -> Array[Symbol]
+      end
+    RBS
+    verify_protected(source, signature) do |klass|
+      raise "source should be public" unless klass.public_method_defined?(:source)
+      raise "the alias should still be protected" unless klass.protected_method_defined?(:measure)
+    end
+  end
+
+  def verify_protected(source, signature)
     original = Module.new
     original.module_eval(source)
+    yield original.const_get(:Ticket) if block_given?
     begin
       original.const_get(:Ticket).new.labels
       raise "symbol proc reached a protected method"
@@ -115,7 +145,8 @@ module SymbolProcReplay
       File.write(File.join(dir, "sig/items.rbs"), signature)
       FileUtils.cp(File.join(__dir__, "../../test/fixtures/shop/Steepfile"), dir)
       out = StringIO.new
-      status = Tydy::CLI.new(out, $stderr).run(%W[block lib/items.rb:4 measure --root #{dir} --checker steep --write])
+      line = source.lines.index { _1.include?("map") } + 1
+      status = Tydy::CLI.new(out, $stderr).run(%W[block lib/items.rb:#{line} measure --root #{dir} --checker steep --write])
       raise out.string unless status == 1 && JSON.parse(out.string.lines.last).dig("result", "verdict") == "refused"
       raise "refusal changed the file" unless File.read(path) == source
     end
@@ -131,6 +162,7 @@ module SymbolProcReplay
     after = rewrite
     extra_argument
     protected_control
+    protected_alias_control
     examples = [[], ["tea", "🍵"], ["tea", "burned", "untouched"]].map do |labels|
       before_result, before_trace = observe(SOURCE, labels)
       after_result, after_trace = observe(after, labels)
@@ -160,6 +192,14 @@ module SymbolProcReplay
         (.error "protected", ())
       def directDispatch (_ : Send String) (_ : Unit) : Receiver.Result Unit String String :=
         (.ok "protected", ())
+
+      def wasPublic (name : String) := name != "source"
+      def withEarlier := Receiver.bind wasPublic "earlier" (wasPublic "source")
+      def withMeasure := Receiver.bind withEarlier "measure" (withEarlier "earlier")
+
+      example : Receiver.bind withMeasure "source" true "source" = true := by decide
+      example : Receiver.bind withMeasure "source" true "measure" = false :=
+        alias_visibility_retained withEarlier "source" "measure" (by decide) true
 
       example : symbolic ["self"] = expanded "nil" ["self"] := rfl
       example : run symbolic publicDispatch "missing" () [["self"]] ≠

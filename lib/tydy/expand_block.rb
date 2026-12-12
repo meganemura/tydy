@@ -91,14 +91,16 @@ module Tydy
     # An explicit receiver can reach a protected method when self is
     # related to its owner. A symbol proc uses public dispatch in CRuby.
     def protected_method #: [String, Prism::Location]?
-      @source.ruby_paths.each do |path|
-        next unless @source.text(path).match?(/\bprotected\b/)
+      paths = @source.ruby_paths.select { @source.text(_1).match?(/\bprotected\b/) }
+      return if paths.empty?
+      names = protected_spellings
+      paths.each do |path|
         @source.each_visit(path) do |visit|
           node = visit.node
           if node.is_a?(Prism::CallNode) && node.name == :protected && (args = node.arguments)
-            return [path, node.location] if args.arguments.any? { protected_name?(_1) }
+            return [path, node.location] if args.arguments.any? { protected_name?(_1, names) }
           elsif node.is_a?(Prism::StatementsNode)
-            location = protected_definition(node)
+            location = protected_definition(node, names)
             return [path, location] if location
           end
         end
@@ -106,14 +108,43 @@ module Tydy
       nil
     end
 
+    # Ruby aliases capture their source method's visibility. Follow
+    # known spellings even when the alias lives in another source file.
+    # Taking the union across owners keeps ambiguous lookups conservative.
+    def protected_spellings #: Set[String]
+      aliases = {} #: Hash[String, Array[String]]
+      @source.ruby_paths.each do |path|
+        next unless @source.text(path).match?(/\b(?:alias|alias_method)\b/)
+        @source.each_visit(path) do |visit|
+          node = visit.node
+          names = case node
+                  when Prism::AliasMethodNode then [node.new_name, node.old_name]
+                  when Prism::CallNode then node.arguments&.arguments if node.name == :alias_method
+                  end
+          next unless names && names.size == 2
+          new_name, origin = names
+          next unless (new_name.is_a?(Prism::StringNode) || new_name.is_a?(Prism::SymbolNode)) &&
+            (origin.is_a?(Prism::StringNode) || origin.is_a?(Prism::SymbolNode))
+          (aliases[new_name.unescaped] ||= []) << origin.unescaped
+        end
+      end
+      pending = [@name]
+      known = Set[] #: Set[String]
+      while (name = pending.pop)
+        pending.concat(aliases[name] || []) if known.add?(name)
+      end
+      known
+    end
+
     # @rbs statements: Prism::StatementsNode
-    def protected_definition(statements) #: Prism::Location?
+    # @rbs names: Set[String]
+    def protected_definition(statements, names) #: Prism::Location?
       protected = false
       statements.body.each do |statement|
         if statement.is_a?(Prism::CallNode) && !statement.receiver && !statement.arguments &&
             %i[private protected public module_function].include?(statement.name)
           protected = statement.name == :protected
-        elsif protected && protected_name?(statement, definition: true)
+        elsif protected && protected_name?(statement, names, definition: true)
           return statement.location
         end
       end
@@ -121,20 +152,21 @@ module Tydy
     end
 
     # @rbs node: Prism::Node
+    # @rbs names: Set[String]
     # @rbs definition: bool
-    def protected_name?(node, definition: false) #: bool
+    def protected_name?(node, names, definition: false) #: bool
       case node
       when Prism::DefNode
-        !node.receiver && node.name.to_s == @name
+        !node.receiver && names.include?(node.name.to_s)
       when Prism::StringNode, Prism::SymbolNode
-        !definition && node.unescaped == @name
+        !definition && names.include?(node.unescaped)
       when Prism::CallNode
         if %i[attr attr_reader attr_writer attr_accessor].include?(node.name) && (args = node.arguments)
           args.arguments.any? do |arg|
             next false if arg.is_a?(Prism::TrueNode) || arg.is_a?(Prism::FalseNode)
             next true unless arg.is_a?(Prism::SymbolNode) || arg.is_a?(Prism::StringNode)
-            reader = node.name != :attr_writer && arg.unescaped == @name
-            writer = %i[attr attr_writer attr_accessor].include?(node.name) && "#{arg.unescaped}=" == @name
+            reader = node.name != :attr_writer && names.include?(arg.unescaped)
+            writer = %i[attr attr_writer attr_accessor].include?(node.name) && names.include?("#{arg.unescaped}=")
             reader || writer
           end
         else

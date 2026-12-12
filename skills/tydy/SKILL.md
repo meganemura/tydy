@@ -797,6 +797,19 @@ produces this refusal.
 {"result":{"block":"value","at":"lib/items.rb:4","edits":0,"blockers":1,"verdict":"refused"}}
 ```
 
+Ruby gives an alias the source method's visibility at the time of
+the alias. For example, a class can declare `protected def source`
+on line 2, use `alias earlier source` and
+`alias_method :measure, "earlier"`, and then make only `source`
+public. With a call to `map(&:measure)` on line 7, running
+`tydy block lib/items.rb:7 measure --write --checker steep` gives
+this refusal.
+
+```jsonl
+{"blocker":{"path":"lib/items.rb","line":7,"reason":"measure can be protected at lib/items.rb:2","fix":"keep the symbol proc or use a public method"}}
+{"result":{"block":"measure","at":"lib/items.rb:7","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
 In a copy of the shop, add `class TeaHolder` with `BASE = "Tea"` and a matching `BASE: String` declaration. Add an empty `TeaShelf` class to Ruby and RBS. Only `lib/tea_shelf.rb` begins with `# frozen_string_literal: true`. Running `tydy move-constant TeaHolder::BASE TeaShelf --write --checker steep` would turn a mutable string into a frozen one.
 
 ```jsonl

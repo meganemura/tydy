@@ -1804,3 +1804,19 @@ the existing handwritten import. Compare the six resolved references.
 The current refusal treats any directive as a visibility change.
 Check whether a renamed name would capture a wildcard import or
 leave a direct use of the old spelling before admitting the edit.
+
+### Protected method aliases in a symbol proc
+
+An alias of a protected method keeps that visibility even if
+a later directive makes the source public. The control now
+uses both `alias` and `alias_method` in a two-link chain. CRuby
+shows that the symbol proc raises NoMethodError while the
+expanded block reaches the protected method. The planner finds
+the literal alias chain and refuses before writing.
+
+[The proof](SymbolProc.lean) models the visibility at alias
+installation and checks that rewriting the source binding
+leaves the alias binding intact. The implementation follows
+known spellings across project files and conservatively joins
+owners. Computed alias names and runtime changes outside the
+source scan remain premises of the same-dispatch argument.

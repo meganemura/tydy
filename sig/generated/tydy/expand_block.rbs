@@ -52,12 +52,19 @@ module Tydy
     # related to its owner. A symbol proc uses public dispatch in CRuby.
     def protected_method: () -> [ String, Prism::Location ]?
 
+    # Ruby aliases capture their source method's visibility. Follow
+    # known spellings even when the alias lives in another source file.
+    # Taking the union across owners keeps ambiguous lookups conservative.
+    def protected_spellings: () -> Set[String]
+
     # @rbs statements: Prism::StatementsNode
-    def protected_definition: (Prism::StatementsNode statements) -> Prism::Location?
+    # @rbs names: Set[String]
+    def protected_definition: (Prism::StatementsNode statements, Set[String] names) -> Prism::Location?
 
     # @rbs node: Prism::Node
+    # @rbs names: Set[String]
     # @rbs definition: bool
-    def protected_name?: (Prism::Node node, ?definition: bool) -> bool
+    def protected_name?: (Prism::Node node, Set[String] names, ?definition: bool) -> bool
 
     # The block type of every declaration the call reaches takes one value.
     # @rbs node: Prism::CallNode

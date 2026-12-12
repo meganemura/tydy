@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `block` also checks literal Ruby alias chains when deciding whether the called method can be protected.
+
 - `extract-type` accepts a selected type spanning several lines. It preserves surrounding comments and refuses if the selected type itself contains a comment.
 
 - `block` refuses when a matching Ruby declaration may make the method protected, including protected definitions recorded as public in RBS.

@@ -28,6 +28,14 @@ theorem send_iff {V : Type} (nilValue : V) (values : List V) :
   | nil => simp [symbolic, expanded]
   | cons value rest => cases rest <;> simp [symbolic, expanded]
 
+/-- Installing a Ruby method alias copies the current visibility of its
+source. Changing the source method later keeps the alias's visibility. -/
+theorem alias_visibility_retained (visible : String → Bool) (source aliasName : String)
+    (distinct : source ≠ aliasName) (publicNow : Bool) :
+    Receiver.bind (Receiver.bind visible aliasName (visible source)) source publicNow aliasName =
+      visible source := by
+  simp [Receiver.bind, Ne.symm distinct]
+
 variable {V S E A : Type}
 
 /-- Evaluate the prepared sends in yield order. The state at the first

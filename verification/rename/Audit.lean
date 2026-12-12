@@ -107,6 +107,7 @@ run_cmd do
                  ``Continuation.splice_alias,
                  ``InlineImports.preserves, ``InlineImports.agreement, ``AliasUnion.preserves, ``AliasTuple.preserves,
                  ``TypeArguments.preserves, ``SymbolProc.send_iff, ``SymbolProc.run_agrees,
+                 ``SymbolProc.alias_visibility_retained,
                  ``Receiver.send_skipped, ``Receiver.validated, ``LineOf.preserves,
                  ``Allocation.shared_value, ``Allocation.duplicated_value,
                  ``Allocation.mutation_lost, ``Allocation.append_argument, ``Allocation.identity,
