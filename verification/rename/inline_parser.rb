@@ -10,6 +10,7 @@ module InlineParser
   OWNER = "::RBS::InlineParser::Parser"
   CONTEXT = "#{OWNER}::module_context"
   DIAGNOSTIC = "::RBS::InlineParser::Diagnostic::t"
+  BODY_NODE = "#{OWNER}::body_node"
 
   def project(dir)
     gem = Pathname(Gem.loaded_specs.fetch("rbs").full_gem_path)
@@ -183,6 +184,101 @@ module InlineParser
       end #{name == CONTEXT ? "Context" : "Diagnostic"}
     LEAN
   end
+
+  def body_node_snapshot(dir, site)
+    calls = Tydy::SteepCalls.check(dir.to_s)
+    raise unless calls.signature_diagnostics.to_a.empty? && calls.untyped_paths.empty? && calls.each_call.count == 381
+    env = calls.env
+    body_node = env.type_alias_decls[RBS::TypeName.parse(BODY_NODE)]&.decl&.type
+    methods = RBS::DefinitionBuilder.new(env: env).build_instance(RBS::TypeName.parse(OWNER)).methods
+    types = methods.fetch(:visit_class_or_module_body).method_types
+    raise unless types.one?
+    parameter = types.first.type.required_positionals.fetch(1).type
+    [body_node && branches(body_node), { site => branches(parameter) }, calls.diagnostics.to_a.sort_by(&:to_s)]
+  end
+
+  def write_alias_change(dir, *args)
+    out = StringIO.new
+    status = Tydy::CLI.new(out, $stderr).run([*args, "--root", dir.to_s, "--write"])
+    raise out.string unless status.zero? && JSON.parse(out.string.lines.last).dig("result", "verdict") == "written"
+  end
+
+  def roundtrip(dir)
+    project(dir)
+    site = "visit_class_or_module_body.required[1]"
+    sig = dir.join("sig/inline_parser.rbs")
+    code = dir.join("lib/inline_parser.rb")
+    before, ruby = sig.read, code.read
+    raise unless Digest::SHA256.hexdigest(before) == "91d919e68fd1032cd149a1fd9be40b53e4dac8fc9919e09fe9a3cbaa712a948b"
+    lines = before.lines
+    header = lines.take(76).join
+    selected = "Prism::ClassNode | Prism::ModuleNode"
+    member = lines.fetch(112)
+    raise unless lines.fetch(75) == "    class Parser < Prism::Visitor\n" && member.index(selected) == 55
+    gap = lines[76...112].join + member[0...55]
+    rest = member[(55 + selected.size)..] + lines.drop(113).join
+
+    absent, original_sites, diagnostics = body_node_snapshot(dir, site)
+    members = original_sites.fetch(site)
+    raise unless absent.nil? && members == %w[::Prism::ClassNode ::Prism::ModuleNode] && diagnostics.size == 9
+    declaration = "      type body_node = #{members.join(" | ")}\n"
+    qualified = "(#{members.join(" | ")})"
+    introduced = [[header, "", declaration], [gap, selected, BODY_NODE]]
+    removed = [[header, declaration, ""], [gap, BODY_NODE, qualified]]
+    write_alias_change(dir, "extract-type", "sig/inline_parser.rbs:113:56", "body_node")
+    intermediate = sig.read
+    binding, alias_sites, observed = body_node_snapshot(dir, site)
+    raise unless binding == members && observed == diagnostics && alias_sites == { site => [BODY_NODE] }
+    write_alias_change(dir, "inline-type", BODY_NODE)
+    after = sig.read
+    missing, actual_sites, observed = body_node_snapshot(dir, site)
+    raise unless missing.nil? && actual_sites == original_sites && observed == diagnostics && code.read == ruby
+
+    write_rows = lambda { |pieces| "[#{pieces.map { |p| "⟨#{p.map(&:to_json).join(", ")}⟩" }.join(",\n    ")}]" }
+    mutant = { site => [members.first] }
+    module_node = Prism.parse("module Example\nend\n").value.statements.body.fetch(0)
+    sample = "::#{module_node.class.name}"
+    raise unless members.last == sample
+    <<~LEAN
+      namespace Roundtrip
+      def name := #{BODY_NODE.to_json}
+      def members : List String := #{members.to_json}
+      def original : List Site := #{rows(original_sites)}
+      def extracted : List Site := #{rows(alias_sites)}
+      def actual : List Site := #{rows(actual_sites)}
+      def mutant : List Site := #{rows(mutant)}
+      example (key : String) (accepts : String → Prop) :
+          permits original key accepts ↔
+            permits extracted key (fun t => if t = name then ∃ m ∈ members, accepts m else accepts t) :=
+        (preserves name members extracted original (by decide) key accepts).symm
+      example (key : String) (accepts : String → Prop) :
+          permits original key accepts ↔ permits actual key accepts := by
+        have same : original = actual := by decide
+        rw [same]
+      example : check name members extracted mutant = false := by decide
+      example : permits actual #{site.to_json} (· = #{sample.to_json}) ∧
+          ¬ permits mutant #{site.to_json} (· = #{sample.to_json}) := by
+        unfold permits
+        decide +kernel
+      def introduced : List Edit := #{write_rows.call(introduced)}
+      def removed : List Edit := #{write_rows.call(removed)}
+      def rest := #{rest.to_json}
+      def source := #{before.to_json}
+      def intermediate := #{intermediate.to_json}
+      def output := #{after.to_json}
+      example : write introduced 0 (bytes source) = bytes intermediate := by
+        have hs : source = render Edit.original rest introduced := by decide +kernel
+        have ho : intermediate = render Edit.replacement rest introduced := by decide +kernel
+        rw [hs, ho]
+        simpa using write_exact introduced "" rest
+      example : write removed 0 (bytes intermediate) = bytes output := by
+        have hs : intermediate = render Edit.original rest removed := by decide +kernel
+        have ho : output = render Edit.replacement rest removed := by decide +kernel
+        rw [hs, ho]
+        simpa using write_exact removed "" rest
+      end Roundtrip
+    LEAN
+  end
 end
 
 abort "usage: inline_parser.rb [--emit]" unless [[], ["--emit"]].include?(ARGV)
@@ -190,5 +286,6 @@ proof = +"import AliasUnion\nimport SignatureBytes\nopen AliasUnion SignatureByt
 [InlineParser::CONTEXT, InlineParser::DIAGNOSTIC].each do |name|
   proof << Dir.mktmpdir { |dir| InlineParser.experiment(Pathname(dir), name) }
 end
+proof << Dir.mktmpdir { |dir| InlineParser.roundtrip(Pathname(dir)) }
 DirectShop.replay(proof, true)
-puts ARGV.empty? ? "Checked eight RBS InlineParser sites, two missing branches and two neighboring edits." : proof
+puts ARGV.empty? ? "Checked eight RBS InlineParser expansion sites, two neighboring edits and the body_node round trip." : proof

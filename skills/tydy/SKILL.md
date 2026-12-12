@@ -683,6 +683,27 @@ Run `tydy inline-type Lib::tea --write`. The definition edit removes both lines.
 {"result":{"type":"Lib::tea","edits":2,"blockers":0,"verdict":"written","proof":"checked","command":"tydy inline-type Lib::tea"}}
 ```
 
+For extraction from a signature with imports and a superclass, put the following in `sig/catalog.rbs` and define `class CatalogParser < Object` with `def process(_input) = nil` in `lib/catalog.rb`.
+
+```rbs
+use DataTools::Node as Input
+module DataTools
+  class Node
+  end
+end
+class CatalogParser < Object
+  def process: (Input | String) -> nil
+end
+```
+
+Run `tydy extract-type sig/catalog.rbs:7:17 body_node --write`. The signature edit uses the fully qualified alias and the declaration uses the resolved branch names. Run `tydy inline-type CatalogParser::body_node --write` to restore the union in qualified form. Keep the class header separate from its members and choose a fresh alias spelling.
+
+```jsonl
+{"edit":{"path":"sig/catalog.rbs","line":7,"kind":"signature","text":"::CatalogParser::body_node"}}
+{"edit":{"path":"sig/catalog.rbs","line":7,"kind":"definition","text":"  type body_node = ::DataTools::Node | ::String\n"}}
+{"result":{"type":"body_node","edits":2,"blockers":0,"verdict":"written","proof":"checked","command":"tydy extract-type sig/catalog.rbs:7:17 body_node"}}
+```
+
 Steep also accepts explicit type arguments after a call. In a fresh shop copy put the following code in `lib/items.rb`.
 
 ```ruby

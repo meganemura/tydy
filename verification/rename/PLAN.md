@@ -1715,3 +1715,31 @@ that another selector may read still stops the edit. The current
 evidence checks the attachment and a concrete Array example.
 Keep it separate from the runtime premise that the chosen method
 yields exactly one value to the block.
+
+## Seventy-fourth review
+
+The [parser replay](inline_parser.rb) extracts
+`Prism::ClassNode | Prism::ModuleNode` from
+`visit_class_or_module_body`'s second required argument and
+inlines the new `body_node` alias. A superclass can continue the
+class header, so the editor locates the last header line from the
+RBS tree. The editor rejects a header sharing its line with a member.
+It renders resolved types in the definition and qualifies the reference
+in a file with imports. The preview confirms the reference and its
+type before writing. A fresh-name search also checks type comments
+and signatures outside the selected file.
+
+The replay compares the union at its exact parameter position and
+proves the two edits against the complete file bytes. After the round
+trip, both branches remain with explicit root qualification and
+parentheses. A mutant without ModuleNode omits a class of AST node
+that Prism produces. The comparison assumes stable meanings for the
+resolved names and correct RBS extraction of their roles. The Ruby
+fixtures cover CRLF, a documented following member and a spelling
+reserved by an import or a type argument.
+
+In RBS 4.3.0, the return tuple of `MethodTypeAnnotation.build`
+starts at `sig/ast/ruby/members.rbs:64:121` and spans five lines.
+The editor still refuses a selected type spanning several lines.
+Inspect that example for extraction and inlining. Check every tuple
+position, exact surrounding bytes and the disposition of comments.

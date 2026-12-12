@@ -11,24 +11,24 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 ## Current decision
 
 **What changed.** The [parser replay](rename/inline_parser.rb) now
-checks two unions at eight sites, including an eight-line declaration.
-The [byte proof](rename/SignatureBytes.lean) accounts for both entire
-files and every intervening span. A lost diagnostic branch makes one
-reader inaccurate even when Steep reports the same diagnostics.
+extracts and inlines the union in the second required argument of
+`visit_class_or_module_body`. The new alias is under a class that
+inherits from `Prism::Visitor`. Preflight checks its exact site
+and meaning before the ordinary post-write checks run.
 
-**Next action.** Try the inverse change on the same file.
-At `sig/inline_parser.rbs:113:56`, extract the union
-`Prism::ClassNode | Prism::ModuleNode` as `body_node` inside
-`Parser < Prism::Visitor` and inline it again.
+**Next action.** Try selecting a type expression that itself
+spans several lines. In RBS 4.3.0,
+`sig/ast/ruby/members.rbs:64:121` starts the return tuple of
+`MethodTypeAnnotation.build`. Extract and inline that tuple.
 
-**Exit test.** Check the constructor of the enclosing declaration,
-the exact position of the selected parameter, both member names and
-all untouched bytes at each step. Reject a shared header and a
-name collision. Account for qualification and parentheses after the
-round trip.
+**Exit test.** Compare the three tuple positions, including the
+nested Array and two unions, before extraction and after both
+writes. Check exact bytes outside the selected span and inserted
+declaration. Refuse comments inside the selection so a replacement
+cannot discard them.
 
-**Then decide.** Compare the evidence available for newly introduced
-aliases against the evidence required when removing one.
+**Then decide.** Check whether multiline selections require new
+range assumptions beyond those for extracting a one-line type.
 
 ## Route to stronger guarantees
 

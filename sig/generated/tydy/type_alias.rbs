@@ -73,6 +73,27 @@ module Tydy
     # @rbs at: String
     def extract: (String at) -> void
 
+    # A new name can be exposed by a wildcard import. Check signatures and
+    # type comments for the name, even when the checker has no binding for it.
+    def extract_name_available?: () -> bool
+
+    # @rbs src: RBS::Source::RBS
+    # @rbs spelling: Regexp
+    def signature_uses_name?: (RBS::Source::RBS src, Regexp spelling) -> bool
+
+    # A superclass can continue the header after the class name. Insert
+    # after the last header line, before any documentation for a member.
+    # @rbs content: String
+    # @rbs owner: RBS::AST::Declarations::Class | RBS::AST::Declarations::Module
+    # @rbs line: Integer
+    def extract_header: (String content, RBS::AST::Declarations::Class | RBS::AST::Declarations::Module owner, Integer line) -> [ String, String, String ]?
+
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs column: Integer
+    # @rbs expected: RBS::Types::t
+    def extract_resolves?: (String path, Integer line, Integer column, RBS::Types::t expected) -> bool
+
     # @rbs part: untyped
     # @rbs selected: untyped
     def similar: (untyped part, untyped selected) -> void

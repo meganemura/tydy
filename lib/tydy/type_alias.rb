@@ -175,38 +175,106 @@ module Tydy
       unless owner && type && (loc = type.location) && parts.any? { _1.is_a?(RBS::AST::Members::MethodDefinition) }
         return refuse(path, line, "no closed type starts here", "select the start of a class, tuple, record or union type in a method signature")
       end
-      unless @name.namespace.path.empty? && !@env.type_alias_decls.keys.any? { _1.name == @name.name } &&
-          @files.values.none? { _1.buffer.content.match?(/\b#{Regexp.escape(@name.name.to_s)}\b/) }
+      return unless closed?(type, [])
+      unless extract_name_available?
         return refuse(path, line, "#{@name.name} may shadow an existing name", "choose a new, unqualified lowercase name")
       end
-      return unless closed?(type, [])
-      owner_name = owner.name.to_s
-      @name = RBS::TypeName.parse("#{owner_name}::#{@name.name}")
-      @expected = type
-      place = owner.location
-      unless place && place.start_line < line && place.source.lines.first.to_s.match?(/\A(?:class|module)\s+[:\w]+\s*$/)
-        return refuse(path, line, "the header is not a plain class or module", "choose a simple class or module declaration")
+      if loc.start_line != loc.end_line || src.directives.any? { !_1.is_a?(RBS::AST::Directives::Use) }
+        return refuse(path, line, "the type spans lines or the signature has an unsupported directive", "choose a one-line type in a signature with normal name resolution")
       end
-      content = src.buffer.content
-      first = content.lines.take(place.start_line).join
-      indent = first.lines.last.to_s[/\A[ \t]*/].to_s + "  "
-      newline = first.end_with?("\r\n") ? "\r\n" : "\n"
+      header = extract_header(src.buffer.content, owner, line)
+      unless header
+        return refuse(path, line, "the class or module header has no separate insertion line", "choose a non-generic declaration with its header on separate lines")
+      end
+      first, indent, newline = header
+      @name = RBS::TypeName.new(namespace: owner.name.to_namespace, name: @name.name)
+      @expected = type
       declaration = "#{indent}type #{@name.name} = #{type}#{newline}"
       begin
         RBS::Parser.parse_signature(declaration)
       rescue RBS::ParsingError
         return refuse(path, line, "#{@name.name} cannot name this type", "choose a lowercase alias that is not a keyword")
       end
-      if loc.start_line != loc.end_line || src.directives.any?
-        return refuse(path, line, "the type spans lines or the file contains directives", "choose a one-line type in a signature without imports")
-      end
-      @replacement = @name.name.to_s
+      @replacement = src.directives.empty? ? @name.name.to_s : @name.to_s
       replace(path, loc, 0, "signature")
       edits << Rename::Edit.new(path: path, from: first.bytesize, to: first.bytesize, text: declaration, why: "definition")
+      unless extract_resolves?(path, line + 1, column - 1, type)
+        return refuse(path, line, "the extracted reference does not resolve to the new alias", "choose a fresh name and check the signature")
+      end
       owner.members.each do |member|
         next unless member.is_a?(RBS::AST::Members::MethodDefinition)
         member.overloads.each { |o| o.method_type.each_type { |part| similar(part, type) } }
       end
+    end
+
+    # A new name can be exposed by a wildcard import. Check signatures and
+    # type comments for the name, even when the checker has no binding for it.
+    def extract_name_available? #: bool
+      return false unless @name.namespace.path.empty?
+      return false if @env.type_alias_decls.keys.any? { _1.name == @name.name }
+      spelling = /\b#{Regexp.escape(@name.name.to_s)}\b/
+      return false if @env.each_rbs_source.any? { signature_uses_name?(_1, spelling) }
+      ruby_paths = @source.ruby_paths.to_set
+      (@source.project_files | @source.ruby_paths).none? do |path|
+        next false if @files.key?(path) || !File.file?(File.join(@source.root, path))
+        if path.end_with?(".rbs")
+          @source.text(path).match?(spelling)
+        elsif ruby_paths.include?(path)
+          @source.text(path).match?(spelling) &&
+            @source.comment_groups(path).any? { |_, text| text.match?(/\A#\s*(?::|@rbs|@type|\[|\||\$)/) && text.match?(spelling) }
+        else
+          false
+        end
+      end
+    end
+
+    # @rbs src: RBS::Source::RBS
+    # @rbs spelling: Regexp
+    def signature_uses_name?(src, spelling) #: bool
+      return false unless src.buffer.content.match?(spelling)
+      return true if @files.key?(src.buffer.name.to_s)
+      return true if aliases(src).any? { _1.location&.[](:name)&.source.to_s.split("::").last == @name.name.to_s }
+      src.directives.any? do |directive|
+        directive.is_a?(RBS::AST::Directives::Use) && directive.clauses.any? do |clause|
+          clause.is_a?(RBS::AST::Directives::Use::SingleClause) &&
+            (clause.type_name.name == @name.name || clause.new_name == @name.name)
+        end
+      end
+    end
+
+    # A superclass can continue the header after the class name. Insert
+    # after the last header line, before any documentation for a member.
+    # @rbs content: String
+    # @rbs owner: RBS::AST::Declarations::Class | RBS::AST::Declarations::Module
+    # @rbs line: Integer
+    def extract_header(content, owner, line) #: [String, String, String]?
+      place = owner.location
+      return unless place && owner.type_params.empty?
+      return if owner.is_a?(RBS::AST::Declarations::Module) && !owner.self_types.empty?
+      superclass = owner.super_class if owner.is_a?(RBS::AST::Declarations::Class)
+      last = superclass&.location || place[:name]
+      return unless last && last.end_line < line
+      lines = content.lines
+      prefix = lines[place.start_line - 1].to_s[0...place.start_column].to_s
+      return unless prefix.match?(/\A[ \t]*\z/)
+      tail = lines[last.end_line - 1].to_s[last.end_column..].to_s
+      return unless tail.match?(/\A[ \t]*\r?\n\z/)
+      first = lines.take(last.end_line).join
+      [first, prefix + "  ", tail.end_with?("\r\n") ? "\r\n" : "\n"]
+    end
+
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs column: Integer
+    # @rbs expected: RBS::Types::t
+    def extract_resolves?(path, line, column, expected) #: bool
+      env = preview
+      return false unless env.type_alias_decls[@name]&.decl&.type == expected
+      src = env.each_rbs_source.find { _1.buffer.name.to_s == path }
+      return false unless src
+      aliases(src).any? { |type| type.name == @name && type.location&.start_loc == [line, column] }
+    rescue RBS::BaseError
+      false
     end
 
     # @rbs part: untyped

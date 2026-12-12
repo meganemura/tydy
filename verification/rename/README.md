@@ -1479,6 +1479,13 @@ in the pinned file. Changing the neighboring `type_fingerprint`
 result fails the exact comparison even though the observed
 union positions still agree.
 
+The same replay extracts the union in
+`visit_class_or_module_body`'s second required argument inside
+`Parser < Prism::Visitor`. It checks the alias binding and both
+real writes. The final signature has the original two branches
+with qualified names and parentheses. The byte proof fixes the
+header and argument offsets independently of Tydy's edits.
+
 ```sh
 bundle exec ruby inline_parser.rb --emit > /tmp/TydyParser.lean
 lake env lean -DwarningAsError=true /tmp/TydyParser.lean
