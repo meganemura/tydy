@@ -1,0 +1,97 @@
+# Generated from lib/tydy/inline_local.rb with RBS::Inline
+
+module Tydy
+  # A local variable set once, with its value put where it is read and the
+  # assignment removed. Prism alone decides it: the value runs later after
+  # the change, and maybe more than once, so tydy writes it only when that
+  # cannot be told apart. Either the value is inert (a literal, a constant,
+  # self, or a local no one sets again) and may be read any number of
+  # times, or it is read once, in the next statement, where nothing else
+  # runs before the read. The checker run after the write keeps every type.
+  class InlineLocal
+    # Values that read the same wherever and however often they run.
+    INERT: Array[Class]
+
+    # Nodes that may skip, repeat, or delay what is under them.
+    FLOW: Array[Class]
+
+    @name: String
+
+    @line: Integer
+
+    @path: String
+
+    @source: Source
+
+    attr_reader edits: Array[Rename::Edit]
+
+    attr_reader blockers: Array[Rename::Blocker]
+
+    # @rbs source: Source
+    # @rbs path: String
+    # @rbs line: Integer
+    def initialize: (Source source, String path, Integer line) -> void
+
+    def name: () -> String
+
+    def ok?: () -> bool
+
+    # Writes the edits, and gives back the file's text before them.
+    def write: () -> Hash[String, String]
+
+    private
+
+    def plan: () -> void
+
+    # The assignment that is the one statement on the line, with its list of
+    # statements and the scope (def, block, or file) whose local it sets.
+    def assignment: () -> [ Prism::LocalVariableWriteNode, Prism::StatementsNode, Prism::Node ]?
+
+    # Every write and read of the scope's local, in nested blocks too.
+    # @rbs scope: Prism::Node
+    # @rbs name: Symbol
+    def uses: (Prism::Node scope, Symbol name) -> [ Array[Prism::Node], Array[Prism::LocalVariableReadNode] ]
+
+    # A literal, a constant, self, or a local that nothing sets after the
+    # scope's parameters, so it reads the same at the read as at the write.
+    # @rbs value: Prism::Node
+    # @rbs scope: Prism::Node
+    def inert?: (Prism::Node value, Prism::Node scope) -> bool
+
+    # Whether the read is the first thing in the statement that runs code:
+    # on the way down to it, everything that runs before it is inert, and
+    # nothing on the way may skip or repeat it.
+    # @rbs statement: Prism::Node
+    # @rbs read: Prism::Node
+    def first_to_run?: (Prism::Node statement, Prism::Node read) -> bool
+
+    # @rbs node: Prism::Node
+    def heredoc?: (Prism::Node node) -> bool
+
+    # @rbs node: Prism::Node
+    def inert_tree?: (Prism::Node node) -> bool
+
+    # @rbs read: Prism::Node
+    # @rbs value: Prism::Node
+    def replace: (Prism::Node read, Prism::Node value) -> void
+
+    # A value that binds tighter than anything it can be put in.
+    # @rbs value: Prism::Node
+    def bare?: (Prism::Node value) -> bool
+
+    # The assignment's whole line when it is alone there, so no blank line
+    # is left.
+    # @rbs node: Prism::Node
+    def remove: (Prism::Node node) -> void
+
+    # @rbs from: Integer
+    # @rbs to: Integer
+    # @rbs text: String
+    # @rbs why: String
+    def edit: (Integer from, Integer to, String text, String why) -> void
+
+    # @rbs reason: String
+    # @rbs fix: String?
+    def refuse: (String reason, ?String? fix) -> nil
+  end
+end

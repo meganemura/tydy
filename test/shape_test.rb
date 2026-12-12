@@ -161,6 +161,27 @@ class ShapeTest < Minitest::Test
     assert_equal ["::Rate is a class or a module, which an autoloader finds by its file's name"], kind(lines, "blocker").map { _1["reason"] }
   end
 
+  def test_inlines_a_local_read_once_in_the_next_statement
+    status, lines, = tydy("inline-local", "lib/shop.rb:70", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file("lib/shop.rb"), "  def receipt(tax)\n    taxed = @cart.sum * (100 + tax) / 100\n"
+  end
+
+  def test_puts_parentheses_around_a_value_that_binds_loosely
+    status, lines, = tydy("inline-local", "lib/shop.rb:71", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file("lib/shop.rb"), "rounded = (subtotal * (100 + tax) / 100).round(-1)"
+  end
+
+  def test_refuses_to_inline_a_value_that_runs_code_where_it_is_read_more_than_once
+    status, lines, = tydy("inline-local", "lib/shop.rb:94")
+
+    assert_equal 1, status
+    assert_equal ["base is read 3 times, and its value runs code"], kind(lines, "blocker").map { _1["reason"] }
+  end
+
   def test_writes_the_return_type_steep_infers_where_the_signature_says_untyped
     status, lines, = tydy("annotate", "Tally#heavy?", "--write")
 

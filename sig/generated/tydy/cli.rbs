@@ -72,6 +72,19 @@ module Tydy
     # @rbs word: String
     def quoted: (String word) -> String
 
+    # A local has no calls of its own, so the check after the write is the
+    # one a constant gets: no call loses its type and every diagnostic stays.
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def inline_local: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
+
+    # @rbs plan: InlineLocal | Constant
+    # @rbs result: Hash[Symbol, untyped]
+    # @rbs before_calls: Calls
+    # @rbs options: Hash[Symbol, untyped]
+    # @rbs command: String
+    def written: (InlineLocal | Constant plan, Hash[Symbol, untyped] result, Calls before_calls, Hash[Symbol, untyped] options, String command) -> Integer
+
     # A constant has no calls in the calls JSON, so the check after the
     # write is that no call lost its type and every diagnostic stays: a
     # reference left behind is an unknown constant.

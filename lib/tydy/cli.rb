@@ -29,6 +29,7 @@ module Tydy
         tydy reorder METHOD A,B,... [options] put the required positional parameters in a new order
         tydy add METHOD NAME DEFAULT [--type TYPE] [options] add a keyword parameter with a default; calls stay
         tydy constant OLD NEW [options] rename a constant that holds a value, at every reference
+        tydy inline-local FILE:LINE [options] put a local's value where it is read, and remove the assignment
         tydy annotate METHOD [options]      write the return type Steep infers where the signature says untyped
 
       METHOD is Owner#name or Owner.name, as RBS names it (Room#score, Room.find).
@@ -71,6 +72,7 @@ module Tydy
       when "param" then change(args, options, "param", %w[OLD NEW]) { |r, s, h, a| Param.new(r, s, h, from: a.fetch(0), to: a.fetch(1)) }
       when "annotate" then annotate(args, options)
       when "constant" then constant(args, options)
+      when "inline-local" then inline_local(args, options)
       else
         @err.puts USAGE
         2
@@ -269,6 +271,52 @@ end
       word.match?(/[\s"'$`;|&()<>\\]/) ? Shellwords.escape(word) : word
     end
 
+    # A local has no calls of its own, so the check after the write is the
+    # one a constant gets: no call loses its type and every diagnostic stays.
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def inline_local(args, options) #: Integer
+      raise ArgumentError, "inline-local takes FILE:LINE" unless args.size == 1
+      match = args.fetch(0).match(/\A(.+):(\d+)\z/) or raise ArgumentError, "the place is FILE:LINE, not #{args[0]}"
+      root = options[:root].to_s
+      before_calls = load_calls(options)
+      plan = InlineLocal.new(Source.new(root, before_calls.ruby_paths), match[1].to_s, match[2].to_i)
+      plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
+      plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
+      result = { local: plan.name, at: args.fetch(0), edits: plan.edits.size, blockers: plan.blockers.size } #: Hash[Symbol, untyped]
+      written(plan, result, before_calls, options, ["tydy", "inline-local", *args].join(" "))
+    end
+
+    # @rbs plan: InlineLocal | Constant
+    # @rbs result: Hash[Symbol, untyped]
+    # @rbs before_calls: Calls
+    # @rbs options: Hash[Symbol, untyped]
+    # @rbs command: String
+    def written(plan, result, before_calls, options, command) #: Integer
+      unless plan.ok?
+        line(result: result.merge(verdict: "refused"))
+        return 1
+      end
+      unless options[:write]
+        line(result: result.merge(verdict: "possible"))
+        return 0
+      end
+      raise ArgumentError, "--write runs the checker again after the write, so it does not take --calls" if options[:calls]
+      root = options[:root].to_s
+      before = plan.write
+      after_calls = Calls.check(root, command: options[:checker])
+      differences = unchanged(before_calls, after_calls, nil)
+      if differences.empty?
+        line(result: result.merge(verdict: "written", proof: "checked", command: command))
+        0
+      else
+        before.each { |file, text| File.binwrite(File.join(root, file), text) }
+        differences.first(20).each { |k, a, b| line(difference: { key: k, before: a, after: b }) }
+        line(result: result.merge(verdict: "not the same, put back", differences: differences.size))
+        3
+      end
+    end
+
     # A constant has no calls in the calls JSON, so the check after the
     # write is that no call lost its type and every diagnostic stays: a
     # reference left behind is an unknown constant.
@@ -283,27 +331,7 @@ end
       plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
       plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
       result = { constant: plan.target, edits: plan.edits.size, blockers: plan.blockers.size } #: Hash[Symbol, untyped]
-      unless plan.ok?
-        line(result: result.merge(verdict: "refused"))
-        return 1
-      end
-      unless options[:write]
-        line(result: result.merge(verdict: "possible"))
-        return 0
-      end
-      raise ArgumentError, "--write runs the checker again after the write, so it does not take --calls" if options[:calls]
-      before = plan.write
-      after_calls = Calls.check(root, command: options[:checker])
-      differences = unchanged(before_calls, after_calls, nil)
-      if differences.empty?
-        line(result: result.merge(verdict: "written", proof: "checked", command: ["tydy", "constant", *args].join(" ")))
-        0
-      else
-        before.each { |file, text| File.binwrite(File.join(root, file), text) }
-        differences.first(20).each { |k, a, b| line(difference: { key: k, before: a, after: b }) }
-        line(result: result.merge(verdict: "not the same, put back", differences: differences.size))
-        3
-      end
+      written(plan, result, before_calls, options, ["tydy", "constant", *args].join(" "))
     end
 
     # No call of the method is lost or added, no call lost its type, and

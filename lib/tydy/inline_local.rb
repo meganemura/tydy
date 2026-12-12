@@ -1,0 +1,242 @@
+# frozen_string_literal: true
+# rbs_inline: enabled
+
+module Tydy
+  # A local variable set once, with its value put where it is read and the
+  # assignment removed. Prism alone decides it: the value runs later after
+  # the change, and maybe more than once, so tydy writes it only when that
+  # cannot be told apart. Either the value is inert (a literal, a constant,
+  # self, or a local no one sets again) and may be read any number of
+  # times, or it is read once, in the next statement, where nothing else
+  # runs before the read. The checker run after the write keeps every type.
+  class InlineLocal
+    # Values that read the same wherever and however often they run.
+    INERT = [Prism::IntegerNode, Prism::FloatNode, Prism::StringNode, Prism::SymbolNode, Prism::NilNode,
+      Prism::TrueNode, Prism::FalseNode, Prism::SelfNode, Prism::ConstantReadNode, Prism::ConstantPathNode,
+      Prism::LocalVariableReadNode].freeze #: Array[Class]
+
+    # Nodes that may skip, repeat, or delay what is under them.
+    FLOW = [Prism::BlockNode, Prism::LambdaNode, Prism::IfNode, Prism::UnlessNode, Prism::WhileNode,
+      Prism::UntilNode, Prism::ForNode, Prism::AndNode, Prism::OrNode, Prism::CaseNode, Prism::CaseMatchNode,
+      Prism::BeginNode, Prism::RescueModifierNode, Prism::DefNode, Prism::CallOrWriteNode,
+      Prism::LocalVariableOrWriteNode, Prism::LocalVariableAndWriteNode, Prism::InstanceVariableOrWriteNode,
+      Prism::InstanceVariableAndWriteNode, Prism::IndexOrWriteNode, Prism::IndexAndWriteNode].freeze #: Array[Class]
+
+    # @rbs @source: Source
+    # @rbs @path: String
+    # @rbs @line: Integer
+    # @rbs @name: String
+
+    attr_reader :edits #: Array[Rename::Edit]
+    attr_reader :blockers #: Array[Rename::Blocker]
+
+    # @rbs source: Source
+    # @rbs path: String
+    # @rbs line: Integer
+    def initialize(source, path, line) #: void
+      @source = source
+      @path = path
+      @line = line
+      @name = ""
+      @edits = []
+      @blockers = []
+      plan
+    end
+
+    def name #: String
+      @name
+    end
+
+    def ok? #: bool
+      blockers.empty?
+    end
+
+    # Writes the edits, and gives back the file's text before them.
+    def write #: Hash[String, String]
+      full = File.join(@source.root, @path)
+      text = File.binread(full)
+      out = text.dup
+      edits.sort_by { [-_1.from, -_1.to] }.each { |e| out[e.from...e.to] = e.text }
+      File.binwrite(full, out)
+      { @path => text }
+    end
+
+    private
+
+    def plan #: void
+      found = assignment or return refuse("no statement on this line sets a local variable", "point at a line that is only `name = value`")
+      write_node, statements, scope = found
+      @name = write_node.name.to_s
+      writes, reads = uses(scope, write_node.name)
+      return refuse("#{@name} is set #{writes.size} times", "inline only a local set once") unless writes == [write_node]
+      return refuse("nothing reads #{@name}") if reads.empty?
+      value = write_node.value
+      return refuse("the value holds a heredoc, whose body cannot move with it", "inline by hand") if heredoc?(value)
+      return refuse("#{@name} is read before it is set") if reads.any? { _1.location.start_offset < write_node.location.end_offset }
+      if inert?(value, scope)
+        reads.each { replace(_1, value) }
+      else
+        return refuse("#{@name} is read #{reads.size} times, and its value runs code", "set its value to an inert one first, or read it once") unless reads.size == 1
+        index = statements.body.index(write_node).to_i
+        following = statements.body[index + 1]
+        read = reads.fetch(0)
+        unless following && first_to_run?(following, read)
+          return refuse("the value runs code, and other code runs between the assignment and the read", "move the read up, or inline by hand")
+        end
+        replace(read, value)
+      end
+      remove(write_node)
+    end
+
+    # The assignment that is the one statement on the line, with its list of
+    # statements and the scope (def, block, or file) whose local it sets.
+    def assignment #: [Prism::LocalVariableWriteNode, Prism::StatementsNode, Prism::Node]?
+      found = nil #: [Prism::LocalVariableWriteNode, Prism::StatementsNode, Prism::Node]?
+      walk = ->(node, scope) do
+        case node
+        when Prism::StatementsNode
+          node.body.each do |statement|
+            if statement.is_a?(Prism::LocalVariableWriteNode) && statement.location.start_line == @line && statement.depth.zero?
+              found ||= [statement, node, scope]
+            end
+          end
+        end
+        inner = node.is_a?(Prism::DefNode) || node.is_a?(Prism::BlockNode) || node.is_a?(Prism::LambdaNode) ? node : scope
+        node.compact_child_nodes.each { walk.call(_1, inner) }
+      end
+      tree = @source.tree(@path).value
+      walk.call(tree, tree)
+      found
+    end
+
+    # Every write and read of the scope's local, in nested blocks too.
+    # @rbs scope: Prism::Node
+    # @rbs name: Symbol
+    def uses(scope, name) #: [Array[Prism::Node], Array[Prism::LocalVariableReadNode]]
+      writes = [] #: Array[Prism::Node]
+      reads = [] #: Array[Prism::LocalVariableReadNode]
+      stack = scope.compact_child_nodes.map { [_1, 0] } #: Array[[Prism::Node, Integer]]
+      while (item = stack.pop)
+        node, depth = item
+        case node
+        when Prism::LocalVariableReadNode
+          reads << node if node.name == name && node.depth == depth
+        when Prism::LocalVariableWriteNode, Prism::LocalVariableTargetNode, Prism::LocalVariableOperatorWriteNode,
+             Prism::LocalVariableOrWriteNode, Prism::LocalVariableAndWriteNode
+          writes << node if node.name == name && node.depth == depth
+        when Prism::CallNode
+          if node.receiver.nil? && %i[binding local_variables eval].include?(node.name)
+            writes << node
+          end
+        when Prism::DefNode
+          next
+        end
+        inner = depth + (node.is_a?(Prism::BlockNode) || node.is_a?(Prism::LambdaNode) ? 1 : 0)
+        node.compact_child_nodes.each { stack << [_1, inner] }
+      end
+      [writes.sort_by { _1.location.start_offset }, reads]
+    end
+
+    # A literal, a constant, self, or a local that nothing sets after the
+    # scope's parameters, so it reads the same at the read as at the write.
+    # @rbs value: Prism::Node
+    # @rbs scope: Prism::Node
+    def inert?(value, scope) #: bool
+      return false unless INERT.any? { value.is_a?(_1) }
+      return true unless value.is_a?(Prism::LocalVariableReadNode)
+      return false unless value.depth.zero?
+      writes, = uses(scope, value.name)
+      writes.size <= 1 && writes.all? { _1.location.end_offset <= value.location.start_offset }
+    end
+
+    # Whether the read is the first thing in the statement that runs code:
+    # on the way down to it, everything that runs before it is inert, and
+    # nothing on the way may skip or repeat it.
+    # @rbs statement: Prism::Node
+    # @rbs read: Prism::Node
+    def first_to_run?(statement, read) #: bool
+      node = statement
+      until node.equal?(read)
+        return false if FLOW.any? { node.is_a?(_1) }
+        children = node.compact_child_nodes
+        child = children.find { _1.location.start_offset <= read.location.start_offset && read.location.end_offset <= _1.location.end_offset }
+        return false unless child
+        before = children.take_while { !_1.equal?(child) }
+        return false unless before.all? { inert_tree?(_1) }
+        node = child
+      end
+      true
+    end
+
+    # @rbs node: Prism::Node
+    def heredoc?(node) #: bool
+      stack = [node] #: Array[Prism::Node]
+      while (current = stack.pop)
+        case current
+        when Prism::StringNode, Prism::InterpolatedStringNode, Prism::XStringNode, Prism::InterpolatedXStringNode
+          return true if current.opening_loc&.slice&.start_with?("<<")
+        end
+        current.compact_child_nodes.each { stack << _1 }
+      end
+      false
+    end
+
+    # @rbs node: Prism::Node
+    def inert_tree?(node) #: bool
+      return true if node.is_a?(Prism::ArgumentsNode) && node.arguments.all? { inert_tree?(_1) }
+      INERT.any? { node.is_a?(_1) } || node.is_a?(Prism::InstanceVariableReadNode)
+    end
+
+    # @rbs read: Prism::Node
+    # @rbs value: Prism::Node
+    def replace(read, value) #: void
+      text = value.slice
+      text = "(#{text})" unless bare?(value)
+      edit(read.location.start_offset, read.location.end_offset, text, "read")
+    end
+
+    # A value that binds tighter than anything it can be put in.
+    # @rbs value: Prism::Node
+    def bare?(value) #: bool
+      case value
+      when Prism::CallNode
+        value.name.match?(/\A[a-z_]\w*[?!]?\z/i) && (value.arguments.nil? || !value.closing_loc.nil?) && value.block.nil?
+      when Prism::ParenthesesNode, Prism::ArrayNode, Prism::HashNode, Prism::InterpolatedStringNode
+        true
+      else
+        INERT.any? { value.is_a?(_1) } || value.is_a?(Prism::InstanceVariableReadNode)
+      end
+    end
+
+    # The assignment's whole line when it is alone there, so no blank line
+    # is left.
+    # @rbs node: Prism::Node
+    def remove(node) #: void
+      text = @source.text(@path)
+      from = node.location.start_offset
+      to = node.location.end_offset
+      line_start = (text.byteslice(0, from).to_s.rindex("\n") || -1) + 1
+      line_end = text.index("\n", to) || text.bytesize
+      if text.byteslice(line_start, from - line_start).to_s.strip.empty? && text.byteslice(to, line_end - to).to_s.strip.empty?
+        edit(line_start, [line_end + 1, text.bytesize].min, "", "assignment")
+      else
+        refuse("the assignment shares its line with other code", "put it on a line of its own")
+      end
+    end
+
+    # @rbs from: Integer
+    # @rbs to: Integer
+    # @rbs text: String
+    # @rbs why: String
+    def edit(from, to, text, why) #: void
+      @edits << Rename::Edit.new(path: @path, from: from, to: to, text: text, why: why)
+    end
+
+    # @rbs reason: String
+    # @rbs fix: String?
+    def refuse(reason, fix = nil) #: nil
+      @blockers << Rename::Blocker.new(path: @path, line: @line, reason: reason, fix: fix)
+      nil
+    end
+  end
+end

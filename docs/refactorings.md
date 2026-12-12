@@ -25,13 +25,14 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 | Reorder parameters | IntelliJ, ReSharper, Rope (change signature) | `reorder` | checked |
 | Add a parameter with a default | IntelliJ, Rope (change signature) | `add` (a keyword) | checked |
 | Rename a constant | all | `constant` (a value, not a class) | checked |
+| Inline a local variable | all | `inline-local` | checked |
 
 ## Planned, in order
 
 | Refactoring | Found in | Ruby with RBS |
 | --- | --- | --- |
 | Pull up and push down a method | IntelliJ, ReSharper | through the RBS hierarchy |
-| Inline and extract a local variable | all | Prism only; the checker confirms the types stay |
+| Extract a local variable | all | Prism only; the checker confirms the types stay |
 | Rename a class or a module | all | the file moves with it, which an autoloader reads |
 | Introduce a parameter object | IntelliJ, ReSharper | a `Data.define` for parameters that travel together |
 | Encapsulate an instance variable | TS (generate get/set accessors), IntelliJ | `attr_reader` and the reads through it |
