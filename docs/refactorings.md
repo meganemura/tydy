@@ -17,6 +17,7 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 | Omit an argument equal to its default | Dart ([avoid_redundant_argument_values](https://dart.dev/tools/linter-rules/avoid_redundant_argument_values)) | `omit-default` (optional keywords with simple literal defaults) | checked |
 | Inline a parameter | IntelliJ | `inline-param` (one fixed literal at every call) | checked |
 | Use named arguments | Roslyn | `data-keywords` (one call to a plain Data constructor) | checked |
+| Unify overloads | [typescript-eslint](https://typescript-eslint.io/rules/unified-signatures/) | `unify-overloads` (a private RBS method with one differing argument type) | checked |
 | Extract a type alias | TypeScript, rust-analyzer | `extract-type` (one type in a method signature) | checked |
 | Inline a type alias | rust-analyzer | `inline-type` (a local, nonrecursive alias without type parameters) | checked |
 | Find values of the expected type | GHC (typed hole fits) | `fits` (existing keyword arguments, suggestions only) | |

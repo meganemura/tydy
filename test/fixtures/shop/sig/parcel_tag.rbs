@@ -1,0 +1,6 @@
+class ParcelTag
+  def text: () -> String
+
+  private def caption: (Integer code) -> String
+                     | (Symbol code) -> String
+end

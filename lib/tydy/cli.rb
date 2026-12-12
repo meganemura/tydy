@@ -46,6 +46,7 @@ module Tydy
         tydy class OLD NEW [--move-file] [options] rename a class or a module, its RBS types, and with --move-file its files
         tydy delete-class NAME [options]  remove a class or a module that nothing names, and a file that holds nothing else
         tydy inline-constant CONSTANT [options] put a constant's literal value in place of every reference, and remove it
+        tydy unify-overloads METHOD        merge two private RBS overloads that differ at one argument
         tydy inline-type TYPE              expand a non-generic RBS alias in a project and remove it
         tydy extract-type FILE:LINE:COLUMN NAME    name one type in a handwritten RBS method signature
         tydy extract-constant FILE:LINE TEXT NAME [options] name a literal as a constant of its class
@@ -107,6 +108,7 @@ module Tydy
       when "data-keywords" then data_keywords(args, options)
       when "inline-constant" then inline_constant(args, options)
       when "move-constant" then move_constant(args, options)
+      when "unify-overloads" then unify_overloads(args, options)
       when "inline-type", "extract-type" then inline_type(args, options, command)
       when "extract-constant" then extract_constant(args, options)
       when "constant" then constant(args, options)
@@ -249,9 +251,32 @@ module Tydy
       calls = SteepCalls.check(root)
       plan = TypeAlias.new(calls, Source.new(root, calls.ruby_paths), name: args.fetch(-1), at: extract ? args.fetch(0) : nil)
       plan.candidates.each { |l, col| line(candidate: { path: args.fetch(0).sub(/:\d+:\d+\z/, ""), line: l, column: col }) }
+      signature_change(plan, calls, options, { type: args.fetch(-1) }, [command, *args])
+    end
+
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def unify_overloads(args, options) #: Integer
+      raise ArgumentError, "unify-overloads takes METHOD" unless args.size == 1
+      raise ArgumentError, "unify-overloads needs Steep’s inferred types, omit --calls" if options[:calls]
+      target = Target.parse(args.fetch(0))
+      root = options[:root].to_s
+      steep = SteepCalls.new(root)
+      calls = steep.calls
+      plan = UnifyOverloads.new(calls, Source.new(root, calls.ruby_paths), target, steep)
+      signature_change(plan, calls, options, { method: target.to_s }, ["unify-overloads", *args])
+    end
+
+    # @rbs plan: TypeAlias | UnifyOverloads
+    # @rbs calls: Calls
+    # @rbs options: Hash[Symbol, untyped]
+    # @rbs target: Hash[Symbol, String]
+    # @rbs args: Array[String]
+    def signature_change(plan, calls, options, target, args) #: Integer
+      root = options[:root].to_s
       plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
       plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }) }
-      result = { type: args.fetch(-1), edits: plan.edits.size, blockers: plan.blockers.size } #: Hash[Symbol, untyped]
+      result = target.merge(edits: plan.edits.size, blockers: plan.blockers.size)
       unless plan.ok? && options[:write]
         line(result: result.merge(verdict: plan.ok? ? "possible" : "refused"))
         return plan.ok? ? 0 : 1
@@ -259,11 +284,12 @@ module Tydy
       before = plan.write
       keep = false
       begin
-        after = SteepCalls.check(root)
-        differences = plan.differences(after)
+        steep = SteepCalls.new(root)
+        after = steep.calls
+        differences = plan.is_a?(UnifyOverloads) ? plan.differences(after, steep) : plan.differences(after)
         if differences.empty?
           keep = true
-          line(result: result.merge(verdict: "written", proof: "checked", command: (["tydy", command, *args].map { quoted(_1) }.join(" "))))
+          line(result: result.merge(verdict: "written", proof: "checked", command: (["tydy", *args].map { quoted(_1) }.join(" "))))
           0
         else
           put_back_report(result, differences, calls, after)

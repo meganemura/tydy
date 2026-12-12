@@ -43,6 +43,12 @@ module Tydy
     # @rbs loc: Prism::Location
     def symbols_at: (String path, Prism::Location loc) -> Array[Symbol]?
 
+    # A signature change can affect local reads without changing a call.
+    # Keep the inferred type at each expression, including narrowed branches.
+    # @rbs path: String
+    # @rbs loc: Prism::Location
+    def body_types: (String path, Prism::Location loc) -> Array[String]?
+
     # The type Steep gives what a method returns, read from its body: the last
     # expression's type with every `return`'s value, outside nested defs and
     # lambdas, as RBS text; nil when Steep did not type the def.

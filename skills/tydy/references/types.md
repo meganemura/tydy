@@ -17,6 +17,21 @@ tydy annotate 'Tally#heavy?' --write
 
 If inference still contains `untyped`, trace the first missing type in the body. If a blocker names an untyped **parameter**, establish its contract from callers and update the parameter's source annotation. Return inference does not solve that case.
 
+## unify-overloads
+
+Choose a private instance method in a class without subclasses or overrides. Its two handwritten overloads must occupy adjacent lines, use plain class types and agree on the parameter names and return type. Only one required positional argument may differ. Keep overloads that relate two arguments or determine the result from the input.
+
+```sh
+tydy unify-overloads 'ParcelTag#caption' --write
+```
+
+```jsonl
+{"edit":{"path":"sig/parcel_tag.rbs","line":4,"kind":"signature","text":"((Integer | Symbol) code) -> String"}}
+{"result":{"method":"::ParcelTag#caption","edits":1,"blockers":0,"verdict":"written","proof":"checked","command":"tydy unify-overloads ParcelTag#caption"}}
+```
+
+Only the RBS changes. A union may admit a call that previously failed overload resolution. If any diagnostic appears or disappears, a call changes or Steep infers different types inside the method, tydy restores the signature. Review the existing calls before retrying.
+
 ## extract-type
 
 Use a handwritten, checked RBS method signature. Select the first character of a one-line type with no free type variables. Count both line and column from 1. Pick a fresh, unqualified lowercase alias name.

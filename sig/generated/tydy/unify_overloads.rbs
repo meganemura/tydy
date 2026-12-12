@@ -1,0 +1,68 @@
+# Generated from lib/tydy/unify_overloads.rb with RBS::Inline
+
+module Tydy
+  # Two overloads may become a union at one position only. At two
+  # positions independent unions would admit combinations neither accepts.
+  class UnifyOverloads
+    @types: Array[String]?
+
+    @body: [ String, Prism::Location ]?
+
+    @expected: RBS::MethodType?
+
+    @target: Target
+
+    @source: Source
+
+    @before: Calls
+
+    attr_reader edits: Array[Rename::Edit]
+
+    attr_reader blockers: Array[Rename::Blocker]
+
+    # @rbs calls: Calls
+    # @rbs source: Source
+    # @rbs target: Target
+    # @rbs steep: SteepCalls
+    def initialize: (Calls calls, Source source, Target target, SteepCalls steep) -> void
+
+    def ok?: () -> bool
+
+    def write: () -> Hash[String, String]
+
+    # Ruby positions stay fixed. An existing union argument may now
+    # typecheck, so a *lost* diagnostic is a difference too.
+    # @rbs after: Calls
+    # @rbs steep: SteepCalls
+    def differences: (Calls after, SteepCalls steep) -> Array[[ String, Integer, Integer ]]
+
+    private
+
+    # Include both ends of the call so repeated names on one line
+    # cannot trade types unnoticed.
+    # @rbs calls: Calls
+    def keys: (Calls calls) -> Hash[String, Integer]
+
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs reason: String
+    # @rbs fix: String
+    def refuse: (String path, Integer line, String reason, String fix) -> nil
+
+    # @rbs env: RBS::Environment
+    def declaration: (RBS::Environment env) -> RBS::AST::Members::MethodDefinition?
+
+    # @rbs method: RBS::MethodType
+    def positional: (RBS::MethodType method) -> RBS::Types::Function?
+
+    # Compare resolved types, but retain the first line's original spelling.
+    # @rbs member: RBS::AST::Members::MethodDefinition
+    # @rbs path: String
+    # @rbs line: Integer
+    def merge: (RBS::AST::Members::MethodDefinition member, String path, Integer line) -> String?
+
+    # A private RBS declaration alone cannot establish Ruby visibility.
+    # Accept a direct private def or a def below a visibility marker.
+    def private_body: () -> [ String, Prism::Location ]?
+  end
+end

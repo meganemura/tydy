@@ -60,6 +60,7 @@ bundle exec tydy rename 'Item#total' price_total
 | `tydy omit-default METHOD PARAM` | 既定値と同じリテラルを渡す呼び出しでだけ、キーワード引数を省略します。メソッドの定義と RBS は変えません。後で既定値を変えると、省略した呼び出しにも新しい値が使われます。 |
 | `tydy inline-param METHOD PARAM` | すべての呼び出しで同じシンボル、小さな整数、真偽値、nil のいずれかを渡す必須位置引数を、メソッド内のローカル変数にします。 |
 | `tydy data-keywords FILE:LINE` | 標準の Data コンストラクタの呼び出しを 1 か所指定し、位置引数にメンバー名を付けます。RBS に両形式の `.new` と `.members` のタプルが必要です。 |
+| `tydy unify-overloads METHOD` | 非公開のインスタンスメソッドに手書きの RBS で定義した 2 つのオーバーロードが、必須の位置引数 1 つの型だけ異なる場合に、その型をユニオン型にまとめます。 |
 | `tydy extract-type FILE:LINE:COLUMN NAME` | 手書きの RBS のメソッド宣言で、型の先頭を 1 から数えた行と列で指定して別名を付けます。同じクラスやモジュール内でその型を使っている他の箇所は、候補として表示するだけで変更しません。 |
 | `tydy inline-type TYPE` | プロジェクト内で完結する RBS の型別名を参照先に展開し、宣言を削除します。Steep が必要です。外部に公開する別名、型引数のある別名、再帰する別名は残してください。 |
 | `tydy fits FILE:LINE:COLUMN --keyword NAME` | 既存のキーワード引数に渡せるローカル変数を表示します。行と列は 1 から数え、呼び出しの先頭を指定します。Steep がメモリ上で置き換えを試し、ファイルは変更しません。 |

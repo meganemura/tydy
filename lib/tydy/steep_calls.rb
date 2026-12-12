@@ -106,6 +106,25 @@ module Tydy
       values.uniq
     end
 
+    # A signature change can affect local reads without changing a call.
+    # Keep the inferred type at each expression, including narrowed branches.
+    # @rbs path: String
+    # @rbs loc: Prism::Location
+    def body_types(path, loc) #: Array[String]?
+      file = @service.source_files[Pathname(path)] or return
+      typing = file.typing or return
+      first = loc.start_character_offset
+      last = loc.end_character_offset
+      return unless find_def(file.node, first, last)
+      types = [] #: Array[String]
+      typing.each_typing do |node, type|
+        range = node.location.expression
+        next unless range && first <= range.begin_pos && range.end_pos <= last
+        types << [range.begin_pos, range.end_pos, node.type, type.to_s].to_s.gsub(/\b([A-Z][A-Za-z_]*)\(\d+\)/, '\1(_)')
+      end
+      types.sort unless types.empty?
+    end
+
     # The type Steep gives what a method returns, read from its body: the last
     # expression's type with every `return`'s value, outside nested defs and
     # lambdas, as RBS text; nil when Steep did not type the def.

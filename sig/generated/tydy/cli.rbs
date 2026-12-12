@@ -63,6 +63,17 @@ module Tydy
 
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]
+    def unify_overloads: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
+
+    # @rbs plan: TypeAlias | UnifyOverloads
+    # @rbs calls: Calls
+    # @rbs options: Hash[Symbol, untyped]
+    # @rbs target: Hash[Symbol, String]
+    # @rbs args: Array[String]
+    def signature_change: (TypeAlias | UnifyOverloads plan, Calls calls, Hash[Symbol, untyped] options, Hash[Symbol, String] target, Array[String] args) -> Integer
+
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
     def refs: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
 
     # @rbs args: Array[String]
