@@ -135,6 +135,46 @@ module Tydy
       nil
     end
 
+    # Only the resolved signature on this send knows the keyword's type
+    # after substituting the receiver's type arguments.
+    # @rbs path: String
+    # @rbs loc: Prism::Location
+    # @rbs key: Symbol
+    def keyword_at(path, loc, key) #: [String, String]?
+      typing = @service.source_files[Pathname(path)]&.typing or return
+      node = find(typing.source.node, loc.start_character_offset, loc.end_character_offset, typing) or return
+      call = typing.method_calls[node] or return
+      return unless KINDS[call.class.name.to_s] == "typed" && call.method_decls.size == 1
+      decl = call.method_decls.first
+      member = decl.method_def.member
+      return unless member.is_a?(RBS::AST::Members::MethodDefinition) && member.overloads.size == 1 && !member.overloading?
+      return unless decl.method_type.type_params.empty?
+      params = call.actual_method_type.type.params or return
+      type = params.required_keywords[key] || params.optional_keywords[key] or return
+      return if type.to_s.match?(/\b(untyped|bot|void)\b/)
+      [decl.method_name.to_s, type.to_s]
+    end
+
+    # Recheck a hypothetical edit in the service's memory, leaving the
+    # workspace untouched. Other files depend on signatures, which stay put.
+    # @rbs path: String
+    # @rbs text: String
+    def same_file_typing?(path, text) #: bool
+      key = Pathname(path)
+      original = File.read(File.join(@root, path), encoding: "UTF-8")
+      before = file(key)
+      begin
+        @service.update(changes: { key => [Steep::Services::ContentChange.string(text)] })
+        after = file(key)
+        return false unless after["status"] == "typed"
+        a = Calls.new({ "files" => [before] })
+        b = Calls.new({ "files" => [after] })
+        a.differences(b, []).empty?
+      ensure
+        @service.update(changes: { key => [Steep::Services::ContentChange.string(original)] })
+      end
+    end
+
     private
 
     # @rbs node: untyped

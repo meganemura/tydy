@@ -1,0 +1,4 @@
+class Invoice
+  def pay: (amount: Integer) -> Integer
+  def settle: (Integer, Integer?, String, untyped) -> Integer
+end

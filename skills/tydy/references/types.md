@@ -1,6 +1,6 @@
 # Improve type information and inspect cases
 
-These operations need Steep's live view of the project. Work from the configured `Steepfile`, omit `--calls` and plan without `--write`. JSON Lines below come from independent shop copies and include selected edits.
+These operations need Steep's live view of the project. Work from the configured `Steepfile`, omit `--calls` and plan without `--write`. JSON Lines below come from independent fixture copies and include selected edits.
 
 ## annotate
 
@@ -49,6 +49,27 @@ tydy inline-type Status::state --write
 {"edit":{"path":"sig/status.rbs","line":2,"kind":"definition","text":""}}
 {"result":{"type":"Status::state","edits":2,"blockers":0,"verdict":"written","proof":"checked","command":"tydy inline-type Status::state"}}
 ```
+
+## fits
+
+When choosing a value for an existing keyword, select the first character of the call, including its receiver. Use a single typed signature with an explicit keyword and a simple literal or local as its value. This query is for direct calls inside a method, outside blocks.
+
+In the `fits` fixture, `pay(amount: 0)` follows `return 0 unless tax`. The guard narrowed `tax` from `Integer?` to `Integer`.
+
+```sh
+tydy fits lib/invoice.rb:9:5 --keyword amount
+```
+
+```jsonl
+{"candidate":{"name":"fee","type":"::Integer","line":7}}
+{"excluded":{"name":"memo","type":"::String","line":6,"reason":"substitution changes a call or diagnostic"}}
+{"excluded":{"name":"other","type":"untyped","line":6,"reason":"no concrete type"}}
+{"candidate":{"name":"tax","type":"::Integer","line":6}}
+{"candidate":{"name":"total","type":"::Integer","line":6}}
+{"result":{"at":"lib/invoice.rb:9:5","keyword":"amount","method":"::Invoice#pay","expected":"::Integer","candidates":3}}
+```
+
+Steep checks substitutions in memory. Read the binding line in the selected file. The fee, tax and total all fit, but only the business rule says which to pay. Review the choice even when there is only one candidate. An empty list is a valid result. The command never writes.
 
 ## fill-case
 

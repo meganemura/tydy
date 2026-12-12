@@ -46,6 +46,10 @@ module Tydy
     # @rbs after_calls: Calls
     def put_back_report: (Hash[Symbol, untyped] result, Array[[ String, Integer, Integer ]] differences, Calls before_calls, Calls after_calls) -> void
 
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def fits: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
+
     # Listing the values a case leaves to else is safe. Adding a when
     # would call === again and can make the fallback unreachable to Steep.
     # @rbs args: Array[String]

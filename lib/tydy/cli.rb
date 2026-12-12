@@ -17,6 +17,7 @@ module Tydy
     USAGE = <<~TEXT #: String
       Usage:
         tydy refs METHOD [options]          every place that reaches METHOD, and every place that might
+        tydy fits FILE:LINE:COLUMN --keyword NAME   suggest locals for an existing keyword value
         tydy fill-case FILE:LINE           list symbols left out of the when clauses, using Steep
         tydy rename METHOD NEW [options]    plan the rename; with --write, write it and check it
         tydy extract FILE:FIRST-LAST NEW    move those lines into a new private method; runs Steep
@@ -59,6 +60,7 @@ module Tydy
         --calls FILE     read the type checker's calls JSON from FILE instead of running the checker
         --checker CMD    the command that prints the calls JSON; `steep` runs Steep in this process
                          (default: scarp when it is on the PATH, else steep)
+        --keyword NAME   the keyword argument to inspect with fits
         --strict         a literal that spells the name blocks too
         --members        rename a Data member, though to_h, members, and inspect show the new name
         --write          write the change, then check that every call reaches what it reached
@@ -77,8 +79,10 @@ module Tydy
       options = { root: ".", checker: default_checker, strict: false, write: false } #: Hash[Symbol, untyped]
       args = parser(options).parse(argv)
       command = args.shift
+      raise ArgumentError, "--keyword is for fits" if options[:keyword] && command != "fits"
       case command
       when "refs" then refs(args, options)
+      when "fits" then fits(args, options)
       when "fill-case" then fill_case(args, options)
       when "rename" then rename(args, options)
       when "extract" then extract(args, options)
@@ -136,6 +140,7 @@ module Tydy
         o.on("--root DIR") { options[:root] = _1 }
         o.on("--calls FILE") { options[:calls] = _1 }
         o.on("--checker CMD") { options[:checker] = Shellwords.split(_1) }
+        o.on("--keyword NAME") { options[:keyword] = _1 }
         o.on("--strict") { options[:strict] = true }
         o.on("--write") { options[:write] = true }
         o.on("--members") { options[:members] = true }
@@ -172,6 +177,18 @@ module Tydy
         differences.first(20).each { |k, a, b| line(difference: { key: k, before: a, after: b }) }
         line(result: result.merge(verdict: "not the same, put back", differences: differences.size))
       end
+    end
+
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def fits(args, options) #: Integer
+      raise ArgumentError, "fits takes FILE:LINE:COLUMN --keyword NAME" unless args.size == 1 && options[:keyword]
+      raise ArgumentError, "fits only suggests values, omit --write" if options[:write]
+      raise ArgumentError, "fits needs Steep's local types, omit --calls" if options[:calls]
+      plan = Fits.new(options[:root].to_s, args.fetch(0), keyword: options[:keyword].to_s)
+      plan.records.each { line(_1) }
+      line(result: plan.result)
+      plan.result[:verdict] ? 1 : 0
     end
 
     # Listing the values a case leaves to else is safe. Adding a when

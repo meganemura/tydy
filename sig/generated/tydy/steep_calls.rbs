@@ -51,6 +51,19 @@ module Tydy
     # @rbs last: Integer
     def returns_of: (String path, Integer first, Integer last) -> String?
 
+    # Only the resolved signature on this send knows the keyword's type
+    # after substituting the receiver's type arguments.
+    # @rbs path: String
+    # @rbs loc: Prism::Location
+    # @rbs key: Symbol
+    def keyword_at: (String path, Prism::Location loc, Symbol key) -> [ String, String ]?
+
+    # Recheck a hypothetical edit in the service's memory, leaving the
+    # workspace untouched. Other files depend on signatures, which stay put.
+    # @rbs path: String
+    # @rbs text: String
+    def same_file_typing?: (String path, String text) -> bool
+
     private
 
     # @rbs node: untyped

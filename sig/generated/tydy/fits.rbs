@@ -1,0 +1,44 @@
+# Generated from lib/tydy/fits.rb with RBS::Inline
+
+module Tydy
+  # Suggest locals for one existing keyword argument. A type cannot choose
+  # between two amounts, so even a single fit is only a suggestion.
+  class Fits
+    @path: String
+
+    @line: Integer
+
+    @column: Integer
+
+    @keyword: Symbol
+
+    @source: Source
+
+    @steep: SteepCalls
+
+    attr_reader result: Hash[Symbol, untyped]
+
+    attr_reader records: Array[Hash[Symbol, untyped]]
+
+    # @rbs root: String
+    # @rbs at: String
+    # @rbs keyword: String
+    def initialize: (String root, String at, keyword: String) -> void
+
+    private
+
+    # @rbs reason: String
+    # @rbs fix: String
+    def refuse: (String reason, String fix) -> void
+
+    def inspect_call: () -> void
+
+    # @rbs call: Prism::CallNode
+    def argument: (Prism::CallNode call) -> Prism::Node?
+
+    # A local introduced in just one arm may be nil in the other arm.
+    # @rbs definition: Prism::DefNode
+    # @rbs before: Integer
+    def bindings: (Prism::DefNode definition, Integer before) -> Hash[Symbol, Integer]
+  end
+end

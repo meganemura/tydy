@@ -48,6 +48,7 @@ When something might reach the method and the types do not say, tydy refuses and
 | `tydy data-keywords FILE:LINE` | Adds member names to one positional call of a plain Data constructor. Requires both forms of `.new` and the `.members` tuple in RBS. |
 | `tydy extract-type FILE:LINE:COLUMN NAME` | Names one type in a handwritten RBS method signature. Select its first character, counting from 1. It lists other occurrences in the same class or module as suggestions and leaves them unchanged. |
 | `tydy inline-type TYPE` | Expands a project-local RBS alias at its uses and removes its declaration. Requires Steep. Keep public, generic and recursive aliases. |
+| `tydy fits FILE:LINE:COLUMN --keyword NAME` | Shows locals that fit an existing keyword value. Select the start of a call (line and column from 1). Steep checks each substitution in memory. No files change. |
 | `tydy fill-case FILE:LINE` | Lists the symbols in the subject’s type that no `when` names. It uses Steep and leaves the file unchanged, including any fallback branch. |
 | `tydy rename METHOD NEW` | Plans the rename. Exit 0 when it can be written, 1 when it is refused. |
 | `tydy rename METHOD NEW --write` | Writes it and checks it. Exit 3 when the program changed, and the files are put back. |
