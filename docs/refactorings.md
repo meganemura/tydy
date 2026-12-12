@@ -20,6 +20,8 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 | Make a method private when every call is on self | IntelliJ (change visibility), rust-analyzer (fix visibility) | `private` | checked |
 | Remove an unused parameter | IntelliJ (safe delete parameter), rust-analyzer, Rope (change signature) | `drop` | checked |
 | Turn positional parameters into keywords | TS (convert parameters to destructured object), Rope (change signature) | `keyword` | checked |
+| Rename a parameter, and a keyword's label at calls | all | `param` | checked |
+| Write the inferred return type | TS (infer function return type), rust-analyzer | `annotate` | checked |
 
 ## Planned, in order
 
@@ -27,8 +29,6 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 | --- | --- | --- |
 | Add a parameter with a default | IntelliJ, Rope | a new optional or keyword parameter; calls stay |
 | Reorder parameters | IntelliJ, ReSharper, Rope | positional parameters only; every call's arguments are plain |
-| Rename a parameter | all | a keyword parameter renames its labels at calls too |
-| Write the inferred return type | TS (infer function return type), rust-analyzer | replace `untyped` in the signature with what Steep infers |
 | Pull up and push down a method | IntelliJ, ReSharper | through the RBS hierarchy |
 | Inline and extract a local variable | all | Prism only; the checker confirms the types stay |
 | Rename a constant or a class | all | needs the constant references in the calls JSON |

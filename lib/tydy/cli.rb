@@ -25,6 +25,8 @@ module Tydy
         tydy private METHOD [options]       make a method private when every call is on self
         tydy drop METHOD PARAM [options]    remove a parameter the body never reads, from every call too
         tydy keyword METHOD PARAM [options] turn the last positional parameter into a keyword
+        tydy param METHOD OLD NEW [options] rename a parameter; a keyword is renamed at every call too
+        tydy annotate METHOD [options]      write the return type Steep infers where the signature says untyped
 
       METHOD is Owner#name or Owner.name, as RBS names it (Room#score, Room.find).
 
@@ -57,10 +59,12 @@ module Tydy
       when "extract" then extract(args, options)
       when "inline" then inline(args, options)
       when "move" then move(args, options)
-      when "delete" then change(args, options, "delete", 0) { |r, s, h| Delete.new(r, s, h) }
-      when "private" then change(args, options, "private", 0) { |r, s, h| Privatize.new(r, s, h) }
-      when "drop" then change(args, options, "drop", 1) { |r, s, h, p| Drop.new(r, s, h, param: p.to_s) }
-      when "keyword" then change(args, options, "keyword", 1) { |r, s, h, p| Keyword.new(r, s, h, param: p.to_s) }
+      when "delete" then change(args, options, "delete", []) { |r, s, h, _| Delete.new(r, s, h) }
+      when "private" then change(args, options, "private", []) { |r, s, h, _| Privatize.new(r, s, h) }
+      when "drop" then change(args, options, "drop", %w[PARAM]) { |r, s, h, a| Drop.new(r, s, h, param: a.fetch(0)) }
+      when "keyword" then change(args, options, "keyword", %w[PARAM]) { |r, s, h, a| Keyword.new(r, s, h, param: a.fetch(0)) }
+      when "param" then change(args, options, "param", %w[OLD NEW]) { |r, s, h, a| Param.new(r, s, h, from: a.fetch(0), to: a.fetch(1)) }
+      when "annotate" then annotate(args, options)
       else
         @err.puts USAGE
         2
@@ -200,18 +204,19 @@ end
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]
     # @rbs command: String
-    # @rbs extra: Integer
-    # @rbs &block: (Rename, Source, Hierarchy, String?) -> Plan
-    def change(args, options, command, extra, &block) #: Integer
-      raise ArgumentError, "#{command} takes METHOD#{' PARAM' if extra == 1}" unless args.size == 1 + extra
+    # @rbs extra: Array[String]
+    # @rbs calls: Calls?
+    # @rbs &block: (Rename, Source, Hierarchy, Array[String]) -> Plan
+    def change(args, options, command, extra, calls = nil, &block) #: Integer
+      raise ArgumentError, "#{command} takes #{['METHOD', *extra].join(' ')}" unless args.size == 1 + extra.size
       target = Target.parse(args.fetch(0))
-      before_calls = load_calls(options)
+      before_calls = calls || load_calls(options)
       root = options[:root].to_s
       source = Source.new(root, before_calls.ruby_paths)
       hierarchy = Hierarchy.load(before_calls, root)
       rename = Rename.new(target, placeholder(target, command), calls: before_calls, hierarchy: hierarchy,
                           source: source, strict: options[:strict] == true)
-      plan = block.call(rename, source, hierarchy, args[1])
+      plan = block.call(rename, source, hierarchy, args.drop(1))
       plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
       plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
       plan.assumptions.each { line(assumption: { path: _1.path, line: _1.line, reason: _1.reason }) }
@@ -226,7 +231,7 @@ end
       end
       raise ArgumentError, "--write runs the checker again after the write, so it does not take --calls" if options[:calls]
       before = plan.write
-      after_calls = Calls.check(root, command: options[:checker])
+      after_calls = calls ? SteepCalls.new(root).calls : Calls.check(root, command: options[:checker])
       differences = unchanged(before_calls, after_calls, target)
       if differences.empty?
         line(result: result.merge(verdict: "written", proof: "checked", command: ["tydy", command, *args].join(" ")))
@@ -237,6 +242,16 @@ end
         line(result: result.merge(verdict: "not the same, put back", differences: differences.size))
         3
       end
+    end
+
+    # The return type comes from Steep's typing of the body, which only
+    # Steep gives today, so annotate runs Steep whatever --checker says.
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def annotate(args, options) #: Integer
+      raise ArgumentError, "annotate takes METHOD" unless args.size == 1
+      steep = SteepCalls.new(options[:root].to_s)
+      change(args, options, "annotate", [], steep.calls) { |r, s, h, _| Annotate.new(r, s, h, types: steep) }
     end
 
     # No call of the method is lost or added, no call lost its type, and

@@ -72,5 +72,8 @@ class Tally
   def report: () -> String
   def lines_of: (Cart cart, bool verbose) -> Integer
   def weigh: (Integer amount, String unit) -> String
+  def shipping: () -> String
+  def label_for: (Integer count, by: String) -> String
+  def heavy?: (Integer amount) -> untyped
   def spare: () -> Integer
 end

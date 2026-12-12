@@ -1,0 +1,23 @@
+# Generated from lib/tydy/annotate.rb with RBS::Inline
+
+module Tydy
+  # The return type a signature leaves `untyped`, written as the type Steep
+  # infers from the body. After the write Steep checks the body against it,
+  # and every caller sees it, so a type that is too narrow for the body or
+  # for a caller brings a diagnostic and the write is put back.
+  class Annotate < Plan
+    @types: SteepCalls
+
+    attr_reader type: String
+
+    # @rbs rename: Rename
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs types: SteepCalls
+    def initialize: (Rename rename, Source source, Hierarchy hierarchy, types: SteepCalls) -> void
+
+    private
+
+    def plan: () -> void
+  end
+end

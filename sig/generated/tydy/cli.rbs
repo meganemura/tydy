@@ -55,9 +55,16 @@ module Tydy
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]
     # @rbs command: String
-    # @rbs extra: Integer
-    # @rbs &block: (Rename, Source, Hierarchy, String?) -> Plan
-    def change: (Array[String] args, Hash[Symbol, untyped] options, String command, Integer extra) { (Rename, Source, Hierarchy, String?) -> Plan } -> Integer
+    # @rbs extra: Array[String]
+    # @rbs calls: Calls?
+    # @rbs &block: (Rename, Source, Hierarchy, Array[String]) -> Plan
+    def change: (Array[String] args, Hash[Symbol, untyped] options, String command, Array[String] extra, ?Calls? calls) { (Rename, Source, Hierarchy, Array[String]) -> Plan } -> Integer
+
+    # The return type comes from Steep's typing of the body, which only
+    # Steep gives today, so annotate runs Steep whatever --checker says.
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def annotate: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
 
     # No call of the method is lost or added, no call lost its type, and
     # every diagnostic stays.

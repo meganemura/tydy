@@ -32,4 +32,16 @@ module Steep
       def self.type_check: (source: untyped, subtyping: untyped, constant_resolver: untyped, cursor: Integer?) -> untyped
     end
   end
+
+  module AST
+    module Builtin
+      def self.nil_type: () -> untyped
+    end
+
+    module Types
+      class Union
+        def self.build: (types: Array[untyped]) -> untyped
+      end
+    end
+  end
 end

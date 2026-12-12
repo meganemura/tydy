@@ -20,6 +20,8 @@ Your job is to choose the step, read what blocks it, fix the types, and run it a
 | A public method only its own object calls | `tydy private METHOD` |
 | A parameter the body never reads | `tydy drop METHOD PARAM` |
 | A positional argument a reader cannot tell apart (`record!(score, person)`) | `tydy keyword METHOD PARAM` |
+| A parameter name that says how, not what (`h`, `opts`) | `tydy param METHOD OLD NEW` |
+| A signature that returns `untyped` where the code knows the type | `tydy annotate METHOD` |
 
 A method in the wrong class is the common case. When its body reads another object's facts and nothing of its own, move it to that object. When it reads both, extract the part that reads the other object first, then move that.
 
@@ -81,4 +83,4 @@ It does not block. Read each one; if it can reach the method, stop and do the st
 
 ## What tydy does not do
 
-Renaming a parameter or a keyword, reordering parameters, moving a method into a `Data.define` or `Struct.new` block, and extracting lines with a `return` in the middle of a method are not supported. Do them by hand, and treat them as a behavior change.
+Reordering parameters, moving a method into a `Data.define` or `Struct.new` block, and extracting lines with a `return` in the middle of a method are not supported. Do them by hand, and treat them as a behavior change.

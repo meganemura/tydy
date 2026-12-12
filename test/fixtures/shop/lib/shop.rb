@@ -146,6 +146,18 @@ class Tally
     "#{amount} #{unit}"
   end
 
+  def shipping
+    "#{label_for(2, by: "box")} #{heavy?(3)}"
+  end
+
+  def label_for(count, by:)
+    "#{count} by #{by}"
+  end
+
+  def heavy?(amount)
+    amount > 10
+  end
+
   # Nothing calls this.
   def spare
     0

@@ -1,6 +1,6 @@
 # tydy
 
-tydy (type + tidy) refactors Ruby the way its RBS types prove: it renames, extracts, inlines, moves, and deletes methods, makes them private, and changes their parameters, or refuses with the reason.
+tydy (type + tidy) refactors Ruby the way its RBS types prove: it renames, extracts, inlines, moves, and deletes methods, makes them private, changes and renames their parameters, and writes the return types Steep infers, or refuses with the reason.
 [docs/refactorings.md](docs/refactorings.md) lists what the type-aware tools of other languages do and where tydy stands on each.
 
 In TypeScript, a rename goes through the type checker, which knows what every call reaches.
@@ -51,6 +51,8 @@ When something might reach the method and the types do not say, tydy refuses and
 | `tydy private METHOD` | Plans to make a method private when every call has no receiver or `self`. |
 | `tydy drop METHOD PARAM` | Plans to remove a parameter the body never reads, from the def, every call, and the signature. |
 | `tydy keyword METHOD PARAM` | Plans to turn the last positional parameter into a keyword of the same name: `record(s, p)` becomes `record(s, person: p)`. |
+| `tydy param METHOD OLD NEW` | Plans to rename a parameter in the def, the body, the comments, and the signature; a keyword's label changes at every call too. |
+| `tydy annotate METHOD` | Plans to write the return type Steep infers where the signature returns `untyped`. |
 | `tydy move METHOD PARAM` | Plans to move the method to the class of PARAM, which becomes `self`: `r.m(x, a)` becomes `x.m(a)`. `--as NAME` names it there. `--write` writes it. |
 
 METHOD is `Owner#name` or `Owner.name`, as RBS names it.
@@ -80,6 +82,7 @@ A private method is called without a receiver or with `self.`, so a call on anot
 
 - Extract: `return` in lines that do not run to the end of the method, `yield`, `super`, `break` or `next` that leave the lines, `binding` and `__method__`, a string over several lines, a method with no RBS, and lines that give the value of the code around them while they also set a variable read later.
 - Delete: a call that reaches the method. Private: a call with another receiver. Drop: a body that reads the parameter, and an argument that is not a variable or a literal. Keyword: a parameter that is not the last positional one, and a call that passes a hash without braces there. Each of them also: an override, and every place that blocks a rename.
+- Param: a new name that is already a local, a parameter, or a call in the method, a body that calls `binding` or `local_variables`. For a keyword: a bare `super`, a call that passes a double splat, an override, and every place that blocks a rename. Annotate: an inferred type that holds `untyped`, and a signature that returns no `untyped`.
 - Move: an override, a body that reads the class it leaves (an instance variable, `self`, or a call without a receiver other than a `Kernel` one), a parameter whose signature is not one class of the project, a destination with no class body or no signature file, a receiver or an earlier argument that is not a variable or a literal, and every place that blocks a rename.
 - Inline: an override, a body of more than one expression, a body that sets a local variable, an argument that is not a variable or a literal, a body that reads `self` called on another receiver, and every place that blocks a rename.
 

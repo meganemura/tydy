@@ -87,10 +87,55 @@ def type_at(path, first, last) #: untyped
   typing.type_of(node: node)
 end
 
+# The type Steep gives what a method returns, read from its body: the last
+# expression's type with every `return`'s value, outside nested defs and
+# lambdas, as RBS text; nil when Steep did not type the def.
+# @rbs path: String
+# @rbs first: Integer
+# @rbs last: Integer
+def returns_of(path, first, last) #: String?
+  file = @service.source_files[Pathname(path)] or return nil
+  typing = file.typing or return nil
+  node = find_def(file.node, first, last) or return nil
+  body = node.type == :def ? node.children[2] : node.children[3]
+  return "nil" unless body
+  types = [typing.type_of(node: body)]
+  stack = [body]
+  while (n = stack.pop)
+    next unless n.respond_to?(:children) && n.respond_to?(:type)
+    next if %i[def defs].include?(n.type)
+    next if n.type == :block && n.children[0].respond_to?(:type) && n.children[0].type == :lambda
+    if n.type == :return
+      value = n.children
+      types << (value.empty? ? Steep::AST::Builtin.nil_type : typing.type_of(node: value.size == 1 ? value[0] : n))
+    end
+    n.children.each { stack << _1 }
+  end
+  Steep::AST::Types::Union.build(types: types).to_s
+rescue StandardError
+  nil
+end
+
 private
 
 # @rbs node: untyped
 # @rbs first: Integer
+# @rbs last: Integer
+def find_def(node, first, last) #: untyped
+  return nil unless node.respond_to?(:children) && node.respond_to?(:location)
+  range = node.location.expression
+  return nil if range && (range.begin_pos > first || range.end_pos < last)
+  return node if range && range.begin_pos == first && range.end_pos == last && %i[def defs].include?(node.type)
+  node.children.each do |child|
+    hit = find_def(child, first, last)
+    return hit if hit
+  end
+  nil
+end
+
+# @rbs node: untyped
+# @rbs first: Integer
+
 # @rbs last: Integer
 # @rbs typing: untyped
 def find(node, first, last, typing) #: untyped

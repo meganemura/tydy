@@ -14,7 +14,7 @@ class ShapeTest < Minitest::Test
     assert_equal "written", kind(lines, "result").first["verdict"]
     refute_includes file("lib/shop.rb"), "spare"
     refute_includes file("lib/shop.rb"), "Nothing calls this."
-    assert_includes file("lib/shop.rb"), "    \"\#{amount} \#{unit}\"\n  end\nend\n"
+    assert_includes file("lib/shop.rb"), "    amount > 10\n  end\nend\n"
     refute_includes file("sig/shop.rbs"), "spare"
   end
 
@@ -70,5 +70,42 @@ class ShapeTest < Minitest::Test
 
     assert_equal 1, status
     assert_equal ["amount is not the last positional parameter"], kind(lines, "blocker").map { _1["reason"] }
+  end
+  def test_renames_a_positional_parameter_in_the_def_the_body_and_the_signature
+    status, lines, = tydy("param", "Tally#weigh", "amount", "quantity", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file("lib/shop.rb"), "def weigh(quantity, unit)\n    \"\#{quantity} \#{unit}\""
+    assert_includes file("sig/shop.rbs"), "  def weigh: (::Integer quantity, ::String unit) -> ::String"
+  end
+
+  def test_renames_a_keyword_parameter_at_every_call_too
+    status, lines, = tydy("param", "Tally#label_for", "by", "carrier", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file("lib/shop.rb"), "def label_for(count, carrier:)\n    \"\#{count} by \#{carrier}\""
+    assert_includes file("lib/shop.rb"), "label_for(2, carrier: \"box\")"
+    assert_includes file("sig/shop.rbs"), "  def label_for: (::Integer count, carrier: ::String) -> ::String"
+  end
+
+  def test_refuses_a_parameter_name_the_body_already_uses
+    status, lines, = tydy("param", "Tally#weigh", "amount", "unit")
+
+    assert_equal 1, status
+    assert_equal ["unit is already a local, a parameter, or a call in ::Tally#weigh"], kind(lines, "blocker").map { _1["reason"] }
+  end
+
+  def test_writes_the_return_type_steep_infers_where_the_signature_says_untyped
+    status, lines, = tydy("annotate", "Tally#heavy?", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file("sig/shop.rbs"), "  def heavy?: (::Integer amount) -> bool"
+  end
+
+  def test_refuses_to_annotate_a_body_that_steep_types_as_untyped
+    status, lines, = tydy("annotate", "Report#loose")
+
+    assert_equal 1, status
+    assert_equal ["Steep infers untyped, which holds untyped"], kind(lines, "blocker").map { _1["reason"] }
   end
 end

@@ -37,13 +37,24 @@ module Tydy
     # @rbs last: Integer
     def type_at: (String path, Integer first, Integer last) -> untyped
 
+    # The type Steep gives what a method returns, read from its body: the last
+    # expression's type with every `return`'s value, outside nested defs and
+    # lambdas, as RBS text; nil when Steep did not type the def.
+    # @rbs path: String
+    # @rbs first: Integer
+    # @rbs last: Integer
+    def returns_of: (String path, Integer first, Integer last) -> String?
+
     private
 
     # @rbs node: untyped
     # @rbs first: Integer
     # @rbs last: Integer
+    def find_def: (untyped node, Integer first, Integer last) -> untyped
+
+    # @rbs last: Integer
     # @rbs typing: untyped
-    def find: (untyped node, Integer first, Integer last, untyped typing) -> untyped
+    def find: (untyped node, untyped first, Integer last, untyped typing) -> untyped
 
     # @rbs path: Pathname
     def file: (Pathname path) -> Hash[String, untyped]

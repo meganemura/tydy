@@ -1,0 +1,57 @@
+# Generated from lib/tydy/param.rb with RBS::Inline
+
+module Tydy
+  # A parameter renamed in the def, its body, its rbs-inline comments, and
+  # the signature. A keyword parameter is renamed at every call too, so a
+  # call that passes keywords through a double splat refuses it.
+  class Param < Plan
+    @from: String
+
+    @to: String
+
+    @keyword: bool
+
+    # @rbs rename: Rename
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs from: String
+    # @rbs to: String
+    def initialize: (Rename rename, Source source, Hierarchy hierarchy, from: String, to: String) -> void
+
+    private
+
+    def plan: () -> void
+
+    # @rbs return: Prism::Node?
+    def parameter: () -> Prism::Node?
+
+    # Each kind of parameter by name, so the type checker sees every class.
+    # @rbs node: Prism::Node
+    # @rbs return: Symbol?
+    def param_name: (Prism::Node node) -> Symbol?
+
+    # A splat, a double splat, and a block parameter start with their sigil.
+    # @rbs node: Prism::Node
+    # @rbs return: Integer?
+    def name_offset: (Prism::Node node) -> Integer?
+
+    # @rbs node: Prism::Node
+    # @rbs return: [Symbol, Integer]?
+    def local: (Prism::Node node) -> [ Symbol, Integer ]?
+
+    # The new name must not be a local or a parameter already, nor a method
+    # the body calls without a receiver, which the local would hide.
+    def free?: () -> bool
+
+    def body_reads: () -> void
+
+    # `# @rbs from:` above the def, and the keyword in an rbs-inline type.
+    def comments: () -> void
+
+    # @rbs fn: RBS::Types::Function
+    def renamed: (RBS::Types::Function fn) -> RBS::Types::Function
+
+    # @rbs found: Rename::Edit
+    def relabel: (Rename::Edit found) -> void
+  end
+end

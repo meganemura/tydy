@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `tydy param METHOD OLD NEW` renames a parameter in the def, the body, the `# @rbs` comments, and the signature, and a keyword's label at every call. It is checked like a move.
+- `tydy annotate METHOD` writes the return type Steep infers where the signature returns `untyped`, in the RBS and in an rbs-inline `#:` comment. It is checked like a move.
 - `tydy delete`, `tydy private`, `tydy drop`, and `tydy keyword`: remove a method nothing calls, make a method private when every call is on self, remove a parameter the body never reads, and turn the last positional parameter into a keyword. Each is checked like a move.
 - `docs/refactorings.md` lists the refactorings of type-aware tools in other languages and where tydy stands on each.
 - `skills/tydy/SKILL.md`, a skill for a coding agent that refactors with tydy.
