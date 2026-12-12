@@ -71,7 +71,7 @@ bundle exec tydy rename 'Item#total' price_total
 | `tydy constant OLD NEW` | 値を持つ定数の名前を、代入とその定数を指すすべての参照と RBS の宣言で変える計画を出します。参照は、Ruby が探すのと同じように、書かれた入れ子とプロジェクトの RBS でたどります。 |
 | `tydy class OLD NEW [--move-file]` | クラスかモジュールの名前を変える計画を出します。そのクラスを指す Ruby の参照、プロジェクトの RBS の型の名前、rbs-inline のコメントの型の名前を、それぞれの入れ子でたどって変えます。クラスの名前のファイルがあると断ります。オートローダーはファイルの名前でクラスを探すからです。`--move-file` を付けると、そのファイルを、シグネチャのファイル、その隣で入れ子のクラスを持つフォルダ(`lib/round/spread.rb`)、それらを指す `require` ごと動かします。`::Round::Spread` のような入れ子の名前も、すべてのシグネチャのファイルで変えます。 |
 | `tydy inline-constant CONSTANT` | 定数が持つリテラルを、その定数を指すすべての参照に置き、代入と RBS の宣言を消す計画を出します。文字列は、読むファイルがどれも文字列リテラルを凍らせるときだけです(どの参照も同じオブジェクトのままにするため)。 |
-| `tydy extract-constant FILE:LINE TEXT NAME` | その行で TEXT と書かれたリテラルを、それが書かれたクラスの定数にする計画を出します。`NAME = TEXT` をクラス本体の先頭に、`NAME: Type` をクラスの RBS に追加し、リテラルを `NAME` に置き換えます。文字列は、文字列リテラルを凍結するファイルからだけ抽出します。 |
+| `tydy extract-constant FILE:LINE TEXT NAME` | 指定行の TEXT に一致するリテラルを、そのクラスの定数として抽出する変更案を示します。`NAME = TEXT` をクラス本体の先頭に、`NAME: Type` をクラスの RBS に追加し、リテラルを `NAME` に置き換えます。文字列は、文字列リテラルを凍結するファイルからだけ抽出します。 |
 | `tydy inline-local FILE:LINE` | その行で設定するローカル変数の値を、読むところに置き、代入を消す計画を出します。 |
 | `tydy extract-local FILE:LINE TEXT NAME` | その行で TEXT と書かれた式に名前を付ける計画を出します。文の前に `NAME = TEXT` を置き、式を `NAME` にします。 |
 | `tydy pull-up METHOD` | public なメソッドを、コメントとシグネチャごと親クラスへ移す計画を出します。呼び出しはそのままです。 |
@@ -97,14 +97,17 @@ METHOD は RBS の書き方で `Owner#name` か `Owner.name` です。
 - インターフェース越しの呼び出し。
 - `send(:name)`、`respond_to?(:name)`、`&:name`、`alias`、`method_missing`。
 - テンプレートや、Steepfile が検査しない Ruby ファイルに出てくる名前。1 行目で Ruby を動かす拡張子のないスクリプトも含みます。
-- その名前を探す bundle の gem(`respond_to?(:name)`、`send(:name)`、`try(:name)`)。gem がフックとしてプロジェクトのオブジェクトに対して呼ぶかもしれないためです。tydy はプロセスが読み込んだ gem のソースを読むので、`bundle exec` で実行してください。private なメソッドでは、private なメソッドに届く書き方だけを数えます。
+- 依存先の gem が `respond_to?(:name)`、`send(:name)`、`try(:name)` などでその名前を参照している場合。
+  gem がプロジェクトのオブジェクトに対し、そのメソッドをフックとして呼び出す可能性があります。
+  tydy はプロセスに読み込まれた gem のソースを調べるため、`bundle exec` で実行してください。
+  private メソッドの場合は、実際に private メソッドを呼び出せる形式だけを対象にします。
 - 引数なしの `module_function` の後の def で、RBS がモジュールのメソッドとインスタンスメソッドを別々に宣言しているもの。`def self?.name` と書けば 1 つのメソッドになります。
 - ライブラリが宣言している仲間のメソッドや、クラスがすでに持っている新しい名前。
 
-クラスの本体か、そこにあるブロックの中で、受け手なしの呼び出しに渡す記号(`before_action :require_host`、`rescue_from E, with: :handle`、`included do` の中の `after_update :touch_room`)は、メソッドと一緒に名前を変えます。
-フレームワークがその記号をクラスのインスタンスに送るからです。
-名前の変更はこれを前提として出します。
-ほかの手はこれがあると断ります。
+クラス本体やその中のブロックで、レシーバーを省略した呼び出しに渡すシンボル（`before_action :require_host`、`rescue_from E, with: :handle`、`included do` の中の `after_update :touch_room`）は、メソッドと一緒に名前を変更します。
+フレームワークがそのシンボルを使ってクラスのインスタンスのメソッドを呼び出すためです。
+名前変更の際には、この解釈を前提条件として明示します。
+他のリファクタリングでは、こうしたシンボルを検出すると処理を中止します。
 
 `Kernel` のメソッドを隠すメソッド(private な `open` など)は、それだけで名前を変えます。
 Kernel のメソッドは受け手なしで呼ばれ、クラスの中のその呼び出しは、型検査器がクラス自身のメソッドに届くと読みます。
