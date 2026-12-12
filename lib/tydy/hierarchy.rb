@@ -130,6 +130,20 @@ module Tydy
       files.select { @own_files.include?(_1) }.uniq
     end
 
+    # Whether an instance of `name` is an instance of `ancestor`.
+    # @rbs name: String
+    # @rbs ancestor: String
+    def under?(name, ancestor) #: bool
+      ancestors(name, :instance).include?(ancestor)
+    end
+
+    # Whether the class's own declaration, not an ancestor's, has the method.
+    # @rbs owner: String
+    # @rbs target: Target
+    def declares_itself?(owner, target) #: bool
+      declares?(owner, target)
+    end
+
     private
 
     HIDDEN_BY = ["::Kernel"].freeze #: Array[String]

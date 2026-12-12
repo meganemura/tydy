@@ -93,6 +93,8 @@ class Parcel
   @grams: Integer
   def initialize: (Integer grams) -> void
   def weight: () -> Integer
+  def seal: () -> String
+  def postmark: () -> String
 end
 
 class Envelope < Parcel
@@ -100,4 +102,9 @@ class Envelope < Parcel
   def weight: () -> Integer
   def postage: () -> String
   def stamp: () -> String
+end
+
+class PostOffice
+  def send_off: (Envelope envelope) -> String
+  def tag: (Parcel parcel) -> String
 end

@@ -1,0 +1,38 @@
+# Generated from lib/tydy/push_down.rb with RBS::Inline
+
+module Tydy
+  # A public method moved from its class to one direct subclass, with its
+  # comments and its signature, when the type checker typed every call's
+  # receiver as that subclass or below it. The instances of the class and
+  # of its other subclasses lose the method, so a call on any of them
+  # refuses it, and so does every place a rename refuses. A super in the
+  # body starts where it started, since the class no longer has the method.
+  class PushDown < PullUp
+    @calls: Calls
+
+    @subclass: String
+
+    # @rbs rename: Rename
+    # @rbs calls: Calls
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs subclass: String
+    def initialize: (Rename rename, Calls calls, Source source, Hierarchy hierarchy, subclass: String) -> void
+
+    private
+
+    def staying: () -> String
+
+    def super_moves?: () -> bool
+
+    def plan: () -> void
+
+    # The subclass, from the RBS: a class of the project whose superclass is
+    # the method's class, and that does not declare the method itself.
+    def find_subclass: () -> bool?
+
+    # Every call that reaches the method has a receiver the type checker
+    # typed as the subclass or a class below it.
+    def receivers_below?: () -> bool
+  end
+end

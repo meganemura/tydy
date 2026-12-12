@@ -32,6 +32,7 @@ module Tydy
         tydy inline-local FILE:LINE [options] put a local's value where it is read, and remove the assignment
         tydy extract-local FILE:LINE TEXT NAME [options] name an expression on that line, before its statement
         tydy pull-up METHOD [options] move a public method to the superclass, with its signature
+        tydy push-down METHOD SUBCLASS [options] move a public method to the one subclass every call's receiver is typed as
         tydy annotate METHOD [options]      write the return type Steep infers where the signature says untyped
 
       METHOD is Owner#name or Owner.name, as RBS names it (Room#score, Room.find).
@@ -77,6 +78,7 @@ module Tydy
       when "inline-local" then inline_local(args, options)
       when "extract-local" then extract_local(args, options)
       when "pull-up" then pull_up(args, options)
+      when "push-down" then pull_up(args, options, down: true)
       else
         @err.puts USAGE
         2
@@ -305,20 +307,22 @@ end
       written(plan, result, before_calls, options, ["tydy", "extract-local", *args].map { quoted(_1) }.join(" "))
     end
 
-    # A pull-up is checked like a move: every call reaches what it reached,
-    # with the method's calls now reaching it in the superclass.
+    # A pull-up and a push-down are checked like a move: every call reaches
+    # what it reached, with the method's calls now reaching it in its new class.
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]
-    def pull_up(args, options) #: Integer
-      raise ArgumentError, "pull-up takes METHOD" unless args.size == 1
+    # @rbs down: bool
+    def pull_up(args, options, down: false) #: Integer
+      command = down ? "push-down" : "pull-up"
+      raise ArgumentError, down ? "push-down takes METHOD and SUBCLASS" : "pull-up takes METHOD" unless args.size == (down ? 2 : 1)
       target = Target.parse(args.fetch(0))
       before_calls = load_calls(options)
       root = options[:root].to_s
       source = Source.new(root, before_calls.ruby_paths)
       hierarchy = Hierarchy.load(before_calls, root)
-      rename = Rename.new(target, placeholder(target, "pull_up"), calls: before_calls, hierarchy: hierarchy,
+      rename = Rename.new(target, placeholder(target, command.tr("-", "_")), calls: before_calls, hierarchy: hierarchy,
                           source: source, strict: options[:strict] == true)
-      plan = PullUp.new(rename, before_calls, source, hierarchy)
+      plan = down ? PushDown.new(rename, before_calls, source, hierarchy, subclass: args.fetch(1)) : PullUp.new(rename, before_calls, source, hierarchy)
       plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
       plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
       plan.assumptions.each { line(assumption: { path: _1.path, line: _1.line, reason: _1.reason }) }
@@ -335,7 +339,7 @@ end
       before = plan.write
       moved = Moved.new(before_calls, Calls.check(root, command: options[:checker]), target.to_s, plan.moved, same: plan.equivalents)
       if moved.same?
-        line(result: result.merge(verdict: "written", proof: "checked", command: "tydy pull-up #{target}"))
+        line(result: result.merge(verdict: "written", proof: "checked", command: ["tydy", command, *args].join(" ")))
         0
       else
         before.each { |file, text| File.binwrite(File.join(root, file), text) }

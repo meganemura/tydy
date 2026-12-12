@@ -82,11 +82,12 @@ module Tydy
     # @rbs options: Hash[Symbol, untyped]
     def extract_local: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
 
-    # A pull-up is checked like a move: every call reaches what it reached,
-    # with the method's calls now reaching it in the superclass.
+    # A pull-up and a push-down are checked like a move: every call reaches
+    # what it reached, with the method's calls now reaching it in its new class.
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]
-    def pull_up: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
+    # @rbs down: bool
+    def pull_up: (Array[String] args, Hash[Symbol, untyped] options, ?down: bool) -> Integer
 
     # @rbs plan: InlineLocal | Constant
     # @rbs result: Hash[Symbol, untyped]

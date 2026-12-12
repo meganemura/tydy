@@ -191,6 +191,14 @@ class Parcel
   def weight
     @grams
   end
+
+  def seal
+    "sealed at #{weight} g"
+  end
+
+  def postmark
+    "parcel"
+  end
 end
 
 class Envelope < Parcel
@@ -207,5 +215,15 @@ class Envelope < Parcel
 
   def stamp
     STAMP
+  end
+end
+
+class PostOffice
+  def send_off(envelope)
+    envelope.seal
+  end
+
+  def tag(parcel)
+    parcel.postmark
   end
 end

@@ -69,6 +69,16 @@ module Tydy
     # @rbs owner: String
     def own_files_of: (String owner) -> Array[String]
 
+    # Whether an instance of `name` is an instance of `ancestor`.
+    # @rbs name: String
+    # @rbs ancestor: String
+    def under?: (String name, String ancestor) -> bool
+
+    # Whether the class's own declaration, not an ancestor's, has the method.
+    # @rbs owner: String
+    # @rbs target: Target
+    def declares_itself?: (String owner, Target target) -> bool
+
     private
 
     HIDDEN_BY: Array[String]

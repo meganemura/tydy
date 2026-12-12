@@ -207,7 +207,7 @@ class ShapeTest < Minitest::Test
     status, lines, = tydy("pull-up", "Envelope#postage", "--write")
 
     assert_equal 0, status, lines.inspect
-    assert_includes file("lib/shop.rb"), "    @grams\n  end\n\n  # Says what the envelope weighs.\n  def postage\n    \"\#{weight} g\"\n  end\nend\n"
+    assert_includes file("lib/shop.rb"), "    \"parcel\"\n  end\n\n  # Says what the envelope weighs.\n  def postage\n    \"\#{weight} g\"\n  end\nend\n"
     assert_includes file("lib/shop.rb"), "  def weight\n    10\n  end\n\n  def stamp\n"
     assert_includes file("sig/shop.rbs"), "  def postage: () -> ::String\nend\n\nclass Envelope < Parcel"
   end
@@ -217,6 +217,21 @@ class ShapeTest < Minitest::Test
 
     assert_equal 1, status
     assert_equal ["STAMP may name another constant from ::Parcel"], kind(lines, "blocker").map { _1["reason"] }
+  end
+
+  def test_pushes_a_method_down_to_the_subclass_every_receiver_is_typed_as
+    status, lines, = tydy("push-down", "Parcel#seal", "Envelope", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file("lib/shop.rb"), "  def stamp\n    STAMP\n  end\n\n  def seal\n    \"sealed at \#{weight} g\"\n  end\nend\n"
+    assert_includes file("sig/shop.rbs"), "  def seal: () -> ::String\nend\n\nclass PostOffice"
+  end
+
+  def test_refuses_to_push_down_a_method_called_on_the_superclass
+    status, lines, = tydy("push-down", "Parcel#postmark", "Envelope")
+
+    assert_equal 1, status
+    assert_equal ["a call on ::Parcel would lose the method"], kind(lines, "blocker").map { _1["reason"] }
   end
 
   def test_writes_the_return_type_steep_infers_where_the_signature_says_untyped

@@ -24,7 +24,7 @@ module Tydy
     # an instance of the subclass the call runs what it ran, so the check
     # after the write reads each such declaration as the subclass's.
     def equivalents #: Hash[String, String]
-      entry = @hierarchy.env.class_decls[RBS::TypeName.parse(target.owner)] or return {}
+      entry = @hierarchy.env.class_decls[RBS::TypeName.parse(staying)] or return {}
       names = [] #: Array[String]
       entry.each_decl do |decl|
         next unless decl.respond_to?(:members)
@@ -32,13 +32,23 @@ module Tydy
       end
       map = {} #: Hash[String, String]
       names.uniq.each do |name|
-        own = Target.parse("#{target.owner}##{name}")
+        own = Target.parse("#{staying}##{name}")
         @hierarchy.family(own).each { map[_1] = own.to_s unless _1 == own.to_s }
       end
       map
     end
 
     private
+
+    # The class whose instances run the body, before and after.
+    def staying #: String
+      target.owner
+    end
+
+    # Whether a super in the body would start from another class.
+    def super_moves? #: bool
+      true
+    end
 
     def plan #: void
       @index = -1
@@ -82,7 +92,9 @@ module Tydy
       while (node = stack.pop)
         case node
         when Prism::SuperNode, Prism::ForwardingSuperNode
-          return !refuse(@def_path, node.location.start_line, "super would start from #{@to}'s superclass", "pull up by hand")
+          if super_moves?
+            return !refuse(@def_path, node.location.start_line, "super would start from #{@to}'s superclass", "pull up by hand")
+          end
         when Prism::ConstantReadNode
           a = resolver.resolve(node.name, context: here)&.name
           b = resolver.resolve(node.name, context: there)&.name

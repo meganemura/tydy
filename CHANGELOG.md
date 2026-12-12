@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `tydy push-down METHOD SUBCLASS` moves a public method to one direct subclass, when every call's receiver is typed as that subclass or below it. It is checked like a move.
 - `tydy pull-up METHOD` moves a public method to the superclass, with its comments and its signature. A call in the body on self that reached the subclass's method reaches the superclass's after the move; the check reads the two as one. It is checked like a move.
 - `tydy extract-local FILE:LINE TEXT NAME` names an expression on a line: `NAME = TEXT` goes before its statement, when the expression is the first thing in the statement that runs code. It is checked like a constant.
 - `tydy inline-local` puts a value that runs code into the condition of an `if` or an `unless`, which runs first.

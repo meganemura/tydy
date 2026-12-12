@@ -28,12 +28,12 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 | Inline a local variable | all | `inline-local` | checked |
 | Extract a local variable | all | `extract-local` | checked |
 | Pull up a method | IntelliJ, ReSharper, Rope | `pull-up` (a public method) | checked |
+| Push down a method | IntelliJ, ReSharper | `push-down` (a public method, to one subclass) | checked |
 
 ## Planned, in order
 
 | Refactoring | Found in | Ruby with RBS |
 | --- | --- | --- |
-| Push down a method | IntelliJ, ReSharper | through the RBS hierarchy, when every call's receiver is typed as the subclass |
 | Rename a class or a module | all | the file moves with it, which an autoloader reads |
 | Introduce a parameter object | IntelliJ, ReSharper | a `Data.define` for parameters that travel together |
 | Encapsulate an instance variable | TS (generate get/set accessors), IntelliJ | `attr_reader` and the reads through it |

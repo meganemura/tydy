@@ -27,6 +27,7 @@ Your job is to choose the step, read what blocks it, fix the types, and run it a
 | A local that only names a value once, read on the next line | `tydy inline-local FILE:LINE` |
 | An expression a reader has to work out (`items.sum(&:price) * (100 + tax) / 100`) | `tydy extract-local FILE:LINE TEXT NAME` |
 | A method every subclass needs, written in one of them | `tydy pull-up METHOD` |
+| A method only one subclass's instances are called with | `tydy push-down METHOD SUBCLASS` |
 | A signature that returns `untyped` where the code knows the type | `tydy annotate METHOD` |
 
 A method in the wrong class is the common case. When its body reads another object's facts and nothing of its own, move it to that object. When it reads both, extract the part that reads the other object first, then move that.

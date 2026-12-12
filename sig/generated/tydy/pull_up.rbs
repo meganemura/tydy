@@ -24,6 +24,12 @@ module Tydy
 
     private
 
+    # The class whose instances run the body, before and after.
+    def staying: () -> String
+
+    # Whether a super in the body would start from another class.
+    def super_moves?: () -> bool
+
     def plan: () -> void
 
     # The superclass, from the RBS, which must be a class of the project
