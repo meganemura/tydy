@@ -465,6 +465,24 @@ Check the imports in surviving RBS files too. In a fresh shop copy, define `Lib:
 {"result":{"class":"::Lib::Gone","edits":0,"removes":0,"blockers":1,"verdict":"refused"}}
 ```
 
+For a rename in the same fixture, change the return type of `Kept#value` to `Saved?`. Running `tydy class Lib::Gone New --write --checker steep` lists two proposed edits but leaves all files unchanged.
+
+```jsonl
+{"edit":{"path":"sig/items.rbs","line":2,"kind":"signature","text":"New"}}
+{"edit":{"path":"lib/items.rb","line":2,"kind":"reference","text":"New"}}
+{"blocker":{"path":"sig/consumer.rbs","line":1,"reason":"an RBS use directive names ::Lib::Gone","fix":"remove or change the import first"}}
+{"result":{"class":"::Lib::Gone","edits":2,"moves":0,"blockers":1,"verdict":"refused"}}
+```
+
+Replace the first line with `use Lib::Other as New` and `use Lib::*` on separate lines and change the return type to `New?`. Run the same rename. The wildcard would start exporting `New` and hide the alias. The qualified reference keeps the original type.
+
+```jsonl
+{"edit":{"path":"sig/consumer.rbs","line":4,"kind":"signature","text":"::Lib::Other"}}
+{"edit":{"path":"sig/items.rbs","line":2,"kind":"signature","text":"New"}}
+{"edit":{"path":"lib/items.rb","line":2,"kind":"reference","text":"New"}}
+{"result":{"class":"::Lib::Gone","edits":3,"moves":0,"blockers":0,"verdict":"written","proof":"proven","command":"tydy class Lib::Gone New"}}
+```
+
 In a copy of the shop, add `class TeaHolder` with `BASE = "Tea"` and a matching `BASE: String` declaration. Add an empty `TeaShelf` class to Ruby and RBS. Only `lib/tea_shelf.rb` begins with `# frozen_string_literal: true`. Running `tydy move-constant TeaHolder::BASE TeaShelf --write --checker steep` would turn a mutable string into a frozen one.
 
 ```jsonl

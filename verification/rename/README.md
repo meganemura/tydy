@@ -38,6 +38,7 @@ bundle exec ruby verification/rename/constant_metadata.rb
 bundle exec ruby verification/rename/delete_class.rb
 bundle exec ruby verification/rename/constant_header.rb
 bundle exec ruby verification/rename/import_sites.rb
+bundle exec ruby verification/rename/rename_sites.rb
 bundle exec ruby verification/rename/dispatch.rb
 bundle exec ruby verification/rename/local_dispatch.rb
 bundle exec ruby verification/rename/hierarchies.rb
@@ -1100,6 +1101,38 @@ consumers or files with name resolution disabled.
 cd verification/rename
 bundle exec ruby import_sites.rb --emit > /tmp/TydySites.lean
 lake env lean -DwarningAsError=true /tmp/TydySites.lean
+```
+
+## When the renamed class captures an unrelated alias
+
+[rename_sites.rb](rename_sites.rb) runs `tydy class Lib::Gone New`.
+With `use Lib::Other as New` followed by `use Lib::*`, a method
+returning `New?` previously referred to `::Lib::Other?`. Renaming
+only the class would redirect it to `::Lib::New?`. The planner
+checks which import wins when the new name enters the wildcard.
+It uses the byte extent of the original alias when writing the
+absolute path. An explicit import of the old class blocks the edit.
+
+The experiment checks all bytes in three files, resolves the two
+method types again in a fresh environment and also tries renaming
+only the declarations in a temporary RBS copy. Seven CLI writes
+and one refusal are checked. Six of the eight declaration-only
+controls fail the comparison. In the two that pass, a later alias
+protects the binding without any change to the consumer.
+
+[RenameSites.lean](RenameSites.lean) projects a name change over
+the original inventory. An accepted result preserves each site
+with its intended target and every resulting site comes from an
+original one. For a previously absent destination, a site now names
+the new class exactly when it previously named the old one. This
+relies on the supplied inventory and RBS resolution. It makes no
+claim about unrepresented type positions, dynamic Ruby dispatch,
+or the meaning of the CLI's own `proven` field.
+
+```sh
+cd verification/rename
+bundle exec ruby rename_sites.rb --emit > /tmp/TydyRenameSites.lean
+lake env lean -DwarningAsError=true /tmp/TydyRenameSites.lean
 ```
 
 ## JSON Lines

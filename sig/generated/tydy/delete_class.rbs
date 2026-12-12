@@ -37,14 +37,6 @@ module Tydy
     # @rbs context: RBS::Resolver::context
     def walk: (String path, Prism::Node node, RBS::Resolver::context context) -> void
 
-    # A wildcard may mask an outer type with the same name. Resolve
-    # in directive order while retaining the binary parser's byte spans.
-    # @rbs path: String
-    # @rbs resolver: RBS::Resolver::TypeNameResolver
-    # @rbs directives: Array[RBS::AST::Directives::t]
-    # @rbs decls: Array[RBS::AST::Declarations::t]
-    def declarations_in: (String path, RBS::Resolver::TypeNameResolver resolver, Array[RBS::AST::Directives::t] directives, Array[RBS::AST::Declarations::t] decls) -> void
-
     # A resolved name can be longer than its written alias. Deletion
     # only needs the original span to test whether the reference is
     # inside a disappearing declaration. No name is rewritten here.
@@ -54,13 +46,6 @@ module Tydy
     # @rbs context: RBS::Resolver::context
     # @rbs resolver: RBS::Resolver::TypeNameResolver
     def type_name: (String path, RBS::TypeName name, RBS::Location? location, RBS::Resolver::context context, RBS::Resolver::TypeNameResolver resolver) -> void
-
-    # MethodType#each_type omits bounds and defaults. Their names in
-    # these resolved declarations already include the import context.
-    # @rbs path: String
-    # @rbs decl: untyped
-    # @rbs resolver: RBS::Resolver::TypeNameResolver
-    def imported_bounds: (String path, untyped decl, RBS::Resolver::TypeNameResolver resolver) -> void
 
     def plan: () -> void
 

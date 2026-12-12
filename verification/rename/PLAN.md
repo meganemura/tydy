@@ -1213,3 +1213,27 @@ The Ruby regression test also regenerates the signatures with
 rbs-inline before comparing the resulting types. For future
 expansions, include both the resolved output and the Ruby value
 whenever a new literal kind is admitted.
+
+## Sixty-first review • 2026-12-13
+
+[Renaming the class](rename_sites.rb) showed why looking only for
+its current name misses changes. `use Lib::*` loses `Gone` and
+simultaneously gains `New`. That second event can redirect a
+reference to an unrelated alias. Reversing the order of the
+imports prevented this redirection.
+
+The planner now resolves the original names and tests which clause
+wins for the new name. Seven writes matched the intended bindings
+and the unrelated method stayed unchanged. One explicit import
+blocked the write. Editing only the declarations would have passed
+the same [comparison](RenameSites.lean) in just two of eight
+cases. These tests cover the extracted return sites. The general
+proof requires the extractor to supply the relevant sites.
+
+One omitted position is already known. Without any `use`, a
+method with `[X < Lib::Gone] () -> X?` retained that bound
+after deletion and rename. A nil body let the commands report
+`checked` and `proven`, respectively. The absolute form behaved
+the same way. Next, decouple traversal of type parameter bounds
+from the presence of imports, and verify resolution in the
+original lexical context.

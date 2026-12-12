@@ -9,6 +9,8 @@ module Tydy
   # them. An autoloader finds a class by its file's name, so a file named
   # after the class refuses the rename unless it moves.
   class RenameClass < Constant
+    @import_capture: Hash[String, bool]
+
     @defined: bool
 
     @calls: Calls
@@ -62,11 +64,20 @@ module Tydy
     # @rbs path: String
     def signatures_in: (String path) -> void
 
+    # A wildcard may mask an outer type with the same name. Resolve
+    # in directive order while retaining the binary parser's byte spans.
     # @rbs path: String
     # @rbs resolver: RBS::Resolver::TypeNameResolver
     # @rbs directives: Array[RBS::AST::Directives::t]
     # @rbs decls: Array[RBS::AST::Declarations::t]
     def declarations_in: (String path, RBS::Resolver::TypeNameResolver resolver, Array[RBS::AST::Directives::t] directives, Array[RBS::AST::Declarations::t] decls) -> void
+
+    # MethodType#each_type omits bounds and defaults. Their names in
+    # these resolved declarations already include the import context.
+    # @rbs path: String
+    # @rbs decl: untyped
+    # @rbs resolver: RBS::Resolver::TypeNameResolver
+    def imported_bounds: (String path, untyped decl, RBS::Resolver::TypeNameResolver resolver) -> void
 
     # @rbs path: String
     # @rbs decl: untyped
@@ -86,6 +97,13 @@ module Tydy
     # @rbs context: RBS::Resolver::context
     # @rbs resolver: RBS::Resolver::TypeNameResolver
     def type_name: (String path, RBS::TypeName name, untyped location, RBS::Resolver::context context, RBS::Resolver::TypeNameResolver resolver) -> void
+
+    # Use the resolved path for the replacement and the original
+    # location for its extent. An alias can be just one character.
+    # @rbs path: String
+    # @rbs name: RBS::TypeName
+    # @rbs location: RBS::Location?
+    def imported_type: (String path, RBS::TypeName name, RBS::Location? location) -> void
 
     # The class's name where it is the namespace of a longer name, such as
     # Round in ::Round::Spread. The written name is the tail of the resolved

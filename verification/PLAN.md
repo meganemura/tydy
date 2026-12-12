@@ -10,24 +10,24 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The import experiment](rename/import_sites.rb)
-compares resolved type names at surviving sites and checks every
-explicit import against the remaining declarations. This detects
-silent changes to the meaning of an RBS file when deleting a class.
+**What changed.** [The rename experiment](rename/rename_sites.rb)
+checks the intended target at each original site against a newly
+resolved RBS environment. It caught both a missed update and an
+unrelated alias captured by a wildcard.
 
-**Next action.** Check the corresponding class rename. Renaming
-`Lib::Gone` to `Lib::New` can redirect `Gone?` to `::Gone?`.
-Adding `New` to a wildcard can also capture an unrelated use
-of `New?` that previously resolved to `::Lib::Other?`.
+**Next action.** Follow references through type parameter bounds
+in files without imports. Both `delete-class` and `class` allowed
+a method to retain a reference to a missing class in the bound of
+`[X < Lib::Gone] () -> X?`.
 
-**Exit test.** Apply the intended rename to the original resolved
-targets. Compare the transformed inventory to the actual results,
-including unrelated sites. Check both import orders and explicit
-aliases. Require a safe edit or a refusal with unchanged files.
+**Exit test.** Check relative and absolute references, including
+an unaffected bound and a local class with the same short name.
+Test real renames and deletion refusals. Compare the resolved
+targets with declaration membership after the change.
 
-**Then decide.** Look for omitted type positions in the scanner,
-including bounds in files without imports. Reuse resolved
-declaration checks when introducing literal constants.
+**Then decide.** Inspect remaining type positions such as type
+parameter defaults and arguments to module self types. Prioritize
+a verified failure where the checker accepts a changed binding.
 
 ## Route to stronger guarantees
 

@@ -38,7 +38,7 @@ module ImportSites
     end
     directives = RBS::Parser.parse_signature(dir.join("sig/consumer.rbs").read)[1]
     imports = directives.flat_map(&:clauses).grep(RBS::AST::Directives::Use::SingleClause).map { _1.type_name.absolute!.to_s }
-    known = env.class_decls.keys.map(&:to_s) & %w[::Lib::Gone ::Lib::Other ::Gone]
+    known = env.class_decls.keys.map(&:to_s) & %w[::Lib ::Lib::Gone ::Lib::New ::Lib::Other ::Gone]
     "⟨#{known.to_json}, #{imports.to_json}, [#{sites.join(", ")}]⟩"
   end
 
@@ -97,6 +97,8 @@ module ImportSites
   end
 end
 
-abort "usage: import_sites.rb [--emit]" unless [[], ["--emit"]].include?(ARGV)
-proof = ImportSites.run
-puts ARGV.empty? ? "RBS imports: two checked deletions, six refusals and eight resolved comparisons" : proof
+if $PROGRAM_NAME == __FILE__
+  abort "usage: import_sites.rb [--emit]" unless [[], ["--emit"]].include?(ARGV)
+  proof = ImportSites.run
+  puts ARGV.empty? ? "RBS imports: two checked deletions, six refusals and eight resolved comparisons" : proof
+end
