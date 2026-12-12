@@ -1202,3 +1202,14 @@ let `Gone?` fall back to the root class. A wildcard after
 `use Lib::Other as New` can instead capture `New?`. Check both
 directions next by comparing actual resolution against the
 intended rename at every represented site.
+
+### Follow-up on extracted literal types
+
+`extract-constant` now qualifies the four built-in type names in
+both emitted declarations and inline annotations. The replay compares
+each resolved RBS type with the class of the value observed in CRuby.
+All four shortened names select a nested class in the counterexamples.
+The Ruby regression test also regenerates the signatures with
+rbs-inline before comparing the resulting types. For future
+expansions, include both the resolved output and the Ruby value
+whenever a new literal kind is admitted.

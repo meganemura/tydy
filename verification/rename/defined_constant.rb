@@ -49,7 +49,9 @@ def verify(literal, type, tag, extract: false, name: "LABEL", control: false)
   actual, rbs = DirectShop.ticket_edit(source, signature, cmd, control ? nil : "defined? observes")
   if control
     abort "unexpected edit" unless actual.lines.reject { _1.strip.empty? }.join == proposed
-    abort "unexpected signature" unless rbs.include?("LABEL: String") == extract
+    declarations = RBS::Parser.parse_signature(rbs).last.first.members.grep(RBS::AST::Declarations::Constant)
+    declaration = declarations.find { _1.name.to_s == "LABEL" }
+    abort "unexpected signature" unless extract ? declaration&.type&.to_s == "::#{type}" : declaration.nil?
     abort "observation changed" unless observe(actual) == expected
     proposed = actual
   end

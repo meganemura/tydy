@@ -189,7 +189,7 @@ class ShapeTest < Minitest::Test
 
     assert_equal 0, status, lines.inspect
     assert_includes file("lib/shop.rb"), "class Scale\n  EXTRA = 1\n\n  def load_of(weights)\n    total = weights.sum + EXTRA\n"
-    assert_includes file("sig/shop.rbs"), "class Scale\n  EXTRA: Integer\n"
+    assert_includes file("sig/shop.rbs"), "class Scale\n  EXTRA: ::Integer\n"
   end
 
   def test_refuses_to_name_a_string_of_a_file_that_does_not_freeze_its_literals

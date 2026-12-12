@@ -32,7 +32,7 @@ class ConstantHeaderTest < Minitest::Test
       assert_equal ruby, file("lib/tea.rb")
     else
       assert_equal 0, status, lines.inspect
-      expected = move ? "  # Count\n  %a{unit}\n  NUM: ::Integer\n" : "  NUM: Integer\n"
+      expected = (move ? "  # Count\n  %a{unit}\n" : "") + "  NUM: ::Integer\n"
       assert_equal head + expected + tail + (move ? "class Jar\nend\n" : ""), file("sig/tea.rbs")
     end
   end

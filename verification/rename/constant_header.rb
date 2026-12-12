@@ -37,7 +37,7 @@ module ConstantHeader
     tail = "  %a{value}\n  def value: () -> Integer\nend\n"
     before = head + tail
     before += "class Jar\n  # Count\n  %a{unit}\n  NUM: Integer\nend\n" if move
-    inserted = move ? "  # Count\n  %a{unit}\n  NUM: ::Integer\n" : "  NUM: Integer\n"
+    inserted = (move ? "  # Count\n  %a{unit}\n" : "") + "  NUM: ::Integer\n"
     proposed = head + inserted + tail + (move ? "class Jar\nend\n" : "")
     actual = edit(ruby_header, before, move, refused)
     abort "unexpected header edit" unless actual == (refused ? before : proposed)
@@ -63,6 +63,43 @@ module ConstantHeader
     evidence << "end Case#{i}\n"
   end
 
+  def literal_type(i, literal)
+    scope = Module.new
+    value = scope.module_eval(literal)
+    builtin = value.class.name
+    # Both the root class and its same-named nested class exist. A
+    # successful type resolution alone would accept either name.
+    before = "class Tea\n  class #{builtin}\n  end\n  def value: () -> untyped\nend\n"
+    Dir.mktmpdir("tydy-literal-type") do |dir|
+      root = Pathname(dir)
+      root.join("lib").mkpath
+      root.join("sig").mkpath
+      FileUtils.cp(File.join(__dir__, "../../test/fixtures/shop/Steepfile"), root)
+      ruby = root.join("lib/tea.rb")
+      sig = root.join("sig/tea.rbs")
+      ruby.write("# frozen_string_literal: true\nclass Tea\n  def value = #{literal}\nend\n")
+      sig.write(before)
+      EarlySymbol.edit(root, "extract-constant", "lib/tea.rb:3", literal, "VALUE")
+      rewritten = Module.new
+      rewritten.module_eval(ruby.read)
+      result = rewritten.const_get(:Tea, false).new.value
+      abort "changed literal" unless result.eql?(value) && result.class == value.class
+      actual = sig.read
+      shadowed = actual.sub("VALUE: ::#{builtin}", "VALUE: #{builtin}")
+      name = "::Tea::VALUE"
+      expected = ReaderMetadata.members([[name, ["::#{builtin}"]]])
+      <<~LEAN
+        namespace LiteralType#{i}
+        def runtime : List Member := #{expected}
+        def written : List Member := #{ConstantMetadata.contract(actual, name)}
+        def wrong : List Member := #{ConstantMetadata.contract(shadowed, name)}
+        example : written = runtime := by decide
+        example : wrong ≠ runtime := by decide
+        end LiteralType#{i}
+      LEAN
+    end
+  end
+
   def run
     evidence = +"import ConstantMetadata\nopen ReaderMetadata (Member selected)\n"
     evidence << scenario(0, "class Tea", "class Tea[\n  A\n] # parameters", false)
@@ -71,6 +108,7 @@ module ConstantHeader
     evidence << scenario(3, "class Tea", "class Tea # comment", true)
     evidence << scenario(4, "class Tea", "class Tea %a{ticket}", false, true)
     evidence << scenario(5, "class Tea", "class Tea %a{ticket}", true, true)
+    %w[3 1.5 :ready "Tea"].each_with_index { |literal, i| evidence << literal_type(i, literal) }
     DirectShop.replay(evidence, true)
     evidence
   end
@@ -78,4 +116,4 @@ end
 
 abort "usage: constant_header.rb [--emit]" unless [[], ["--emit"]].include?(ARGV)
 proof = ConstantHeader.run
-puts ARGV.empty? ? "Kept metadata across four header edits. Refused two transfers of a header-line annotation." : proof
+puts ARGV.empty? ? "Kept metadata across four header edits and refused two annotation transfers. Checked four extracted literal types against CRuby and rejected four shadowed types." : proof

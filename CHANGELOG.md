@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `extract-constant` uses root-qualified built-in types in both the RBS declaration and the Ruby inline annotation so nested classes cannot shadow a literal's type.
 - `delete-class` checks RBS imports before deleting a class. A wildcard can hide a different class with the same name. Even an unused explicit import must be updated before deletion.
 - `move-constant` also resolves a trailing Ruby `#:` type annotation before moving it, so rbs-inline can regenerate the same type in its new class. Qualify relative annotations that depend on file imports before moving.
 - `extract-constant` and `move-constant` insert RBS declarations after the complete header, including multiline type parameters, superclasses and module self types. They refuse to take an annotation from the next member on a shared line.

@@ -42,7 +42,7 @@ class ExpressionSearchTest < Minitest::Test
 
     assert_equal 0, status, lines.inspect
     assert_includes file("lib/shop.rb"), "  class Cart\n    EXTRA = 2\n"
-    assert_includes file("sig/shop.rbs"), "  class Cart\n    EXTRA: Integer\n"
+    assert_includes file("sig/shop.rbs"), "  class Cart\n    EXTRA: ::Integer\n"
   end
 
   def test_refuses_a_literal_in_a_class_without_a_signature

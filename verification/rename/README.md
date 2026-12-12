@@ -995,6 +995,13 @@ a gap can be unattached, so the planner leaves such cases alone.
 The last line of a preceding multiline literal starting with `#`
 also stays in place.
 
+The [constant header replay](constant_header.rb) also extracts an
+integer, a float, a symbol and a string under classes that define
+their own `Integer`, `Float`, `Symbol` and `String`. It compares
+the resolved type of each inserted declaration with the class of the
+Ruby value. Each replay accepts the generated root type and rejects
+the different type selected by removing the leading `::`.
+
 ```sh
 lake build ConstantMetadata
 bundle exec ruby constant_metadata.rb --emit > /tmp/TydyConstMetadata.lean

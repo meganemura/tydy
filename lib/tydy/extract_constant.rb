@@ -10,10 +10,9 @@ module Tydy
   # project or its libraries declare, so no reference that resolves today
   # resolves to the new constant.
   class ExtractConstant < Constant
-    # The literals whose value is the same wherever they are read, with
-    # the class RBS names them by.
+    # Use root names because the enclosing class can shadow a built-in.
     TYPES = {
-      Prism::IntegerNode => "Integer", Prism::FloatNode => "Float", Prism::SymbolNode => "Symbol", Prism::StringNode => "String"
+      Prism::IntegerNode => "::Integer", Prism::FloatNode => "::Float", Prism::SymbolNode => "::Symbol", Prism::StringNode => "::String"
     }.freeze #: Hash[Class, String]
     # Calls in a method body that name a method or an instance variable by
     # a symbol, which the type checker and rbs-inline read as a literal.
