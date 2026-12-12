@@ -1,0 +1,42 @@
+# Generated from lib/tydy/pull_up.rb with RBS::Inline
+
+module Tydy
+  # A public method moved from its class to the superclass, with its
+  # comments and its signature, so every subclass has it. Calls stay as
+  # they are: a call that reached the method on the subclass reaches it on
+  # the superclass. The body runs with the same self, so only what it
+  # names by place can change: a constant it resolves through the nesting,
+  # and a super, which would start one class higher. Those refuse it. A
+  # method, an instance variable, or a type the superclass lacks is a
+  # diagnostic in the check after the write, which puts the files back.
+  class PullUp < Move
+    # @rbs rename: Rename
+    # @rbs calls: Calls
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    def initialize: (Rename rename, Calls calls, Source source, Hierarchy hierarchy) -> void
+
+    # A call in the body on self was typed to the subclass's method and is
+    # typed to the superclass's after the move. Both are one method, and on
+    # an instance of the subclass the call runs what it ran, so the check
+    # after the write reads each such declaration as the subclass's.
+    def equivalents: () -> Hash[String, String]
+
+    private
+
+    def plan: () -> void
+
+    # The superclass, from the RBS, which must be a class of the project
+    # that does not answer the name yet.
+    def find_superclass: () -> bool?
+
+    # A super, or a constant that the nesting of the superclass resolves to
+    # another constant, would change what the body does.
+    def body_stays?: () -> bool
+
+    # The nesting a class's own body has when it is written as nested
+    # modules, one per part of its name.
+    # @rbs name: String
+    def context: (String name) -> RBS::Resolver::context
+  end
+end

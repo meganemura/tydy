@@ -203,6 +203,22 @@ class ShapeTest < Minitest::Test
     assert_equal ["the expression is the whole statement"], kind(lines, "blocker").map { _1["reason"] }
   end
 
+  def test_pulls_a_method_up_to_the_superclass_with_its_comment_and_signature
+    status, lines, = tydy("pull-up", "Envelope#postage", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file("lib/shop.rb"), "    @grams\n  end\n\n  # Says what the envelope weighs.\n  def postage\n    \"\#{weight} g\"\n  end\nend\n"
+    assert_includes file("lib/shop.rb"), "  def weight\n    10\n  end\n\n  def stamp\n"
+    assert_includes file("sig/shop.rbs"), "  def postage: () -> ::String\nend\n\nclass Envelope < Parcel"
+  end
+
+  def test_refuses_to_pull_up_a_body_whose_constant_the_superclass_cannot_see
+    status, lines, = tydy("pull-up", "Envelope#stamp")
+
+    assert_equal 1, status
+    assert_equal ["STAMP may name another constant from ::Parcel"], kind(lines, "blocker").map { _1["reason"] }
+  end
+
   def test_writes_the_return_type_steep_infers_where_the_signature_says_untyped
     status, lines, = tydy("annotate", "Tally#heavy?", "--write")
 

@@ -31,6 +31,7 @@ module Tydy
         tydy constant OLD NEW [options] rename a constant that holds a value, at every reference
         tydy inline-local FILE:LINE [options] put a local's value where it is read, and remove the assignment
         tydy extract-local FILE:LINE TEXT NAME [options] name an expression on that line, before its statement
+        tydy pull-up METHOD [options] move a public method to the superclass, with its signature
         tydy annotate METHOD [options]      write the return type Steep infers where the signature says untyped
 
       METHOD is Owner#name or Owner.name, as RBS names it (Room#score, Room.find).
@@ -75,6 +76,7 @@ module Tydy
       when "constant" then constant(args, options)
       when "inline-local" then inline_local(args, options)
       when "extract-local" then extract_local(args, options)
+      when "pull-up" then pull_up(args, options)
       else
         @err.puts USAGE
         2
@@ -301,6 +303,46 @@ end
       plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
       result = { local: plan.name, at: args.fetch(0), edits: plan.edits.size, blockers: plan.blockers.size } #: Hash[Symbol, untyped]
       written(plan, result, before_calls, options, ["tydy", "extract-local", *args].map { quoted(_1) }.join(" "))
+    end
+
+    # A pull-up is checked like a move: every call reaches what it reached,
+    # with the method's calls now reaching it in the superclass.
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def pull_up(args, options) #: Integer
+      raise ArgumentError, "pull-up takes METHOD" unless args.size == 1
+      target = Target.parse(args.fetch(0))
+      before_calls = load_calls(options)
+      root = options[:root].to_s
+      source = Source.new(root, before_calls.ruby_paths)
+      hierarchy = Hierarchy.load(before_calls, root)
+      rename = Rename.new(target, placeholder(target, "pull_up"), calls: before_calls, hierarchy: hierarchy,
+                          source: source, strict: options[:strict] == true)
+      plan = PullUp.new(rename, before_calls, source, hierarchy)
+      plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
+      plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
+      plan.assumptions.each { line(assumption: { path: _1.path, line: _1.line, reason: _1.reason }) }
+      result = { method: target.to_s, to: plan.to.empty? ? nil : plan.moved, blockers: plan.blockers.size }.compact #: Hash[Symbol, untyped]
+      unless plan.movable?
+        line(result: result.merge(verdict: "refused"))
+        return 1
+      end
+      unless options[:write]
+        line(result: result.merge(verdict: "possible"))
+        return 0
+      end
+      raise ArgumentError, "--write runs the checker again after the write, so it does not take --calls" if options[:calls]
+      before = plan.write
+      moved = Moved.new(before_calls, Calls.check(root, command: options[:checker]), target.to_s, plan.moved, same: plan.equivalents)
+      if moved.same?
+        line(result: result.merge(verdict: "written", proof: "checked", command: "tydy pull-up #{target}"))
+        0
+      else
+        before.each { |file, text| File.binwrite(File.join(root, file), text) }
+        moved.differences.first(20).each { |k, a, b| line(difference: { key: k, before: a, after: b }) }
+        line(result: result.merge(verdict: "not the same, put back", differences: moved.differences.size))
+        3
+      end
     end
 
     # @rbs plan: InlineLocal | Constant

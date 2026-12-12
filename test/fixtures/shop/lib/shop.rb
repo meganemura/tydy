@@ -182,3 +182,30 @@ class Kiosk
     Rate::STANDARD
   end
 end
+
+class Parcel
+  def initialize(grams)
+    @grams = grams
+  end
+
+  def weight
+    @grams
+  end
+end
+
+class Envelope < Parcel
+  STAMP = "first class"
+
+  def weight
+    10
+  end
+
+  # Says what the envelope weighs.
+  def postage
+    "#{weight} g"
+  end
+
+  def stamp
+    STAMP
+  end
+end

@@ -88,3 +88,16 @@ end
 class Kiosk
   def tax: () -> Integer
 end
+
+class Parcel
+  @grams: Integer
+  def initialize: (Integer grams) -> void
+  def weight: () -> Integer
+end
+
+class Envelope < Parcel
+  STAMP: String
+  def weight: () -> Integer
+  def postage: () -> String
+  def stamp: () -> String
+end

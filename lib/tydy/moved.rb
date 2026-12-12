@@ -10,6 +10,7 @@ module Tydy
   class Moved
     # @rbs @from: String
     # @rbs @to: String
+    # @rbs @same: Hash[String, String]
 
     attr_reader :differences #: Array[[String, Integer, Integer]]
 
@@ -17,9 +18,11 @@ module Tydy
     # @rbs after: Calls
     # @rbs from: String
     # @rbs to: String
-    def initialize(before, after, from, to) #: void
+    # @rbs same: Hash[String, String]
+    def initialize(before, after, from, to, same: {}) #: void
       @from = from
       @to = to
+      @same = same
       a = keys(before, true)
       b = keys(after, false)
       @differences = (a.keys | b.keys).filter_map do |k|
@@ -42,7 +45,7 @@ module Tydy
     def keys(calls, before) #: Hash[String, Integer]
       list = calls.each_call.map do |c|
         next "#{c.kind} call" unless c.kind == "typed"
-        decls = c.decls.map { before && _1 == @from ? @to : _1 }.sort
+        decls = c.decls.map { before && _1 == @from ? @to : @same.fetch(_1, _1) }.uniq.sort
         name = before && c.decls == [@from] ? @to.split("#").last.to_s : c.name
         ["call", name, decls].to_s
       end

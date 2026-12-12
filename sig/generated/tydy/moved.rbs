@@ -11,13 +11,16 @@ module Tydy
 
     @to: String
 
+    @same: Hash[String, String]
+
     attr_reader differences: Array[[ String, Integer, Integer ]]
 
     # @rbs before: Calls
     # @rbs after: Calls
     # @rbs from: String
     # @rbs to: String
-    def initialize: (Calls before, Calls after, String from, String to) -> void
+    # @rbs same: Hash[String, String]
+    def initialize: (Calls before, Calls after, String from, String to, ?same: Hash[String, String]) -> void
 
     def same?: () -> bool
 

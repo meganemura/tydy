@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `tydy pull-up METHOD` moves a public method to the superclass, with its comments and its signature. A call in the body on self that reached the subclass's method reaches the superclass's after the move; the check reads the two as one. It is checked like a move.
 - `tydy extract-local FILE:LINE TEXT NAME` names an expression on a line: `NAME = TEXT` goes before its statement, when the expression is the first thing in the statement that runs code. It is checked like a constant.
 - `tydy inline-local` puts a value that runs code into the condition of an `if` or an `unless`, which runs first.
 - `tydy inline-local FILE:LINE` puts the value of a local set once where it is read, and removes the assignment. A value that runs code is inlined only when it is read once, in the next statement, before anything else runs. It is checked like a constant.

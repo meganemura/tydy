@@ -19,7 +19,7 @@ The design records are in `docs/decisions/`. Read them before you change the sha
 - `lib/tydy/constant.rb` plans a constant's rename on its own: the calls JSON holds no constants, so it resolves each reference through the nesting and the RBS.
 - `lib/tydy/inline_local.rb` plans an inline of a local variable from Prism alone: when the value may run later or more often, and when that cannot be told apart. `extract_local.rb` is the same rule the other way.
 - `docs/refactorings.md` is the catalog: what other languages' tools do, and which tydy does.
-- `lib/tydy/move.rb` plans a move to the class of a parameter on top of a rename plan; `moved.rb` checks the calls after it.
+- `lib/tydy/move.rb` plans a move to the class of a parameter on top of a rename plan; `moved.rb` checks the calls after it. `pull_up.rb` is a move to the superclass.
 - `lib/tydy/cli.rb` is the `tydy` command; it prints JSON Lines.
 - `test/fixtures/shop/` is an invented shop with each kind of place the rules decide.
 
