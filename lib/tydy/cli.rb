@@ -54,6 +54,7 @@ module Tydy
         tydy delete-class NAME [options]  remove a class or a module that nothing names, and a file that holds nothing else
         tydy inline-constant CONSTANT [options] put a constant's literal value in place of every reference, and remove it
         tydy unify-overloads METHOD        merge two private RBS overloads that differ at one argument
+        tydy rename-type-param FILE:LINE:COLUMN NEW   rename one method type parameter in handwritten RBS
         tydy rename-type TYPE NEW         rename a project-local type alias in handwritten RBS
         tydy inline-type TYPE              expand a non-generic RBS alias in a project and remove it
         tydy extract-type FILE:LINE:COLUMN NAME    name one type in a handwritten RBS method signature
@@ -125,6 +126,7 @@ module Tydy
       when "inline-constant" then inline_constant(args, options)
       when "move-constant" then move_constant(args, options)
       when "unify-overloads" then unify_overloads(args, options)
+      when "rename-type-param" then rename_type_param(args, options)
       when "inline-type", "extract-type", "rename-type" then inline_type(args, options, command)
       when "extract-constant" then extract_constant(args, options)
       when "constant" then constant(args, options)
@@ -340,14 +342,30 @@ module Tydy
       signature_change(plan, calls, options, { method: target.to_s }, ["unify-overloads", *args])
     end
 
-    # @rbs plan: TypeAlias | UnifyOverloads
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def rename_type_param(args, options) #: Integer
+      raise ArgumentError, "rename-type-param takes FILE:LINE:COLUMN and NEW" unless args.size == 2
+      raise ArgumentError, "rename-type-param needs Steep’s resolved signatures, omit --calls" if options[:calls]
+      root = options[:root].to_s
+      calls = SteepCalls.check(root)
+      at = args.fetch(0)
+      to = args.fetch(1)
+      plan = RenameTypeParam.new(calls, Source.new(root, calls.ruby_paths), at: at, to: to)
+      signature_change(plan, calls, options, { at: at, to: to }, ["rename-type-param", *args])
+    end
+
+    # @rbs plan: TypeAlias | UnifyOverloads | RenameTypeParam
     # @rbs calls: Calls
     # @rbs options: Hash[Symbol, untyped]
     # @rbs target: Hash[Symbol, String]
     # @rbs args: Array[String]
     def signature_change(plan, calls, options, target, args) #: Integer
       root = options[:root].to_s
-      plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
+      plan.edits.each do |edit|
+        column = plan.column(edit) if plan.is_a?(RenameTypeParam)
+        line(edit: { path: edit.path, line: line_of(options, edit), column: column, kind: edit.why, text: edit.text }.compact)
+      end
       plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }) }
       result = target.merge(edits: plan.edits.size, blockers: plan.blockers.size)
       unless plan.ok? && options[:write]

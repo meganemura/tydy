@@ -66,6 +66,25 @@ tydy extract-type sig/shop.rbs:144:15 labels --write
 
 This names `Array[String]` at one position. `candidate` records identify other occurrences in the same class or module. Only the `edit` records are applied. Decide whether each suggestion expresses the same concept, then locate it again in the edited file. Avoid editing generated signatures as a source of truth.
 
+## rename-type-param
+
+Select the first character of a method type parameter declaration inside the brackets, counting lines and columns from 1. For `def wrap: [T] (T item) { (T) -> T } -> T`, select the `T` in `[T]`. Choose an uppercase name distinct from the other method and class parameters.
+
+```sh
+tydy rename-type-param sig/parcel_wrap.rbs:2:14 Item --write
+```
+
+```jsonl
+{"edit":{"path":"sig/parcel_wrap.rbs","line":2,"column":14,"kind":"type parameter","text":"Item"}}
+{"edit":{"path":"sig/parcel_wrap.rbs","line":2,"column":18,"kind":"reference","text":"Item"}}
+{"edit":{"path":"sig/parcel_wrap.rbs","line":2,"column":29,"kind":"reference","text":"Item"}}
+{"edit":{"path":"sig/parcel_wrap.rbs","line":2,"column":35,"kind":"reference","text":"Item"}}
+{"edit":{"path":"sig/parcel_wrap.rbs","line":2,"column":42,"kind":"reference","text":"Item"}}
+{"result":{"at":"sig/parcel_wrap.rbs:2:14","to":"Item","edits":5,"blockers":0,"verdict":"written","proof":"checked","command":"tydy rename-type-param sig/parcel_wrap.rbs:2:14 Item"}}
+```
+
+Only this overload changes. The references include nested type arguments, bounds and the block. A free class name such as `Item` must still resolve to its original declaration. If the new parameter would capture it, choose another name or first qualify the class as `::Item` where appropriate. Keep generated and published gem signatures unchanged.
+
 ## rename-type
 
 Use one Steep target. Give the alias its namespace and supply a lowercase new name without a namespace. Keep published, generic and recursive aliases. The plan refuses generated references and type comments that could refer to either name.

@@ -1,0 +1,77 @@
+# Generated from lib/tydy/rename_type_param.rb with RBS::Inline
+
+module Tydy
+  # Rename the binder selected in one RBS method type, including uses
+  # in its block and bounds. Other overloads have their own bindings.
+  class RenameTypeParam
+    @expected: RBS::MethodType?
+
+    @to: String
+
+    @column: Integer
+
+    @line: Integer
+
+    @path: String
+
+    @source: Source
+
+    @before: Calls
+
+    attr_reader edits: Array[Rename::Edit]
+
+    attr_reader blockers: Array[Rename::Blocker]
+
+    # @rbs calls: Calls
+    # @rbs source: Source
+    # @rbs at: String
+    # @rbs to: String
+    def initialize: (Calls calls, Source source, at: String, to: String) -> void
+
+    def ok?: () -> bool
+
+    # @rbs edit: Rename::Edit
+    def column: (Rename::Edit edit) -> Integer
+
+    def write: () -> Hash[String, String]
+
+    # No Ruby positions move. Compare individual calls, including chains
+    # with repeated names, and both lost and new diagnostics.
+    # @rbs after: Calls
+    def differences: (Calls after) -> Array[[ String, Integer, Integer ]]
+
+    private
+
+    # @rbs calls: Calls
+    def keys: (Calls calls) -> Hash[String, Integer]
+
+    # @rbs reason: String
+    # @rbs fix: String
+    def refuse: (String reason, String fix) -> nil
+
+    def plan: () -> void
+
+    # @rbs src: RBS::Source::RBS
+    def selected: (RBS::Source::RBS src) -> [ RBS::MethodType, RBS::AST::TypeParam, Array[Symbol] ]?
+
+    # @rbs type: RBS::Types::t
+    # @rbs name: Symbol
+    def references: (RBS::Types::t type, Symbol name) -> void
+
+    # @rbs loc: RBS::Location?
+    # @rbs name: Symbol
+    # @rbs kind: String
+    def add: (RBS::Location? loc, Symbol name, String kind) -> void
+
+    def edited: () -> String
+
+    # Compare resolved trees with method variables identified by position.
+    # The synthetic names cannot collide with free class variables. Map the
+    # bounds separately because MethodType#map_type skips them.
+    # @rbs method: RBS::MethodType
+    def numbered: (RBS::MethodType method) -> RBS::MethodType
+
+    # @rbs env: RBS::Environment
+    def preserved?: (RBS::Environment env) -> bool
+  end
+end
