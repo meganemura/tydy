@@ -63,6 +63,7 @@ module Tydy
       plan_ruby
       plan_signatures
       plan_templates
+      plan_libraries
       @edits = @edits.uniq { [_1.path, _1.from] }.sort_by { [_1.path, _1.from] }
       @blockers = @blockers.uniq
     end
@@ -491,7 +492,9 @@ module Tydy
         map = {} #: Hash[Integer, [String, Symbol]]
         @source.each_visit(path) do |v|
           c = v.node
-          next unless c.is_a?(Prism::CallNode) && c.receiver.nil? && v.scopes.empty? && !v.singleton && !Source::DISPATCH.include?(c.name)
+          # A block in the body, such as `included do` or `configure do`, runs its
+          # calls on the class too; a def or a lambda is code that runs later.
+          next unless c.is_a?(Prism::CallNode) && c.receiver.nil? && v.scopes.all?(Prism::BlockNode) && !v.singleton && !Source::DISPATCH.include?(c.name)
           Array(c.arguments&.arguments).each do |a|
             values = a.is_a?(Prism::KeywordHashNode) ? a.elements.filter_map { _1.value if _1.is_a?(Prism::AssocNode) } : [a]
             values = values.flat_map { _1.is_a?(Prism::ArrayNode) ? _1.elements : [_1] }
@@ -604,6 +607,18 @@ module Tydy
     # @rbs full: String
     def relative(full) #: String
       full.delete_prefix(File.expand_path(@source.root) + "/")
+    end
+
+    # A gem that looks the method up by name may call it on the project's
+    # objects as a hook: ActionText asks `respond_to?(:attachable_...)`.
+    # A method that hides one of Kernel's is one the libraries look up for
+    # Kernel's sake, and an assumption says so already.
+    def plan_libraries #: void
+      return if @assumptions.any? { _1.reason.include?(" hides ::Kernel#") || _1.reason.include?(" hides ::Object#") }
+      Libraries.lookups(target.name, private: private?).first(3).each do |gem, file, line|
+        refuse(relative(file), line, "the gem #{gem} looks up #{target.name} by name, and may call it on the project's objects as a hook",
+          "keep the name, or rename by hand once no object it handles answers it")
+      end
     end
 
     def plan_templates #: void

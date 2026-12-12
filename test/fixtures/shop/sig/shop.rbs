@@ -149,3 +149,9 @@ end
 class Scale
   def load_of: (Array[Integer] weights) -> String
 end
+
+class Bell
+  def self.configure: () { () -> void } -> void
+  def self.on_tick: (Symbol name) -> Symbol
+  def chime: () -> Integer
+end

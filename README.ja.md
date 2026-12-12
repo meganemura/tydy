@@ -97,10 +97,11 @@ METHOD は RBS の書き方で `Owner#name` か `Owner.name` です。
 - インターフェース越しの呼び出し。
 - `send(:name)`、`respond_to?(:name)`、`&:name`、`alias`、`method_missing`。
 - テンプレートや、Steepfile が検査しない Ruby ファイルに出てくる名前。1 行目で Ruby を動かす拡張子のないスクリプトも含みます。
+- その名前を探す bundle の gem(`respond_to?(:name)`、`send(:name)`、`try(:name)`)。gem がフックとしてプロジェクトのオブジェクトに対して呼ぶかもしれないためです。tydy はプロセスが読み込んだ gem のソースを読むので、`bundle exec` で実行してください。private なメソッドでは、private なメソッドに届く書き方だけを数えます。
 - 引数なしの `module_function` の後の def で、RBS がモジュールのメソッドとインスタンスメソッドを別々に宣言しているもの。`def self?.name` と書けば 1 つのメソッドになります。
 - ライブラリが宣言している仲間のメソッドや、クラスがすでに持っている新しい名前。
 
-クラスの本体で受け手なしの呼び出しに渡す記号(`before_action :require_host` や `rescue_from E, with: :handle`)は、メソッドと一緒に名前を変えます。
+クラスの本体か、そこにあるブロックの中で、受け手なしの呼び出しに渡す記号(`before_action :require_host`、`rescue_from E, with: :handle`、`included do` の中の `after_update :touch_room`)は、メソッドと一緒に名前を変えます。
 フレームワークがその記号をクラスのインスタンスに送るからです。
 名前の変更はこれを前提として出します。
 ほかの手はこれがあると断ります。

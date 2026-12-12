@@ -308,3 +308,21 @@ class Scale
     format("%d kg", total)
   end
 end
+
+class Bell
+  def self.configure
+    yield
+  end
+
+  def self.on_tick(name)
+    name
+  end
+
+  configure do
+    on_tick :chime
+  end
+
+  def chime
+    42
+  end
+end

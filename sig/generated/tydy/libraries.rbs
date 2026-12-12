@@ -1,0 +1,37 @@
+# Generated from lib/tydy/libraries.rb with RBS::Inline
+
+module Tydy
+  # The source of the gems the project runs with, where a library may call
+  # a method of the project by name: an optional hook it looks for with
+  # `respond_to?(:name)` and calls, which no type checker sees. tydy runs
+  # in the project's bundle, so the gems Bundler loaded are the project's.
+  module Libraries
+    # The forms that look a method up by its name at run time.
+    DYNAMIC: Array[String]
+
+    # The forms that reach a private method too.
+    PRIVATE: Array[String]
+
+    self.@dirs: Array[String]?
+
+    self.@texts: Hash[String, String]?
+
+    # The root of each gem the process loaded, but tydy's own.
+    def self.dirs: () -> Array[String]
+
+    # nil goes back to the gems the process loaded.
+    # @rbs dirs: Array[String]?
+    def self.dirs=: (Array[String]? dirs) -> Array[String]?
+
+    # Each place a library names the method by a symbol that one of the
+    # dynamic forms reads, as [gem folder, file, line].
+    # @rbs name: String
+    # @rbs private: bool
+    def self.lookups: (String name, ?private: bool) -> Array[[ String, String, Integer ]]
+
+    # @rbs file: String
+    def self.gem_of: (String file) -> String
+
+    def self.texts: () -> Hash[String, String]
+  end
+end

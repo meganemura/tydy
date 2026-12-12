@@ -84,10 +84,11 @@ METHOD is `Owner#name` or `Owner.name`, as RBS names it.
 - A call through an interface.
 - `send(:name)`, `respond_to?(:name)`, `&:name`, `alias`, `method_missing`.
 - The name in a template, or in a Ruby file the Steepfile does not check, a script without an extension whose first line runs Ruby included.
+- A gem of the bundle that looks the name up (`respond_to?(:name)`, `send(:name)`, `try(:name)`), which may call it on the project's objects as a hook. tydy reads the source of the gems the process loaded, so run it with `bundle exec`. For a private method, only the forms that reach a private method count.
 - A def under a bare `module_function` whose RBS declares the module method and the instance method apart; `def self?.name` makes them one method.
 - A family member declared by a library, or a new name the class already answers to.
 
-A symbol passed to a call without a receiver in the class body, such as `before_action :require_host` or `rescue_from E, with: :handle`, is renamed with the method, because the framework sends it to the class's instances; the rename lists it as an assumption. The other changes refuse it.
+A symbol passed to a call without a receiver in the class body, or in a block there, such as `before_action :require_host`, `rescue_from E, with: :handle`, or `after_update :touch_room` in `included do`, is renamed with the method, because the framework sends it to the class's instances; the rename lists it as an assumption. The other changes refuse it.
 
 A method that hides a `Kernel` method, such as a private `open`, is renamed alone.
 Kernel's methods are called without a receiver, and inside the class the type checker sends that call to the class's own method.

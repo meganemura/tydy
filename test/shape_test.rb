@@ -377,6 +377,24 @@ class ShapeTest < Minitest::Test
     assert_equal 1, kind(lines, "assumption").size
   end
 
+  def test_renames_a_callback_named_in_a_block_of_the_class_body
+    status, lines, = tydy("rename", "Bell#chime", "ring", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file("lib/shop.rb"), "    on_tick :ring\n"
+    assert_includes file("lib/shop.rb"), "  def ring\n"
+  end
+
+  def test_refuses_a_name_a_gem_looks_up_as_a_hook
+    Tydy::Libraries.dirs = [File.join(FIXTURES, "printer")]
+    status, lines, = tydy("rename", "Label#shout", "yell")
+
+    assert_equal 1, status
+    assert_equal ["the gem printer looks up shout by name, and may call it on the project's objects as a hook"], kind(lines, "blocker").map { _1["reason"] }
+  ensure
+    Tydy::Libraries.dirs = nil
+  end
+
   def test_refuses_to_delete_a_method_a_callback_names
     status, lines, = tydy("delete", "Counter#tidy")
 

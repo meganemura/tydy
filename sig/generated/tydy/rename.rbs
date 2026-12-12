@@ -263,6 +263,12 @@ module Tydy
     # @rbs full: String
     def relative: (String full) -> String
 
+    # A gem that looks the method up by name may call it on the project's
+    # objects as a hook: ActionText asks `respond_to?(:attachable_...)`.
+    # A method that hides one of Kernel's is one the libraries look up for
+    # Kernel's sake, and an assumption says so already.
+    def plan_libraries: () -> void
+
     def plan_templates: () -> void
   end
 end

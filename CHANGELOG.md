@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A rename refuses a name that a gem of the bundle looks up with `respond_to?`, `send`, `try`, or `method`, because the gem may call it on the project's objects as a hook. Before, renaming an ActionText hook broke the app.
+- A symbol passed to a call without a receiver in a block of the class body (`included do after_update :x end`) is renamed with the method, as one in the class body is. Before, the rename left it behind.
 - `tydy extract-constant FILE:LINE TEXT NAME` names a literal as a constant of its class, with its type in the class's RBS. A symbol that names a method or a member, and a string of a file that does not freeze its string literals, refuse it. It is checked like a constant.
 - A refusal of a constant's new name, a reader name, a parameter name, a pull-up body, or a reorder no longer goes on to list edits after the blocker.
 - `tydy extract` ends the new method with the value of its last line when that line only sets the one local the caller reads, instead of setting a local the new method never reads.

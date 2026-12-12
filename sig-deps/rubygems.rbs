@@ -1,0 +1,6 @@
+# The part of RubyGems that lib/ calls and the core signatures leave out.
+module Gem
+  class BasicSpecification
+    def full_gem_path: () -> String
+  end
+end
