@@ -114,6 +114,10 @@ module Tydy
 
     def renamable?: () -> bool
 
+    # Only rename needs an edit. The same plan lets refs report an empty
+    # search and lets other refactorings collect their own edits.
+    def require_edits: () -> void
+
     def new_bare: () -> String
 
     # The decl a call reached before the rename, as it reads after it.

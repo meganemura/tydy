@@ -115,6 +115,13 @@ Start with the row that matches the goal. Open just that group's guide for prere
 
 ## If the plan stops
 
+An empty `refs` result can be valid for an inherited method. A rename needs an editable occurrence, even when the method has no callers. Check the spelling before retrying. In the shop fixture, `tydy rename 'Item#totall' price_total` has an extra `l` and exits with status 1.
+
+```json
+{"blocker":{"path":"","line":0,"reason":"could not find ::Item#totall in the project","fix":"check the owner, the method name and whether to use # or ."}}
+{"result":{"method":"::Item#totall","to":"price_total","family":["::Item#totall"],"edits":0,"elsewhere":0,"blockers":1,"assumptions":0,"verdict":"refused"}}
+```
+
 | Signal | What to try |
 | --- | --- |
 | Untyped receiver | Follow the first untyped link. Correct the parameter or instance variable contract, or try `annotate` on a producer returning `untyped`. |

@@ -273,6 +273,7 @@ module Tydy
       new_name = args.fetch(1)
       before_calls = load_calls(options)
       plan = plan(target, new_name, options, before_calls)
+      plan.require_edits
       plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
       report(plan, true)
       result = { method: target.to_s, to: new_name, family: plan.family, edits: plan.edits.size, elsewhere: plan.left,

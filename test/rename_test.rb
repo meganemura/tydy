@@ -32,6 +32,39 @@ class RenameTest < Minitest::Test
     assert_equal original("lib/shop.rb"), file("lib/shop.rb")
   end
 
+  def test_a_misspelled_method_cannot_produce_a_successful_empty_rename
+    [[], ["--write"]].each do |flags|
+      status, lines, = tydy("rename", "Item#totall", "price_total", *flags)
+      assert_equal 1, status, lines.inspect
+      assert_includes kind(lines, "blocker").first.fetch("reason"), "could not find ::Item#totall"
+      result = lines.last.fetch("result")
+      assert_equal 0, result["edits"]
+      assert_equal "refused", result["verdict"]
+      refute result.key?("proof")
+      assert_equal original("lib/shop.rb"), file("lib/shop.rb")
+      assert_equal original("sig/shop.rbs"), file("sig/shop.rbs")
+    end
+  end
+
+  def test_an_inherited_method_can_have_no_local_references
+    status, lines, = tydy("refs", "Item#class")
+    assert_equal 0, status, lines.inspect
+    assert_equal 0, lines.last.dig("result", "references")
+    assert lines.last.dig("result", "complete")
+
+    status, lines, = tydy("rename", "Item#class", "item_class", "--write")
+    assert_equal 1, status, lines.inspect
+    assert_includes kind(lines, "blocker").first.fetch("reason"), "no editable occurrence"
+  end
+
+  def test_a_method_with_no_callers_can_still_be_renamed
+    status, lines, = tydy("rename", "Sticker#text", "caption", "--write")
+    assert_equal 0, status, lines.inspect
+    assert_equal "written", lines.last.dig("result", "verdict")
+    assert_includes file("lib/sticker.rb"), "def caption"
+    assert_includes file("sig/sticker.rbs"), "def caption:"
+  end
+
   def test_the_inner_call_of_a_chain_with_the_same_name_and_start
     tydy()
     File.write(File.join(@copy, "lib/sticker.rb"), <<~RUBY, mode: "a")

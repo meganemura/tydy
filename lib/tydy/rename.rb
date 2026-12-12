@@ -80,6 +80,19 @@ module Tydy
       blockers.empty?
     end
 
+    # Only rename needs an edit. The same plan lets refs report an empty
+    # search and lets other refactorings collect their own edits.
+    def require_edits #: void
+      return unless edits.empty? && blockers.empty?
+      if @hierarchy.answers?(target.owner, target.kind, target.name)
+        refuse("", 0, "#{target} has no editable occurrence in the project",
+          "choose a method defined in the project")
+      else
+        refuse("", 0, "could not find #{target} in the project",
+          "check the owner, the method name and whether to use # or .")
+      end
+    end
+
     def new_bare #: String
       new_name.delete_suffix("=")
     end

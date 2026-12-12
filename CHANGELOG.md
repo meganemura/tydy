@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `rename` refuses a plan with no edits before it can report a successful write. It distinguishes a missing method from one with no editable occurrences in the project.
 - A rename can change the inner call of a chain like `text.text` while leaving the outer call to a different owner alone.
 - Method families list the requested owner first, followed by the other owners in name order, so the report is stable across checkers.
 - With `--checker steep`, a blocker now suggests declaring an instance variable in RBS when the receiver lost its type at an undeclared read, as it does with Scarp.
