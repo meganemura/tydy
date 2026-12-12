@@ -46,6 +46,8 @@ typeshift rename 'Item#total' price_total --checker steep
 | `typeshift refs METHOD` | METHOD に届く所をすべて出します。ほかに届きうる所がなければ `complete` が true です。 |
 | `typeshift rename METHOD NEW` | 名前の変更を計画します。書けるなら終了コード 0、断るなら 1 です。 |
 | `typeshift rename METHOD NEW --write` | 書き込んで確かめます。プログラムが変わったら終了コード 3 で、ファイルは元に戻ります。 |
+| `typeshift extract FILE:FIRST-LAST NEW` | その行を新しい private メソッドにする計画を出します。型は、その行の始まりで Steep が知っているものです。`--write` で、メソッドと呼び出しと RBS の 1 行を書きます。 |
+| `typeshift inline METHOD` | すべての呼び出しを本体で置き換えて、メソッドを消す計画を出します。`--write` で書きます。 |
 
 METHOD は RBS の書き方で `Owner#name` か `Owner.name` です。
 
@@ -65,12 +67,20 @@ METHOD は RBS の書き方で `Owner#name` か `Owner.name` です。
 - テンプレートや、Steepfile が検査しない Ruby ファイルに出てくる名前。
 - ライブラリが宣言している仲間のメソッドや、クラスがすでに持っている新しい名前。
 
+## 抽出と展開を止める理由
+
+- 抽出: 範囲の外へ出る `return`、`yield`、`super`、`break`、`next`。`binding` や `__method__`。何行にもわたる文字列。RBS のないメソッド。範囲の値がまわりのコードの値になり、しかも後で読む変数も変える場合。
+- 展開: 上書きされているメソッド。式が 1 つでない本体。ローカル変数を変える本体。変数でもリテラルでもない引数。`self` を読む本体を、別の受け手で呼んでいる場合。それと、名前の変更を止める理由のすべて。
+
 ## proven と checked
 
 typeshift は、実行したコマンドと、読んだファイルのダイジェストを出します。
 同じファイルに同じコマンドを走らせれば、同じ書き換えになります。
 そのため、止める理由のない名前の変更は `proven` で、レビューする人は差分を読まなくて済みます。
 リファクタと振る舞いの変更を分けて入れる進め方に合います。
+抽出と展開は `checked` です。
+書いた後に Steep を動かし、すべての呼び出しの型と診断がそのままであることを確かめます(展開では本体の型が狭くなることがあります)。
+そうでなければファイルを元に戻します。
 
 ## 必要なもの
 

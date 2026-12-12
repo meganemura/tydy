@@ -60,3 +60,30 @@ class Report
     @cart.send(:sum)
   end
 end
+
+class Till
+  def initialize(cart)
+    @cart = cart
+  end
+
+  def receipt(tax)
+    subtotal = @cart.sum
+    taxed = subtotal * (100 + tax) / 100
+    rounded = taxed.round(-1)
+    "#{rounded} yen"
+  end
+end
+
+class Label
+  def initialize(name)
+    @name = name
+  end
+
+  def tag(price)
+    "#{shout(@name)}: #{price}"
+  end
+
+  def shout(text)
+    text.upcase
+  end
+end

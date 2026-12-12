@@ -18,6 +18,8 @@ module Typeshift
       Usage:
         typeshift refs METHOD [options]          every place that reaches METHOD, and every place that might
         typeshift rename METHOD NEW [options]    plan the rename; with --write, write it and check it
+        typeshift extract FILE:FIRST-LAST NEW    move those lines into a new private method; runs Steep
+        typeshift inline METHOD [options]        put the body in place of every call, and remove the method
 
       METHOD is Owner#name or Owner.name, as RBS names it (Room#score, Room.find).
 
@@ -45,6 +47,8 @@ module Typeshift
       case command
       when "refs" then refs(args, options)
       when "rename" then rename(args, options)
+      when "extract" then extract(args, options)
+      when "inline" then inline(args, options)
       else
         @err.puts USAGE
         2
@@ -120,6 +124,109 @@ module Typeshift
         before.each { |path, text| File.binwrite(File.join(options[:root], path), text) }
         sameness.differences.first(20).each { |k, a, b| line(difference: { key: k, before: a, after: b }) }
         line(result: result.merge(verdict: "not the same, put back", differences: sameness.differences.size))
+        3
+      end
+    end
+
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def inline(args, options) #: Integer
+      raise ArgumentError, "inline takes one METHOD" unless args.size == 1
+      target = Target.parse(args.fetch(0))
+      before_calls = load_calls(options)
+      root = options[:root].to_s
+      source = Source.new(root, before_calls.ruby_paths)
+      rename = Rename.new(target, "#{target.bare}__typeshift_inline", calls: before_calls, hierarchy: Hierarchy.load(before_calls, root),
+                          source: source, strict: true)
+      plan = Inline.new(rename, source)
+      plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
+      plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
+      result = { method: target.to_s, calls: plan.calls, blockers: plan.blockers.size } #: Hash[Symbol, untyped]
+      unless plan.inlinable?
+        line(result: result.merge(verdict: "refused"))
+        return 1
+      end
+      unless options[:write]
+        line(result: result.merge(verdict: "inlinable"))
+        return 0
+      end
+      raise ArgumentError, "--write runs the checker again after the write, so it does not take --calls" if options[:calls]
+      before = plan.write
+      after_calls = Calls.check(root, command: options[:checker])
+      differences = settled(before_calls, after_calls, target)
+      if differences.empty?
+        line(result: result.merge(verdict: "written", proof: "checked", command: ["typeshift", "inline", target.to_s].join(" ")))
+        0
+      else
+        before.each { |file, text| File.binwrite(File.join(root, file), text) }
+        differences.first(20).each { |k, a, b| line(difference: { key: k, before: a, after: b }) }
+        line(result: result.merge(verdict: "not the same, put back", differences: differences.size))
+        3
+      end
+    end
+
+    # An inline puts the body where the calls were, so the calls in the body
+    # may now see narrower types. What must hold: no call of the method is
+    # left, no call lost its type, and every diagnostic stays.
+    # @rbs before: Calls
+    # @rbs after: Calls
+    # @rbs target: Target
+    def settled(before, after, target) #: Array[[String, Integer, Integer]]
+      a = loose_keys(before, target)
+      a.delete("call of #{target}")
+      b = loose_keys(after, target)
+      (a.keys | b.keys).filter_map do |k|
+        [k, a[k].to_i, b[k].to_i] if b[k].to_i > a[k].to_i || (a[k].to_i > b[k].to_i && !k.end_with?(" call"))
+      end
+    end
+
+    # @rbs calls: Calls
+    # @rbs target: Target
+    def loose_keys(calls, target) #: Hash[String, Integer]
+      list = calls.each_call.filter_map { "#{_1.kind} call" unless _1.kind == "typed" }
+      list += calls.each_call.filter_map { "call of #{target}" if _1.decls.include?(target.to_s) }
+      list += calls.diagnostics.map { |path, d| [path, d["code"], d["message"].to_s.gsub(/\b([A-Z][A-Za-z_]*)\(\d+\)/, '(_)')].to_s }
+      list.tally
+    end
+
+    # Extract needs the type of each local variable at the cut, which only
+    # Steep gives today, so it runs Steep whatever --checker says.
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def extract(args, options) #: Integer
+      raise ArgumentError, "extract takes FILE:FIRST-LAST and NEW" unless args.size == 2
+      match = args.fetch(0).match(/\A(.+):(\d+)(?:-(\d+))?\z/) or raise ArgumentError, "the lines are FILE:FIRST-LAST, not #{args[0]}"
+      path = match[1].to_s
+      first = match[2].to_i
+      lines = first..(match[3] ? match[3].to_i : first)
+      root = options[:root].to_s
+      steep = SteepCalls.new(root)
+      before_calls = steep.calls
+      plan = Extract.new(path: path, lines: lines, name: args.fetch(1), source: Source.new(root, before_calls.ruby_paths),
+                         hierarchy: Hierarchy.load(before_calls, root), types: steep)
+      plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
+      plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
+      plan.assumptions.each { line(assumption: { path: _1.path, line: _1.line, reason: _1.reason }) }
+      result = { method: plan.method, from: "#{path}:#{lines.begin}-#{lines.end}", signature: plan.signature,
+                 parameters: plan.inputs.map(&:first), returns: plan.outputs.map(&:first), blockers: plan.blockers.size } #: Hash[Symbol, untyped]
+      unless plan.extractable?
+        line(result: result.merge(verdict: "refused"))
+        return 1
+      end
+      unless options[:write]
+        line(result: result.merge(verdict: "extractable"))
+        return 0
+      end
+      before = plan.write
+      after_calls = SteepCalls.new(root).calls
+      kept = Kept.new(before_calls, after_calls, plan.method)
+      if kept.same?
+        line(result: result.merge(verdict: "written", proof: "checked", command: ["typeshift", "extract", args[0], args[1]].join(" ")))
+        0
+      else
+        before.each { |file, text| File.binwrite(File.join(root, file), text) }
+        kept.differences.first(20).each { |k, a, b| line(difference: { key: k, before: a, after: b }) }
+        line(result: result.merge(verdict: "not the same, put back", differences: kept.differences.size))
         3
       end
     end

@@ -6,11 +6,11 @@ module Typeshift
   # type check service, which is not a public API, so this file is the one
   # place that touches it. scarp prints the same fields about 20 times faster.
   class SteepCalls
-    @root: String
+    @service: untyped
 
     @project: untyped
 
-    @service: untyped
+    @root: String
 
     KINDS: Hash[String, String]
 
@@ -22,7 +22,28 @@ module Typeshift
 
     def calls: () -> Calls
 
+    # The type of each local variable where a line and a column stand, as
+    # Steep knows it there, after the flow before it narrowed it. Steep finds
+    # it by checking the file again with a cursor, as its hover does.
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs column: Integer
+    def locals_at: (String path, Integer line, Integer column) -> Hash[Symbol, untyped]?
+
+    # The type Steep gave the node that spans the characters from `first` to
+    # `last` of a file it checked, or nil.
+    # @rbs path: String
+    # @rbs first: Integer
+    # @rbs last: Integer
+    def type_at: (String path, Integer first, Integer last) -> untyped
+
     private
+
+    # @rbs node: untyped
+    # @rbs first: Integer
+    # @rbs last: Integer
+    # @rbs typing: untyped
+    def find: (untyped node, Integer first, Integer last, untyped typing) -> untyped
 
     # @rbs path: Pathname
     def file: (Pathname path) -> Hash[String, untyped]

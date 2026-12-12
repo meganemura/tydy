@@ -1,0 +1,28 @@
+# Generated from lib/typeshift/kept.rb with RBS::Inline
+
+module Typeshift
+  # Whether a write that moved code kept the program as the type checker sees
+  # it: every call keeps its kind, receiver, result, and declarations, and
+  # every diagnostic stays, wherever the line went; the one call added is a
+  # call of the new method. Lines are left out, because the code moved.
+  class Kept
+    @added: String
+
+    attr_reader differences: Array[[ String, Integer, Integer ]]
+
+    # @rbs before: Calls
+    # @rbs after: Calls
+    # @rbs added: String
+    def initialize: (Calls before, Calls after, String added) -> void
+
+    def same?: () -> bool
+
+    private
+
+    # @rbs text: String?
+    def fresh: (String? text) -> String?
+
+    # @rbs calls: Calls
+    def keys: (Calls calls) -> Hash[String, Integer]
+  end
+end

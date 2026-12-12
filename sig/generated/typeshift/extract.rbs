@@ -1,0 +1,150 @@
+# Generated from lib/typeshift/extract.rb with RBS::Inline
+
+module Typeshift
+  # Statements of a method moved into a new private method of the same class,
+  # with a call in their place. Prism says which local variables cross the
+  # cut; Steep says their types where the cut starts, which make the new
+  # method's signature. It writes only when there is no blocker, and the
+  # command then checks that every call of the project keeps its types.
+  class Extract
+    @value_used: bool
+
+    @order: Array[String]
+
+    @writes: Array[String]
+
+    @reads: Array[String]
+
+    @statements: Array[Prism::Node]
+
+    @ancestors: Array[Prism::Node]
+
+    @def: Prism::DefNode?
+
+    @last: Integer
+
+    @first: Integer
+
+    @types: SteepCalls
+
+    @hierarchy: Hierarchy
+
+    @source: Source
+
+    # Calls that read the method around them, which a new method changes.
+    AROUND: Array[Symbol]
+
+    attr_reader path: String
+
+    attr_reader name: String
+
+    attr_reader owner: String
+
+    attr_reader inputs: Array[[ String, String ]]
+
+    attr_reader outputs: Array[[ String, String ]]
+
+    attr_reader returns: String
+
+    attr_reader edits: Array[Rename::Edit]
+
+    attr_reader blockers: Array[Rename::Blocker]
+
+    attr_reader assumptions: Array[Rename::Assumption]
+
+    # @rbs path: String
+    # @rbs lines: Range[Integer]
+    # @rbs name: String
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs types: SteepCalls
+    def initialize: (path: String, lines: Range[Integer], name: String, source: Source, hierarchy: Hierarchy, types: SteepCalls) -> void
+
+    def extractable?: () -> bool
+
+    # The method's signature, as the RBS line spells it.
+    def signature: () -> String
+
+    def method: () -> String
+
+    # Writes the edits, and gives back each file's text before them.
+    def write: () -> Hash[String, String]
+
+    private
+
+    # @rbs reason: String
+    # @rbs fix: String?
+    # @rbs line: Integer?
+    def refuse: (String reason, ?String? fix, ?Integer? line) -> nil
+
+    # The innermost def around the lines, and the statements the lines hold.
+    def locate: () -> bool?
+
+    # @rbs node: Prism::Node
+    # @rbs ancestors: Array[Prism::Node]
+    def statements_in: (Prism::Node node, Array[Prism::Node] ancestors) -> Array[Prism::Node]?
+
+    # @rbs node: Prism::Node
+    def within?: (Prism::Node node) -> bool
+
+    # @rbs node: Prism::Node
+    def overlaps?: (Prism::Node node) -> bool
+
+    def check_name: () -> void
+
+    def check_nodes: () -> void
+
+    # The blockers of the lines, and the local variables of the method they
+    # read and write. `scopes` counts the blocks inside the lines around a
+    # node, so a variable whose depth reaches past them is the method's.
+    # @rbs node: Prism::Node
+    # @rbs loops: Integer
+    # @rbs scopes: Integer
+    def walk: (Prism::Node node, Integer loops, Integer scopes) -> void
+
+    # @rbs node: Prism::Node
+    # @rbs scopes: Integer
+    def variable: (Prism::Node node, Integer scopes) -> void
+
+    # Which variables cross the cut: in, as parameters, and out, as what the
+    # new method returns.
+    def cross: () -> void
+
+    # Every local variable the method reads outside the lines.
+    def reads_outside: () -> Array[String]
+
+    def in_loop?: () -> bool
+
+    # @rbs line: Integer
+    # @rbs column: Integer
+    def locals_at: (Integer line, Integer column) -> Hash[Symbol, untyped]?
+
+    # Each type comes from Steep at the cut: a parameter's where the lines
+    # start, a result's where the code after them starts.
+    def type_them: () -> void
+
+    # The first statement after the lines, in the innermost body that has one.
+    def after_point: () -> Prism::Node?
+
+    # @rbs type: untyped
+    # @rbs what: String
+    def rbs: (untyped type, String what) -> String
+
+    def plan_edits: () -> void
+
+    # @rbs code: String
+    # @rbs base: Integer
+    # @rbs indent: String
+    def reindent: (String code, Integer base, String indent) -> String?
+
+    # The new method's RBS goes beside the declaration of the method around
+    # the lines, in the project's own signature file.
+    # @rbs definition: Prism::DefNode
+    def plan_signature: (Prism::DefNode definition) -> void
+
+    # @rbs decls: Array[untyped]
+    # @rbs outer: String?
+    # @rbs &block: (String, untyped) -> void
+    def each_member: (Array[untyped] decls, String? outer) { (String, untyped) -> void } -> void
+  end
+end

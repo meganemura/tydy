@@ -14,6 +14,10 @@ module Steep
     end
   end
 
+  class Source
+    def self.parse: (String, path: Pathname, factory: untyped) -> untyped
+  end
+
   module Services
     class ContentChange
       def self.string: (String) -> untyped
@@ -25,6 +29,7 @@ module Steep
       def typecheck_source: (path: Pathname, target: untyped) -> Array[untyped]?
       def source_files: () -> Hash[Pathname, untyped]
       def signature_services: () -> Hash[Symbol, untyped]
+      def self.type_check: (source: untyped, subtyping: untyped, constant_resolver: untyped, cursor: Integer?) -> untyped
     end
   end
 end

@@ -1,0 +1,416 @@
+# frozen_string_literal: true
+# rbs_inline: enabled
+
+require "rbs"
+
+module Typeshift
+  # Statements of a method moved into a new private method of the same class,
+  # with a call in their place. Prism says which local variables cross the
+  # cut; Steep says their types where the cut starts, which make the new
+  # method's signature. It writes only when there is no blocker, and the
+  # command then checks that every call of the project keeps its types.
+  class Extract
+    # @rbs @source: Source
+    # @rbs @hierarchy: Hierarchy
+    # @rbs @types: SteepCalls
+    # @rbs @first: Integer
+    # @rbs @last: Integer
+    # @rbs @def: Prism::DefNode?
+    # @rbs @ancestors: Array[Prism::Node]
+    # @rbs @statements: Array[Prism::Node]
+    # @rbs @reads: Array[String]
+    # @rbs @writes: Array[String]
+    # @rbs @order: Array[String]
+    # @rbs @value_used: bool
+
+
+    # Calls that read the method around them, which a new method changes.
+    AROUND = %i[binding __method__ local_variables block_given? iterator? eval].freeze #: Array[Symbol]
+
+    attr_reader :path #: String
+    attr_reader :name #: String
+    attr_reader :owner #: String
+    attr_reader :inputs #: Array[[String, String]]
+    attr_reader :outputs #: Array[[String, String]]
+    attr_reader :returns #: String
+    attr_reader :edits #: Array[Rename::Edit]
+    attr_reader :blockers #: Array[Rename::Blocker]
+    attr_reader :assumptions #: Array[Rename::Assumption]
+
+    # @rbs path: String
+    # @rbs lines: Range[Integer]
+    # @rbs name: String
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs types: SteepCalls
+    def initialize(path:, lines:, name:, source:, hierarchy:, types:) #: void
+      @path = path
+      @name = name
+      @source = source
+      @hierarchy = hierarchy
+      @types = types
+      @first = lines.begin
+      @last = lines.end
+      @owner = "::Object"
+      @inputs = []
+      @outputs = []
+      @returns = "void"
+      @edits = []
+      @blockers = []
+      @assumptions = []
+      @ancestors = []
+      @statements = []
+      @reads = []
+      @writes = []
+      @order = []
+      @value_used = false
+      locate or return
+      check_name
+      check_nodes
+      cross
+      type_them
+      plan_edits if @blockers.empty?
+      @blockers = @blockers.uniq
+    end
+
+    def extractable? #: bool
+      blockers.empty?
+    end
+
+    # The method's signature, as the RBS line spells it.
+    def signature #: String
+      params = inputs.map { |n, t| "#{t} #{n}" }.join(", ")
+      "(#{params}) -> #{returns}"
+    end
+
+    def method #: String
+      "#{owner}##{name}"
+    end
+
+    # Writes the edits, and gives back each file's text before them.
+    def write #: Hash[String, String]
+      before = {} #: Hash[String, String]
+      edits.group_by(&:path).each do |file, list|
+        full = File.join(@source.root, file)
+        text = File.binread(full)
+        before[file] = text
+        list.sort_by { -_1.from }.each { text = text.byteslice(0, _1.from).to_s + _1.text + text.byteslice(_1.to, text.bytesize - _1.to).to_s }
+        File.binwrite(full, text)
+      end
+      before
+    end
+
+    private
+
+    # @rbs reason: String
+    # @rbs fix: String?
+    # @rbs line: Integer?
+    def refuse(reason, fix = nil, line = nil) #: nil
+      @blockers << Rename::Blocker.new(path: path, line: line || @first, reason: reason, fix: fix)
+      nil
+    end
+
+    # The innermost def around the lines, and the statements the lines hold.
+    def locate #: bool?
+      defs = [] #: Array[Source::Visit]
+      @source.each_visit(path) do |visit|
+        node = visit.node
+        defs << visit if node.is_a?(Prism::DefNode) && node.location.start_line <= @first && node.location.end_line >= @last
+      end
+      visit = defs.max_by { _1.node.location.start_line } or return refuse("no method holds lines #{@first} to #{@last}")
+      node = visit.node #: Prism::DefNode
+      return refuse("lines #{@first} to #{@last} are not in the body of #{node.name}") unless node.body
+      return refuse("extracting from a singleton method is not supported yet") if visit.singleton
+      @def = node
+      @owner = visit.owner
+      found = statements_in(node, [node]) or return false
+      @statements = found
+      true
+    end
+
+    # @rbs node: Prism::Node
+    # @rbs ancestors: Array[Prism::Node]
+    def statements_in(node, ancestors) #: Array[Prism::Node]?
+      if node.is_a?(Prism::StatementsNode)
+        inside = node.body.select { within?(_1) }
+        cut = node.body.select { overlaps?(_1) && !within?(_1) }
+        if cut.empty? && inside.any?
+          @ancestors = ancestors + [node]
+          @value_used = inside.last.equal?(node.body.last)
+          return inside
+        end
+        return statements_in(cut.fetch(0), ancestors + [node]) if inside.empty? && cut.size == 1
+        return refuse("lines #{@first} to #{@last} cut a statement", "choose lines that hold whole statements")
+      end
+      node.compact_child_nodes.each do |child|
+        next unless overlaps?(child)
+        return statements_in(child, ancestors + [node])
+      end
+      refuse("lines #{@first} to #{@last} hold no statement")
+    end
+
+    # @rbs node: Prism::Node
+    def within?(node) #: bool
+      node.location.start_line >= @first && node.location.end_line <= @last
+    end
+
+    # @rbs node: Prism::Node
+    def overlaps?(node) #: bool
+      node.location.start_line <= @last && node.location.end_line >= @first
+    end
+
+    def check_name #: void
+      return refuse("#{name} is not a method name a call can spell without a receiver") unless name.match?(/\A[a-z_][A-Za-z0-9_]*[?!]?\z/)
+      target = Target.parse(method)
+      if @hierarchy.answers?(owner, :instance, name) || @hierarchy.family(target).size > 1
+        refuse("#{method} already exists, or a class of its hierarchy declares #{name}", "choose another name")
+      end
+      locals = @ancestors.flat_map do |n|
+        case n
+        when Prism::BlockNode, Prism::LambdaNode, Prism::DefNode then n.locals
+        else []
+        end
+      end #: Array[Symbol]
+      locals |= @def&.locals || []
+      refuse("#{name} is a local variable of the method, so the call would read it") if locals.include?(name.to_sym)
+    end
+
+    def check_nodes #: void
+      @statements.each { walk(_1, 0, 0) }
+      if @ancestors.any? { _1.is_a?(Prism::DefNode) && !_1.equal?(@def) }
+        refuse("the lines are in a method defined inside another")
+      end
+    end
+
+    # The blockers of the lines, and the local variables of the method they
+    # read and write. `scopes` counts the blocks inside the lines around a
+    # node, so a variable whose depth reaches past them is the method's.
+    # @rbs node: Prism::Node
+    # @rbs loops: Integer
+    # @rbs scopes: Integer
+    def walk(node, loops, scopes) #: void
+      line = node.location.start_line
+      case node
+      when Prism::ReturnNode then refuse("return leaves the method around the lines", nil, line)
+      when Prism::YieldNode then refuse("yield calls the block of the method around the lines", nil, line)
+      when Prism::SuperNode, Prism::ForwardingSuperNode then refuse("super calls the method the method around the lines overrides", nil, line)
+      when Prism::BreakNode, Prism::NextNode, Prism::RedoNode
+        refuse("#{node.slice.split.first} leaves a loop or block around the lines", nil, line) if loops.zero? && scopes.zero?
+      when Prism::RetryNode then refuse("retry goes back to a begin around the lines", nil, line)
+      when Prism::DefNode then refuse("a def in the lines", nil, line)
+      when Prism::ForwardingArgumentsNode then refuse("... passes on the arguments of the method around the lines", nil, line)
+      when Prism::SplatNode then refuse("an anonymous * passes on the method's arguments", nil, line) unless node.expression
+      when Prism::AssocSplatNode then refuse("an anonymous ** passes on the method's arguments", nil, line) unless node.value
+      when Prism::BlockArgumentNode then refuse("an anonymous & passes on the method's block", nil, line) unless node.expression
+      when Prism::ItLocalVariableReadNode then refuse("it is the parameter of the block around the lines", nil, line) if scopes.zero?
+      when Prism::CallNode
+        refuse("#{node.name} reads the method around the lines", nil, line) if node.receiver.nil? && AROUND.include?(node.name)
+      when Prism::StringNode, Prism::InterpolatedStringNode, Prism::XStringNode, Prism::InterpolatedXStringNode,
+           Prism::RegularExpressionNode, Prism::InterpolatedRegularExpressionNode
+        if node.location.start_line != node.location.end_line || node.slice.start_with?("<<")
+          refuse("a string that spans lines would change with the indent", nil, line)
+        end
+      end
+      variable(node, scopes)
+      inner_loops = loops + (node.is_a?(Prism::WhileNode) || node.is_a?(Prism::UntilNode) || node.is_a?(Prism::ForNode) ? 1 : 0)
+      inner_scopes = scopes + (node.is_a?(Prism::BlockNode) || node.is_a?(Prism::LambdaNode) ? 1 : 0)
+      node.compact_child_nodes.each { walk(_1, inner_loops, inner_scopes) } unless node.is_a?(Prism::DefNode)
+    end
+
+    # @rbs node: Prism::Node
+    # @rbs scopes: Integer
+    def variable(node, scopes) #: void
+      case node
+      when Prism::LocalVariableReadNode then reads, writes = true, false
+      when Prism::LocalVariableWriteNode, Prism::LocalVariableTargetNode then reads, writes = false, true
+      when Prism::LocalVariableOperatorWriteNode, Prism::LocalVariableOrWriteNode, Prism::LocalVariableAndWriteNode
+        reads, writes = true, true
+      else return
+      end
+      return if node.depth < scopes
+      var = node.name.to_s
+      if var.match?(/\A_\d\z/)
+        refuse("#{var} is the parameter of the block around the lines", nil, node.location.start_line)
+        return
+      end
+      @order << var unless @order.include?(var)
+      @reads << var if reads
+      @writes << var if writes
+    end
+
+    # Which variables cross the cut: in, as parameters, and out, as what the
+    # new method returns.
+    def cross #: void
+      return unless @blockers.empty?
+      first = @statements.fetch(0)
+      before = locals_at(first.location.start_line, first.location.start_column) or
+        return refuse("Steep did not check #{path}", "make the file one of the Steepfile's checked files")
+      read_outside = reads_outside
+      written = @writes.uniq
+      outs = written.select { read_outside.include?(_1) }
+      ins = @order.select { before.key?(_1.to_sym) && (@reads.include?(_1) || outs.include?(_1)) }
+      fresh = written - before.keys.map(&:to_s)
+      if fresh.any? && in_loop?
+        unset = fresh.reject { |v| @statements.any? { _1.is_a?(Prism::LocalVariableWriteNode) && _1.name.to_s == v } }
+        refuse("#{unset.join(', ')} keeps its value from the last turn of the loop around the lines") if unset.any?
+      end
+      last = @statements.fetch(-1)
+      if @value_used && outs.any? && !(outs.size == 1 && last.is_a?(Prism::LocalVariableWriteNode) && last.name.to_s == outs[0])
+        refuse("the lines give the value of the code around them, and set #{outs.join(', ')}, which is read later")
+      end
+      @inputs = ins.map { [_1, ""] }
+      @outputs = @order.select { outs.include?(_1) }.map { [_1, ""] }
+    end
+
+    # Every local variable the method reads outside the lines.
+    def reads_outside #: Array[String]
+      names = [] #: Array[String]
+      stack = [@def] #: Array[Prism::Node?]
+      while (node = stack.pop)
+        next if @statements.any? { _1.equal?(node) }
+        if node.is_a?(Prism::LocalVariableReadNode) || node.is_a?(Prism::LocalVariableOperatorWriteNode) ||
+           node.is_a?(Prism::LocalVariableOrWriteNode) || node.is_a?(Prism::LocalVariableAndWriteNode)
+          names << node.name.to_s
+        end
+        stack.concat(node.compact_child_nodes)
+      end
+      names.uniq
+    end
+
+    def in_loop? #: bool
+      @ancestors.any? { _1.is_a?(Prism::WhileNode) || _1.is_a?(Prism::UntilNode) || _1.is_a?(Prism::ForNode) }
+    end
+
+    # @rbs line: Integer
+    # @rbs column: Integer
+    def locals_at(line, column) #: Hash[Symbol, untyped]?
+      text = @source.text(path)
+      start = @source.offset(path, line, 0)
+      chars = text.byteslice(start, column).to_s.force_encoding(Encoding::UTF_8).length
+      @types.locals_at(path, line, chars)
+    end
+
+    # Each type comes from Steep at the cut: a parameter's where the lines
+    # start, a result's where the code after them starts.
+    def type_them #: void
+      return unless @blockers.empty?
+      first = @statements.fetch(0)
+      before = locals_at(first.location.start_line, first.location.start_column) || {}
+      @inputs = @inputs.map { |n, _| [n, rbs(before[n.to_sym], n)] }
+      if @outputs.any?
+        after = after_point
+        types = (after && locals_at(after.location.start_line, after.location.start_column)) || {} #: Hash[Symbol, untyped]
+        @outputs = @outputs.map { |n, _| [n, rbs(types[n.to_sym], n)] }
+        @returns = @outputs.size == 1 ? @outputs.fetch(0)[1] : "[#{@outputs.map { _1[1] }.join(', ')}]"
+      elsif @value_used
+        last = @statements.fetch(-1)
+        loc = last.location
+        type = @types.type_at(path, loc.start_character_offset, loc.end_character_offset)
+        @returns = rbs(type, "the value of line #{loc.start_line}")
+      end
+    end
+
+    # The first statement after the lines, in the innermost body that has one.
+    def after_point #: Prism::Node?
+      last = @statements.fetch(-1)
+      @ancestors.reverse_each do |node|
+        next unless node.is_a?(Prism::StatementsNode)
+        found = node.body.find { _1.location.start_offset >= last.location.end_offset }
+        return found if found
+      end
+      nil
+    end
+
+    # @rbs type: untyped
+    # @rbs what: String
+    def rbs(type, what) #: String
+      if type.nil?
+        refuse("Steep has no type for #{what} at the cut")
+        return "untyped"
+      end
+      if type.respond_to?(:free_variables) && type.free_variables.any?
+        refuse("the type of #{what}, #{type}, holds a type variable of the method around the lines")
+      end
+      text = type.to_s
+      @assumptions << Rename::Assumption.new(path: path, line: @first, reason: "#{what} is untyped, so the new method does not check it") if text == "untyped"
+      text
+    end
+
+    def plan_edits #: void
+      definition = @def or return
+      text = @source.text(path)
+      first = @statements.fetch(0)
+      last = @statements.fetch(-1)
+      args = inputs.map(&:first)
+      call = args.empty? ? name : "#{name}(#{args.join(', ')})"
+      lhs = outputs.map(&:first).join(", ")
+      call = "#{lhs} = #{call}" unless lhs.empty?
+      @edits << Rename::Edit.new(path: path, from: first.location.start_offset, to: last.location.end_offset, text: call, why: "call")
+
+      indent = text.byteslice(@source.offset(path, definition.location.start_line, 0), definition.location.start_column).to_s
+      indent = indent[/\A[ \t]*/].to_s
+      body = reindent(text.byteslice(first.location.start_offset, last.location.end_offset - first.location.start_offset).to_s,
+        first.location.start_column, indent + "  ") or return
+      unless outputs.empty? || (outputs.size == 1 && last.is_a?(Prism::LocalVariableWriteNode) && last.name.to_s == outputs[0][0])
+        body += "\n#{indent}  #{outputs.size == 1 ? outputs[0][0] : "[#{outputs.map(&:first).join(', ')}]"}"
+      end
+      head = args.empty? ? "private def #{name}" : "private def #{name}(#{args.join(', ')})"
+      comment = text.include?("rbs_inline: enabled") ? "#{indent}#: #{signature}\n" : ""
+      added = "\n\n#{comment}#{indent}#{head}\n#{body}\n#{indent}end"
+      @edits << Rename::Edit.new(path: path, from: definition.location.end_offset, to: definition.location.end_offset, text: added, why: "def")
+      plan_signature(definition)
+    end
+
+    # @rbs code: String
+    # @rbs base: Integer
+    # @rbs indent: String
+    def reindent(code, base, indent) #: String?
+      lines = code.split("\n", -1)
+      out = lines.each_with_index.map do |line, i|
+        next indent + line if i.zero?
+        next "" if line.strip.empty?
+        lead = line[/\A */].to_s.size
+        return refuse("line #{@first + i} is indented less than the first line") if lead < base
+        indent + line[base..].to_s
+      end
+      out.join("\n")
+    end
+
+    # The new method's RBS goes beside the declaration of the method around
+    # the lines, in the project's own signature file.
+    # @rbs definition: Prism::DefNode
+    def plan_signature(definition) #: void
+      @hierarchy.own_files_of(owner).each do |full|
+        text = File.binread(full)
+        _, _, decls = RBS::Parser.parse_signature(RBS::Buffer.new(name: Pathname(full), content: text))
+        each_member(decls, nil) do |klass, member|
+          next unless klass == owner && member.is_a?(RBS::AST::Members::MethodDefinition)
+          next unless member.name == definition.name && %i[instance singleton_instance].include?(member.kind)
+          loc = member.location or next
+          stop = text.byteslice(0, text.bytesize).to_s.force_encoding(Encoding::UTF_8)[0, loc.end_pos].to_s.bytesize
+          start = text.force_encoding(Encoding::UTF_8)[0, loc.start_pos].to_s.bytesize
+          line_start = (text.byteslice(0, start).to_s.rindex("\n") || -1) + 1
+          indent = text.byteslice(line_start, start - line_start).to_s[/\A[ \t]*/].to_s
+          relative = Pathname(full).relative_path_from(Pathname(File.expand_path(@source.root))).to_s
+          @edits << Rename::Edit.new(path: relative, from: stop, to: stop, text: "\n#{indent}private def #{name}: #{signature}", why: "signature")
+          return
+        end
+      end
+      refuse("#{owner}##{definition.name} has no declaration in the project's own signature files",
+        "declare it in sig/, so the new method's types sit beside it")
+    end
+
+    # @rbs decls: Array[untyped]
+    # @rbs outer: String?
+    # @rbs &block: (String, untyped) -> void
+    def each_member(decls, outer, &block) #: void
+      decls.each do |d|
+        next unless d.is_a?(RBS::AST::Declarations::Class) || d.is_a?(RBS::AST::Declarations::Module)
+        name = d.name.absolute? || outer.nil? ? d.name.to_s : "#{outer}::#{d.name}"
+        name = "::#{name}" unless name.start_with?("::")
+        d.members.each { block.call(name, _1) }
+        each_member(d.members, name, &block)
+      end
+    end
+  end
+end

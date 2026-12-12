@@ -27,6 +27,7 @@ module Typeshift
 
     # @rbs root: String
     def initialize(root) #: void
+      require "steep"
       @root = File.expand_path(root)
       steepfile = File.join(@root, "Steepfile")
       raise Error, "there is no Steepfile in #{@root}" unless File.file?(steepfile)
@@ -57,10 +58,55 @@ module Typeshift
       Calls.new({ "version" => 1, "files" => files, "targets" => [target] }, env: env)
     end
 
-    private
+# The type of each local variable where a line and a column stand, as
+# Steep knows it there, after the flow before it narrowed it. Steep finds
+# it by checking the file again with a cursor, as its hover does.
+# @rbs path: String
+# @rbs line: Integer
+# @rbs column: Integer
+def locals_at(path, line, column) #: Hash[Symbol, untyped]?
+  target = @project.target_for_source_path(Pathname(path)) or return nil
+  subtyping = @service.signature_services.fetch(target.name).current_subtyping or return nil
+  source = Steep::Source.parse(File.read(File.join(@root, path), encoding: "UTF-8"), path: Pathname(path), factory: subtyping.factory)
+  resolver = ::RBS::Resolver::ConstantResolver.new(builder: subtyping.factory.definition_builder)
+  cursor = source.buffer.loc_to_pos([line, column])
+  typing = Steep::Services::TypeCheckService.type_check(source: source, subtyping: subtyping, constant_resolver: resolver, cursor: cursor)
+  env = typing.cursor_context.context&.type_env or return nil
+  env.local_variable_types.transform_values { _1[0] }
+end
 
-    # @rbs path: Pathname
-    def file(path) #: Hash[String, untyped]
+# The type Steep gave the node that spans the characters from `first` to
+# `last` of a file it checked, or nil.
+# @rbs path: String
+# @rbs first: Integer
+# @rbs last: Integer
+def type_at(path, first, last) #: untyped
+  file = @service.source_files[Pathname(path)] or return nil
+  typing = file.typing or return nil
+  node = find(file.node, first, last, typing) or return nil
+  typing.type_of(node: node)
+end
+
+private
+
+# @rbs node: untyped
+# @rbs first: Integer
+# @rbs last: Integer
+# @rbs typing: untyped
+def find(node, first, last, typing) #: untyped
+  return nil unless node.respond_to?(:children) && node.respond_to?(:location)
+  range = node.location.expression
+  return nil if range && (range.begin_pos > first || range.end_pos < last)
+  return node if range && range.begin_pos == first && range.end_pos == last && typing.has_type?(node)
+  node.children.each do |child|
+    hit = find(child, first, last, typing)
+    return hit if hit
+  end
+  nil
+end
+
+# @rbs path: Pathname
+def file(path) #: Hash[String, untyped]
       target = @project.target_for_source_path(path) or return { "path" => path.to_s, "kind" => "ruby", "status" => "unread" }
       diagnostics = @service.typecheck_source(path: path, target: target) || []
       typing = @service.source_files.fetch(path).typing

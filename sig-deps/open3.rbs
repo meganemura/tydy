@@ -4,6 +4,6 @@
 module Open3
   def self?.capture3: (*String, chdir: String) -> [String, String, Process::Status]
                     | ...
-  def self?.capture2: (*String, chdir: String) -> [String, Process::Status]
+  def self?.capture2: (*String, chdir: String, ?err: untyped) -> [String, Process::Status]
                     | ...
 end

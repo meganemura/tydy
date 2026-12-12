@@ -1,0 +1,102 @@
+# Generated from lib/typeshift/inline.rb with RBS::Inline
+
+module Typeshift
+  # A method replaced by its body at every call, then removed with its
+  # signature. A rename plan finds every place the name occurs, so the same
+  # rules that refuse a rename refuse an inline: a place that might reach the
+  # method and is not a plain call stops it. The body must be one expression
+  # of its parameters that reads nothing the call site sees differently.
+  class Inline
+    @owner_of_def: String
+
+    @constants: bool
+
+    @self_free: bool
+
+    @body: Prism::Node?
+
+    @params: Array[String]
+
+    @def_path: String
+
+    @def: Prism::DefNode?
+
+    @source: Source
+
+    @rename: Rename
+
+    # Nodes an argument may be, so that a parameter read twice, or not at
+    # all, or in another order, reads the same value.
+    PLAIN: Array[Class]
+
+    # A body that needs no parentheses where a call stood.
+    ATOMS: Array[Class]
+
+    attr_reader target: Target
+
+    attr_reader edits: Array[Rename::Edit]
+
+    attr_reader blockers: Array[Rename::Blocker]
+
+    attr_reader calls: Integer
+
+    # @rbs rename: Rename
+    # @rbs source: Source
+    def initialize: (Rename rename, Source source) -> void
+
+    def inlinable?: () -> bool
+
+    # Writes the edits, and gives back each file's text before them.
+    def write: () -> Hash[String, String]
+
+    private
+
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs reason: String
+    # @rbs fix: String?
+    def refuse: (String path, Integer line, String reason, ?String? fix) -> nil
+
+    # @rbs edit: Rename::Edit
+    def line_of: (Rename::Edit edit) -> Integer
+
+    def find_def: () -> bool?
+
+    def check_body: () -> void
+
+    # @rbs node: Prism::Node
+    # @rbs line: Integer
+    def walk: (Prism::Node node, Integer line) -> void
+
+    def plan_calls: () -> void
+
+    # @rbs node: Prism::Node
+    def plain_call?: (Prism::Node node) -> bool
+
+    # The body's text with each parameter read as the argument's text.
+    # @rbs body: Prism::Node
+    # @rbs args: Array[String]
+    def substitute: (Prism::Node body, Array[String] args) -> String
+
+    # @rbs edit: Rename::Edit
+    def call_at: (Rename::Edit edit) -> Prism::CallNode?
+
+    # @rbs path: String
+    # @rbs call: Prism::CallNode
+    def owner_at: (String path, Prism::CallNode call) -> String
+
+    # The def leaves with its lines, and the comments right above it, which
+    # are its rbs-inline type and its doc; each signature member leaves with
+    # its line.
+    def plan_removal: () -> void
+
+    # @rbs text: String
+    # @rbs offset: Integer
+    def line_start: (String text, Integer offset) -> Integer
+
+    # The offset just past the newline that ends the line.
+    # @rbs text: String
+    # @rbs offset: Integer
+    def line_end: (String text, Integer offset) -> Integer
+  end
+end

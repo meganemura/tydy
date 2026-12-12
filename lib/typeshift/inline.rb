@@ -1,0 +1,268 @@
+# frozen_string_literal: true
+# rbs_inline: enabled
+
+module Typeshift
+  # A method replaced by its body at every call, then removed with its
+  # signature. A rename plan finds every place the name occurs, so the same
+  # rules that refuse a rename refuse an inline: a place that might reach the
+  # method and is not a plain call stops it. The body must be one expression
+  # of its parameters that reads nothing the call site sees differently.
+  class Inline
+    # @rbs @rename: Rename
+    # @rbs @source: Source
+    # @rbs @def: Prism::DefNode?
+    # @rbs @def_path: String
+    # @rbs @params: Array[String]
+    # @rbs @body: Prism::Node?
+    # @rbs @self_free: bool
+    # @rbs @constants: bool
+    # @rbs @owner_of_def: String
+
+
+    # Nodes an argument may be, so that a parameter read twice, or not at
+    # all, or in another order, reads the same value.
+    PLAIN = [Prism::LocalVariableReadNode, Prism::InstanceVariableReadNode, Prism::SelfNode, Prism::NilNode,
+      Prism::TrueNode, Prism::FalseNode, Prism::IntegerNode, Prism::FloatNode, Prism::SymbolNode, Prism::StringNode,
+      Prism::ConstantReadNode, Prism::ConstantPathNode].freeze #: Array[Class]
+
+    # A body that needs no parentheses where a call stood.
+    ATOMS = [Prism::LocalVariableReadNode, Prism::InstanceVariableReadNode, Prism::SelfNode, Prism::NilNode,
+      Prism::TrueNode, Prism::FalseNode, Prism::IntegerNode, Prism::FloatNode, Prism::SymbolNode, Prism::StringNode,
+      Prism::InterpolatedStringNode, Prism::ConstantReadNode, Prism::ConstantPathNode, Prism::ArrayNode,
+      Prism::HashNode, Prism::ParenthesesNode].freeze #: Array[Class]
+
+    attr_reader :target #: Target
+    attr_reader :edits #: Array[Rename::Edit]
+    attr_reader :blockers #: Array[Rename::Blocker]
+    attr_reader :calls #: Integer
+
+    # @rbs rename: Rename
+    # @rbs source: Source
+    def initialize(rename, source) #: void
+      @rename = rename
+      @target = rename.target
+      @source = source
+      @edits = []
+      @blockers = rename.blockers.dup
+      @calls = 0
+      @params = []
+      @def_path = ""
+      @self_free = true
+      @constants = false
+      @owner_of_def = target.owner
+      if rename.family.size > 1
+        refuse("", 0, "#{rename.family.join(', ')} are one method: an override would lose its caller", "inline a method that nothing overrides")
+      end
+      rename.assumptions.each { refuse(_1.path, _1.line, "#{_1.reason}, which would name a method that is gone") }
+      odd = rename.edits.reject { %w[def call signature].include?(_1.why) }
+      odd.each { refuse(_1.path, line_of(_1), "the name is also a #{_1.why}, which a body cannot replace") }
+      find_def or return
+      check_body
+      plan_calls if @blockers.empty?
+      plan_removal if @blockers.empty?
+      @blockers = @blockers.uniq
+    end
+
+    def inlinable? #: bool
+      blockers.empty?
+    end
+
+    # Writes the edits, and gives back each file's text before them.
+    def write #: Hash[String, String]
+      before = {} #: Hash[String, String]
+      edits.group_by(&:path).each do |file, list|
+        full = File.join(@source.root, file)
+        text = File.binread(full)
+        before[file] = text
+        out = text.dup
+        list.sort_by { -_1.from }.each { |e| out[e.from...e.to] = e.text }
+        File.binwrite(full, out)
+      end
+      before
+    end
+
+    private
+
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs reason: String
+    # @rbs fix: String?
+    def refuse(path, line, reason, fix = nil) #: nil
+      @blockers << Rename::Blocker.new(path: path, line: line, reason: reason, fix: fix)
+      nil
+    end
+
+    # @rbs edit: Rename::Edit
+    def line_of(edit) #: Integer
+      @source.text(edit.path).byteslice(0, edit.from).to_s.count("\n") + 1
+    end
+
+    def find_def #: bool?
+      defs = @rename.edits.select { _1.why == "def" }
+      return refuse("", 0, "#{target} has no def in the project") if defs.empty?
+      return refuse("", 0, "#{target} has #{defs.size} defs") if defs.size > 1
+      edit = defs.fetch(0)
+      @def_path = edit.path
+      @source.each_visit(edit.path) do |visit|
+        node = visit.node
+        next unless node.is_a?(Prism::DefNode) && node.name_loc.start_offset == edit.from
+        @def = node
+        @owner_of_def = visit.owner
+      end
+      return refuse(edit.path, line_of(edit), "the def is not a plain def") unless @def
+      true
+    end
+
+    def check_body #: void
+      definition = @def or return
+      line = definition.location.start_line
+      params = definition.parameters
+      if params
+        extra = params.optionals.any? || params.rest || params.posts.any? || params.keywords.any? || params.keyword_rest || params.block
+        return refuse(@def_path, line, "inline takes a method whose parameters are all required and positional") if extra
+        @params = params.requireds.map { _1.is_a?(Prism::RequiredParameterNode) ? _1.name.to_s : "" }
+        return refuse(@def_path, line, "a parameter destructures its argument") if @params.include?("")
+      end
+      body = definition.body
+      statements = body.is_a?(Prism::StatementsNode) ? body.body : [] #: Array[Prism::Node]
+      return refuse(@def_path, line, "the body is not one expression", "extract the rest first, or inline by hand") unless statements.size == 1
+      expression = statements.fetch(0)
+      @body = expression
+      walk(expression, line)
+    end
+
+    # @rbs node: Prism::Node
+    # @rbs line: Integer
+    def walk(node, line) #: void
+      at = node.location.start_line
+      case node
+      when Prism::ReturnNode, Prism::YieldNode, Prism::SuperNode, Prism::ForwardingSuperNode, Prism::DefNode,
+           Prism::BreakNode, Prism::NextNode, Prism::RetryNode, Prism::RedoNode
+        refuse(@def_path, at, "#{node.slice.split.first} means another thing outside the method")
+      when Prism::LocalVariableWriteNode, Prism::LocalVariableOperatorWriteNode, Prism::LocalVariableOrWriteNode,
+           Prism::LocalVariableAndWriteNode, Prism::LocalVariableTargetNode
+        refuse(@def_path, at, "the body sets a local variable, which would be the caller's") if node.depth.zero?
+      when Prism::InstanceVariableReadNode, Prism::InstanceVariableWriteNode, Prism::SelfNode,
+           Prism::InstanceVariableOperatorWriteNode, Prism::InstanceVariableOrWriteNode, Prism::InstanceVariableAndWriteNode
+        @self_free = false
+      when Prism::ConstantReadNode, Prism::ConstantPathNode
+        @constants = true
+      when Prism::CallNode
+        @self_free = false if node.receiver.nil? && !node.variable_call? || node.receiver.nil? && node.variable_call?
+        refuse(@def_path, at, "#{node.name} reads the method around it") if node.receiver.nil? && Extract::AROUND.include?(node.name)
+      when Prism::StringNode, Prism::InterpolatedStringNode, Prism::XStringNode, Prism::InterpolatedXStringNode
+        refuse(@def_path, at, "a string that spans lines would change with the indent") if node.location.start_line != node.location.end_line
+      end
+      node.compact_child_nodes.each { walk(_1, line) }
+    end
+
+    def plan_calls #: void
+      body = @body or return
+      @rename.edits.select { _1.why == "call" }.each do |edit|
+        call = call_at(edit) or next refuse(edit.path, line_of(edit), "the call is not a plain call")
+        line = call.location.start_line
+        receiver = call.receiver
+        next refuse(edit.path, line, "the call has a block") if call.block
+        next refuse(edit.path, line, "&. skips the call when the receiver is nil") if call.safe_navigation?
+        args = call.arguments&.arguments || []
+        next refuse(edit.path, line, "the call passes #{args.size} arguments to #{@params.size} parameters") if args.size != @params.size
+        loose = args.find { |a| PLAIN.none? { a.is_a?(_1) } }
+        next refuse(edit.path, line, "argument #{args.index(loose).to_i + 1} is not a variable or a literal", "set it to a local variable first") if loose
+        if receiver && !receiver.is_a?(Prism::SelfNode)
+          next refuse(edit.path, line, "the body reads self, and the call has another receiver") unless @self_free
+          next refuse(edit.path, line, "the receiver is not a variable or a constant, so it may do something") if PLAIN.none? { receiver.is_a?(_1) }
+        end
+        if @constants && owner_at(edit.path, call) != @owner_of_def
+          next refuse(edit.path, line, "the body names a constant, which the call's class may resolve to another")
+        end
+        text = substitute(body, args.map(&:slice))
+        text = "(#{text})" unless ATOMS.any? { body.is_a?(_1) } || plain_call?(body)
+        @edits << Rename::Edit.new(path: edit.path, from: call.location.start_offset, to: call.location.end_offset, text: text, why: "call")
+        @calls += 1
+      end
+    end
+
+    # @rbs node: Prism::Node
+    def plain_call?(node) #: bool
+      node.is_a?(Prism::CallNode) && node.name.to_s.match?(/\A[a-z_]/) && (node.arguments.nil? || !node.opening_loc.nil?)
+    end
+
+    # The body's text with each parameter read as the argument's text.
+    # @rbs body: Prism::Node
+    # @rbs args: Array[String]
+    def substitute(body, args) #: String
+      text = @source.text(@def_path)
+      base = body.location.start_offset
+      out = text.byteslice(base, body.location.end_offset - base).to_s
+      reads = [] #: Array[[Integer, Integer, String]]
+      stack = [[body, 0]] #: Array[[Prism::Node, Integer]]
+      while (pair = stack.pop)
+        node, scopes = pair
+        if node.is_a?(Prism::LocalVariableReadNode) && node.depth == scopes && (i = @params.index(node.name.to_s))
+          reads << [node.location.start_offset - base, node.location.end_offset - base, args.fetch(i)]
+        end
+        inner = scopes + (node.is_a?(Prism::BlockNode) || node.is_a?(Prism::LambdaNode) ? 1 : 0)
+        node.compact_child_nodes.each { stack << [_1, inner] }
+      end
+      reads.sort_by { -_1[0] }.each { |from, to, arg| out = out.byteslice(0, from).to_s + arg + out.byteslice(to, out.bytesize - to).to_s }
+      out
+    end
+
+    # @rbs edit: Rename::Edit
+    def call_at(edit) #: Prism::CallNode?
+      found = nil #: Prism::CallNode?
+      @source.each_visit(edit.path) do |visit|
+        node = visit.node
+        found = node if node.is_a?(Prism::CallNode) && node.message_loc&.start_offset == edit.from
+      end
+      found
+    end
+
+    # @rbs path: String
+    # @rbs call: Prism::CallNode
+    def owner_at(path, call) #: String
+      owner = "" #: String
+      @source.each_visit(path) { owner = _1.owner if _1.node.equal?(call) }
+      owner
+    end
+
+    # The def leaves with its lines, and the comments right above it, which
+    # are its rbs-inline type and its doc; each signature member leaves with
+    # its line.
+    def plan_removal #: void
+      definition = @def or return
+      text = @source.text(@def_path)
+      from = line_start(text, definition.location.start_offset)
+      to = line_end(text, definition.location.end_offset)
+      head = text.byteslice(from, definition.location.start_offset - from).to_s
+      from = line_start(text, from - 1) while from.positive? && text.byteslice(line_start(text, from - 1), from - line_start(text, from - 1)).to_s.strip.start_with?("#")
+      unless head.strip.empty? || head.strip == "private"
+        return refuse(@def_path, definition.location.start_line, "the def shares its line with other code")
+      end
+      from -= 1 if from >= 2 && text.byteslice(from - 2, 2) == "\n\n"
+      @edits << Rename::Edit.new(path: @def_path, from: from, to: to, text: "", why: "def")
+      @rename.edits.select { _1.why == "signature" }.each do |edit|
+        sig = @source.text(edit.path) rescue File.binread(File.join(@source.root, edit.path))
+        start = line_start(sig, edit.from)
+        stop = line_end(sig, edit.from)
+        line = sig.byteslice(start, stop - start).to_s
+        next refuse(edit.path, line_of(edit), "the signature spans lines or shares one") unless line.strip.match?(/\A(private |public )?def (self\??\.)?#{Regexp.escape(target.name)}:/) && !line.include?("|")
+        @edits << Rename::Edit.new(path: edit.path, from: start, to: stop, text: "", why: "signature")
+      end
+    end
+
+    # @rbs text: String
+    # @rbs offset: Integer
+    def line_start(text, offset) #: Integer
+      (text.byteslice(0, offset).to_s.rindex("\n") || -1) + 1
+    end
+
+    # The offset just past the newline that ends the line.
+    # @rbs text: String
+    # @rbs offset: Integer
+    def line_end(text, offset) #: Integer
+      newline = text.index("\n", offset)
+      newline ? newline + 1 : text.bytesize
+    end
+  end
+end

@@ -14,6 +14,7 @@ The design records are in `docs/decisions/`. Read them before you change the sha
 - `lib/typeshift/hierarchy.rb` reads the project's RBS: the family of a method (the declarations it overrides and that override it, closed over the hierarchy) and whether a name is free. It reads RBS, never Ruby.
 - `lib/typeshift/source.rb` holds the project's files as Prism trees, with the class each node is written in.
 - `lib/typeshift/rename.rb` plans a rename: edits, blockers, and assumptions. `sameness.rb` compares the calls before and after a write.
+- `lib/typeshift/extract.rb` plans an extract from Prism (which locals cross the cut) and Steep (their types at the cut); `kept.rb` checks the calls after it. `inline.rb` plans an inline on top of a rename plan, which finds every place the name occurs.
 - `lib/typeshift/cli.rb` is the `typeshift` command; it prints JSON Lines.
 - `test/fixtures/shop/` is an invented shop with each kind of place the rules decide.
 

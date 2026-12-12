@@ -6,9 +6,9 @@ module Typeshift
   # Exit status: 0 renamable or written, 1 refused, 2 a usage error, 3
   # written but not the same program, and put back.
   class CLI
-    @out: IO
-
     @err: IO
+
+    @out: IO
 
     USAGE: String
 
@@ -34,6 +34,28 @@ module Typeshift
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]
     def rename: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
+
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def inline: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
+
+    # An inline puts the body where the calls were, so the calls in the body
+    # may now see narrower types. What must hold: no call of the method is
+    # left, no call lost its type, and every diagnostic stays.
+    # @rbs before: Calls
+    # @rbs after: Calls
+    # @rbs target: Target
+    def settled: (Calls before, Calls after, Target target) -> Array[[ String, Integer, Integer ]]
+
+    # @rbs calls: Calls
+    # @rbs target: Target
+    def loose_keys: (Calls calls, Target target) -> Hash[String, Integer]
+
+    # Extract needs the type of each local variable at the cut, which only
+    # Steep gives today, so it runs Steep whatever --checker says.
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def extract: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
 
     # @rbs target: Target
     # @rbs new_name: String

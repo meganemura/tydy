@@ -35,3 +35,16 @@ class Report
   def loose: (untyped thing) -> untyped
   def run: () -> untyped
 end
+
+class Till
+  @cart: Cart
+  def initialize: (Cart cart) -> void
+  def receipt: (Integer tax) -> String
+end
+
+class Label
+  @name: String
+  def initialize: (String name) -> void
+  def tag: (Integer price) -> String
+  def shout: (String text) -> String
+end
