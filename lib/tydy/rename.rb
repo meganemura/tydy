@@ -17,6 +17,7 @@ module Tydy
     # @rbs @member_symbols: Hash[String, Array[Integer]]
     # @rbs @member: bool
     # @rbs @dispatch: Hash[String, Hash[Integer, Symbol]]
+    # @rbs @private: bool?
 
     Edit = Data.define(:path, :from, :to, :text, :why)
     Blocker = Data.define(:path, :line, :reason, :fix)
@@ -135,6 +136,9 @@ module Tydy
       end
       if target.name.end_with?("=") != new_name.end_with?("=")
         refuse("", 0, "a writer is renamed to a writer, and a reader to a reader")
+      end
+      @hierarchy.hidden(target).each do |decl|
+        assume("", 0, "#{target} hides #{decl}; library code that runs with #{target.owner} as self and calls #{target.name} without a receiver reaches #{decl} after the rename")
       end
       @hierarchy.outside(target, family).each do |decl|
         refuse("", 0, "#{decl} is declared by a library, which tydy does not change", "rename only methods the project declares")
@@ -352,6 +356,15 @@ module Tydy
       @member_symbols[path] = Array(@member_symbols[path]) + [offset]
     end
 
+    # A private method is called with no receiver or with `self.`, so a call
+    # on another receiver in a file the type checker did not read cannot
+    # reach it, and a literal there reaches it only through a dispatching
+    # call, which `dispatch_parent` finds without the type checker.
+    def private? #: bool
+      @private = @hierarchy.private?(target, @owners) if @private.nil?
+      @private == true
+    end
+
     def member? #: bool
       @member == true
     end
@@ -362,7 +375,7 @@ module Tydy
     # @rbs checked: bool
     def ruby_call(path, v, n, checked) #: void
       line = n.location.start_line
-      if !checked && names.include?(n.name.to_s)
+      if !checked && names.include?(n.name.to_s) && !(private? && n.receiver && !n.receiver.is_a?(Prism::SelfNode))
         refuse(path, line, "a call of #{n.name} in a file the type checker did not read", "add the file to the Steepfile's check")
       end
       args = Array(n.arguments&.arguments)
@@ -425,7 +438,7 @@ module Tydy
       parent = dispatch_parent(path, n)
       if parent
         refuse(path, line, "#{parent}(:#{n.unescaped}) names the method by a literal", "rename by hand, or call the method directly")
-      elsif !checked
+      elsif !checked && !private?
         refuse(path, line, "#{n.is_a?(Prism::SymbolNode) ? "the symbol :#{n.unescaped}" : "the string #{n.unescaped.inspect}"} in a file the type checker did not read", "add the file to the Steepfile's check")
       else
         assume(path, line, "a literal #{n.unescaped.inspect} spells the name")

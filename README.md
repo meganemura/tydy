@@ -65,6 +65,11 @@ METHOD is `Owner#name` or `Owner.name`, as RBS names it.
 - The name in a template, or in a Ruby file the Steepfile does not check.
 - A family member declared by a library, or a new name the class already answers to.
 
+A method that hides a `Kernel` method, such as a private `open`, is renamed alone.
+Kernel's methods are called without a receiver, and inside the class the type checker sends that call to the class's own method.
+The rename lists one assumption: library code that runs with the object as `self` and calls the name without a receiver.
+A private method is called without a receiver or with `self.`, so a call on another receiver, or a literal outside a `send`, in a file the Steepfile does not check does not block it.
+
 ## What blocks an extract or an inline
 
 - Extract: `return` in lines that do not run to the end of the method, `yield`, `super`, `break` or `next` that leave the lines, `binding` and `__method__`, a string over several lines, a method with no RBS, and lines that give the value of the code around them while they also set a variable read later.

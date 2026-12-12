@@ -96,3 +96,15 @@ class Desk
     base + 5
   end
 end
+
+class Door
+  def enter(key)
+    open(key) ? "in" : "locked"
+  end
+
+  private
+
+  def open(key)
+    key == "brass"
+  end
+end

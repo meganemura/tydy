@@ -89,4 +89,25 @@ class RenameTest < Minitest::Test
     assert_equal 2, status
     assert_match(/rename takes METHOD and NEW/, err)
   end
+  def test_a_method_that_hides_kernel_is_one_method_alone_and_says_what_it_assumes
+    status, lines, = tydy("rename", "Door#open", "unlocks?", "--write")
+    result = kind(lines, "result").first
+
+    assert_equal 0, status
+    assert_equal ["::Door#open"], result["family"]
+    assert_equal "proven", result["proof"]
+    assert_includes kind(lines, "assumption").map { _1["reason"] },
+      "::Door#open hides ::Kernel#open; library code that runs with ::Door as self and calls open without a receiver reaches ::Kernel#open after the rename"
+    assert_includes file("lib/shop.rb"), "unlocks?(key) ? \"in\""
+    assert_includes file("sig/shop.rbs"), "private def unlocks?: (String key) -> bool"
+    assert_equal original("script/log.rb"), file("script/log.rb")
+  end
+
+  def test_a_call_on_another_receiver_in_an_unread_file_blocks_only_a_public_method
+    status, lines, = tydy("rename", "Label#tag", "badge")
+
+    assert_equal 1, status
+    assert_equal [["script/log.rb", 2, "a call of tag in a file the type checker did not read"]],
+      kind(lines, "blocker").map { [_1["path"], _1["line"], _1["reason"]] }
+  end
 end

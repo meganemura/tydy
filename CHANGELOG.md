@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- A method that hides a `Kernel` method, such as a private `open`, is renamed alone, with one assumption, instead of being refused as one method with every `open` of every library.
+- A private method is not blocked by a call on another receiver, or by a literal outside a `send`, in a file the Steepfile does not check.
+
 ## [0.1.0] - 2026-12-12
 
 - `tydy refs METHOD` lists every place that reaches a method, and every place that might.

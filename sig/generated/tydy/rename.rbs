@@ -5,6 +5,8 @@ module Tydy
   # is an edit, a place that names another method, or a blocker with its
   # reason. It writes only when there is no blocker (docs/decisions/0001).
   class Rename
+    @private: bool?
+
     @dispatch: Hash[String, Hash[Integer, Symbol]]
 
     @member: bool
@@ -185,6 +187,12 @@ module Tydy
     # @rbs path: String
     # @rbs offset: Integer
     def note_member: (String path, Integer offset) -> void
+
+    # A private method is called with no receiver or with `self.`, so a call
+    # on another receiver in a file the type checker did not read cannot
+    # reach it, and a literal there reaches it only through a dispatching
+    # call, which `dispatch_parent` finds without the type checker.
+    def private?: () -> bool
 
     def member?: () -> bool
 

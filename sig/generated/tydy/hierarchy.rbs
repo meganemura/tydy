@@ -33,6 +33,21 @@ module Tydy
     # @rbs target: Target
     def family: (Target target) -> Array[String]
 
+    # Kernel declarations the target hides. Kernel's instance methods are
+    # private, so a call reaches them only without a receiver, and inside the
+    # project's own classes the type checker types such a call to the
+    # project's method. The two are not one method for a rename: only library
+    # code that runs with the object as self may reach the project's method by
+    # Kernel's name, which the rename takes as an assumption.
+    # @rbs target: Target
+    def hidden: (Target target) -> Array[String]
+
+    # Whether every declaration of the method in the family is private, so a
+    # call names it with no receiver or with `self.`.
+    # @rbs target: Target
+    # @rbs owners: Array[String]
+    def private?: (Target target, Array[String] owners) -> bool
+
     # Family owners whose declaration of the method lives in a library, which
     # tydy does not change.
     # @rbs target: Target
@@ -50,6 +65,12 @@ module Tydy
     def own_files_of: (String owner) -> Array[String]
 
     private
+
+    HIDDEN_BY: Array[String]
+
+    # @rbs target: Target
+    # @rbs owner: String
+    def hides?: (Target target, String owner) -> bool
 
     def classes: () -> Array[String]
 

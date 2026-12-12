@@ -51,11 +51,37 @@ module Tydy
     def family(target) #: Array[String]
       owners = [target.owner]
       loop do
-        grown = owners | classes.select { |c| declares?(c, target) && owners.any? { |o| related?(c, o, target.kind) } }
+        grown = owners | classes.select { |c| declares?(c, target) && !hides?(target, c) && owners.any? { |o| related?(c, o, target.kind) } }
         break if grown.size == owners.size
         owners = grown
       end
       owners.map { target.in(_1) }
+    end
+
+    # Kernel declarations the target hides. Kernel's instance methods are
+    # private, so a call reaches them only without a receiver, and inside the
+    # project's own classes the type checker types such a call to the
+    # project's method. The two are not one method for a rename: only library
+    # code that runs with the object as self may reach the project's method by
+    # Kernel's name, which the rename takes as an assumption.
+    # @rbs target: Target
+    def hidden(target) #: Array[String]
+      return [] unless target.kind == :instance
+      HIDDEN_BY.select { |m| declares?(m, target) && hides?(target, m) && related?(target.owner, m, :instance) }.map { target.in(_1) }
+    end
+
+    # Whether every declaration of the method in the family is private, so a
+    # call names it with no receiver or with `self.`.
+    # @rbs target: Target
+    # @rbs owners: Array[String]
+    def private?(target, owners) #: bool
+      owners.all? do |owner|
+        type = RBS::TypeName.parse(owner)
+        definition = target.kind == :singleton ? @builder.build_singleton(type) : @builder.build_instance(type)
+        definition.methods[target.name.to_sym]&.accessibility == :private
+      end
+    rescue RBS::BaseError, StandardError
+      false
     end
 
     # Family owners whose declaration of the method lives in a library, which
@@ -95,6 +121,14 @@ module Tydy
     end
 
     private
+
+    HIDDEN_BY = ["::Kernel"].freeze #: Array[String]
+
+    # @rbs target: Target
+    # @rbs owner: String
+    def hides?(target, owner) #: bool
+      HIDDEN_BY.include?(owner) && !HIDDEN_BY.include?(target.owner)
+    end
 
     def classes #: Array[String]
       @classes ||= env.class_decls.keys.map(&:to_s)
