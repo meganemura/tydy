@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `delete` checks whether RBS still requires an implementation. `encapsulate` verifies the new reader and refuses split bodies checked against a single declaration. Both checks run even when the checker hides missing definitions.
 - `tydy require-keyword METHOD PARAM` makes a keyword required and supplies its literal default at calls that omitted it.
 - `tydy inline-param METHOD PARAM` moves a literal shared by every call into a local variable and removes the required positional parameter.
 - `tydy data-keywords FILE:LINE` labels positional arguments in a single Data constructor call when the Ruby and RBS member orders agree.

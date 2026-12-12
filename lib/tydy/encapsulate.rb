@@ -46,6 +46,24 @@ module Tydy
       blockers.empty?
     end
 
+    # Check the new source independently of diagnostic visibility. A
+    # declaration alone can make every read appear to be a typed call.
+    # @rbs after: Calls
+    def reader_defined?(after) #: bool
+      target = Target.parse("#{@owner}##{reader}")
+      hierarchy = Hierarchy.load(after, @source.root)
+      return false unless hierarchy.declares_itself?(@owner, target) && hierarchy.private?(target, [@owner])
+      path = edits.find { _1.why == "reader" }&.path
+      return false unless path && after.ruby_paths.include?(path) && !after.untyped_paths.include?(path)
+      source = Source.new(@source.root, after.ruby_paths)
+      source.each_visit(path) do |visit|
+        node = visit.node
+        next unless visit.owner == @owner && !visit.singleton && visit.scopes.empty?
+        return true if node.is_a?(Prism::DefNode) && !node.receiver && node.name.to_s == reader
+      end
+      false
+    end
+
     # Writes the edits, and gives back each file's text before them.
     def write #: Hash[String, String]
       before = {} #: Hash[String, String]
@@ -78,6 +96,13 @@ module Tydy
         end
       end
       return refuse("", 0, "#{@owner} has no class body in a file the type checker read") if bodies.empty?
+      # Steep validates each body against the whole declaration only
+      # when one nonempty RBS declaration owns the implementation.
+      entry = @hierarchy.env.class_decls[RBS::TypeName.parse(@owner)]
+      if bodies.size > 1 && entry && entry.each_decl.count { _1.respond_to?(:members) && !_1.members.empty? } == 1
+        path, node = bodies.fetch(1)
+        return refuse(path, node.location.start_line, "#{@owner} has another class body that would lack the reader", "combine the class bodies before adding a private reader")
+      end
       return refuse("", 0, "#{@owner} reads #{@ivar} nowhere in its own methods") if edits.empty?
       path, node = bodies.fetch(0)
       add_reader(path, node)
@@ -129,9 +154,8 @@ module Tydy
       edit(path, node.location.start_offset, node.location.end_offset, reader, "read")
     end
 
-    # A def, not an attr_reader: Steep reports a method an attr_reader
-    # defines as having no implementation (MethodDefinitionMissing), so the
-    # check after the write would put it back.
+    # Use an explicit def so the implementation is visible even when
+    # the checker does not report missing definitions.
     # @rbs path: String
     # @rbs node: Prism::ClassNode
     def add_reader(path, node) #: void

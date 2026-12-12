@@ -118,6 +118,17 @@ module Tydy
       false
     end
 
+    # An included interface can require an implementation even when
+    # there is no method declaration in the class's own signature.
+    # @rbs target: Target
+    def requires_definition?(target) #: bool
+      type = RBS::TypeName.parse(target.owner)
+      definition = target.kind == :singleton ? @builder.build_singleton(type) : @builder.build_instance(type)
+      method = definition.methods[target.name.to_sym]
+      return false if target.kind == :singleton && target.name == "new" && !declares_itself?(target.owner, target)
+      method&.implemented_in == type
+    end
+
     # The own signature files that declare `owner`.
     # @rbs owner: String
     def own_files_of(owner) #: Array[String]

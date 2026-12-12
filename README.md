@@ -54,7 +54,7 @@ When something might reach the method and the types do not say, tydy refuses and
 | `tydy extract FILE:FIRST-LAST NEW` | Plans a new private method from those lines, typed by Steep where the lines start. `--write` writes the method, the call, and the RBS line. |
 | `tydy inline METHOD` | Plans to put the body in place of every call and remove the method. `--write` writes it. |
 | `tydy use-method METHOD FILE:LINE` | Replace one statement with a private helper in the same class and file. Its body must make the same calls on one parameter as the statement makes on one local. |
-| `tydy delete METHOD` | Plans to remove a method that nothing calls, with its comments and signature. |
+| `tydy delete METHOD` | Plans to remove a method that nothing calls, with its comments and signature. Restores the method if an RBS interface still requires it. |
 | `tydy private METHOD` | Plans to make a method private when every call has no receiver or `self`. |
 | `tydy drop METHOD PARAM` | Plans to remove a parameter the body never reads, from the def, every call, and the signature. |
 | `tydy keyword METHOD PARAM` | Plans to turn the last positional parameter into a keyword of the same name: `record(s, p)` becomes `record(s, person: p)`. |
@@ -73,7 +73,7 @@ When something might reach the method and the types do not say, tydy refuses and
 | `tydy pull-up METHOD` | Plans to move a public method to the superclass, with its comments and signature. Calls stay as they are. Every other subclass answers the name after it, which a framework that looks methods up by name sees, such as Rails routing to a controller; the plan lists that as an assumption. |
 | `tydy push-down METHOD SUBCLASS` | Plans to move a public method to one direct subclass, when the type checker typed every call's receiver as that subclass or below it. |
 | `tydy static METHOD` | Plans to make a public instance method that reads nothing of its object a class method: `def self.x`, every call `r.x(a)` as `Owner.x(a)`, and `def self.x:` in the RBS. |
-| `tydy encapsulate CLASS @NAME` | Plans a private reader `def NAME` for the instance variable, with its signature, and turns each read in the class's own instance methods into a call of it. Writes stay. |
+| `tydy encapsulate CLASS @NAME` | Plans a private reader `def NAME` for the instance variable, with its signature, and turns each read in the class's own instance methods into a call of it. Writes stay. Checks the new def and signature even when missing definitions are hidden. |
 | `tydy block FILE:LINE NAME` | Plans to write `&:NAME` on that line out as `{ _1.NAME }`, so the type checker sees the call and a rename of NAME can follow it. Every declaration the call reaches must yield one value in the RBS, because a symbol's proc passes the rest as arguments. |
 | `tydy annotate METHOD` | Plans to write the return type Steep infers where the signature returns `untyped`. |
 | `tydy move METHOD PARAM` | Plans to move the method to the class of PARAM, which becomes `self`: `r.m(x, a)` becomes `x.m(a)`. `--as NAME` names it there. `--write` writes it. |

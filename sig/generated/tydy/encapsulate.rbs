@@ -37,6 +37,11 @@ module Tydy
 
     def ok?: () -> bool
 
+    # Check the new source independently of diagnostic visibility. A
+    # declaration alone can make every read appear to be a typed call.
+    # @rbs after: Calls
+    def reader_defined?: (Calls after) -> bool
+
     # Writes the edits, and gives back each file's text before them.
     def write: () -> Hash[String, String]
 
@@ -57,9 +62,8 @@ module Tydy
     # @rbs visit: Source::Visit
     def read_at: (String path, Source::Visit visit) -> void
 
-    # A def, not an attr_reader: Steep reports a method an attr_reader
-    # defines as having no implementation (MethodDefinitionMissing), so the
-    # check after the write would put it back.
+    # Use an explicit def so the implementation is visible even when
+    # the checker does not report missing definitions.
     # @rbs path: String
     # @rbs node: Prism::ClassNode
     def add_reader: (String path, Prism::ClassNode node) -> void

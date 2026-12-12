@@ -65,6 +65,11 @@ module Tydy
     # @rbs name: String
     def answers?: (String owner, :instance | :singleton kind, String name) -> bool
 
+    # An included interface can require an implementation even when
+    # there is no method declaration in the class's own signature.
+    # @rbs target: Target
+    def requires_definition?: (Target target) -> bool
+
     # The own signature files that declare `owner`.
     # @rbs owner: String
     def own_files_of: (String owner) -> Array[String]

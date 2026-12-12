@@ -1,0 +1,7 @@
+interface _Count
+  def count: () -> Integer
+end
+
+class Box
+  include _Count
+end

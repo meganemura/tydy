@@ -58,6 +58,20 @@ METHOD is `Owner#name` or `Owner.name`, as RBS names it.
 4. Run the plan again until it has no blocker, then add `--write`.
 5. Exit 3 means the checker saw a different program after the write; tydy put the files back. Read the `difference` lines.
 
+An included RBS interface can still require a method that has no callers. With the interface fixture and Steep, deleting its implementation restores the file. The independent RBS check also runs when the checker hides missing definitions.
+
+```sh
+tydy delete 'Box#count' --write --checker steep
+```
+
+```json
+{"edit":{"path":"lib/box.rb","line":2,"kind":"def","text":""}}
+{"difference":{"key":"[\"lib/box.rb\", \"Ruby::MethodDefinitionMissing\", \"Cannot find implementation of method `::Box#count`\"]","before":0,"after":1}}
+{"difference":{"key":"missing implementation of ::Box#count required by RBS","before":0,"after":1}}
+{"result":{"method":"::Box#count","edits":1,"blockers":0,"verdict":"not the same, put back","differences":2}}
+```
+
+
 Make a keyword mandatory. Existing arguments keep their order. A required keyword can still accept nil.
 
 ```sh

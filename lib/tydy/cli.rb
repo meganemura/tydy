@@ -379,6 +379,9 @@ module Tydy
         else
           unchanged(before_calls, after_calls, target, plan.removed)
         end
+        if plan.is_a?(Delete) && Hierarchy.load(after_calls, root).requires_definition?(target)
+          differences << ["missing implementation of #{target} required by RBS", 0, 1]
+        end
       rescue StandardError
         before.each { |file, text| File.binwrite(File.join(root, file), text) }
         raise
@@ -667,6 +670,9 @@ module Tydy
       begin
         after_calls = Calls.check(root, command: options[:checker])
         differences = plan.is_a?(DataKeywords) ? plan.differences(after_calls) : unchanged(before_calls, after_calls, nil)
+        if plan.is_a?(Encapsulate) && !plan.reader_defined?(after_calls)
+          differences << ["missing private reader #{plan.reader} or its signature", 0, 1]
+        end
       rescue StandardError
         before.each { |file, text| File.binwrite(File.join(root, file), text) }
         raise

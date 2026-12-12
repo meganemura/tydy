@@ -67,7 +67,7 @@ bundle exec tydy rename 'Item#total' price_total
 | `tydy extract FILE:FIRST-LAST NEW` | その行を新しい private メソッドにする計画を出します。型は、その行の始まりで Steep が知っているものです。`--write` で、メソッドと呼び出しと RBS の 1 行を書きます。 |
 | `tydy inline METHOD` | すべての呼び出しを本体で置き換えて、メソッドを消す計画を出します。`--write` で書きます。 |
 | `tydy use-method METHOD FILE:LINE` | 指定した行の式を、同じファイルの同じクラスにある private メソッドの呼び出しに置き換えます。式のローカル変数とメソッドの引数はそれぞれ 1 つで、呼び出す先と型がすべて一致する場合に使えます。 |
-| `tydy delete METHOD` | どこからも呼ばれないメソッドを、コメントとシグネチャごと消す計画を出します。 |
+| `tydy delete METHOD` | どこからも呼ばれないメソッドを、コメントとシグネチャごと消す計画を出します。RBS のインターフェースが実装を要求していれば元に戻します。 |
 | `tydy private METHOD` | すべての呼び出しが受け手なしか `self` のとき、メソッドを private にする計画を出します。 |
 | `tydy drop METHOD PARAM` | 本体が読まない引数を、定義とすべての呼び出しとシグネチャから消す計画を出します。 |
 | `tydy keyword METHOD PARAM` | 最後の位置引数を同じ名前のキーワード引数にする計画を出します。`record(s, p)` は `record(s, person: p)` になります。 |
@@ -86,7 +86,7 @@ bundle exec tydy rename 'Item#total' price_total
 | `tydy pull-up METHOD` | public なメソッドを、コメントとシグネチャごと親クラスへ移す計画を出します。呼び出しはそのままです。移動後は、ほかの子クラスもそのメソッドを持つことになります。Rails のルーティングのように名前でメソッドを探すフレームワークではこの違いが見えるため、前提条件として明示します。 |
 | `tydy push-down METHOD SUBCLASS` | すべての呼び出しの受け手がその子クラスかその下の型だと型検査器が決めたとき、public なメソッドをその直接の子クラスへ移す計画を出します。 |
 | `tydy static METHOD` | オブジェクトの中身を読まない public なインスタンスメソッドを、クラスメソッドにする計画を出します。`def self.x` にして、呼び出し `r.x(a)` を `Owner.x(a)` に、RBS を `def self.x:` にします。 |
-| `tydy encapsulate CLASS @NAME` | インスタンス変数の private な読み取りメソッド `def NAME` をシグネチャごと足し、クラス自身のインスタンスメソッドでの読み取りをその呼び出しにする計画を出します。代入はそのままです。 |
+| `tydy encapsulate CLASS @NAME` | インスタンス変数の private な読み取りメソッド `def NAME` をシグネチャごと足し、クラス自身のインスタンスメソッドでの読み取りをその呼び出しにする計画を出します。代入はそのままです。定義漏れの診断が非表示でも、追加した定義とシグネチャを確認します。 |
 | `tydy block FILE:LINE NAME` | その行の `&:NAME` を `{ _1.NAME }` と書き出す計画を出します。型検査器がその呼び出しを見られるようになり、NAME の名前の変更がたどれます。記号の proc は残りの値を引数として渡すので、呼び出しが届くすべての宣言が RBS で値を 1 つだけ渡すときに限ります。 |
 | `tydy annotate METHOD` | シグネチャが `untyped` を返すところに、Steep が推論した戻り値の型を書く計画を出します。 |
 | `tydy move METHOD PARAM` | PARAM のクラスへメソッドを移す計画を出します。PARAM は `self` になり、`r.m(x, a)` は `x.m(a)` になります。`--as NAME` で移した先の名前を決めます。`--write` で書きます。 |
