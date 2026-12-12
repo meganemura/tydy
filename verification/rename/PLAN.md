@@ -827,3 +827,26 @@ class. A preliminary probe found that the CLI parser copied a string
 with a singleton method. A prefix check on a fresh string could still
 reach a prepended implementation. Compare the observed receiver at
 the constructor boundary in the two actual driver versions next.
+
+## Forty-seventh review • 2026-12-13
+
+Six isolated CRuby runs compared the original RBS driver and the
+actual `extract-local` output. In each run, the parser received a
+distinct String object and the constructor received the parsed
+`::Foo`. A singleton hook on the argument did not survive option
+parsing. A hook prepended to String changed `RBS::Diff` during
+`start_with?`. Only the extracted driver constructed the replacement
+class. This deliberately breaks the stability assumption identified
+in the forty-fifth review.
+
+[The proof](CliPrefix.lean) relates receiver agreement to the
+all-constructors criterion for models matching the successful
+computation and its observed stability. The six runs stop at
+constructor entry. They give one counterexample and two controls,
+without establishing the result for any other inputs. Three flipped
+receivers and a pair from different setups failed consistency checks.
+
+The source comparison and the observation proof currently replay
+separately. The child checks each fixture's digest before execution.
+For a reviewer given only the files, connect the recordings to the
+same source pairs and keep their provenance explicit.

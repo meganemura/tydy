@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "cli_selector"
+require_relative "cli_prefix"
 
 DRIVER = "lib/rbs/cli/diff.rb"
 SIG = "sig/cli/diff.rbs"
@@ -190,6 +191,7 @@ Dir.mktmpdir("selector") do |tmp|
   apply_edit(root, ["inline-local", "#{DRIVER}:49"], "written", "checked")
   require_shape(pair.map(&:binread) == before.map(&:binread))
   check_constructor(dir, before, constructor)
+  dir.join("Prefix.lean").binwrite(CliPrefix.replay(before.first.binread, constructor.first.binread))
   check_lookup
   contrast_rename(root, pair, inputs)
   unless ARGV.empty?
@@ -197,4 +199,5 @@ Dir.mktmpdir("selector") do |tmp|
     FileUtils.cp(dir.children, ARGV.first)
   end
 end
+puts "Compared six driver runs. The prepended prefix check changed the constructor receiver."
 puts "Replayed both round trips. Rejected ten stale or unsupported inputs. Observed class replacement and autoload. Strict rename blocked. Normal rename lost the diff handler."

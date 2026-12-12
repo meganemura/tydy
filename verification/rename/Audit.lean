@@ -17,6 +17,7 @@ import CliDiff
 import CliSelector
 import CliConstructor
 import CliStartup
+import CliPrefix
 import Allocation
 import ConstantParent
 import LiteralSharing
@@ -58,6 +59,7 @@ run_cmd do
                  ``CliSelector.inline, ``CliSelector.roundtrip,
                  ``CliConstructor.criterion, ``CliConstructor.preserves,
                  ``CliStartup.sources, ``CliStartup.initial, ``CliStartup.remaining,
+                 ``CliPrefix.receiver_iff, ``CliPrefix.criterion_iff,
                  ``Receiver.send_skipped, ``Receiver.validated, ``LineOf.preserves,
                  ``Allocation.shared_value, ``Allocation.duplicated_value,
                  ``Allocation.mutation_lost, ``Allocation.append_argument, ``Allocation.identity,
@@ -70,7 +72,7 @@ run_cmd do
     let some (.thmInfo _) := env.find? claim | throwError "Missing theorem {claim}"
   let modules := #[`Rename, `Coverage, `Returns, `Main, `Shop, `Forward, `ForwardShop,
                   `Effects, `EffectShop, `RaiseShop, `ArgumentOrder, `SplitLocal, `SplitShop, `GuardShop, `Catalog,
-                  `InlineLocal, `PriceTag, `Receiver, `LocalDispatch, `CliDispatch, `CliDiff, `CliSelector, `CliConstructor, `CliStartup, `LineOf, `Allocation, `ConstantParent, `LiteralSharing, `ConstantMove]
+                  `InlineLocal, `PriceTag, `Receiver, `LocalDispatch, `CliDispatch, `CliDiff, `CliSelector, `CliConstructor, `CliStartup, `CliPrefix, `LineOf, `Allocation, `ConstantParent, `LiteralSharing, `ConstantMove]
   for mod in env.header.moduleNames, data in env.header.moduleData do
     unless modules.contains mod do continue
     for decl in data.constNames do

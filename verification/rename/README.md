@@ -457,7 +457,7 @@ Verify them against those exact bytes. To regenerate a proof, run
 `issue` with the same four input paths.
 
 ```sh
-lake build CliConstructor
+lake build CliPrefix
 d=$(mktemp -d)/driver
 bundle exec ruby selector_roundtrip.rb "$d"
 bundle exec ruby cli_selector.rb verify "$d/Before.rb" "$d/Before.rbs" "$d/After.rb" "$d/After.rbs" "$d/Extract.lean"
@@ -572,6 +572,54 @@ does not show that the snapshot holds on other startups or that a
 later computation leaves this constant alone. The source projection,
 runtime probe and correspondence between a site and a class identity
 remain trusted.
+
+## An actual driver call that breaks stability
+
+[selector_roundtrip.rb](selector_roundtrip.rb) also runs the original
+and extracted RBS drivers in six fresh CRuby processes. Each child
+checks the exact SHA-256 for its internal fixture before loading it in
+place of the driver autoload. The independent `issue` and `verify`
+commands never load a supplied program. The test uses
+`--format diff --type-name Foo` and stops on entry to the original
+payload class's `initialize`, including an inherited call from a
+subclass. It does not run the diff.
+
+[The probe](cli_prefix.rb) observes the string that reaches
+`TypeName.parse`, the first implementation of `start_with?` it calls,
+the payload identity after `absolute!`, and the actual class of the
+constructed object. In every run option parsing supplied a different
+String object from the argument and the parsed name was `::Foo`.
+
+| Prefix check setup | First implementation | Original receiver | Extracted receiver |
+| --- | --- | --- | --- |
+| Ordinary input | String | original | original |
+| Hook on the argument's singleton class | String | original | original |
+| Hook prepended to String | SwitchPrefix | original | replacement |
+
+The hook calls the usual prefix test after replacing `RBS::Diff` with
+a subclass. The singleton hook does not follow the copied string.
+The class-wide hook does. Only the extracted version looks up the
+constructor after that replacement.
+
+[CliPrefix.lean](CliPrefix.lean) compares observations relative to
+each process's original payload. For a model matching the successful
+computation and the observed class stability, with pure receiver
+lookup, `criterion_iff` relates class agreement to the earlier
+all-constructors criterion. The generated proof rejects a flipped
+receiver in each pair and a pair taken from different setups. It
+also shows why the prepended case cannot satisfy that criterion.
+
+To replay the generated observations from the earlier directory, run
+
+```sh
+lake env lean -DwarningAsError=true "$d/Prefix.lean"
+```
+
+This replays the recorded facts in a trusted proof file. The process
+isolation, tracing and mapping from CRuby observations to the model
+remain assumptions. The hook is introduced deliberately in the
+experiment. The result says nothing about other inputs, other versions
+of option parsing or the eventual output of the command.
 
 ## JSON Lines
 

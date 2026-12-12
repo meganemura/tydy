@@ -10,26 +10,24 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The startup proof](rename/CliStartup.lean)
-matched the two `Diff` constants in a fresh process with the pinned
-source. The initial payload was already loaded. Its later identity
-still depends on the code run by the type name computation.
+**What changed.** [The driver probe](rename/cli_prefix.rb)
+showed a different constructor receiver after extraction with a
+prepended prefix check. The parsed type name stayed the same. The
+conditional proof remains valid and its stability hypothesis fails
+in this run.
 
-**Next action.** Compare the original and the real extracted driver
-in isolated processes up to constructor entry. Track the actual
-input to `TypeName.parse`, the owner of `start_with?` and the class
-receiving `new`. Test whether a call can return the same parsed
-type name and still violate the constructor proof's stability condition.
+**Next action.** Connect the source comparison to the recorded driver
+observations. Let a reviewer recheck both from supplied evidence
+without executing any supplied files. Report an observed violation
+separately from a successful conditional proof.
 
-**Exit test.** Contrast ordinary input, a singleton method on the
-argument and a prepended method. Check the effect of option parsing
-on the input. Relate the observed class identity to the Lean criterion
-and reject a stale or contradictory observation. Execute only trusted
-fixtures generated inside the experiment.
+**Exit test.** Bind both versions to the observations. Reject stale
+files, inconsistent observations and swapped directions. Distinguish
+a recorded counterexample from a broken proof or missing evidence.
 
-**Then decide.** Determine which facts a type signature or a startup
-snapshot cannot supply. Keep single-run observations separate from
-changes certified for all inputs.
+**Then decide.** Identify which claims rely on trusted measurements
+and what can be checked solely from the supplied program bytes. Do
+not infer all-input safety from passing samples.
 
 ## Route to stronger guarantees
 
