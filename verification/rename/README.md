@@ -17,6 +17,7 @@ To run the steps individually, use
 (cd verification/rename && lake build && lake env lean Audit.lean && ruby protocol.rb && ruby generated.rb)
 bundle exec ruby verification/rename/shop.rb
 bundle exec ruby verification/rename/defined_method.rb
+bundle exec ruby verification/rename/defined_operand.rb
 bundle exec ruby verification/rename/hierarchies.rb
 bundle exec ruby verification/rename/coverage.rb
 bundle exec ruby verification/rename/forward.rb
@@ -169,6 +170,28 @@ edit certificate alone establishes that a Ruby source has no probes.
 The planner errs on the side of refusal for a matching name inside
 `defined?`, including nested calls and unrelated receivers with that
 name. The type checker may not provide a receiver at those sites.
+
+## Substituting the operand of defined?
+
+Assigning `name = value` evaluates the call before `defined?(name)`.
+In contrast, `defined?(value)` can inspect the method without invoking
+it. Replacing a local with a string literal also changes the result from
+`"local-variable"` to `"expression"`.
+
+[Receiver.Defined.saved_iff](Receiver.lean) compares evaluation followed
+by a local probe with a direct probe of the expression. It covers a
+plain local, a string literal and a bare zero-argument method call.
+For those three forms, return, exception and state agree exactly when
+the operand is a local. The underlying operation's behavior, initial
+state and method availability are arbitrary.
+
+[defined_operand.rb](defined_operand.rb) extracts operands from the
+actual or proposed expansions and replays the theorem. CRuby checks the
+classification and call count. Both inline commands preserve a local
+alias and refuse to substitute a literal. The local inline also refuses
+to suppress a side effect or an exception. The planners conservatively
+check nested operands too. The theorem concerns direct operands only.
+A qualified receiver or a compound operand may involve further evaluation.
 
 ## JSON Lines
 

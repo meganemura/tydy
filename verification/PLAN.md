@@ -10,25 +10,24 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The availability theorem](rename/Rename.lean)
-protects positive and negative method probes under exact renames.
-The shared planner and the shop certificate extractor now look for
-observations inside `defined?` independently of executed calls.
+**What changed.** [The operand theorem](rename/Receiver.lean)
+characterizes the classification and execution of direct local, string
+and method operands of `defined?`. The two inline commands now refuse
+to replace these observed locals with nonlocal expressions.
 
-**Next action.** Check the operand of `defined?` when a local or
-parameter is substituted. A string literal replacing a local changes
-the classification from local-variable to expression. With
-`name = value` followed by `defined?(name)`, a checked inline-local
-also suppressed the call to `value`.
+**Next action.** Check the reverse transformation. Extracting the call
+from `defined?(value)` into a local made the body of `value` run, changing
+the result from method to local-variable. Extracting a string literal
+changed expression to local-variable. Both writes passed Steep.
 
-**Exit test.** Compare the classification and the number of calls, with
-a raising operation as a control for suppressed execution. Prevent unsafe
-edits by both inline commands. Preserve at least the case of substituting
-a plain local of the same classification, with an unchanged binding.
+**Exit test.** Reuse the operand theorem in the opposite direction.
+Check the classification, a counted method and a raising method on
+CRuby. Refuse unsafe extractions without writes. Retain controls for
+extracting an ordinary expression outside a probe and for moving an
+entire probe when it stays a probe.
 
-**Then decide.** Check other syntax-observing operations where it is
-possible for the call inventory to omit a required reference. Separate
-the guarantees about ordinary sends from the extra source evidence.
+**Then decide.** Check other extraction commands that can move a
+literal or expression out of a syntax-sensitive context.
 
 ## Route to stronger guarantees
 

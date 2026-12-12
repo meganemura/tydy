@@ -575,3 +575,18 @@ The guard is conservative when unrelated receivers share a name.
 Substitution still needs its own rule. A local set by a method send was
 inlined under defined?, changing its classification and eliminating
 the only execution of the send. Check both observations next.
+
+## Thirty-second review • 2026-12-13
+
+Substituting a literal under defined? changed local-variable to
+expression. Inlining a local assigned by a method changed the
+classification to method and suppressed its execution. The original
+call could even have raised. The two planners now refuse four such
+edits and preserve two plain local aliases.
+
+[The operand proof](Receiver.lean) compares both classification and
+execution. It covers three direct operand forms and assumes ordinary
+local reads. The planner is more conservative under compound probes.
+The inverse problem also occurs. Extracting a method operand to a
+local introduced an extra execution, and extracting a literal changed
+the reported classification. Check extraction next.

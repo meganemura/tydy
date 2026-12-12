@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
   ruby protocol.rb
   ruby generated.rb
 )
-for example in shop defined_method hierarchies coverage forward effects argument_order argument_read inline_binding inline_send inline_keyword split_local; do
+for example in shop defined_method defined_operand hierarchies coverage forward effects argument_order argument_read inline_binding inline_send inline_keyword split_local; do
   echo "Checking $example"
   ruby -S bundle exec ruby "verification/rename/$example.rb"
 done

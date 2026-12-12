@@ -72,6 +72,9 @@ module Tydy
       value = write_node.value
       return refuse("the value holds a heredoc, whose body cannot move with it", "inline by hand") if heredoc?(value)
       return refuse("#{@name} is read before it is set") if reads.any? { _1.location.start_offset < write_node.location.end_offset }
+      if !value.is_a?(Prism::LocalVariableReadNode) && reads.any? { @source.syntax_observed?(@path, _1) }
+        return refuse("defined? observes #{@name} as a local variable and may skip its value", "keep the local assignment before defined?")
+      end
       if inert?(value, scope)
         reads.each { replace(_1, value) }
       else

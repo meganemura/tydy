@@ -248,6 +248,9 @@ module Tydy
         node, scopes, repeated = entry
         if node.is_a?(Prism::LocalVariableReadNode) && node.depth == scopes && (i = @params.index(node.name.to_s))
           arg = args.fetch(i)
+          if !arg.is_a?(Prism::LocalVariableReadNode) && @source.syntax_observed?(@def_path, node)
+            return refuse(path, line, "defined? observes the parameter #{node.name} as a local variable", "pass a fresh local or keep the method")
+          end
           if arg.is_a?(Prism::LocalVariableReadNode) && captured?(node, arg.name)
             return refuse(path, line, "a block in the method could capture #{arg.name}", "pass a fresh local that the block does not bind")
           end

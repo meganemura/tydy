@@ -174,6 +174,15 @@ A method can be observed without being called. In a shop copy, `Ticket#run` test
 
 Both planned edits remain unapplied. Check the proposed name too. A probe for a missing method can start succeeding after a rename.
 
+The operand of `defined?` can also be a local. In a shop copy, `Ticket#run` assigns `name = value` and returns `defined?(name)`. Inlining would skip the call to `value` and report `"method"` instead of `"local-variable"`. Running `tydy inline-local lib/ticket.rb:6 --write --checker steep` leaves the assignment intact.
+
+```jsonl
+{"blocker":{"path":"lib/ticket.rb","line":6,"reason":"defined? observes name as a local variable and may skip its value","fix":"keep the local assignment before defined?"}}
+{"result":{"local":"name","at":"lib/ticket.rb:6","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
+A plain local alias can still preserve this classification. A method parameter under `defined?` also needs a local when inlining the method.
+
 | Signal | What to try |
 | --- | --- |
 | Untyped receiver | Follow the first untyped link. Correct the parameter or instance variable contract, or try `annotate` on a producer returning `untyped`. |

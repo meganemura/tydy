@@ -105,6 +105,12 @@ module Tydy
     # @rbs offset: Integer
     def visits_at: (String path, Integer offset) -> Array[Visit]
 
+    # A local read under defined? can be observed without evaluating its
+    # replacement. Check the tree even when the type checker omits the site.
+    # @rbs path: String
+    # @rbs read: Prism::LocalVariableReadNode
+    def syntax_observed?: (String path, Prism::LocalVariableReadNode read) -> bool
+
     # In show(name:) and {name:} the read covers the key and its colon.
     # Insert the value after the key instead of replacing the entire token.
     # @rbs path: String

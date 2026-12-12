@@ -161,6 +161,18 @@ module Tydy
       index[offset] || []
     end
 
+    # A local read under defined? can be observed without evaluating its
+    # replacement. Check the tree even when the type checker omits the site.
+    # @rbs path: String
+    # @rbs read: Prism::LocalVariableReadNode
+    def syntax_observed?(path, read) #: bool
+      return false unless text(path).include?("defined?")
+      found = tree(path).value.breadth_first_search do |node|
+        node.is_a?(Prism::DefinedNode) && !node.value.breadth_first_search { |child| child.equal?(read) }.nil?
+      end
+      !found.nil?
+    end
+
     # In show(name:) and {name:} the read covers the key and its colon.
     # Insert the value after the key instead of replacing the entire token.
     # @rbs path: String

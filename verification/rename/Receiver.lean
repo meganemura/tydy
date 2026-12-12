@@ -201,4 +201,49 @@ theorem skipped_error (model : Model V S E) (locals : String → V) (state : S)
   simp [expr, eval, arguments, step, failed]
 
 end NameUse
+
+namespace Defined
+
+/-- Direct operands only. A qualified call could evaluate its receiver. -/
+inductive Operand where
+  | variableRead (name : String)
+  | literal (value : String)
+  | bareCall (name : String)
+
+def expression : Operand → Expr
+  | .variableRead name => .read name
+  | .literal value => .atom (.str value)
+  | .bareCall name => .call (.read "self") name .nil
+
+def classify (present : String → Bool) : Operand → Option String
+  | .variableRead _ => some "local-variable"
+  | .literal _ => some "expression"
+  | .bareCall name => if present name then some "method" else none
+
+/-- Assignment or parameter passing evaluates the value before the probe. -/
+def saved (model : Model V S E) (locals : String → V) (state : S) (op : Operand) :
+    Result S E (Option String) :=
+  step (eval model locals state (expression op)) fun _ s => (.ok (some "local-variable"), s)
+
+/-- Substitution can remove that evaluation entirely. -/
+def expanded (present : String → Bool) (state : S) (op : Operand) : Result S E (Option String) :=
+  (.ok (classify present op), state)
+
+theorem saved_iff (model : Model V S E) (locals : String → V) (state : S)
+    (present : String → Bool) (op : Operand) :
+    saved model locals state op = expanded present state op ↔
+      ∃ name, op = .variableRead name := by
+  cases op with
+  | variableRead => simp [saved, expression, eval, step, expanded, classify]
+  | literal value =>
+    cases ha : model.atom (.str value) state with
+    | mk outcome s =>
+      cases outcome <;> simp [saved, expression, eval, step, expanded, classify, ha]
+  | bareCall name =>
+    cases hs : model.send (locals "self") name [] state with
+    | mk outcome s =>
+      cases outcome <;> cases h : present name <;>
+        simp [saved, expression, eval, arguments, step, expanded, classify, hs, h]
+
+end Defined
 end Receiver

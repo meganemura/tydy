@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `inline` and `inline-local` refuse to replace a local inside `defined?` with a different kind of expression. A direct call moved there could stop executing.
 - A `defined?` check of the old or proposed method name now blocks a rename even when the checker reports no call. The same source check protects delete and inline.
 - `inline` and `inline-local` keep the key of a shorthand keyword or hash entry. Substituting `label` into `show(name:)` now gives `show(name: label)`.
 - `inline` checks that a bare call still parses as a method call in every caller, including the implicit value of a keyword such as `show(name:)`.
