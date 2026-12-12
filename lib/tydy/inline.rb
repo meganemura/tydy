@@ -185,7 +185,7 @@ module Tydy
         if @constants && owner_at(edit.path, call) != @owner_of_def
           next refuse(edit.path, line, "the body names a constant, which the call's class may resolve to another")
         end
-        text = substitute(body, args.map(&:slice))
+        text = substitute(body, args, edit.path, line) or next
         text = "(#{text})" unless ATOMS.any? { body.is_a?(_1) } || plain_call?(body)
         @edits << Rename::Edit.new(path: edit.path, from: call.location.start_offset, to: call.location.end_offset, text: text, why: "call")
         @calls += 1
@@ -199,20 +199,34 @@ module Tydy
 
     # The body's text with each parameter read as the argument's text.
     # @rbs body: Prism::Node
-    # @rbs args: Array[String]
-    def substitute(body, args) #: String
+    # @rbs args: Array[Prism::Node]
+    # @rbs path: String
+    # @rbs line: Integer
+    def substitute(body, args, path, line) #: String?
       text = @source.text(@def_path)
       base = body.location.start_offset
       out = text.byteslice(base, body.location.end_offset - base).to_s
       reads = [] #: Array[[Integer, Integer, String]]
-      stack = [[body, 0]] #: Array[[Prism::Node, Integer]]
-      while (pair = stack.pop)
-        node, scopes = pair
+      seen = {} #: Hash[Integer, bool]
+      stack = [[body, 0, false]] #: Array[[Prism::Node, Integer, bool]]
+      while (entry = stack.pop)
+        node, scopes, repeated = entry
         if node.is_a?(Prism::LocalVariableReadNode) && node.depth == scopes && (i = @params.index(node.name.to_s))
-          reads << [node.location.start_offset - base, node.location.end_offset - base, args.fetch(i)]
+          arg = args.fetch(i)
+          # Ruby allocates the argument once. Expanding it at two reads,
+          # or at one read inside a loop, can create distinct objects.
+          if arg.is_a?(Prism::StringNode) && !arg.frozen?
+            if repeated || seen[i]
+              return refuse(path, line, "inlining argument #{i + 1} may create a different string at each read", "assign the string to a fresh local before the call")
+            end
+            seen[i] = true
+          end
+          reads << [node.location.start_offset - base, node.location.end_offset - base, arg.slice]
         end
-        inner = scopes + (node.is_a?(Prism::BlockNode) || node.is_a?(Prism::LambdaNode) ? 1 : 0)
-        node.compact_child_nodes.each { stack << [_1, inner] }
+        closure = node.is_a?(Prism::BlockNode) || node.is_a?(Prism::LambdaNode)
+        inner = scopes + (closure ? 1 : 0)
+        many = repeated || closure || node.is_a?(Prism::ForNode) || node.is_a?(Prism::WhileNode) || node.is_a?(Prism::UntilNode)
+        node.compact_child_nodes.each { stack << [_1, inner, many] }
       end
       reads.sort_by { -_1[0] }.each { |from, to, arg| out = out.byteslice(0, from).to_s + arg + out.byteslice(to, out.bytesize - to).to_s }
       out

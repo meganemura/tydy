@@ -39,10 +39,10 @@ run_cmd do
                  ``Receiver.receiver_error, ``Receiver.argument_error, ``Receiver.later_error,
                  ``Receiver.send_skipped, ``Receiver.validated, ``LineOf.preserves,
                  ``Allocation.shared_value, ``Allocation.duplicated_value,
-                 ``Allocation.mutation_lost, ``Allocation.identity,
+                 ``Allocation.mutation_lost, ``Allocation.append_argument, ``Allocation.identity,
                  ``ConstantParent.repeated_iff, ``ConstantParent.duplicate_parent, ``ConstantParent.reorder_parent,
                  ``ConstantParent.static_controls, ``ConstantParent.immediate,
-                 ``LiteralSharing.inline_iff, ``LiteralSharing.extract_iff,
+                 ``LiteralSharing.inline_iff, ``LiteralSharing.extract_iff, ``LiteralSharing.argument_iff,
                  ``ConstantMove.validated, ``ConstantMove.one_read_iff,
                  ``ConstantMove.load_success, ``ConstantMove.move_load_iff] do
     let some (.thmInfo _) := env.find? claim | throwError "Missing theorem {claim}"

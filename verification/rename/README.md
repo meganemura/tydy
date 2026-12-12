@@ -726,6 +726,39 @@ read evaluated twice, leaving Ruby and RBS unchanged. An immediate
 `text.upcase` and a frozen-literal identity comparison are the positive
 controls. The latter checks CRuby's behavior on this input.
 
+## When method inlining repeats a literal argument
+
+A method evaluates its argument once. Inlining may substitute the same
+literal at every use of the parameter. Under mutable string semantics,
+these expressions distinguish the two programs for `text = "Tea"`.
+
+| Body | Call | Expanded |
+| --- | --- | --- |
+| `text.equal?(text)` | true | false |
+| `(text << "!") + text` | Tea!Tea! | Tea!Tea |
+| `Array.new(2) { text }.uniq(&:object_id).length` | 1 | 2 |
+
+[LiteralSharing.argument_iff](LiteralSharing.lean) compares the identity
+seen at each of an arbitrary number of dynamic reads. Substitution
+preserves the sequence exactly when the literal is interned by the
+model's freezing rule or the body reads the parameter at most once.
+The number of reads is an input. The model ignores unused allocations
+and other operations between reads. It assumes the descriptor, including
+encoding and freezing, stays the same.
+
+[Allocation.append_argument](Allocation.lean) separately covers the
+destructive append for any initial heap and nonempty suffix. Both
+expressions start the concatenation with the updated string. Only the
+original reads the update again for the right operand.
+
+[allocation.rb](allocation.rb) runs the three mutations on CRuby and
+checks that the CLI refuses the inlines without changing Ruby or RBS.
+One immediate use and a frozen argument pass. The planner counts reads
+of the corresponding binding. It treats a read in a block, lambda or
+loop as potentially repeated, even when a particular input would run
+that code only once. This is a conservative syntax check. The theorem
+does not infer the dynamic read count from Ruby code.
+
 ## Preserving argument evaluation in a call edit
 
 Consider `pair(left::NAME, right::NAME)`. Both parents log a call and

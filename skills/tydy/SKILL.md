@@ -190,6 +190,15 @@ A mutable string can be shared by several reads. In a copy of the shop fixture, 
 
 Keep the local to return the mutated string. Even one read inside a block can run several times.
 
+A method argument also starts as one object. In a copy of the shop with string freezing disabled in `lib/ticket.rb`, `Ticket#pair(a, b)` returns `a.equal?(a)` and `run` calls `pair("tea", "jam")`. Inlining the two reads would compare two distinct strings. Running `tydy inline 'Ticket#pair' --write --checker steep` leaves the method in place.
+
+```jsonl
+{"blocker":{"path":"lib/ticket.rb","line":7,"reason":"inlining argument 1 may create a different string at each read","fix":"assign the string to a fresh local before the call"}}
+{"result":{"method":"::Ticket#pair","calls":0,"blockers":1,"verdict":"refused"}}
+```
+
+Here `saved = "tea"` followed by `pair(saved, "jam")` keeps both reads on the same object after inlining.
+
 For string constants, a comment mentioning `frozen_string_literal: true` after the class starts does not freeze the literal. Place a real directive before the first Ruby statement. The encoding must also agree across every file receiving the literal.
 
 In a copy of the shop, `Tea::NAME` is the frozen UTF-8 string `"Tea"`. A menu file with `# encoding: binary` reads it twice. Even with freezing enabled in both files, `tydy inline-constant Tea::NAME --write --checker steep` refuses to change its encoding.

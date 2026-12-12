@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `inline` refuses to duplicate a mutable string argument, including a single parameter read in a block or loop that can repeat.
 - `reorder` and `move` now refuse to move a computation past a variable read that it can change, including a write to a local captured by a closure.
 
 - `move-constant` refuses an early read in the destination file and reports when a method must wait for the new binding.

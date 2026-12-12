@@ -459,3 +459,24 @@ originally passed. Expanding a mutable string argument changed an
 identity comparison, lost a mutation visible on a second read and
 created two objects from a single read inside a block. Apply the
 allocation proof to argument substitution next.
+
+## Twenty-sixth review • 2026-12-13
+
+Before the fix, inlining a method that compared a mutable string
+argument with itself changed true to false. A destructive append was
+lost at the second read. A block with a single read allocated two
+objects. Steep accepted all three writes. The planner now refuses
+these edits. A single use and a frozen argument remain eligible.
+
+[The identity proof](LiteralSharing.lean) compares any number of dynamic
+reads under one literal descriptor. It ignores unused allocations and
+assumes frozen interning. [The heap proof](Allocation.lean) covers
+the changed concatenation for every nonempty appended suffix. Treating
+every block as potentially repeated is conservative. A shadowing
+parameter is a separate binding.
+
+A literal already in the body can acquire a different descriptor at
+the call site. Inlining Label#tea into another file changed the result
+of frozen? from false to true. A second probe combining a multibyte
+argument and body raised Encoding::CompatibilityError in substitution.
+Check bytes and destination semantics before broadening the inline rule.

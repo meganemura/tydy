@@ -35,4 +35,35 @@ theorem extract_iff (source destination : Literal) (next : Nat) :
   rw [eq_comm, inline_iff]
   constructor <;> rintro ⟨rfl, h⟩ <;> exact ⟨rfl, h⟩
 
+/-- Observe the identities seen by a method body at n dynamic parameter
+    reads. The argument is evaluated once even when the body ignores it. -/
+def parameter (lit : Literal) (n next : Nat) : List Value :=
+  match (read lit next).1 with
+  | .ok v => List.replicate n v
+  | .error _ => []
+
+/-- Substitution evaluates the literal afresh at each read. -/
+def expanded (lit : Literal) : Nat → Nat → List Value
+  | 0, _ => []
+  | n + 1, next =>
+    match read lit next with
+    | (.ok v, later) => v :: expanded lit n later
+    | (.error _, _) => []
+
+/-- Compare the observed identities, ignoring unobserved allocations.
+    A block may execute one syntactic read any number of times. -/
+theorem argument_iff (lit : Literal) (n next : Nat) :
+    parameter lit n next = expanded lit n next ↔ lit.frozen = true ∨ n ≤ 1 := by
+  cases h : lit.frozen with
+  | true =>
+    simp only [true_or, iff_true]
+    induction n with
+    | zero => simp [parameter, expanded, read, h]
+    | succ n ih =>
+      simp [parameter, expanded, read, h, List.replicate_succ] at ih ⊢
+      exact ih
+  | false =>
+    match n with
+    | 0 | 1 | _ + 2 => simp [parameter, expanded, read, h, List.replicate_succ]
+
 end LiteralSharing

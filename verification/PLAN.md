@@ -10,26 +10,27 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The read theorem](rename/ArgumentOrder.lean) shows
-why an effect-free read can still change when moved past a call.
-Both `reorder` and `move` now check for closure writes to the same
-binding. The two unsafe edits of the tea fixture now refuse.
+**What changed.** [The identity theorem](rename/LiteralSharing.lean)
+compares sharing a literal argument with expanding it at any number of
+dynamic reads. The method inline planner now refuses repeated uses of a
+mutable literal, including one use inside a block or loop.
 
-**Next action.** Apply the existing [allocation model](rename/Allocation.lean)
-to method inlining. A mutable argument such as `"tea"` is evaluated
-once before entry. Replacing both occurrences of `a` in `a.equal?(a)`
-by the literal creates distinct objects. A single read in an iterator can
-also evaluate more than once.
+**Next action.** Check the other direction in which `inline` transports
+literals. A string written in the definition can be pasted into a caller
+with different file directives. A checked edit changed a returned
+string's frozen status. Even a single-file substitution of `"Thé"` into
+`"紅茶" + a` can raise an encoding error in the planner.
 
-**Exit test.** Show the equality change, the loss of a mutation in
-`(a << "!") + a` and a single read evaluated twice in a block. Compare
-the expanded code on CRuby. Require the real command to refuse without
-writes and keep a single use and a genuinely frozen argument eligible.
-State which assumptions on allocation and repetition justify the rule.
+**Exit test.** Use byte offsets and byte strings consistently during
+substitution. Run real same-file and cross-file edits. Compare the
+descriptor of a literal in the body with that in the planned caller,
+including bytes, encoding and freezing. Preserve compatible controls
+and reject a change at any caller before writing files. Check both
+directions of a change in freezing and a multibyte case on CRuby.
 
-**Then decide.** Check which other substitutions can defer reading a
-variable until after another expression changes it. In particular,
-method inlining can move a caller's read into a callee's block.
+**Then decide.** Ask whether delaying a caller's variable read until a
+point inside the method body can change the value. Inspect captured
+bindings and repeated block execution separately from allocation.
 
 ## Route to stronger guarantees
 

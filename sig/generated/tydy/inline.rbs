@@ -83,8 +83,10 @@ module Tydy
 
     # The body's text with each parameter read as the argument's text.
     # @rbs body: Prism::Node
-    # @rbs args: Array[String]
-    def substitute: (Prism::Node body, Array[String] args) -> String
+    # @rbs args: Array[Prism::Node]
+    # @rbs path: String
+    # @rbs line: Integer
+    def substitute: (Prism::Node body, Array[Prism::Node] args, String path, Integer line) -> String?
 
     # @rbs edit: Rename::Edit
     def call_at: (Rename::Edit edit) -> Prism::CallNode?
