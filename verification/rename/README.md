@@ -2533,6 +2533,17 @@ command's refusal. CRuby observes a changed location through
 `__LINE__` or `caller_locations`. The Lean replay checks the
 observed line numbers against the original and candidate bytes.
 
+To reuse the general source-line theorem from rbs-lean, export
+the observed edit and check it there.
+
+```sh
+cd verification/rename
+bundle exec ruby line_sensitive_local.rb --emit-rbs > /tmp/TydyLocalLines.lean
+cd /path/to/rbs-lean
+lake build Rbs.EditTransport
+lake env lean -DwarningAsError=true /tmp/TydyLocalLines.lean
+```
+
 [extract_type_assertion.rb](extract_type_assertion.rb) compares
 the array type and the assertion's subject before and after the
 real `extract-local` edit. The old shape moved the assertion to a

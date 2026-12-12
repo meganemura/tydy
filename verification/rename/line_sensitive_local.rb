@@ -2,7 +2,7 @@
 
 require_relative "direct_shop"
 
-abort "usage: line_sensitive_local.rb [--emit]" unless [[], ["--emit"]].include?(ARGV)
+abort "usage: line_sensitive_local.rb [--emit | --emit-rbs]" unless [[], ["--emit"], ["--emit-rbs"]].include?(ARGV)
 
 signature = <<~RBS
   class Tray
@@ -29,9 +29,10 @@ def value(text)
   scope.const_get(:Tray).new.value
 end
 
-proof = +<<~LEAN
+line_definition = <<~LEAN
   def sourceLine (bytes : List UInt8) (offset : Nat) := 1 + (bytes.take offset).count 10
 LEAN
+proof = line_definition.dup
 
 def observe(proof, name, original, candidate, accepted, anchor)
   raise "refusal changed the Ruby bytes" unless accepted == original
@@ -66,9 +67,36 @@ original = <<~RUBY_CODE
     end
   end
 RUBY_CODE
-candidate = original.sub("    saved = 1\n    use(saved)", "    use(1)")
+removed = "    saved = 1\n    use(saved)"
+inserted = "    use(1)"
+candidate = original.sub(removed, inserted)
 accepted, = DirectShop.ticket_edit(original, signature, %w[inline-local lib/ticket.rb:5], "__LINE__ could change")
 observe(proof, "Later", original, candidate, accepted, "__LINE__")
 
 DirectShop.replay(proof, true)
-puts ARGV.empty? ? "Reproduced three changed CRuby line observations. Lean checked the source bytes and the editor refused all three writes." : proof
+case ARGV
+when ["--emit-rbs"]
+  start = original.b.index(removed)
+  leading = original.byteslice(0, start)
+  suffix = original.byteslice((start + removed.bytesize)..)
+  offset = suffix.b.index("__LINE__")
+  puts <<~LEAN
+    import Rbs.EditTransport
+    open Rbs.EditTransport
+
+    #{proof.delete_prefix(line_definition)}
+    def laterEdit : Replacement :=
+      ⟨#{leading.bytes.to_json}, #{removed.bytes.to_json}, #{inserted.bytes.to_json}, #{suffix.bytes.to_json}⟩
+    example : before laterEdit = LaterOriginal ∧ after laterEdit = LaterCandidate := by decide
+    example : transport laterEdit #{original.b.index("__LINE__")} #{"__LINE__".bytesize} = some #{candidate.b.index("__LINE__")} := by decide
+    example : sourceLine (after laterEdit) (laterEdit.keptBefore.length + laterEdit.inserted.length + #{offset}) ≠
+        sourceLine (before laterEdit) (laterEdit.keptBefore.length + laterEdit.removed.length + #{offset}) := by
+      intro same
+      have unbalanced : newlineCount laterEdit.inserted ≠ newlineCount laterEdit.removed := by decide
+      exact unbalanced ((sourceLine_suffix_iff laterEdit #{offset}).mp same)
+  LEAN
+when ["--emit"]
+  puts proof
+else
+  puts "Reproduced three changed CRuby line observations. Lean checked the source bytes and the editor refused all three writes."
+end
