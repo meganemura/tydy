@@ -15,6 +15,7 @@ Your job is to choose the step, read what blocks it, fix the types, and run it a
 | A name that says how, not what, or that hides a library method (`open`, `format`) | `tydy rename METHOD NEW` |
 | Lines in a long method that do one thing | `tydy extract FILE:FIRST-LAST NEW` |
 | A method that only forwards to one expression | `tydy inline METHOD` |
+| An expression that repeats a private helper's body | `tydy use-method METHOD FILE:LINE` |
 | A method that reads only the facts of one parameter (`story.round`, `story.estimates`) | `tydy move METHOD PARAM` |
 | A method nothing calls | `tydy delete METHOD` |
 | A public method only its own object calls | `tydy private METHOD` |
@@ -65,6 +66,17 @@ After `def loose: (Line thing) -> String` in the signature, the same command wit
 
 ```json
 {"result":{"method":"::Line#label","to":"name","family":["::Line#label"],"edits":8,"elsewhere":0,"blockers":0,"assumptions":0,"verdict":"written","proof":"checked","input":"959316af1bcd5d2556aa4471b40ff9a79d4fbbe4505a0afb6561c2d5019bc3c6","command":"tydy rename ::Line#label name --members"}}
+```
+
+Use a helper when a statement repeats its body. Choose a line in another instance method of the same class and file, outside blocks. Each read of the parameter must match a read of the same local.
+
+```sh
+tydy use-method 'Quote#line_total' lib/quote.rb:5 --write
+```
+
+```json
+{"edit":{"path":"lib/quote.rb","line":5,"kind":"call","text":"line_total(row)"}}
+{"result":{"method":"::Quote#line_total","edits":1,"blockers":0,"verdict":"written","proof":"checked","command":"tydy use-method Quote#line_total lib/quote.rb:5"}}
 ```
 
 A move:

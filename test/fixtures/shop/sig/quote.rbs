@@ -1,0 +1,16 @@
+class Quote
+  def amount: (QuoteRow) -> Integer
+  def estimate: (EstimateRow) -> Integer
+  def consume: (Enumerator[QuoteRow, void]) -> Integer
+  private def line_total: (QuoteRow) -> Integer
+end
+
+class QuoteRow < Data
+  attr_reader price: Integer
+  attr_reader qty: Integer
+end
+
+class EstimateRow < Data
+  attr_reader price: Integer
+  attr_reader qty: Integer
+end

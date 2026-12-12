@@ -60,6 +60,7 @@ bundle exec tydy rename 'Item#total' price_total
 | `tydy rename METHOD NEW --write` | 書き込んで確かめます。プログラムが変わったら終了コード 3 で、ファイルは元に戻ります。 |
 | `tydy extract FILE:FIRST-LAST NEW` | その行を新しい private メソッドにする計画を出します。型は、その行の始まりで Steep が知っているものです。`--write` で、メソッドと呼び出しと RBS の 1 行を書きます。 |
 | `tydy inline METHOD` | すべての呼び出しを本体で置き換えて、メソッドを消す計画を出します。`--write` で書きます。 |
+| `tydy use-method METHOD FILE:LINE` | 指定した行の式を、同じファイルの同じクラスにある private メソッドの呼び出しに置き換えます。式のローカル変数とメソッドの引数はそれぞれ 1 つで、呼び出す先と型がすべて一致する場合に使えます。 |
 | `tydy delete METHOD` | どこからも呼ばれないメソッドを、コメントとシグネチャごと消す計画を出します。 |
 | `tydy private METHOD` | すべての呼び出しが受け手なしか `self` のとき、メソッドを private にする計画を出します。 |
 | `tydy drop METHOD PARAM` | 本体が読まない引数を、定義とすべての呼び出しとシグネチャから消す計画を出します。 |

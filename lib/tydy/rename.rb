@@ -8,7 +8,6 @@ module Tydy
   # is an edit, a place that names another method, or a blocker with its
   # reason. It writes only when there is no blocker (docs/decisions/0001).
   class Rename
-    # @rbs @calls: Calls
     # @rbs @hierarchy: Hierarchy
     # @rbs @source: Source
     # @rbs @strict: bool
@@ -29,6 +28,7 @@ module Tydy
     # Data and Struct members: the calls that take them as keywords.
     MEMBER_CALLS = %w[new [] with].freeze #: Array[String]
 
+    attr_reader :calls #: Calls
     attr_reader :target #: Target
     attr_reader :new_name #: String
     attr_reader :family #: Array[String]

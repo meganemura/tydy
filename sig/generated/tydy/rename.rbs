@@ -29,8 +29,6 @@ module Tydy
 
     @hierarchy: Hierarchy
 
-    @calls: Calls
-
     class Edit < Data
       attr_reader path(): untyped
 
@@ -84,6 +82,8 @@ module Tydy
 
     # Data and Struct members: the calls that take them as keywords.
     MEMBER_CALLS: Array[String]
+
+    attr_reader calls: Calls
 
     attr_reader target: Target
 

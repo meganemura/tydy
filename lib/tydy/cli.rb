@@ -20,6 +20,7 @@ module Tydy
         tydy rename METHOD NEW [options]    plan the rename; with --write, write it and check it
         tydy extract FILE:FIRST-LAST NEW    move those lines into a new private method; runs Steep
         tydy inline METHOD [options]        put the body in place of every call, and remove the method
+        tydy use-method METHOD FILE:LINE    replace a matching statement with a call of a private helper
         tydy move METHOD PARAM [options]    move the method to the class of PARAM, which becomes self
         tydy delete METHOD [options]        remove a method that nothing calls, with its signature
         tydy private METHOD [options]       make a method private when every call is on self
@@ -73,6 +74,7 @@ module Tydy
       when "rename" then rename(args, options)
       when "extract" then extract(args, options)
       when "inline" then inline(args, options)
+      when "use-method" then change(args, options, command, ["FILE:LINE"]) { |r, s, h, a| UseMethod.new(r, s, h, at: a.fetch(0)) }
       when "move" then move(args, options)
       when "delete" then change(args, options, "delete", []) { |r, s, h, _| Delete.new(r, s, h) }
       when "private" then change(args, options, "private", []) { |r, s, h, _| Privatize.new(r, s, h) }
@@ -260,7 +262,7 @@ module Tydy
       root = options[:root].to_s
       source = Source.new(root, before_calls.ruby_paths)
       hierarchy = Hierarchy.load(before_calls, root)
-      rename = Rename.new(target, placeholder(target, command), calls: before_calls, hierarchy: hierarchy,
+      rename = Rename.new(target, placeholder(target, command.tr("-", "_")), calls: before_calls, hierarchy: hierarchy,
                           source: source, strict: options[:strict] == true)
       plan = block.call(rename, source, hierarchy, args.drop(1))
       plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
@@ -277,8 +279,13 @@ module Tydy
       end
       raise ArgumentError, "--write runs the checker again after the write, so it does not take --calls" if options[:calls]
       before = plan.write
-      after_calls = calls ? SteepCalls.new(root).calls : Calls.check(root, command: options[:checker])
-      differences = unchanged(before_calls, after_calls, target, plan.removed)
+      begin
+        after_calls = calls ? SteepCalls.new(root).calls : Calls.check(root, command: options[:checker])
+        differences = plan.is_a?(UseMethod) ? plan.differences(after_calls) : unchanged(before_calls, after_calls, target, plan.removed)
+      rescue StandardError
+        before.each { |file, text| File.binwrite(File.join(root, file), text) }
+        raise
+      end
       if differences.empty?
         line(result: result.merge(verdict: "written", proof: "checked", command: (["tydy", command, *args] + (options[:type] ? ["--type", options[:type].to_s] : []) + (options[:as] ? ["--as", options[:as].to_s] : [])).map { quoted(_1) }.join(" ")))
         0

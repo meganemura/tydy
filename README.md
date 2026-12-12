@@ -47,6 +47,7 @@ When something might reach the method and the types do not say, tydy refuses and
 | `tydy rename METHOD NEW --write` | Writes it and checks it. Exit 3 when the program changed, and the files are put back. |
 | `tydy extract FILE:FIRST-LAST NEW` | Plans a new private method from those lines, typed by Steep where the lines start. `--write` writes the method, the call, and the RBS line. |
 | `tydy inline METHOD` | Plans to put the body in place of every call and remove the method. `--write` writes it. |
+| `tydy use-method METHOD FILE:LINE` | Replace one statement with a private helper in the same class and file. Its body must make the same calls on one parameter as the statement makes on one local. |
 | `tydy delete METHOD` | Plans to remove a method that nothing calls, with its comments and signature. |
 | `tydy private METHOD` | Plans to make a method private when every call has no receiver or `self`. |
 | `tydy drop METHOD PARAM` | Plans to remove a parameter the body never reads, from the def, every call, and the signature. |

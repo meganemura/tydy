@@ -15,6 +15,7 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 | Find references | all | `refs` | |
 | Extract method | all | `extract` (a `return` in the middle of the method too, through a value that is not nil) | checked |
 | Inline method | TS, IntelliJ, rust-analyzer, Rope | `inline` | checked |
+| Use an existing method for a duplicate expression | Rope (Use Function) | `use-method` (a private helper of one parameter) | checked |
 | Move instance method to the class of a parameter | IntelliJ, ReSharper | `move` | checked |
 | Safe delete an unused method | IntelliJ, ReSharper | `delete` | checked |
 | Make a method private when every call is on self | IntelliJ (change visibility), rust-analyzer (fix visibility) | `private` | checked |

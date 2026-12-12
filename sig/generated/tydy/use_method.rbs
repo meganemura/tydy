@@ -1,0 +1,64 @@
+# Generated from lib/tydy/use_method.rb with RBS::Inline
+
+module Tydy
+  # Replace a statement by a call of a private method. Only reads of
+  # one local may stand for the parameter: moving an arbitrary expression
+  # to the call could evaluate it earlier or fewer times.
+  class UseMethod < Plan
+    @checked: Calls
+
+    @path: String
+
+    @line: Integer
+
+    @result: String
+
+    # @rbs rename: Rename
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs at: String
+    def initialize: (Rename rename, Source source, Hierarchy hierarchy, at: String) -> void
+
+    # The selected line held exactly the matched calls. Everywhere else,
+    # including the body of the helper, calls must stay put.
+    # @rbs after: Calls
+    def differences: (Calls after) -> Array[[ String, Integer, Integer ]]
+
+    private
+
+    # @rbs reason: String
+    # @rbs fix: String
+    def stop: (String reason, String fix) -> nil
+
+    def plan: () -> void
+
+    # The receiver and arguments stay in order. Each leaf must be a
+    # variable. Writes, blocks and conditional calls are not ordinary sends.
+    # @rbs node: Prism::Node
+    # @rbs reads: Array[Symbol]
+    def shape: (Prism::Node node, Array[Symbol] reads) -> String?
+
+    # A whole statement in a def avoids rewriting an assignment target,
+    # a pattern, or just the receiver of a longer call.
+    def statement: () -> Prism::CallNode?
+
+    # One checker location can name both the left operand and the outer
+    # operator. Match by name as well, refusing ambiguous positions.
+    # @rbs expr: Prism::CallNode
+    def trace: (Prism::CallNode expr) -> Array[Calls::Call]?
+
+    # @rbs expr: Prism::CallNode
+    # @rbs site: Prism::CallNode
+    def same_calls?: (Prism::CallNode expr, Prism::CallNode site) -> bool?
+
+    # @rbs checked: Calls
+    # @rbs line: Integer
+    def on_line: (Calls checked, Integer line) -> Array[Calls::Call]
+
+    # @rbs call: Calls::Call
+    def key: (Calls::Call call) -> String
+
+    # @rbs checked: Calls
+    def keys: (Calls checked) -> Hash[String, Integer]
+  end
+end
