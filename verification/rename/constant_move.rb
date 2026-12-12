@@ -12,11 +12,15 @@ def observe(files)
   DirectShop.require_shape(owners.size == 1)
   owner = owners.first
   path = "#{owner}::BASE"
-  decls = RBS::Parser.parse_signature(files.fetch("sig/shop.rbs")).last
+  buffer, directives, decls = RBS::Parser.parse_signature(files.fetch("sig/shop.rbs"))
   declarations = decls.flat_map do |klass|
-    klass.members.grep(RBS::AST::Declarations::Constant).map { [klass.name.to_s, _1.name.to_s, _1.type.to_s] }
+    klass.members.grep(RBS::AST::Declarations::Constant).map { [klass.name.to_s, _1.name.to_s] }
   end
-  DirectShop.require_shape(declarations == [[owner, "BASE", "String"]])
+  DirectShop.require_shape(declarations == [[owner, "BASE"]])
+  env = RBS::Environment.from_loader(RBS::EnvironmentLoader.new)
+  env.add_source(RBS::Source::RBS.new(buffer, directives, decls))
+  declared = env.resolve_type_names.constant_decls.fetch(RBS::TypeName.parse("::#{path}")).decl
+  DirectShop.require_shape(declared.type.to_s == "::String")
   klass = Prism.parse(files.fetch("lib/client.rb")).value.statements.body.fetch(0)
   method, = klass.body.body
   DirectShop.require_shape(klass.body.body.one? && method.is_a?(Prism::DefNode) && method.name == :pair &&
