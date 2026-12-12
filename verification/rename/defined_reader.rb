@@ -58,22 +58,8 @@ def verify(extract, operand, before, after, local: false)
     end
   CODE
   sig = "class Ticket\n  @title: String?\n  def label: () -> String?\n  def known: () -> String?\n  def run: (#{local ? 'String' : ''}) -> String?\nend\n"
-  if extract
-    cmd = %w[extract lib/ticket.rb:3 title]
-    proposed = code.sub("    @title", "    title\n  end\n\n  private def title\n    @title")
-    signature = "private def title: () -> (::String | nil)"
-  else
-    cmd = %w[encapsulate Ticket @title]
-    proposed = code.gsub("@title", "title").sub(/end\n\z/, "\n  private\n\n  def title\n    @title\n  end\nend\n")
-    signature = "private def title: () -> ::String?"
-  end
   safe = before == after
-  actual, rbs = DirectShop.ticket_edit(code, sig, cmd, safe ? nil : "defined? observes")
-  if safe
-    abort "unexpected edit" unless actual == proposed && rbs.include?(signature)
-    abort "other declarations changed" unless rbs.lines.reject { _1.include?(signature) }.join == sig
-    proposed = actual
-  end
+  proposed = DirectShop.private_title(code, sig, extract, safe ? nil : "defined? observes")
   names = Prism.parse(proposed).value.breadth_first_search_all { _1.is_a?(Prism::DefNode) }.map(&:name)
   DirectShop.require_shape(names.sort == %i[known label run title])
   reader = (names - %i[known label run]).fetch(0).to_s

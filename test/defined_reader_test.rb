@@ -6,7 +6,7 @@ require "test_helper"
 class DefinedReaderTest < Minitest::Test
   include FixtureProject
 
-  def check(probe, reason, local: false, extra: nil, extract: false)
+  def check(probe, reason, param: nil, extra: nil, extract: false, result: "String?")
     @copy = Dir.mktmpdir("defined")
     %w[lib sig].each { Dir.mkdir(File.join(@copy, _1)) }
     File.write(File.join(@copy, "Steepfile"), original("Steepfile"))
@@ -15,7 +15,7 @@ class DefinedReaderTest < Minitest::Test
         def label
           @title
         end
-        def run#{local ? "(title)" : ""}
+        def run#{param ? "(#{param.first})" : ""}
           #{probe}
         end
       end
@@ -24,7 +24,7 @@ class DefinedReaderTest < Minitest::Test
       class Ticket
         @title: String?
         def label: () -> String?
-        def run: (#{local ? "String" : ""}) -> String?
+        def run: (#{param&.last}) -> #{result}
       end
     RBS
     File.write(File.join(@copy, "lib/ticket.rb"), source)
@@ -47,6 +47,44 @@ class DefinedReaderTest < Minitest::Test
       assert_includes file("lib/ticket.rb"), "def label\n    title\n"
       assert_includes file("lib/ticket.rb"), probe
     end
+  end
+
+  def test_respond_to_can_include_private_methods
+    check("respond_to?(:title, true)", "respond_to? may observe the new private method title", result: "bool")
+  end
+
+  def test_the_visibility_flag_can_vary_at_runtime
+    check('respond_to?("title", include_all)', "respond_to? may observe the new private method title",
+          extract: true, param: %w[include_all bool], result: "bool")
+  end
+
+  def test_an_escape_does_not_hide_a_query
+    check('respond_to?("ti\x74le", true)', "respond_to? may observe the new private method title", result: "bool")
+  end
+
+  def test_parentheses_cannot_hide_a_literal_name
+    check("respond_to?((:title), true)", "respond_to? may observe the new private method title", result: "bool")
+  end
+
+  def test_parentheses_do_not_change_an_explicit_false
+    check("respond_to?(:title, (false))", nil, result: "bool")
+  end
+
+  def test_private_method_defined_excludes_ancestors_but_still_checks_the_class
+    check("self.class.private_method_defined?(:title, false)", "private_method_defined? may observe the new private method title",
+          extract: true, result: "bool")
+  end
+
+  def test_respond_to_excludes_private_methods_by_default
+    check("respond_to?(:title)", nil, result: "bool")
+  end
+
+  def test_respond_to_excludes_private_methods_with_false
+    check('respond_to?("title", false)', nil, extract: true, result: "bool")
+  end
+
+  def test_another_name_can_still_be_observed
+    check("respond_to?(:label, true)", nil, result: "bool")
   end
 
   def test_method_extraction_cannot_change_a_probe_outside_the_selection
@@ -80,7 +118,7 @@ class DefinedReaderTest < Minitest::Test
   end
 
   def test_a_local_of_the_same_name_is_not_a_send
-    check("defined?(title)", nil, local: true)
+    check("defined?(title)", nil, param: %w[title String])
   end
 
   def test_an_unrelated_method_can_still_be_probed

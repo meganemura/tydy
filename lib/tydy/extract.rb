@@ -189,7 +189,7 @@ module Tydy
         refuse("#{method} already exists, or a class of its hierarchy declares #{name}", "choose another name")
       end
       if (probe = @source.private_method_probe(name))
-        refuse("defined? observes whether #{name} exists", "choose another method name", probe[1], file: probe[0])
+        refuse(probe[2], "choose another method name", probe[1], file: probe[0])
       end
       locals = @ancestors.flat_map do |n|
         case n

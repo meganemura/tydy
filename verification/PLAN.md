@@ -10,23 +10,24 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The probe list theorem](rename/Receiver.lean)
-covers extraction and encapsulation together. Both create a private
-method, but only encapsulation rewrites field probes. The same inventory
-caught four changed method checks and one changed field check.
+**What changed.** [The reflection theorem](rename/Receiver.lean)
+distinguishes visibility from inheritance. Both commands now check
+literal method names even when escaped or parenthesized. The default,
+false and nil forms of `respond_to?` remain available.
 
-**Next action.** Check literal reflection on private method names.
-At `8ba7eb0`, both commands changed `respond_to?(:title, true)` and
-`self.class.private_method_defined?(:title)` from false to true.
-A one-argument `respond_to?(:title)` stayed false.
+**Next action.** Check reflective calls and method lookup. At `e5c9846`
+a method extraction made `send(:title)` and `method(:title).call` return
+the field value instead of raising. A rescue around `public_send` or
+`public_method` returned the same fallback, but CRuby's reported reason
+changed from missing to private.
 
-**Exit test.** Distinguish checks that include private methods from
-those that exclude them. Cover string and symbol names, a different
-name and an unknown visibility flag. Verify both commands with real
-Ruby and RBS, including a probe outside the edited method.
+**Exit test.** Model successful lookup, invocation and failure reasons
+separately. Verify the exception class and the distinction between a
+missing and a private method with both real edits. Include an unrelated
+name and compare the weaker observation that ignores the failure reason.
 
-**Then decide.** Evaluate reflective dispatch and dynamic names using
-concrete observations. Record any scope limits of static name matching.
+**Then decide.** Measure a concrete missed observation involving a
+dynamic name and identify which evidence would justify handling it.
 
 ## Route to stronger guarantees
 

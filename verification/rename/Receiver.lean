@@ -355,4 +355,56 @@ theorem probes_iff (slot : Slot V) (methods : String → Bool) (name : String)
         not_or, eq_comm, and_assoc, and_left_comm, and_comm]
 
 end Defined
+
+namespace Reflection
+
+inductive Visibility where
+  | absent | publicMethod | protectedMethod | privateMethod
+  deriving DecidableEq
+
+abbrev Methods := String → Visibility
+
+def lookup (own inherited : Methods) (name : String) (ancestors : Bool) : Visibility :=
+  if own name = .absent ∧ ancestors then inherited name else own name
+
+inductive Flag where
+  | off | on | input
+
+def enabled (runtime : Bool) : Flag → Bool
+  | .off => false
+  | .on => true
+  | .input => runtime
+
+inductive Query where
+  | responds (includeAll : Flag)
+  | privateDefined (ancestors : Flag)
+
+def answer (own inherited : Methods) (name : String) (runtime : Bool) : Query → Bool
+  | .responds flag =>
+    match lookup own inherited name true with
+    | .absent => false
+    | .publicMethod => true
+    | .protectedMethod | .privateMethod => enabled runtime flag
+  | .privateDefined flag =>
+    decide (lookup own inherited name (enabled runtime flag) = .privateMethod)
+
+/-- Unknown flags can have either truth value. In private_method_defined?
+    the flag only affects inherited methods. -/
+def maySeePrivate : Query → Bool
+  | .responds .off => false
+  | _ => true
+
+theorem preserved_iff (own inherited : Methods) (name target : String) (q : Query)
+    (fresh : own name = .absent) (unclaimed : inherited name = .absent) :
+    (∀ runtime, answer own inherited target runtime q =
+      answer (bind own name .privateMethod) inherited target runtime q) ↔
+      (target ≠ name ∨ maySeePrivate q = false) := by
+  by_cases same : target = name
+  · subst target
+    cases q with
+    | responds flag | privateDefined flag =>
+      cases flag <;> simp [answer, lookup, enabled, maySeePrivate, bind, fresh, unclaimed, Bool.forall_bool]
+  · cases q <;> simp [answer, lookup, bind, same]
+
+end Reflection
 end Receiver

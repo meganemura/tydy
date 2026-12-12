@@ -173,20 +173,32 @@ module Tydy
       !found.nil?
     end
 
-    # A new private method can make an implicit call visible to
-    # defined?, even in a subclass or a file the checker did not visit.
-    # A local with the same spelling is not a call.
+    # A new private method can be seen by defined? or by reflection,
+    # even in a subclass or a file the checker did not visit. Match
+    # decoded literal names because an escape may hide the spelling.
     # @rbs name: String
-    def private_method_probe(name) #: [String, Integer]?
+    def private_method_probe(name) #: [String, Integer, String]?
       ruby_paths.each do |path|
-        next unless text(path).include?("defined?") && text(path).include?(name)
+        next unless text(path).match?(/defined\?|respond_to\?/)
         each_visit(path) do |visit|
           probe = visit.node
-          next unless probe.is_a?(Prism::DefinedNode)
-          call = probe.value.breadth_first_search do |node|
-            node.is_a?(Prism::CallNode) && !node.receiver && node.name.to_s == name
+          case probe
+          when Prism::DefinedNode
+            call = probe.value.breadth_first_search do |node|
+              node.is_a?(Prism::CallNode) && !node.receiver && node.name.to_s == name
+            end
+            return [path, call.location.start_line, "defined? observes whether #{name} exists"] if call
+          when Prism::CallNode
+            next unless probe.name == :respond_to? || probe.name == :private_method_defined?
+            args = probe.arguments&.arguments or next
+            key = ungroup(args.first)
+            next unless (key.is_a?(Prism::SymbolNode) || key.is_a?(Prism::StringNode)) && key.unescaped == name
+            # The second flag of private_method_defined? controls
+            # inheritance, so false still checks the class itself.
+            flag = ungroup(args[1])
+            next if probe.name == :respond_to? && (!flag || flag.is_a?(Prism::FalseNode) || flag.is_a?(Prism::NilNode))
+            return [path, probe.location.start_line, "#{probe.name} may observe the new private method #{name}"]
           end
-          return [path, call.location.start_line] if call
         end
       end
       nil
@@ -260,6 +272,17 @@ module Tydy
     end
 
     private
+
+    # Parentheses can otherwise hide a literal name or a false flag.
+    # @rbs node: Prism::Node?
+    def ungroup(node) #: Prism::Node?
+      while node.is_a?(Prism::ParenthesesNode)
+        body = node.body
+        break unless body.is_a?(Prism::StatementsNode)
+        node = body.body.last
+      end
+      node
+    end
 
     # @rbs node: Prism::Node
     # @rbs nesting: Array[String]

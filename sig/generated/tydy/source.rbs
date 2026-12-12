@@ -111,11 +111,11 @@ module Tydy
     # @rbs operand: Prism::Node
     def syntax_observed?: (String path, Prism::Node operand) -> bool
 
-    # A new private method can make an implicit call visible to
-    # defined?, even in a subclass or a file the checker did not visit.
-    # A local with the same spelling is not a call.
+    # A new private method can be seen by defined? or by reflection,
+    # even in a subclass or a file the checker did not visit. Match
+    # decoded literal names because an escape may hide the spelling.
     # @rbs name: String
-    def private_method_probe: (String name) -> [ String, Integer ]?
+    def private_method_probe: (String name) -> [ String, Integer, String ]?
 
     # In show(name:) and {name:} the read covers the key and its colon.
     # Insert the value after the key instead of replacing the entire token.
@@ -141,6 +141,10 @@ module Tydy
     def project_files: () -> Array[String]
 
     private
+
+    # Parentheses can otherwise hide a literal name or a false flag.
+    # @rbs node: Prism::Node?
+    def ungroup: (Prism::Node? node) -> Prism::Node?
 
     # @rbs node: Prism::Node
     # @rbs nesting: Array[String]

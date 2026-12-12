@@ -250,6 +250,25 @@ inside compound probes across project Ruby files, including unchecked
 subclasses. This can reject a probe on an unrelated class. Templates,
 dynamic code and reflective lookup are outside this check.
 
+## Reflecting on a new private method
+
+[Receiver.Reflection.preserved_iff](Receiver.lean) compares answers
+before and after adding a fresh private method. It distinguishes the
+class's own visibility table from inherited methods. For `respond_to?`,
+a missing or false flag excludes private methods. For
+`private_method_defined?`, false excludes ancestors. A query against
+the class itself still sees the new definition. The theorem quantifies
+over both truth values when a flag is an input.
+
+[reflection.rb](reflection.rb) extracts the decoded name and flag
+from direct calls in fixed fixtures. It checks both commands on CRuby,
+including an escaped string, a symbol, an unrelated name and the two
+values of a variable flag. These comparisons assume standard reflection
+on the affected receiver or class, no dynamic method handling and a
+fresh name throughout the hierarchy. The planner conservatively checks
+matching literal names across receivers. Dynamic names and indirect
+dispatch are outside this test.
+
 ## JSON Lines
 
 From this directory run `.lake/build/bin/rename-check`. Send one object per

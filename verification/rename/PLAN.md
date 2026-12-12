@@ -650,3 +650,18 @@ five edits that changed a result. The same experiment at `8ba7eb0` found
 a gap for reflection. Asking whether the receiver answers the new name
 changed only when private methods were included. Check that distinction
 and explicit private method queries next.
+
+## Thirty-seventh review • 2026-12-13
+
+For `respond_to?`, false excludes a private method. For
+`private_method_defined?`, false still checks the class itself.
+[The reflection proof](Receiver.lean) covers an input flag by considering
+both possible truth values. Eight edits preserved the answers and eight
+were refused. A separate regression protects parenthesized names and
+permits a parenthesized false. Reflection is assumed to use Ruby's
+standard operations with ordinary method tables.
+
+An extraction at `e5c9846` also made a missing method callable through
+`send`. Looking at rescue values alone hid a difference for public-only
+operations. CRuby could report a private method in place of an absent
+one. Check success, failure and that reason next.

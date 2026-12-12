@@ -228,6 +228,20 @@ Method extraction can also introduce `title`. In the same shop copy with `define
 {"result":{"method":"::Ticket#title","from":"lib/ticket.rb:4-4","signature":"() -> void","parameters":[],"returns":[],"blockers":1,"verdict":"refused"}}
 ```
 
+The second argument to `respond_to?` can include private methods. In a shop copy with `Ticket#label` reading `@title` and `Ticket#run` returning `respond_to?(:title, true)`, running `tydy encapsulate Ticket @title --write --checker steep` keeps the answer false.
+
+```jsonl
+{"blocker":{"path":"lib/ticket.rb","line":7,"reason":"respond_to? may observe the new private method title","fix":"keep the instance variable or update the availability check by hand"}}
+{"result":{"reader":"title","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
+The one-argument form of `respond_to?` ignores private methods. In `self.class.private_method_defined?(:title, false)`, false instead excludes ancestors. The class itself still gains the private helper. Running `tydy extract lib/ticket.rb:4 title --write --checker steep` in this version reports the following.
+
+```jsonl
+{"blocker":{"path":"lib/ticket.rb","line":7,"reason":"private_method_defined? may observe the new private method title","fix":"choose another method name"}}
+{"result":{"method":"::Ticket#title","from":"lib/ticket.rb:4-4","signature":"() -> void","parameters":[],"returns":[],"blockers":1,"verdict":"refused"}}
+```
+
 | Signal | What to try |
 | --- | --- |
 | Untyped receiver | Follow the first untyped link. Correct the parameter or instance variable contract, or try `annotate` on a producer returning `untyped`. |
