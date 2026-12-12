@@ -58,13 +58,15 @@ class MoveInlineTypeTest < Minitest::Test
     assert_equal "::String", constant_type("::Jam::LABEL")
   end
 
-  def test_a_relative_type_using_a_file_import_requires_qualification
+  def test_move_qualifies_a_type_using_a_file_import
     File.write(File.join(@copy, "lib/items.rb"), <<~RUBY)
       # rbs_inline: enabled
       # @rbs use Errors::Failure
       module Errors
         class Failure
         end
+      end
+      class Failure < Errors::Failure
       end
       class Jam
       end
@@ -73,17 +75,16 @@ class MoveInlineTypeTest < Minitest::Test
       end
     RUBY
     generate
-    original_ruby = file("lib/items.rb")
-    original_rbs = file("sig/items.rbs")
-    assert_equal "::Integer | ::Errors::Failure", constant_type("::Tea::NUM")
+    original = constant_type("::Tea::NUM")
+    assert_equal "::Integer | ::Errors::Failure", original
 
     status, lines, = tydy("move-constant", "Tea::NUM", "Jam", "--write")
 
-    assert_equal 1, status, lines.inspect
-    assert_empty kind(lines, "edit")
-    assert_match(/no verified binding/, kind(lines, "blocker").fetch(0).fetch("reason"))
-    assert_equal original_ruby, file("lib/items.rb")
-    assert_equal original_rbs, file("sig/items.rbs")
+    assert_equal 0, status, lines.inspect
+    assert_includes file("lib/items.rb"), "NUM = 3 #: ::Integer | ::Errors::Failure"
+    assert_equal original, constant_type("::Jam::NUM")
+    generate
+    assert_equal original, constant_type("::Jam::NUM")
   end
 
   private

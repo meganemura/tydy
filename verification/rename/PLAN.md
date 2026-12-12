@@ -1562,3 +1562,10 @@ the new name as its local alias remain refused. Their lookup can
 interact with other clauses that export the same name. A next
 experiment should check the full effective map in those cases,
 including nested type and namespace references.
+
+A class rename also needs to cover Steep's explicit type arguments.
+`pick() # $ Old` resolved to `::Lib::Old` originally and to the root
+`::Old` after renaming `Lib::Old`. The method returned nil in both
+cases, and the current checker reported a proven write. Compare
+the parsed type arguments and their bindings in class edits using
+the same parser as the alias-expansion follow-up.
