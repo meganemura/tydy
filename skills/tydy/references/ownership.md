@@ -80,6 +80,24 @@ tydy push-down 'Parcel#seal' Envelope --write
 {"result":{"method":"::Parcel#seal","to":"::Envelope#seal","blockers":0,"verdict":"written","proof":"checked","command":"tydy push-down Parcel#seal Envelope"}}
 ```
 
+## rename-ivar
+
+Keep the public method `Coupon#code` and rename the variable it reads. Choose a direct subclass of Object with a handwritten declaration, no subclasses and no mixins. Review the assumption about external reflection and persisted objects before writing.
+
+```sh
+tydy rename-ivar Coupon @code @token --write
+```
+
+```jsonl
+{"edit":{"path":"lib/shop.rb","line":233,"kind":"write","text":"@token"}}
+{"edit":{"path":"lib/shop.rb","line":237,"kind":"read","text":"@token"}}
+{"edit":{"path":"sig/shop.rbs","line":113,"kind":"signature","text":"@token"}}
+{"assumption":{"path":"","line":0,"reason":"no outside code reflects on @code or @token or relies on the stored layout of ::Coupon"}}
+{"result":{"class":"Coupon","from":"@code","to":"@token","edits":3,"blockers":0,"verdict":"written","proof":"checked","command":"tydy rename-ivar Coupon @code @token"}}
+```
+
+The check reparses the class bodies and compares each read, write and declaration type. Accessors such as `attr_reader :code`, ambiguous block receivers, reflection, serialization and unchecked references can stop the change. Keep the old name if stored objects still need it.
+
 ## encapsulate
 
 Choose a declared instance variable whose reads should pass through a private method. The reader name must be available in the hierarchy and unshadowed by locals. Writes stay in place. Check the inserted `def` and its private RBS declaration, especially with reopened classes.

@@ -41,6 +41,7 @@ module Tydy
         tydy pull-up METHOD [options] move a public method to the superclass, with its signature
         tydy push-down METHOD SUBCLASS [options] move a public method to the one subclass every call's receiver is typed as
         tydy static METHOD [options]        make an instance method that reads nothing of its object a method of its class
+        tydy rename-ivar CLASS @OLD @NEW [options] rename an instance variable and its handwritten declaration
         tydy encapsulate CLASS @NAME [options] read an instance variable through a private reader in the class's methods
         tydy class OLD NEW [--move-file] [options] rename a class or a module, its RBS types, and with --move-file its files
         tydy delete-class NAME [options]  remove a class or a module that nothing names, and a file that holds nothing else
@@ -115,6 +116,7 @@ module Tydy
       when "inline-local" then inline_local(args, options)
       when "extract-local" then extract_local(args, options)
       when "pull-up" then pull_up(args, options)
+      when "rename-ivar" then rename_ivar(args, options)
       when "encapsulate" then encapsulate(args, options)
       when "push-down" then pull_up(args, options, down: true)
       when "static" then pull_up(args, options, static: true)
@@ -587,6 +589,21 @@ module Tydy
 
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]
+    def rename_ivar(args, options) #: Integer
+      raise ArgumentError, "rename-ivar takes CLASS, @OLD, and @NEW" unless args.size == 3
+      root = options[:root].to_s
+      before_calls = load_calls(options)
+      plan = RenameIvar.new(before_calls, Source.new(root, before_calls.ruby_paths), Hierarchy.load(before_calls, root),
+                            owner: args.fetch(0), old: args.fetch(1), new: args.fetch(2))
+      plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
+      plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }) }
+      line(assumption: { path: "", line: 0, reason: plan.assumption }) if plan.ok?
+      result = { class: args.fetch(0), from: args.fetch(1), to: args.fetch(2), edits: plan.edits.size, blockers: plan.blockers.size } #: Hash[Symbol, untyped]
+      written(plan, result, before_calls, options, ["tydy", "rename-ivar", *args].join(" "))
+    end
+
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
     def encapsulate(args, options) #: Integer
       raise ArgumentError, "encapsulate takes CLASS and @NAME" unless args.size == 2
       root = options[:root].to_s
@@ -716,7 +733,7 @@ module Tydy
       end
     end
 
-    # @rbs plan: InlineLocal | Constant | Encapsulate | ExpandBlock | DataKeywords
+    # @rbs plan: InlineLocal | Constant | Encapsulate | RenameIvar | ExpandBlock | DataKeywords
     # @rbs result: Hash[Symbol, untyped]
     # @rbs before_calls: Calls
     # @rbs options: Hash[Symbol, untyped]
@@ -735,7 +752,7 @@ module Tydy
       before = plan.write
       begin
         after_calls = Calls.check(root, command: options[:checker])
-        differences = plan.is_a?(DataKeywords) ? plan.differences(after_calls) : unchanged(before_calls, after_calls, nil)
+        differences = (plan.is_a?(DataKeywords) || plan.is_a?(RenameIvar)) ? plan.differences(after_calls) : unchanged(before_calls, after_calls, nil)
         if plan.is_a?(Encapsulate) && !plan.reader_defined?(after_calls)
           differences << ["missing private reader #{plan.reader} or its signature", 0, 1]
         end

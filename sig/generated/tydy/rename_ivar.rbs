@@ -1,0 +1,95 @@
+# Generated from lib/tydy/rename_ivar.rb with RBS::Inline
+
+module Tydy
+  # Rename storage in every body of one class. Neither calls nor method
+  # signatures identify a read, so check the inverse plan on fresh trees.
+  class RenameIvar
+    @typed: Array[String]
+
+    @new: String
+
+    @old: String
+
+    @owner: String
+
+    @hierarchy: Hierarchy
+
+    @source: Source
+
+    @calls: Calls
+
+    attr_reader edits: Array[Rename::Edit]
+
+    attr_reader blockers: Array[Rename::Blocker]
+
+    attr_reader type: RBS::Types::t?
+
+    # @rbs calls: Calls
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs owner: String
+    # @rbs old: String
+    # @rbs new: String
+    def initialize: (Calls calls, Source source, Hierarchy hierarchy, owner: String, old: String, new: String) -> void
+
+    def ok?: () -> bool
+
+    def assumption: () -> String
+
+    def write: () -> Hash[String, String]
+
+    # A surviving old name would collide in reverse. Every new occurrence
+    # must also have the same role and adjusted byte position as before.
+    # @rbs after: Calls
+    def differences: (Calls after) -> Array[[ String, Integer, Integer ]]
+
+    private
+
+    def reversed_edits: () -> Array[Rename::Edit]
+
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs reason: String
+    # @rbs fix: String
+    def refuse: (String path, Integer line, String reason, String fix) -> nil
+
+    def plan: () -> void
+
+    # The default ancestors are the only ones whose storage we assume
+    # independent. A subclass can write a second slot on the same object.
+    def signature: () -> void
+
+    # @rbs text: String
+    def mentions?: (String text) -> bool
+
+    REFLECTION: Array[Symbol]
+
+    ANCESTORS: Array[String]
+
+    PERSISTENCE: Array[Symbol]
+
+    # @rbs path: String
+    def scan: (String path) -> void
+
+    # @rbs path: String
+    # @rbs parent: String
+    # @rbs node: Prism::ClassNode
+    def class_body: (String path, String parent, Prism::ClassNode node) -> void
+
+    # @rbs path: String
+    # @rbs visit: Source::Visit
+    # @rbs node: Prism::CallNode
+    def call: (String path, Source::Visit visit, Prism::CallNode node) -> void
+
+    # @rbs path: String
+    # @rbs visit: Source::Visit
+    # @rbs name: String
+    # @rbs role: String
+    def reference: (String path, Source::Visit visit, String name, String role) -> void
+
+    # @rbs path: String
+    # @rbs at: Integer
+    # @rbs role: String
+    def edit: (String path, Integer at, String role) -> void
+  end
+end

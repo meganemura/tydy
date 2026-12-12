@@ -89,6 +89,7 @@ bundle exec tydy rename 'Item#total' price_total
 | `tydy pull-up METHOD` | public なメソッドをコメントとシグネチャごと親クラスへ移し、呼び出しはそのままにします。移動先が `ApplicationController`、`ActionController::Base`、`ActionController::API` またはその子孫の場合、ほかのコントローラにアクションが増えるおそれがあるため移動を拒否します。 |
 | `tydy push-down METHOD SUBCLASS` | すべての呼び出しの受け手がその子クラスかその下の型だと型検査器が決めたとき、public なメソッドをその直接の子クラスへ移す計画を出します。 |
 | `tydy static METHOD` | オブジェクトの中身を読まない public なインスタンスメソッドを、クラスメソッドにする計画を出します。`def self.x` にして、呼び出し `r.x(a)` を `Owner.x(a)` に、RBS を `def self.x:` にします。 |
+| `tydy rename-ivar CLASS @OLD @NEW` | 公開メソッドの名前を保ったまま、インスタンスメソッドと手書きの RBS で変数名を変更します。対象は Object を直接継承し、子クラスもミックスインもないクラスです。外部からのリフレクションや保存済みのオブジェクトへの影響を事前に確認してください。 |
 | `tydy encapsulate CLASS @NAME` | インスタンス変数の private な読み取りメソッド `def NAME` をシグネチャごと足し、クラス自身のインスタンスメソッドでの読み取りをその呼び出しにする計画を出します。代入はそのままです。定義漏れの診断が非表示でも、追加した定義とシグネチャを確認します。 |
 | `tydy block FILE:LINE NAME` | その行の `&:NAME` を `{ _1.NAME }` と書き出す計画を出します。型検査器がその呼び出しを見られるようになり、NAME の名前の変更がたどれます。記号の proc は残りの値を引数として渡すので、呼び出しが届くすべての宣言が RBS で値を 1 つだけ渡すときに限ります。 |
 | `tydy annotate METHOD` | シグネチャが `untyped` を返すところに、Steep が推論した戻り値の型を書く計画を出します。 |
