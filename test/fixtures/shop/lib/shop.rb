@@ -108,3 +108,23 @@ class Door
     key == "brass"
   end
 end
+
+class Shelf
+  def initialize(cart)
+    @cart = cart
+  end
+
+  def summary
+    "#{width(@cart, 2)} wide"
+  end
+
+  # How wide the cart's lines stand on a shelf.
+  #: (Cart, Integer) -> Integer
+  def width(cart, gap)
+    cart.counts.sum + cart.lines.size * gap
+  end
+
+  def caption(cart)
+    "#{@cart.sum} and #{cart.sum}"
+  end
+end

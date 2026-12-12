@@ -1,0 +1,181 @@
+# Generated from lib/tydy/move.rb with RBS::Inline
+
+module Tydy
+  # A method moved to the class of one of its parameters: the parameter
+  # becomes self, every call `r.m(x, a)` becomes `x.m(a)`, and the signature
+  # moves with it. A rename plan finds every place the name occurs, so a place
+  # that might reach the method and is not a plain call stops the move. The
+  # body must not read the self it leaves: no instance variable, no `self`,
+  # and no call without a receiver but a Kernel one both classes share.
+  class Move
+    @checked: Array[String]
+
+    @member: RBS::AST::Members::MethodDefinition?
+
+    @index: Integer
+
+    @def_path: String
+
+    @def: Prism::DefNode?
+
+    @param: String
+
+    @hierarchy: Hierarchy
+
+    @source: Source
+
+    @rename: Rename
+
+    # An argument or a receiver that reads the same value whenever it runs.
+    PLAIN: untyped
+
+    # An argument that needs no parentheses before `.name`.
+    ATOMS: Array[Class]
+
+    # Names a read of the parameter cannot drop its receiver before.
+    KEYWORDS: Array[String]
+
+    attr_reader target: Target
+
+    attr_reader to: String
+
+    attr_reader name: String
+
+    attr_reader edits: Array[Rename::Edit]
+
+    attr_reader blockers: Array[Rename::Blocker]
+
+    attr_reader call_count: Integer
+
+    def assumptions: () -> Array[Rename::Assumption]
+
+    # @rbs rename: Rename
+    # @rbs calls: Calls
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs param: String
+    # @rbs name: String?
+    def initialize: (Rename rename, Calls calls, Source source, Hierarchy hierarchy, param: String, ?name: String?) -> void
+
+    def movable?: () -> bool
+
+    # The method after the move, as RBS names it.
+    def moved: () -> String
+
+    # Writes the edits, and gives back each file's text before them.
+    def write: () -> Hash[String, String]
+
+    private
+
+    def plan: () -> void
+
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs reason: String
+    # @rbs fix: String?
+    def refuse: (String path, Integer line, String reason, ?String? fix) -> nil
+
+    # @rbs edit: Rename::Edit
+    def line_of: (Rename::Edit edit) -> Integer
+
+    # @rbs path: String
+    # @rbs from: Integer
+    # @rbs to: Integer
+    # @rbs text: String
+    # @rbs why: String
+    def edit: (String path, Integer from, Integer to, String text, String why) -> void
+
+    def find_def: () -> bool?
+
+    def find_param: () -> bool?
+
+    # The parameter's class, from the method's one signature.
+    def find_destination: () -> bool?
+
+    # The resolved signature members of the method in an owner's own files.
+    # @rbs owner: String
+    def members_of: (String owner) -> Array[RBS::AST::Members::MethodDefinition]
+
+    # The edits inside the def's text: each read of the parameter becomes
+    # self, or goes away before a plain call. Returns the offsets and texts.
+    def check_body: () -> Array[[ Integer, Integer, String ]]?
+
+    # @rbs name: String
+    def kernel?: (String name) -> bool
+
+    # @rbs name: String
+    def short: (String name) -> String
+
+    # A read of the parameter as the receiver of a plain call loses its
+    # receiver (`story.round` reads `round`); any other read reads `self`.
+    # @rbs n: Prism::LocalVariableReadNode
+    # @rbs parent: Prism::Node?
+    # @rbs locals: Array[String]
+    def read_edit: (Prism::LocalVariableReadNode n, Prism::Node? parent, Array[String] locals) -> [ Integer, Integer, String ]
+
+    # Visits every node under `node` with how many block scopes deep it is
+    # and its parent.
+    # @rbs node: Prism::Node?
+    # @rbs scopes: Integer
+    # @rbs &block: (Prism::Node, Integer, Prism::Node?) -> void
+    def walk_all: (Prism::Node? node, ?Integer scopes) { (Prism::Node, Integer, Prism::Node?) -> void } -> void
+
+    # The def leaves its class with the comments above it and enters the
+    # destination's class before its first `private` or at its end.
+    # @rbs reads: Array[[Integer, Integer, String]]
+    def plan_def: (Array[[ Integer, Integer, String ]] reads) -> void
+
+    # An rbs-inline method type (`#: (Cart, Integer) -> Integer`) without the
+    # parameter; any other comment line as it is; nil when the type does not
+    # parse.
+    # @rbs line: String
+    def inline_type: (String line) -> String?
+
+    # @rbs text: String
+    # @rbs from: Integer
+    # @rbs to: Integer
+    def comment_line?: (String text, Integer from, Integer to) -> bool
+
+    # @rbs definition: Prism::DefNode
+    # @rbs base: Integer
+    def param_list_edit: (Prism::DefNode definition, Integer base) -> [ Integer, Integer, String ]
+
+    # @rbs text: String
+    # @rbs from: Integer
+    # @rbs to: Integer
+    def reindent: (String text, Integer from, Integer to) -> String
+
+    # Where the def goes: the path, the offset, and the indent, in the
+    # destination's class body in a file the type checker read.
+    def insertion: () -> [ String, Integer, Integer, Symbol ]?
+
+    # @rbs owner: String
+    # @rbs node: Prism::ClassNode
+    def qualified: (String owner, Prism::ClassNode node) -> String
+
+    def plan_calls: () -> void
+
+    # @rbs node: Prism::Node
+    def plain_call?: (Prism::Node node) -> bool
+
+    # The member leaves the owner's signature, and the destination's
+    # signature gains it without the parameter, its types resolved so they
+    # read the same in another namespace.
+    def plan_signatures: () -> void
+
+    # The end of the destination's declaration in one of its own signature
+    # files, and the indent of its members.
+    def signature_place: () -> [ String, Integer, Integer ]?
+
+    # @rbs found: Rename::Edit
+    def call_at: (Rename::Edit found) -> Prism::CallNode?
+
+    # @rbs text: String
+    # @rbs offset: Integer
+    def line_start: (String text, Integer offset) -> Integer
+
+    # @rbs text: String
+    # @rbs offset: Integer
+    def line_end: (String text, Integer offset) -> Integer
+  end
+end

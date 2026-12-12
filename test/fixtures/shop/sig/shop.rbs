@@ -57,3 +57,11 @@ class Door
   def enter: (String key) -> String
   private def open: (String key) -> bool
 end
+
+class Shelf
+  @cart: Cart
+  def initialize: (Cart cart) -> void
+  def summary: () -> String
+  def width: (Cart cart, Integer gap) -> Integer
+  def caption: (Cart cart) -> String
+end

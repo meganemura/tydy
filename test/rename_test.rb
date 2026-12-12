@@ -110,4 +110,12 @@ class RenameTest < Minitest::Test
     assert_equal [["script/log.rb", 2, "a call of tag in a file the type checker did not read"]],
       kind(lines, "blocker").map { [_1["path"], _1["line"], _1["reason"]] }
   end
+  def test_lists_the_places_of_a_predicate
+    tydy("rename", "Door#open", "unlocks?", "--write")
+    status, lines, = tydy("refs", "Door#unlocks?")
+
+    assert_equal 0, status
+    assert_equal [["lib/shop.rb", 102, "call"], ["lib/shop.rb", 107, "def"], ["sig/shop.rbs", 58, "signature"]],
+      kind(lines, "reference").map { [_1["path"], _1["line"], _1["kind"]] }
+  end
 end

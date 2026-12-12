@@ -84,6 +84,16 @@ module Tydy
       false
     end
 
+    # Whether `name` reaches Kernel's method on an instance of `owner`.
+    # @rbs owner: String
+    # @rbs name: String
+    def kernel_method?(owner, name) #: bool
+      definition = @builder.build_instance(RBS::TypeName.parse(owner))
+      definition.methods[name.to_sym]&.defined_in.to_s == "::Kernel"
+    rescue RBS::BaseError, StandardError
+      false
+    end
+
     # Family owners whose declaration of the method lives in a library, which
     # tydy does not change.
     # @rbs target: Target

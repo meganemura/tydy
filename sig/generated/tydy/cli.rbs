@@ -28,6 +28,12 @@ module Tydy
     # @rbs options: Hash[Symbol, untyped]
     def parser: (Hash[Symbol, untyped] options) -> OptionParser
 
+    # A name no project uses, of the same kind as the target's, for the plans
+    # that find every place a name occurs without renaming it.
+    # @rbs target: Target
+    # @rbs word: String
+    def placeholder: (Target target, String word) -> String
+
     # @rbs options: Hash[Symbol, untyped]
     def load_calls: (Hash[Symbol, untyped] options) -> Calls
 
@@ -42,6 +48,10 @@ module Tydy
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]
     def inline: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
+
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def move: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
 
     # An inline puts the body where the calls were, so the calls in the body
     # may now see narrower types. What must hold: no call of the method is

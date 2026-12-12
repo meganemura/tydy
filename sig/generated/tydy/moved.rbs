@@ -1,0 +1,30 @@
+# Generated from lib/tydy/moved.rb with RBS::Inline
+
+module Tydy
+  # Whether a move kept the program as the type checker sees it: every call
+  # reaches the same declarations, with the moved method's calls now reaching
+  # it in its new class, and no call lost its type and no diagnostic came.
+  # Paths, lines, and receiver types are left out, because the code moved and
+  # a read of the parameter became self.
+  class Moved
+    @from: String
+
+    @to: String
+
+    attr_reader differences: Array[[ String, Integer, Integer ]]
+
+    # @rbs before: Calls
+    # @rbs after: Calls
+    # @rbs from: String
+    # @rbs to: String
+    def initialize: (Calls before, Calls after, String from, String to) -> void
+
+    def same?: () -> bool
+
+    private
+
+    # @rbs calls: Calls
+    # @rbs before: bool
+    def keys: (Calls calls, bool before) -> Hash[String, Integer]
+  end
+end

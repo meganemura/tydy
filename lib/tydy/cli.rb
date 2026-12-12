@@ -20,6 +20,7 @@ module Tydy
         tydy rename METHOD NEW [options]    plan the rename; with --write, write it and check it
         tydy extract FILE:FIRST-LAST NEW    move those lines into a new private method; runs Steep
         tydy inline METHOD [options]        put the body in place of every call, and remove the method
+        tydy move METHOD PARAM [options]    move the method to the class of PARAM, which becomes self
 
       METHOD is Owner#name or Owner.name, as RBS names it (Room#score, Room.find).
 
@@ -30,7 +31,8 @@ module Tydy
                          (default: scarp when it is on the PATH, else steep)
         --strict         a literal that spells the name blocks too
         --members        rename a Data member, though to_h, members, and inspect show the new name
-        --write          write the rename, then check that every call reaches what it reached
+        --write          write the change, then check that every call reaches what it reached
+        --as NAME        the method's name after a move (default: its name now)
     TEXT
 
     # @rbs out: IO
@@ -50,6 +52,7 @@ module Tydy
       when "rename" then rename(args, options)
       when "extract" then extract(args, options)
       when "inline" then inline(args, options)
+      when "move" then move(args, options)
       else
         @err.puts USAGE
         2
@@ -77,7 +80,16 @@ end
         o.on("--strict") { options[:strict] = true }
         o.on("--write") { options[:write] = true }
         o.on("--members") { options[:members] = true }
+        o.on("--as NAME") { options[:as] = _1 }
       end
+    end
+
+    # A name no project uses, of the same kind as the target's, for the plans
+    # that find every place a name occurs without renaming it.
+    # @rbs target: Target
+    # @rbs word: String
+    def placeholder(target, word) #: String
+      "#{target.bare.delete_suffix('?').delete_suffix('!')}__tydy_#{word}#{'=' if target.name.end_with?('=')}"
     end
 
     # @rbs options: Hash[Symbol, untyped]
@@ -89,7 +101,7 @@ end
     # @rbs options: Hash[Symbol, untyped]
     def refs(args, options) #: Integer
       raise ArgumentError, "refs takes one METHOD" unless args.size == 1
-      plan = plan(Target.parse(args.first.to_s), "#{Target.parse(args.first.to_s).name}__tydy_refs", options)
+      plan = plan(Target.parse(args.first.to_s), placeholder(Target.parse(args.first.to_s), "refs"), options)
       plan.edits.reject { _1.why == "signature keyword" }.each { line(reference: { path: _1.path, line: line_of(options, _1), kind: _1.why }) }
       report(plan, false)
       line(result: { method: plan.target.to_s, family: plan.family, references: plan.edits.size, elsewhere: plan.left,
@@ -144,7 +156,7 @@ end
       before_calls = load_calls(options)
       root = options[:root].to_s
       source = Source.new(root, before_calls.ruby_paths)
-      rename = Rename.new(target, "#{target.bare}__tydy_inline", calls: before_calls, hierarchy: Hierarchy.load(before_calls, root),
+      rename = Rename.new(target, placeholder(target, "inline"), calls: before_calls, hierarchy: Hierarchy.load(before_calls, root),
                           source: source, strict: options[:strict] == true)
       plan = Inline.new(rename, source)
       plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
@@ -170,6 +182,46 @@ end
         before.each { |file, text| File.binwrite(File.join(root, file), text) }
         differences.first(20).each { |k, a, b| line(difference: { key: k, before: a, after: b }) }
         line(result: result.merge(verdict: "not the same, put back", differences: differences.size))
+        3
+      end
+    end
+
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def move(args, options) #: Integer
+      raise ArgumentError, "move takes METHOD and PARAM" unless args.size == 2
+      target = Target.parse(args.fetch(0))
+      before_calls = load_calls(options)
+      root = options[:root].to_s
+      source = Source.new(root, before_calls.ruby_paths)
+      hierarchy = Hierarchy.load(before_calls, root)
+      rename = Rename.new(target, placeholder(target, "move"), calls: before_calls, hierarchy: hierarchy,
+                          source: source, strict: options[:strict] == true)
+      plan = Move.new(rename, before_calls, source, hierarchy, param: args.fetch(1), name: options[:as])
+      plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
+      plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
+      plan.assumptions.each { line(assumption: { path: _1.path, line: _1.line, reason: _1.reason }) }
+      result = { method: target.to_s, to: plan.to.empty? ? nil : plan.moved, calls: plan.call_count, blockers: plan.blockers.size }.compact #: Hash[Symbol, untyped]
+      unless plan.movable?
+        line(result: result.merge(verdict: "refused"))
+        return 1
+      end
+      unless options[:write]
+        line(result: result.merge(verdict: "movable"))
+        return 0
+      end
+      raise ArgumentError, "--write runs the checker again after the write, so it does not take --calls" if options[:calls]
+      before = plan.write
+      after_calls = Calls.check(root, command: options[:checker])
+      moved = Moved.new(before_calls, after_calls, target.to_s, plan.moved)
+      if moved.same?
+        command = ["tydy", "move", target.to_s, args.fetch(1)] + (options[:as] ? ["--as", options[:as].to_s] : [])
+        line(result: result.merge(verdict: "written", proof: "checked", command: command.join(" ")))
+        0
+      else
+        before.each { |file, text| File.binwrite(File.join(root, file), text) }
+        moved.differences.first(20).each { |k, a, b| line(difference: { key: k, before: a, after: b }) }
+        line(result: result.merge(verdict: "not the same, put back", differences: moved.differences.size))
         3
       end
     end
