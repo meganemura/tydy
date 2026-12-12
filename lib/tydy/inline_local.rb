@@ -24,10 +24,16 @@ module Tydy
 
     LOCATION_QUERIES = (InlineCall::STACK + %i[source_location const_source_location]).freeze #: Array[Symbol]
 
+    LOCATION_PROTOCOL = %i[method source_location method_missing respond_to_missing?].freeze #: Array[Symbol]
+    DYNAMIC_BINDINGS = (InlineCall::LOOKUP + %i[send __send__ public_send delegate delegate_missing_to
+      def_delegator def_delegators]).freeze #: Array[Symbol]
+    ACCESSORS = %i[attr attr_reader attr_writer attr_accessor].freeze #: Array[Symbol]
+
     # @rbs @source: Source
     # @rbs @path: String
     # @rbs @line: Integer
     # @rbs @name: String
+    # @rbs @location_methods: Hash[Symbol, String]
 
     attr_reader :edits #: Array[Rename::Edit]
     attr_reader :blockers #: Array[Rename::Blocker]
@@ -40,6 +46,7 @@ module Tydy
       @path = path
       @line = line
       @name = ""
+      @location_methods = {}
       @edits = []
       @blockers = []
       plan
@@ -130,19 +137,75 @@ module Tydy
       check_source_lines
     end
 
-    # A stack or declaration query in another project file can read moved lines.
+    # A direct Method query can use any runtime receiver. Preserve every
+    # matching declaration in the edited file when only plain definitions
+    # can supply its location.
     def line_observation #: String?
       @source.ruby_paths.each do |path|
         text = @source.text(path)
         next unless LOCATION_QUERIES.any? { text.include?(_1.to_s) }
         observer = @source.tree(path).value.breadth_first_search do |node|
-          node.is_a?(Prism::CallNode) && LOCATION_QUERIES.include?(node.name)
+          next false unless node.is_a?(Prism::CallNode) && LOCATION_QUERIES.include?(node.name)
+          name = direct_location_method(node)
+          next true unless name
+
+          @location_methods[name] ||= path
+          false
         end
-        if observer.is_a?(Prism::CallNode)
-          return "#{observer.name} in #{path} can observe a moved source line"
-        end
+        return "#{observer.name} in #{path} can observe a moved source line" if observer.is_a?(Prism::CallNode)
       end
-      nil
+      return if @location_methods.empty? || plain_location_methods?
+
+      "cannot identify the declaration for source_location in #{@location_methods.values.fetch(0)}"
+    end
+
+    # @rbs query: Prism::CallNode
+    def direct_location_method(query) #: Symbol?
+      return unless query.name == :source_location && !query.block && !query.arguments
+      reference = query.receiver
+      return unless reference.is_a?(Prism::CallNode) && reference.name == :method && !reference.block &&
+        (reference.receiver.nil? || reference.receiver.is_a?(Prism::SelfNode))
+
+      args = reference.arguments&.arguments
+      return unless args&.one? && (name = args.first).is_a?(Prism::SymbolNode)
+      name.unescaped.to_sym
+    end
+
+    # An alias, a generated definition or a replaced reflection method
+    # can give a Method object a location outside the direct def inventory.
+    def plain_location_methods? #: bool
+      names = @location_methods.keys
+      protected_names = names + LOCATION_PROTOCOL
+      defined = Set.new #: Set[Symbol]
+      @source.ruby_paths.each do |path|
+        dynamic = @source.tree(path).value.breadth_first_search do |node|
+          case node
+          when Prism::DefNode
+            defined.add(node.name)
+            LOCATION_PROTOCOL.include?(node.name)
+          when Prism::AliasMethodNode
+            true
+          when Prism::CallNode
+            DYNAMIC_BINDINGS.include?(node.name) ||
+              (ACCESSORS.include?(node.name) && unknown_location_accessor?(node, protected_names))
+          else
+            false
+          end
+        end
+        return false if dynamic
+      end
+      names.all? { defined.include?(_1) }
+    end
+
+    # @rbs node: Prism::CallNode
+    # @rbs names: Array[Symbol]
+    def unknown_location_accessor?(node, names) #: bool
+      return true if node.block
+      args = node.arguments&.arguments
+      return true unless args
+      args.any? do |arg|
+        !arg.is_a?(Prism::SymbolNode) || names.include?(arg.unescaped.to_sym) || names.include?("#{arg.unescaped}=".to_sym)
+      end
     end
 
     def ordered_edits #: Array[Rename::Edit]
@@ -185,19 +248,56 @@ module Tydy
       offset
     end
 
+    # @rbs root: Prism::Node
+    def method_lines(root) #: Hash[Symbol, Array[Prism::Location]]
+      lines = {} #: Hash[Symbol, Array[Prism::Location]]
+      return lines if @location_methods.empty?
+
+      root.breadth_first_search do |node|
+        if node.is_a?(Prism::DefNode) && @location_methods.key?(node.name)
+          (lines[node.name] ||= []) << node.def_keyword_loc
+        end
+        false
+      end
+      lines
+    end
+
+    # @rbs before: Array[Prism::Location]
+    # @rbs after: Array[Prism::Location]
+    # @rbs ordered: Array[Rename::Edit]
+    def preserves_source_lines?(before, after, ordered) #: bool
+      return false unless before.size == after.size
+      expected = after.to_h { [_1.start_offset, _1.start_line] }
+      before.all? { |loc| (offset = transport_line(loc, ordered)) && expected[offset] == loc.start_line }
+    end
+
     def check_source_lines #: void
       return unless ok?
-      before = source_lines(@source.tree(@path).value)
-      return if before.empty?
+      root = @source.tree(@path).value
+      before = source_lines(root)
+      methods = method_lines(root)
+      return if before.empty? && @location_methods.empty?
+
       ordered = ordered_edits
       candidate = Prism.parse(edited(@source.text(@path), ordered), filepath: @path)
-      after = source_lines(candidate.value).to_h { [_1.start_offset, _1.start_line] }
-      if candidate.success? && before.size == after.size &&
-          before.all? { |loc| (offset = transport_line(loc, ordered)) && after[offset] == loc.start_line }
+      unless candidate.success?
+        edits.clear
+        refuse("cannot verify source locations in the edited Ruby", "keep the original expression in place")
         return
       end
+      unless preserves_source_lines?(before, source_lines(candidate.value), ordered)
+        edits.clear
+        refuse("__LINE__ could change when source lines move", "keep the source line positions unchanged")
+        return
+      end
+      after_methods = method_lines(candidate.value)
+      moved = @location_methods.keys.find do |name|
+        !preserves_source_lines?(methods.fetch(name, []), after_methods.fetch(name, []), ordered)
+      end
+      return unless moved
+
       edits.clear
-      refuse("__LINE__ could change when source lines move", "keep the source line positions unchanged")
+      refuse("source_location in #{@location_methods.fetch(moved)} can observe a moved source line", "keep the source line positions unchanged")
     end
 
     # The assignment that is the one statement on the line, with its list of

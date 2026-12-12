@@ -10,30 +10,23 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** The [line replay](rename/line_sensitive_local.rb)
-checks five changed CRuby line observations against the source
-bytes. The [line transport replay](rename/local_line_transport.rb)
-checks that each unchanged `__LINE__` token keeps its line. Equal
-total newline counts can hide a changed observation between edits.
-Explicit project stack or declaration queries still block local edits.
+**What changed.** The [method location replay](rename/method_location_transport.rb)
+observes the selected owner and declaration line in CRuby for a
+literal method query. The editor checks the line of every matching
+visible definition. It writes the edit with the unchanged inherited
+definition and refuses the shifted override and the aliased body.
 
-The [assertion replay](rename/extract_type_assertion.rb) now covers
-both directions. It compares the array's type and the assertion
-target in the original source, the generated assignment, and the
-restored source. A comment on a local read and a CRLF attachment
-that cannot be verified stop the edit.
+**Next action.** Match a direct constant location query to its
+declaration. Compare lookup through ancestors with a same-named
+constant declared later in the edited file.
 
-**Next action.** Identify which calls or declarations an explicit
-location query can observe. Start with `Method#source_location`
-and a direct method reference.
+**Exit test.** Preserve a stable defining path and line, and
+distinguish a shifted definition even if the constant's value agrees.
+State which forms of constant assignment and lookup are supported.
 
-**Exit test.** A query for an unchanged declaration should keep its
-observed line. A query whose declaration moves should block the
-edit. Compare the positions with CRuby and state how the
-queried method was identified.
-
-**Then decide.** Use the line and attachment observations to
-extend the supported syntax without weakening either check.
+**Then decide.** Extend only where the source inventory covers the
+possible defining locations. Keep tracking dynamic definitions
+and code outside the project as model assumptions.
 
 ## Route to stronger guarantees
 

@@ -2134,3 +2134,23 @@ bytes. Explicit project position queries stay guarded separately.
 Next check the assignments from a declaration-position observation
 to its method or constant before deciding whether an edit can
 keep that observed position.
+
+## Associating a method location with its definition
+
+The [method location replay](method_location_transport.rb) queries
+`method(:marker)` in a subclass. CRuby identifies its owner and
+the name of its original body. Prism supplies the byte positions
+and lines of the matching declarations. The source edits keep
+the parent declaration on line 2 and move a later override from
+line 9 to line 10. Lean checks both transports and rejects using
+the parent's location for the override.
+
+The alias control has one explicit `def marker` on line 2.
+The query reaches `Tray#redirected` through an alias and observes
+the shifted line. Both the override and alias edits are refused.
+
+The editor writes the inherited case after comparing every matching
+visible definition's line. It refuses aliases, known dynamic definition
+operations, replaced reflection methods and queries whose targets it
+cannot identify. The next experiment checks a literal constant location
+query with inherited and local definitions.

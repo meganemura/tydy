@@ -2564,6 +2564,23 @@ proof with the following command.
 lake env lean -DwarningAsError=true /tmp/TydyLocalLineTransport.lean
 ```
 
+[method_location_transport.rb](method_location_transport.rb) follows
+the definition reached by a literal `method(:marker).source_location`.
+An early inherited definition keeps its line. A later override
+changes the observed line. A Ruby alias reaches a later body with
+a different name, even though the inherited `def marker` stays in
+place. The replay checks that the editor writes the witnessed
+inherited edit and refuses both changed observations.
+
+Emit the Lean replay from the Tydy root.
+
+```sh
+bundle exec ruby verification/rename/method_location_transport.rb --emit-lean > /tmp/TydyMethodLocationTransport.lean
+```
+
+From a Lean project that has built `Rbs.EditTransport`, run
+`lake env lean -DwarningAsError=true /tmp/TydyMethodLocationTransport.lean`.
+
 [extract_type_assertion.rb](extract_type_assertion.rb) compares
 the array type and the assertion's subject before and after the
 real `extract-local` edit. The old shape moved the assertion to a

@@ -286,6 +286,21 @@ into the proposed file and checks its line there. An observation
 between the edits can still move even when the total line count
 stays the same.
 
+A direct `method(:marker).source_location` can stay valid through
+an edit if every possible visible `def marker` stays on its
+original line. Tydy refuses if an override moves or if it sees
+an alias or other unsupported method binding.
+
+In a copy where `Tray` inherits `marker` on line 2, run
+`tydy extract-local lib/items.rb:7 1 saved --write --checker steep`.
+The inherited declaration stays on line 2.
+
+```jsonl
+{"edit":{"path":"lib/items.rb","line":7,"kind":"assignment","text":"    saved = 1\n"}}
+{"edit":{"path":"lib/items.rb","line":7,"kind":"read","text":"saved"}}
+{"result":{"local":"saved","at":"lib/items.rb:7","edits":2,"blockers":0,"verdict":"written","proof":"checked","command":"tydy extract-local lib/items.rb:7 1 saved"}}
+```
+
 An unrelated later declaration can also move. In a copy where
 `method(:marker).source_location` reads its definition line, running
 `tydy extract-local lib/tray.rb:4 1 saved --write --checker steep`

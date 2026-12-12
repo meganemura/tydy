@@ -17,6 +17,14 @@ module Tydy
 
     LOCATION_QUERIES: Array[Symbol]
 
+    LOCATION_PROTOCOL: Array[Symbol]
+
+    DYNAMIC_BINDINGS: Array[Symbol]
+
+    ACCESSORS: Array[Symbol]
+
+    @location_methods: Hash[Symbol, String]
+
     @name: String
 
     @line: Integer
@@ -45,8 +53,21 @@ module Tydy
 
     def plan: () -> void
 
-    # A stack or declaration query in another project file can read moved lines.
+    # A direct Method query can use any runtime receiver. Preserve every
+    # matching declaration in the edited file when only plain definitions
+    # can supply its location.
     def line_observation: () -> String?
+
+    # @rbs query: Prism::CallNode
+    def direct_location_method: (Prism::CallNode query) -> Symbol?
+
+    # An alias, a generated definition or a replaced reflection method
+    # can give a Method object a location outside the direct def inventory.
+    def plain_location_methods?: () -> bool
+
+    # @rbs node: Prism::CallNode
+    # @rbs names: Array[Symbol]
+    def unknown_location_accessor?: (Prism::CallNode node, Array[Symbol] names) -> bool
 
     def ordered_edits: () -> Array[Rename::Edit]
 
@@ -63,6 +84,14 @@ module Tydy
     # @rbs loc: Prism::Location
     # @rbs ordered: Array[Rename::Edit]
     def transport_line: (Prism::Location loc, Array[Rename::Edit] ordered) -> Integer?
+
+    # @rbs root: Prism::Node
+    def method_lines: (Prism::Node root) -> Hash[Symbol, Array[Prism::Location]]
+
+    # @rbs before: Array[Prism::Location]
+    # @rbs after: Array[Prism::Location]
+    # @rbs ordered: Array[Rename::Edit]
+    def preserves_source_lines?: (Array[Prism::Location] before, Array[Prism::Location] after, Array[Rename::Edit] ordered) -> bool
 
     def check_source_lines: () -> void
 
