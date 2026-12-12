@@ -1,0 +1,15 @@
+#!/bin/sh
+# Regenerate the example certificates in memory with actual refactorings.
+set -eu
+cd "$(dirname "$0")/.."
+(
+  cd verification/rename
+  lake build
+  lake env lean -DwarningAsError=true Audit.lean
+  ruby protocol.rb
+  ruby generated.rb
+)
+for example in shop hierarchies coverage forward effects split_local; do
+  echo "Checking $example"
+  ruby -S bundle exec ruby "verification/rename/$example.rb"
+done

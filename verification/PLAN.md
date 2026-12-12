@@ -10,25 +10,26 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** The [exception certificate](rename/RaiseShop.lean)
-preserves the exception class, earlier effects and absence of method
-entry when the first argument raises. Altering a supported but
-unreachable second expression preserves these observations.
+**What changed.** The [split-local certificate](rename/SplitShop.lean)
+uses the same reaching assignments on both sides to prove equality of
+results, exceptions and state for arbitrary shared call semantics.
+The test catches stale reads even when all the values have type String.
+Only straight-line methods are covered. The original ProductCode fixture
+also has an early return and a conditional mutation.
 
-**Next action.** Try a second transformation, split-local. Validate a
-sequence of local assignments, copies, zero-argument sends and a final
-read. Each read must reach the same assignment on both sides, including
-a read in the next assignment's right-hand side.
+**Next action.** Cover an early return. Start with a predicate on the
+latest assignment followed by a return of a local on the true path.
+On the other path, split a later assignment. Preserve predicate calls
+and their effects even when the return is not taken.
 
-**Exit test.** Generate a certificate from a real split. An unchanged
-read of an earlier binding must fail even when both bindings have the
-same type. Show that a valid split preserves values, state and exceptional
-exits for every common stateful interpretation of the method calls.
-Reject code that inspects the local table or uses unsupported control flow.
+**Exit test.** Run a real split with examples for both paths. Change
+only the predicate receiver or only the local returned on one branch.
+Either edit must fail validation. Check an exceptional predicate as well.
+Rerun all prior certificates with `sh verification/check.sh`.
 
-**Then decide.** If this works, evaluate whether to track conditional
-returns in the existing ProductCode example or reuse binding validation
-in a second local-variable rewrite.
+**Then decide.** If this works, test the conditional mutation in the
+catalog example. If a guard can change truthiness through a different
+dispatch, fix the semantics of the guard first.
 
 ## Route to stronger guarantees
 

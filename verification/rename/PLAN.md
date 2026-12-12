@@ -191,3 +191,18 @@ This covers explicit raises of two classes under the documented assumptions.
 Exception messages, handlers and arbitrary dispatch remain outside the claim.
 A second transformation is now available to test how much can be proved
 without modelling the behavior of each Ruby method separately.
+
+## Thirteenth review • 2026-12-12
+
+The first split-local certificate covers a short straight-line method.
+On input " tea " both versions returned "TEA". A stale right-hand side
+returned " TEA ". Lean refused both stale reads and a changed send.
+Nine unsupported inputs were refused. The general proof also covers
+state changes and exceptional outcomes of the same abstract calls.
+The semantics cannot observe caller-local names or nontermination.
+
+The copy, assignment and call model is reusable. The next limitation
+shown by the repository's ProductCode fixture is the early return.
+Exercise both branches before trying to model the conditional pop.
+The proof audit and all Ruby experiments now share one local and CI
+command so a new example cannot silently replace a previous control.

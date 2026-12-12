@@ -1,4 +1,4 @@
-# Does a rename still reach the same class?
+# Checking method renames and local variable splits
 
 In the shop fixture, a gift overrides an item's price. Rename `Item#total` to
 `price_total` and miss `Gift#total`. The cart still runs and now charges for
@@ -8,7 +8,10 @@ call, even when the call still succeeds.
 ## Run
 
 Use Lean 4 via the version in `lean-toolchain`, Ruby 3.3 or later and the gem's
-existing development bundle. From the root of the repository run
+existing development bundle. From the root, `sh verification/check.sh`
+runs the proof audit, the Ruby experiments and the deliberate bad edits.
+The Refactoring proofs workflow runs the same command in CI.
+To run the steps individually, use
 
 ```sh
 (cd verification/rename && lake build && lake env lean Audit.lean && ruby protocol.rb && ruby generated.rb)
@@ -17,6 +20,7 @@ bundle exec ruby verification/rename/hierarchies.rb
 bundle exec ruby verification/rename/coverage.rb
 bundle exec ruby verification/rename/forward.rb
 bundle exec ruby verification/rename/effects.rb
+bundle exec ruby verification/rename/split_local.rb
 ```
 
 - `Audit.lean` checks the named theorems and walks declarations in the
@@ -351,4 +355,50 @@ diff -u verification/rename/EffectShop.lean /tmp/EffectShop.lean
 bundle exec ruby verification/rename/effects.rb --raise-certificate > /tmp/RaiseShop.lean
 diff -u verification/rename/RaiseShop.lean /tmp/RaiseShop.lean
 (cd verification/rename && lake build && lake env lean -DwarningAsError=true Audit.lean)
+```
+
+## Splitting a local variable
+
+The same Lake project hosts a second transformation. In
+[split_local.rb](split_local.rb), the real command
+`tydy split-local lib/product_code.rb:4 segments --write` splits the
+middle assignment. The next assignment still reads its previous value
+on the right-hand side.
+
+```ruby
+parts = text
+segments = parts.strip
+parts = segments.upcase
+parts
+```
+
+[SplitLocal.lean](SplitLocal.lean) numbers preceding assignments in
+reverse order. It checks that each read reaches the same slot in the two
+programs, that calls keep the same names and that each operation occurs
+in the same order. It only pushes the new binding after reading the
+right-hand side. The semantics independently looks up values by name.
+
+`SplitLocal.validated` proves that a successful check yields a common
+outcome. A lookup failure on both sides cannot count as success. For
+every input and initial state, the two runs return the same value or
+exception and the same final state. The shared interpretation of a call
+can include a heap or trace in the state. It takes only the method name,
+receiver and state. It cannot inspect the caller's local variables, source
+locations or spelling of the assignment. Calls are assumed to terminate
+with a value or exception.
+
+[SplitShop.lean](SplitShop.lean) instantiates this result for the actual
+edit. The fixture reader accepts a single straight-line method with one
+parameter, local copies, ordinary calls to `strip` and `upcase` without
+arguments, and a final local read. It checks that the RBS remains
+unchanged. Restoring the stale `parts.upcase` read would yield
+`" TEA "` instead of `"TEA"`. Both are strings. The proof fails for
+that stale read, for returning the wrong local and for a changed call.
+
+From the repository root, regenerate and compare the proof.
+
+```sh
+bundle exec ruby verification/rename/split_local.rb --certificate > /tmp/SplitShop.lean
+diff -u verification/rename/SplitShop.lean /tmp/SplitShop.lean
+(cd verification/rename && lake build && lake env lean -DwarningAsError=true SplitShop.lean)
 ```
