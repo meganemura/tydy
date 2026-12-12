@@ -53,8 +53,8 @@ bundle exec ruby verification/rename/effects.rb
   reconstructs a Lean proof from the rename and challenges it with three
   mutations that must fail.
 - `effects.rb` checks the order in which two arguments append symbols to
-  a log. The integer arguments and the result stay equal in all four
-  mutations.
+  a log. It checks both successful calls and exceptions that prevent
+  method entry.
 
 The generated cart takes an `Item`. Its one call can reach different methods
 when the cart receives a `Gift` or a `BoxedGift`. In particular, a subclass
@@ -309,28 +309,46 @@ Swapping the expressions still sends 7 and 7 and returns 7. Starting with
 also rejects skipping an append, using the first expression twice and
 inserting a second append in the last expression.
 
+The same rename also runs with an exception in the first argument.
+
+```ruby
+item.total((log << :left; raise ArgumentError), (log << :right; 7))
+```
+
+CRuby stops with `ArgumentError` and `[:start, :left]`. TracePoint records no
+method entry. Moving the second append before the exception, moving the
+exception to the second argument, changing its class or removing it fails
+validation. Changing only the second argument to
+`(log << :never; raise RuntimeError)` passes. The first exception makes
+both the additional label and the second exception unobservable.
+
 [Effects.lean](Effects.lean) evaluates each expression by appending labels
-to a log and yielding an integer. The second expression receives the log
-left by the first. A separate static summary collects values and labels
-from syntax. `eval_eq` and `run_eq` connect the two computations.
-[EffectShop.lean](EffectShop.lean) proves that the rename preserves both
-arguments, the result and the final log for every initial log. Its `sample`
-also fixes the expected order for the original call.
+to a log and yielding an integer or raising. The second expression receives
+the log left by the first on success. `first_raises` proves that a failed
+first argument ends evaluation regardless of the second expression.
+A separate static summary collects results and reachable labels from
+syntax. `eval_eq` and `run_eq` connect the two computations.
+[EffectShop.lean](EffectShop.lean) and [RaiseShop.lean](RaiseShop.lean)
+prove that each real rename preserves method entry and argument values
+if entered, return value or exception class, and the final log for every
+initial log. Each `sample` fixes a concrete expected observation.
 
 [The extractor](effects.rb) shares the direct site, signature and replay
 checks with the forwarding experiment. Prism must see an ordinary two-argument
 call, zero or more appends of literal symbols to the log parameter, and a
-final integer in each argument. Only a direct read of the first parameter
-is allowed in the callee. CRuby checks arguments at method entry with
-TracePoint, then checks the returned integer and log independently. The
-model assumes an ordinary mutable Array with the standard `<<` method.
-Arbitrary effects, exceptions and alternative evaluation rules are outside
-its scope.
+final integer or an explicit `raise ArgumentError` or `raise RuntimeError`.
+Unsupported code such as `log.clear` fails extraction even when unreachable.
+Only a direct read of the first parameter is allowed in the callee. The
+model assumes an ordinary mutable Array, standard `<<` and `Kernel#raise`,
+and standard exception constants. Messages, backtraces, rescue clauses
+and arbitrary effects are outside the model.
 
-From the repository root, reconstruct and replay the proof.
+From the repository root, reconstruct and replay both proofs.
 
 ```sh
 bundle exec ruby verification/rename/effects.rb --certificate > /tmp/EffectShop.lean
 diff -u verification/rename/EffectShop.lean /tmp/EffectShop.lean
-(cd verification/rename && lake build && lake env lean -DwarningAsError=true EffectShop.lean)
+bundle exec ruby verification/rename/effects.rb --raise-certificate > /tmp/RaiseShop.lean
+diff -u verification/rename/RaiseShop.lean /tmp/RaiseShop.lean
+(cd verification/rename && lake build && lake env lean -DwarningAsError=true Audit.lean)
 ```

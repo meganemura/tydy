@@ -177,3 +177,17 @@ initial log. It assumes ordinary array appends. It currently evaluates
 both arguments and enters the body. An exception in the first argument
 would invalidate this premise, so short-circuit evaluation comes next.
 The shared declaration audit checked 388 declarations in nine modules.
+
+## Twelfth review • 2026-12-12
+
+After a first argument appended left and raised ArgumentError, both CRuby
+and the model preserved the initial log and left, with no method entry.
+Changing a supported second argument to append never and raise RuntimeError
+still passed. No execution reached it. Eight changes to observable behavior
+failed across the normal and exceptional cases. Seventeen unsupported inputs
+were refused, including an unknown operation in the second position.
+
+This covers explicit raises of two classes under the documented assumptions.
+Exception messages, handlers and arbitrary dispatch remain outside the claim.
+A second transformation is now available to test how much can be proved
+without modelling the behavior of each Ruby method separately.

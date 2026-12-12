@@ -3,7 +3,7 @@ defaultTargets = ["Rename", "rename-check"]
 
 [[lean_lib]]
 name = "Rename"
-roots = ["Rename", "Coverage", "Returns", "Shop", "Forward", "ForwardShop", "Effects", "EffectShop"]
+roots = ["Rename", "Coverage", "Returns", "Shop", "Forward", "ForwardShop", "Effects", "EffectShop", "RaiseShop"]
 
 [[lean_exe]]
 name = "rename-check"

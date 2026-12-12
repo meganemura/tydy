@@ -10,24 +10,25 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** The [effects certificate](rename/EffectShop.lean)
-proves equal argument values, return value and final log for any initial
-log in the two-argument fixture. The order and number of appends matter
-even if all integer values agree. Both expressions still always finish.
+**What changed.** The [exception certificate](rename/RaiseShop.lean)
+preserves the exception class, earlier effects and absence of method
+entry when the first argument raises. Altering a supported but
+unreachable second expression preserves these observations.
 
-**Next action.** Model a raise after an append. In a left-to-right call
-the first exceptional argument terminates the evaluation. Compare the
-exception, accumulated trace and whether the callee ran. Use ordinary
-arrays and explicit exception classes in a closed fixture.
+**Next action.** Try a second transformation, split-local. Validate a
+sequence of local assignments, copies, zero-argument sends and a final
+read. Each read must reach the same assignment on both sides, including
+a read in the next assignment's right-hand side.
 
-**Exit test.** A real rename must preserve the exception and earlier
-appends. Moving an effect across the raise or changing the exception
-class must fail. CRuby should independently confirm that no later
-effect or method entry occurs. Keep the successful path as a control.
+**Exit test.** Generate a certificate from a real split. An unchanged
+read of an earlier binding must fail even when both bindings have the
+same type. Show that a valid split preserves values, state and exceptional
+exits for every common stateful interpretation of the method calls.
+Reject code that inspects the local table or uses unsupported control flow.
 
-**Then decide.** Test whether changing a never evaluated expression
-should pass under the stated observations. Consider a second kind of
-rewrite once the checker can distinguish unreachable effects safely.
+**Then decide.** If this works, evaluate whether to track conditional
+returns in the existing ProductCode example or reuse binding validation
+in a second local-variable rewrite.
 
 ## Route to stronger guarantees
 

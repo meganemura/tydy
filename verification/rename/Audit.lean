@@ -4,6 +4,7 @@ import Main
 import Shop
 import ForwardShop
 import EffectShop
+import RaiseShop
 
 open Lean
 
@@ -14,9 +15,11 @@ run_cmd do
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
   for claim in #[``Rename.checkCoverage_preserves_body, ``Rename.checkReturns_preserves,
                  ``Rename.Shop.preserves, ``Rename.Forward.preserves, ``Rename.ForwardShop.preserves,
-                 ``Rename.Effects.preserves, ``Rename.EffectShop.preserves] do
+                 ``Rename.Effects.preserves, ``Rename.Effects.first_raises, ``Rename.EffectShop.preserves,
+                 ``Rename.RaiseShop.sample, ``Rename.RaiseShop.preserves] do
     let some (.thmInfo _) := env.find? claim | throwError "Missing theorem {claim}"
-  let modules := #[`Rename, `Coverage, `Returns, `Main, `Shop, `Forward, `ForwardShop, `Effects, `EffectShop]
+  let modules := #[`Rename, `Coverage, `Returns, `Main, `Shop, `Forward, `ForwardShop,
+                  `Effects, `EffectShop, `RaiseShop]
   for mod in env.header.moduleNames, data in env.header.moduleData do
     unless modules.contains mod do continue
     for decl in data.constNames do

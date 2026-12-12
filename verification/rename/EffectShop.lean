@@ -19,7 +19,7 @@ theorem accepted : check batch original rewritten = true := by decide
 
 theorem sample :
     (batch.paths.head?.bind fun p => run Frame.before p batch.oldName original ["start"]) =
-      some ⟨(7, 7), 7, ["start", "left", "right"]⟩ := by decide
+      some ⟨some (7, 7), .value 7, ["start", "left", "right"]⟩ := by decide
 
 theorem preserves :
     ∃ p ∈ batch.paths, p.entry = ⟨"Cart#bill", ["Item"]⟩ ∧ ∀ initial, ∃ obs,
