@@ -27,6 +27,7 @@ module Tydy
         tydy keyword METHOD PARAM [options] turn the last positional parameter into a keyword
         tydy param METHOD OLD NEW [options] rename a parameter; a keyword is renamed at every call too
         tydy reorder METHOD A,B,... [options] put the required positional parameters in a new order
+        tydy group METHOD A,B,... CLASS [--as NAME] [options] turn parameters that travel together into one Data object
         tydy add METHOD NAME DEFAULT [--type TYPE] [options] add a keyword parameter with a default; calls stay
         tydy constant OLD NEW [options] rename a constant that holds a value, at every reference
         tydy inline-local FILE:LINE [options] put a local's value where it is read, and remove the assignment
@@ -72,6 +73,7 @@ module Tydy
       when "private" then change(args, options, "private", []) { |r, s, h, _| Privatize.new(r, s, h) }
       when "drop" then change(args, options, "drop", %w[PARAM]) { |r, s, h, a| Drop.new(r, s, h, param: a.fetch(0)) }
       when "add" then change(args, options, "add", %w[NAME DEFAULT]) { |r, s, h, a| Add.new(r, s, h, name: a.fetch(0), default: a.fetch(1), type: options[:type]) }
+      when "group" then change(args, options, "group", %w[PARAMS CLASS]) { |r, s, h, a| Group.new(r, s, h, names: a.fetch(0).split(","), klass: a.fetch(1), local: options[:as]) }
       when "reorder" then change(args, options, "reorder", %w[ORDER]) { |r, s, h, a| Reorder.new(r, s, h, order: a.fetch(0).split(",")) }
       when "keyword" then change(args, options, "keyword", %w[PARAM]) { |r, s, h, a| Keyword.new(r, s, h, param: a.fetch(0)) }
       when "param" then change(args, options, "param", %w[OLD NEW]) { |r, s, h, a| Param.new(r, s, h, from: a.fetch(0), to: a.fetch(1)) }
@@ -254,7 +256,7 @@ end
       after_calls = calls ? SteepCalls.new(root).calls : Calls.check(root, command: options[:checker])
       differences = unchanged(before_calls, after_calls, target)
       if differences.empty?
-        line(result: result.merge(verdict: "written", proof: "checked", command: (["tydy", command, *args] + (options[:type] ? ["--type", options[:type].to_s] : [])).map { quoted(_1) }.join(" ")))
+        line(result: result.merge(verdict: "written", proof: "checked", command: (["tydy", command, *args] + (options[:type] ? ["--type", options[:type].to_s] : []) + (options[:as] ? ["--as", options[:as].to_s] : [])).map { quoted(_1) }.join(" ")))
         0
       else
         before.each { |file, text| File.binwrite(File.join(root, file), text) }

@@ -22,6 +22,7 @@ Your job is to choose the step, read what blocks it, fix the types, and run it a
 | A positional argument a reader cannot tell apart (`record!(score, person)`) | `tydy keyword METHOD PARAM` |
 | A parameter name that says how, not what (`h`, `opts`) | `tydy param METHOD OLD NEW` |
 | Arguments in an order a reader trips on (`weigh("kg", amount)` next to `price(amount, "yen")`) | `tydy reorder METHOD A,B,...` |
+| Parameters that always travel together (`weigh(amount, unit)`, `range(from, to)`) | `tydy group METHOD A,B CLASS` |
 | A method that must take something new, before any caller passes it | `tydy add METHOD NAME DEFAULT [--type TYPE]` |
 | A constant whose name says how, not what | `tydy constant OLD NEW` |
 | A class or a module whose name is not the domain's word | `tydy class OLD NEW --move-file` |
@@ -76,6 +77,18 @@ A move refused because the body still reads the class it leaves:
 ```json
 {"blocker":{"path":"lib/shop.rb","line":128,"reason":"the body reads the Shelf it leaves (@cart)","fix":"pass what it needs as an argument, or move by hand"}}
 ```
+
+Two parameters into one object:
+
+```sh
+tydy group Tally#weigh amount,unit Weight --write
+```
+
+```json
+{"result":{"method":"::Tally#weigh","edits":7,"blockers":0,"verdict":"written","proof":"checked","command":"tydy group Tally#weigh amount,unit Weight"}}
+```
+
+`def weigh(amount, unit)` becomes `def weigh(weight)` under `Weight = Data.define(:amount, :unit)`, and `weigh(@cart.sum, "kg")` becomes `weigh(Tally::Weight.new(amount: @cart.sum, unit: "kg"))`.
 
 A class in a file of its name:
 

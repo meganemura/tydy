@@ -23,6 +23,7 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 | Rename a parameter, and a keyword's label at calls | all | `param` | checked |
 | Write the inferred return type | TS (infer function return type), rust-analyzer | `annotate` | checked |
 | Reorder parameters | IntelliJ, ReSharper, Rope (change signature) | `reorder` | checked |
+| Introduce a parameter object | IntelliJ, ReSharper | `group` (a `Data.define` for required positional parameters next to each other) | checked |
 | Add a parameter with a default | IntelliJ, Rope (change signature) | `add` (a keyword) | checked |
 | Rename a constant | all | `constant` (a value, not a class) | checked |
 | Rename a class or a module | all | `class` (`--move-file` moves the file an autoloader reads) | proven |
@@ -36,7 +37,6 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 
 | Refactoring | Found in | Ruby with RBS |
 | --- | --- | --- |
-| Introduce a parameter object | IntelliJ, ReSharper | a `Data.define` for parameters that travel together |
 | Convert a block to a method | Ruby only | `&method(:name)` and back |
 
 ## Not planned

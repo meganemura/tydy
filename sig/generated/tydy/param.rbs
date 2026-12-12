@@ -25,11 +25,6 @@ module Tydy
     # @rbs return: Prism::Node?
     def parameter: () -> Prism::Node?
 
-    # Each kind of parameter by name, so the type checker sees every class.
-    # @rbs node: Prism::Node
-    # @rbs return: Symbol?
-    def param_name: (Prism::Node node) -> Symbol?
-
     # A splat, a double splat, and a block parameter start with their sigil.
     # @rbs node: Prism::Node
     # @rbs return: Integer?

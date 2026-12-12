@@ -238,6 +238,18 @@ module Tydy
       [open.end_offset, close.start_offset, kept.map(&:slice).join(", ")]
     end
 
+    # Each kind of parameter by name, so the type checker sees every class.
+    # @rbs node: Prism::Node
+    # @rbs return: Symbol?
+    def param_name(node)
+      case node
+      when Prism::RequiredParameterNode, Prism::OptionalParameterNode, Prism::RequiredKeywordParameterNode, Prism::OptionalKeywordParameterNode
+        node.name
+      when Prism::RestParameterNode, Prism::KeywordRestParameterNode, Prism::BlockParameterNode, Prism::BlockLocalVariableNode
+        node.name
+      end
+    end
+
     # The index of a required positional parameter of the def.
     # @rbs name: String
     def required_index(name) #: Integer?

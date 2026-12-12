@@ -294,10 +294,27 @@ class ShapeTest < Minitest::Test
     assert_includes file("lib/shop.rb"), "require_relative \"journal\""
   end
 
-def test_refuses_a_class_that_only_the_rbs_declares
-  status, lines, = tydy("class", "Courier", "Carrier")
+  def test_refuses_a_class_that_only_the_rbs_declares
+    status, lines, = tydy("class", "Courier", "Carrier")
 
-  assert_equal 1, status
-  assert_equal ["::Courier is not opened in the project's Ruby, so its RBS describes a library"], kind(lines, "blocker").map { _1["reason"] }
-end
+    assert_equal 1, status
+    assert_equal ["::Courier is not opened in the project's Ruby, so its RBS describes a library"], kind(lines, "blocker").map { _1["reason"] }
+  end
+
+  def test_turns_parameters_that_travel_together_into_a_data_object
+    status, lines, = tydy("group", "Tally#weigh", "amount,unit", "Weight", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file("lib/shop.rb"), "  Weight = Data.define(:amount, :unit)\n\n  def weigh(weight)\n    \"\#{weight.amount} \#{weight.unit}\"\n"
+    assert_includes file("lib/shop.rb"), "weigh(Tally::Weight.new(amount: @cart.sum, unit: \"kg\"))"
+    assert_includes file("sig/shop.rbs"), "  def weigh: (::Tally::Weight weight) -> ::String\n"
+    assert_includes file("sig/shop.rbs"), "    def self.new: (::Integer amount, ::String unit) -> instance\n"
+  end
+
+  def test_refuses_parameters_out_of_their_order
+    status, lines, = tydy("group", "Tally#weigh", "unit,amount", "Weight")
+
+    assert_equal 1, status
+    assert_equal ["unit,amount are not next to each other in this order"], kind(lines, "blocker").map { _1["reason"] }
+  end
 end

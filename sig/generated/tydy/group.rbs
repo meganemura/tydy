@@ -1,0 +1,64 @@
+# Generated from lib/tydy/group.rb with RBS::Inline
+
+module Tydy
+  # Required positional parameters that travel together, turned into one
+  # parameter object: `def weigh(amount, unit, note)` becomes
+  # `def weigh(weight, note)` beside `Weight = Data.define(:amount, :unit)`,
+  # each read of `amount` in the body becomes `weight.amount`, and
+  # `weigh(1, "kg", "")` becomes `weigh(Tally::Weight.new(amount: 1, unit: "kg"), "")`.
+  # The members are read in the order the arguments were written, so the
+  # arguments run in the same order. The class's signature takes the
+  # parameters' types from the method's signature.
+  class Group < Plan
+    @names: Array[String]
+
+    @klass: String
+
+    @local: String
+
+    @types: Array[RBS::Types::t]
+
+    # @rbs rename: Rename
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs names: Array[String]
+    # @rbs klass: String
+    # @rbs local: String?
+    def initialize: (Rename rename, Source source, Hierarchy hierarchy, names: Array[String], klass: String, ?local: String?) -> void
+
+    # The class as a call site writes it.
+    def written: () -> String
+
+    private
+
+    def plan: () -> void
+
+    # The class must be new in the owner, and the local new in the method.
+    def free?: () -> bool
+
+    # The body may only read the parameters: a write would change the
+    # object's member, which is frozen. The new local must name nothing the
+    # body names, not even a call without a receiver, which it would hide.
+    def body_reads_only?: () -> bool
+
+    # Each read of a grouped parameter becomes a read of its member.
+    def body_reads: () -> void
+
+    # @rbs found: Rename::Edit
+    # @rbs first: Integer
+    def pack: (Rename::Edit found, Integer first) -> void
+
+    # The `# @rbs NAME: TYPE` lines above the def: the first grouped one
+    # becomes the new parameter's, and the others go, so rbs-inline reads no
+    # parameter the def no longer has.
+    def param_comments: () -> void
+
+    # @rbs fn: RBS::Types::Function
+    # @rbs first: Integer
+    def grouped: (RBS::Types::Function fn, Integer first) -> RBS::Types::Function?
+
+    # `Weight = Data.define(:amount, :unit)` above the def, with `#:` types
+    # in an rbs-inline file, and the class in the RBS above the method.
+    def define: () -> void
+  end
+end

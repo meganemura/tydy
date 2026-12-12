@@ -105,6 +105,11 @@ module Tydy
     # @rbs name: String
     def params_without: (String name) -> [ Integer, Integer, String ]?
 
+    # Each kind of parameter by name, so the type checker sees every class.
+    # @rbs node: Prism::Node
+    # @rbs return: Symbol?
+    def param_name: (Prism::Node node) -> Symbol?
+
     # The index of a required positional parameter of the def.
     # @rbs name: String
     def required_index: (String name) -> Integer?

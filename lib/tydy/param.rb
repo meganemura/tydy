@@ -50,18 +50,6 @@ module Tydy
       params.compact_child_nodes.find { param_name(_1).to_s == @from }
     end
 
-    # Each kind of parameter by name, so the type checker sees every class.
-    # @rbs node: Prism::Node
-    # @rbs return: Symbol?
-    def param_name(node)
-      case node
-      when Prism::RequiredParameterNode, Prism::OptionalParameterNode, Prism::RequiredKeywordParameterNode, Prism::OptionalKeywordParameterNode
-        node.name
-      when Prism::RestParameterNode, Prism::KeywordRestParameterNode, Prism::BlockParameterNode, Prism::BlockLocalVariableNode
-        node.name
-      end
-    end
-
     # A splat, a double splat, and a block parameter start with their sigil.
     # @rbs node: Prism::Node
     # @rbs return: Integer?
