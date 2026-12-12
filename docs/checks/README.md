@@ -42,6 +42,10 @@ tydy follows simple local assignments of symbols and frozen strings used in refl
 
 With `&.`, Ruby evaluates the receiver and skips the arguments when it is nil. `extract-local` and `inline-local` refuse to move a call or constant lookup across that guard if the edit could change whether it runs. Moving the receiver expression itself can still pass the usual checks.
 
+`extract-local` can give a plain symbol argument a name before a safe-navigation call. It leaves the receiver and other arguments in their original order. It refuses to hoist an expression from a postfix `if`, `unless`, `while` or `until`, or to introduce a block or lambda assignment that would overwrite a local in an enclosing scope.
+
+Both `extract-local` and `inline-local` can move the receiver in `cache[key] ||= value` when the expression stands alone in a method or is assigned directly to a local. The key is evaluated after the receiver, and the right-hand side still runs only when the lookup returns a falsey value.
+
 When inlining, tydy preserves shorthand keys. Substituting `label` for `name` in `show(name:)` produces `show(name: label)`. The `inline` command refuses a substitution if a block could capture the caller's local or if a bare method call would become a local variable read.
 
 ---
