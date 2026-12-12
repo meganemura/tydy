@@ -10,24 +10,24 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The probe theorem](rename/Receiver.lean)
-separates availability from the classification returned on success.
-Both constant commands now refuse replacements under `defined?`.
-The existing name check already protects a probe for a missing constant.
+**What changed.** [The private reader theorem](rename/Receiver.lean)
+distinguishes a changed instance variable probe and a newly available
+method. The planner checks both, including implicit calls in Ruby
+files outside the checker's input.
 
-**Next action.** Check private reader introduction by `encapsulate`.
-At `a31cb9f`, rewriting `defined?(@title)` to `defined?(title)`
-reported method even before the instance variable was assigned.
-Introducing that reader also changed an existing `defined?(title)`
-elsewhere from nil to method. Both edits passed Steep.
+**Next action.** Apply the availability check to method extraction.
+At `b8b220b`, extracting an ordinary read into a private method named
+`title` changed an untouched `defined?(title)` from nil to method.
+The same edit preserved `defined?(@title)` because it did not rewrite
+the probe itself.
 
-**Exit test.** Compare missing, assigned and nil-valued variables.
-Check the newly available private reader separately from replacing
-an operand. Preserve ordinary reads and unrelated probes. Verify that
-refusing an unsafe edit leaves Ruby and RBS untouched.
+**Exit test.** Compare the two rewrites under the same probe inventory.
+Refuse a changed method probe and preserve a field probe, an unrelated
+method and a same-named local. Verify Ruby and RBS on real extractions.
+Include an implicit probe in a second file.
 
-**Then decide.** Check whether other commands that introduce a method
-also change existing availability observations.
+**Then decide.** Test whether other ways to observe method availability
+can detect the new private method even when there is no direct probe.
 
 ## Route to stronger guarantees
 

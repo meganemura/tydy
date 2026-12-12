@@ -287,5 +287,43 @@ theorem immediate_return (model : Model V S E) (locals : String → V) (name : S
   obtain ⟨outcome, s⟩ := result
   cases outcome <;> simp [step, eval, bind]
 
+/-- A missing variable and a variable set to nil have the same value.
+    The outer option records whether the variable has been set. -/
+abbrev Slot (V : Type) := Option (Option V)
+
+inductive ReaderProbe where
+  | field
+  | send (name : String)
+  | localRead
+  deriving DecidableEq
+
+def inspect (slot : Slot V) (methods : String → Bool) : ReaderProbe → Option String
+  | .field => observed "instance-variable" slot.isSome
+  | .send name => observed "method" (methods name)
+  | .localRead => some "local-variable"
+
+theorem assigned_nil (methods : String → Bool) :
+    (none : Slot V).join = (some (none : Option V)).join ∧
+      inspect (none : Slot V) methods .field ≠ inspect (some (none : Option V)) methods .field := by
+  simp [inspect, observed]
+
+def replaceField (reader : String) : ReaderProbe → ReaderProbe
+  | .field => .send reader
+  | other => other
+
+/-- Only a probe of the field is rewritten, but adding the reader can
+    affect the availability seen by another, unchanged probe. -/
+theorem reader_iff (slot : Slot V) (methods : String → Bool) (reader : String)
+    (fresh : methods reader = false) (probe : ReaderProbe) :
+    inspect slot methods probe = inspect slot (bind methods reader true) (replaceField reader probe) ↔
+      probe ≠ .field ∧ probe ≠ .send reader := by
+  cases probe with
+  | field => cases slot <;> simp [inspect, replaceField, bind, observed_eq_iff]
+  | send name =>
+    by_cases same : name = reader
+    · simp [same, inspect, replaceField, bind, fresh, observed]
+    · simp [same, inspect, replaceField, bind]
+  | localRead => simp [inspect, replaceField]
+
 end Defined
 end Receiver

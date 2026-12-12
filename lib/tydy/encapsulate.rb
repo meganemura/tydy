@@ -83,6 +83,9 @@ module Tydy
     def plan #: void
       return refuse("", 0, "#{@ivar} is not an instance variable name") unless @ivar.match?(/\A@[a-z_][A-Za-z0-9_]*\z/)
       return unless find_type && reader_free?
+      if (probe = @source.private_method_probe(reader))
+        return refuse(probe[0], probe[1], "defined? observes whether #{reader} exists", "keep the instance variable or update the availability check by hand")
+      end
       bodies = [] #: Array[[String, Prism::ClassNode]]
       @read.each do |path|
         @source.each_visit(path) do |visit|
@@ -95,6 +98,7 @@ module Tydy
           end
         end
       end
+      return unless blockers.empty?
       return refuse("", 0, "#{@owner} has no class body in a file the type checker read") if bodies.empty?
       # Steep validates each body against the whole declaration only
       # when one nonempty RBS declaration owns the implementation.
@@ -139,6 +143,9 @@ module Tydy
       scopes = visit.scopes #: Array[Prism::Node]
       return unless scopes.first.is_a?(Prism::DefNode)
       line = node.location.start_line
+      if @source.syntax_observed?(path, node)
+        return refuse(path, line, "defined? observes #{@ivar} as an instance variable", "keep the instance variable or write the reader by hand")
+      end
       locals = scopes.flat_map do |scope|
         case scope
         when Prism::DefNode, Prism::BlockNode, Prism::LambdaNode then scope.locals

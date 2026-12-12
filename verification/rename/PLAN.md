@@ -620,3 +620,19 @@ omits loading effects. It can also explain two edits seen at `a31cb9f`.
 Encapsulation changed an instance variable probe to a method probe.
 Even an unchanged probe could see the new private reader. Check both
 effects next, including an assigned variable whose value is nil.
+
+## Thirty-fifth review • 2026-12-13
+
+Encapsulation preserved every ordinary read in the experiment. Still,
+a field probe became a method probe and two forms of a missing method
+probe started succeeding. The planner refused these edits and preserved
+two controls. It also rejected a nested call and a probe in a subclass
+the type checker did not visit. The project-wide check is conservative
+for implicit calls in unrelated classes.
+
+[The reader proof](Receiver.lean) distinguishes an absent field from
+one set to nil. It assumes a fresh private reader and stable dispatch.
+An extraction at `b8b220b` also introduced a private method and changed
+the result of a probe for that name. The field probe stayed intact.
+Separate name introduction from rewriting a field when checking this
+case next.

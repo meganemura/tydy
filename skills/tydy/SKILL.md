@@ -206,6 +206,21 @@ In another copy, `LABEL = "tea"` is already defined and the probe is `defined?(T
 {"result":{"constant":"::Ticket::LABEL","edits":0,"blockers":1,"verdict":"refused"}}
 ```
 
+For a private reader, check both the instance variable and the method name. In a shop copy, `Ticket#label` reads `@title` and `Ticket#run` returns `defined?(@title)`. Running `tydy encapsulate Ticket @title --write --checker steep` lists a proposed edit to the ordinary read but leaves both files untouched.
+
+```jsonl
+{"edit":{"path":"lib/ticket.rb","line":4,"kind":"read","text":"title"}}
+{"blocker":{"path":"lib/ticket.rb","line":7,"reason":"defined? observes @title as an instance variable","fix":"keep the instance variable or write the reader by hand"}}
+{"result":{"reader":"title","edits":1,"blockers":1,"verdict":"refused"}}
+```
+
+When `Ticket#run` instead returns `defined?(title)`, adding a reader could turn nil into `"method"` without touching that line. The same command reports this blocker.
+
+```jsonl
+{"blocker":{"path":"lib/ticket.rb","line":7,"reason":"defined? observes whether title exists","fix":"keep the instance variable or update the availability check by hand"}}
+{"result":{"reader":"title","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
 | Signal | What to try |
 | --- | --- |
 | Untyped receiver | Follow the first untyped link. Correct the parameter or instance variable contract, or try `annotate` on a producer returning `untyped`. |

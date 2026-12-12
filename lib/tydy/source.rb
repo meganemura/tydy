@@ -173,6 +173,25 @@ module Tydy
       !found.nil?
     end
 
+    # A new private method can make an implicit call visible to
+    # defined?, even in a subclass or a file the checker did not visit.
+    # A local with the same spelling is not a call.
+    # @rbs name: String
+    def private_method_probe(name) #: [String, Integer]?
+      ruby_paths.each do |path|
+        next unless text(path).include?("defined?") && text(path).include?(name)
+        each_visit(path) do |visit|
+          probe = visit.node
+          next unless probe.is_a?(Prism::DefinedNode)
+          call = probe.value.breadth_first_search do |node|
+            node.is_a?(Prism::CallNode) && !node.receiver && node.name.to_s == name
+          end
+          return [path, call.location.start_line] if call
+        end
+      end
+      nil
+    end
+
     # In show(name:) and {name:} the read covers the key and its colon.
     # Insert the value after the key instead of replacing the entire token.
     # @rbs path: String

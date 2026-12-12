@@ -222,6 +222,26 @@ under that name. Two controls edit an ordinary value next to a probe.
 These checks assume direct operands and fixed namespace bindings.
 They do not model the effects of resolving a path or loading a file.
 
+## Introducing a private reader
+
+[Receiver.Defined.reader_iff](Receiver.lean) separates the effect of
+rewriting a field probe from adding a private method. For a fresh reader
+name, a direct probe in the model is preserved exactly when it observes
+neither that field nor a send to that name. A local of the same spelling
+is still a local. The `assigned_nil` theorem distinguishes the missing
+field from a field set to nil even though ordinary reads return nil in
+both cases.
+
+[defined_reader.rb](defined_reader.rb) runs the real `encapsulate`
+command, extracts both probes and compares CRuby observations before
+assignment, after assigning nil and after assigning a string. Even the
+unsafe candidates preserve the ordinary read. The proof assumes an
+implicit receiver, a fixed method table apart from the new reader and
+ordinary field access. The planner conservatively checks implicit calls
+inside compound probes across project Ruby files, including unchecked
+subclasses. This can reject a probe on an unrelated class. Templates,
+dynamic code and reflective lookup are outside this check.
+
 ## JSON Lines
 
 From this directory run `.lake/build/bin/rename-check`. Send one object per
