@@ -704,6 +704,25 @@ Run `tydy extract-type sig/catalog.rbs:7:17 body_node --write`. The signature ed
 {"result":{"type":"body_node","edits":2,"blockers":0,"verdict":"written","proof":"checked","command":"tydy extract-type sig/catalog.rbs:7:17 body_node"}}
 ```
 
+To name a type spanning several lines, put this signature in a fresh `sig/catalog.rbs`. Define the corresponding Ruby method with `def process = ["# tea", []]`.
+
+```rbs
+class CatalogParser
+  def process: () -> [
+    "# tea",
+    Array[String | Integer]
+  ] # Keep this.
+end
+```
+
+Run `tydy extract-type sig/catalog.rbs:2:22 annotation_result --write`. The hash inside the string literal stays in the tuple, and the trailing comment stays with the method. Move any comments inside the selected type before extracting it.
+
+```jsonl
+{"edit":{"path":"sig/catalog.rbs","line":2,"kind":"signature","text":"annotation_result"}}
+{"edit":{"path":"sig/catalog.rbs","line":2,"kind":"definition","text":"  type annotation_result = [ \"# tea\", ::Array[::String | ::Integer] ]\n"}}
+{"result":{"type":"annotation_result","edits":2,"blockers":0,"verdict":"written","proof":"checked","command":"tydy extract-type sig/catalog.rbs:2:22 annotation_result"}}
+```
+
 Steep also accepts explicit type arguments after a call. In a fresh shop copy put the following code in `lib/items.rb`.
 
 ```ruby

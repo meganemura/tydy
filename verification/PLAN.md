@@ -10,25 +10,22 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** The [parser replay](rename/inline_parser.rb) now
-extracts and inlines the union in the second required argument of
-`visit_class_or_module_body`. The new alias is under a class that
-inherits from `Prism::Visitor`. Preflight checks its exact site
-and meaning before the ordinary post-write checks run.
+**What changed.** The [annotation tuple replay](rename/annotation_tuple.rb)
+extracts and inlines the five-line return type of
+`MethodTypeAnnotation.build` in RBS 4.3.0. It checks the three positions,
+the value sets inside an Array and the final union. The byte proof compares
+the two full outputs in chunks. Embedded comments still stop the extraction.
 
-**Next action.** Try selecting a type expression that itself
-spans several lines. In RBS 4.3.0,
-`sig/ast/ruby/members.rbs:64:121` starts the return tuple of
-`MethodTypeAnnotation.build`. Extract and inline that tuple.
+**Next action.** Try renaming `RBS::InlineParser::Parser::module_context`
+in its handwritten signature with an unrelated `use` directive. The
+rename planner currently refuses files containing directives.
 
-**Exit test.** Compare the three tuple positions, including the
-nested Array and two unions, before extraction and after both
-writes. Check exact bytes outside the selected span and inserted
-declaration. Refuse comments inside the selection so a replacement
-cannot discard them.
+**Exit test.** Verify the declaration and all six references, keep
+unrelated imports and bytes intact, and reject a direct or wildcard
+import that would leave a dangling target or change an existing name.
 
-**Then decide.** Check whether multiline selections require new
-range assumptions beyond those for extracting a one-line type.
+**Then decide.** Compare which import checks can be shared across
+renaming, extracting and expanding without weakening the guarantees.
 
 ## Route to stronger guarantees
 

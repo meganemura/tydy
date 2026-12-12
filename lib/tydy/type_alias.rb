@@ -179,8 +179,11 @@ module Tydy
       unless extract_name_available?
         return refuse(path, line, "#{@name.name} may shadow an existing name", "choose a new, unqualified lowercase name")
       end
-      if loc.start_line != loc.end_line || src.directives.any? { !_1.is_a?(RBS::AST::Directives::Use) }
-        return refuse(path, line, "the type spans lines or the signature has an unsupported directive", "choose a one-line type in a signature with normal name resolution")
+      if src.directives.any? { !_1.is_a?(RBS::AST::Directives::Use) }
+        return refuse(path, line, "the signature has an unsupported directive", "choose a signature with normal name resolution")
+      end
+      if contains_rbs_comment?(loc.source)
+        return refuse(path, line, "the selected type contains a comment", "move the comment before extracting the type")
       end
       header = extract_header(src.buffer.content, owner, line)
       unless header
@@ -470,7 +473,7 @@ module Tydy
       end
       # RBS attaches leading documentation to the declaration. Comments
       # between union members are separate tokens inside its source range.
-      if RBS::Parser.lex(loc.source).value.any? { _1.type == :tCOMMENT || _1.type == :tLINECOMMENT }
+      if contains_rbs_comment?(loc.source)
         return refuse(path, loc.start_line, "the alias contains a comment", "move the comment before expanding the alias")
       end
       return unless closed?(decl.type, [@name])
@@ -486,6 +489,13 @@ module Tydy
       return refuse(path, loc.start_line, "#{@name} has no uses", "choose an alias with references") if edits.empty?
       start = lines.take(loc.start_line - 1).sum(&:bytesize)
       edits << Rename::Edit.new(path: path, from: start, to: start + span.bytesize, text: "", why: "definition")
+    end
+
+    # RBS location ranges include interleaved comments. A string literal
+    # containing a hash is a type and remains part of the replacement.
+    # @rbs text: String
+    def contains_rbs_comment?(text) #: bool
+      RBS::Parser.lex(text).value.any? { _1.type == :tCOMMENT || _1.type == :tLINECOMMENT }
     end
 
     # Follow through containers too: Array[tree] can refer back to tree.

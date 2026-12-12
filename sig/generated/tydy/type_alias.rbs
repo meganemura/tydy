@@ -129,6 +129,11 @@ module Tydy
 
     def inline: () -> void
 
+    # RBS location ranges include interleaved comments. A string literal
+    # containing a hash is a type and remains part of the replacement.
+    # @rbs text: String
+    def contains_rbs_comment?: (String text) -> bool
+
     # Follow through containers too: Array[tree] can refer back to tree.
     # @rbs type: untyped
     # @rbs chain: Array[RBS::TypeName]

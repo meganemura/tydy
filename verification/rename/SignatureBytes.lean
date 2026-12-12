@@ -72,4 +72,28 @@ theorem write_exact (edits : List Edit) (head tail : String) :
     rw [next]
     exact one
 
+/-- Keep complete observed files in bounded chunks so the certificate
+    can compare exact contents without a large string equality reduction. -/
+structure Layout where
+  header : List String
+  declaration : String
+  gap : List String
+  reference : String
+  tail : List String
+deriving DecidableEq
+
+def Layout.text (layout : Layout) : String :=
+  String.join layout.header ++ layout.declaration ++
+    (String.join layout.gap ++ layout.reference ++ String.join layout.tail)
+
+def Layout.edits (layout : Layout) (declaration reference : String) : List Edit :=
+  [⟨String.join layout.header, layout.declaration, declaration⟩,
+    ⟨String.join layout.gap, layout.reference, reference⟩]
+
+theorem Layout.write_stable (layout : Layout) (declaration reference : String) :
+    write (layout.edits declaration reference) 0 (bytes layout.text) =
+      bytes ({ layout with declaration := declaration, reference := reference } : Layout).text := by
+  simpa [Layout.edits, Layout.text, render] using
+    write_exact (layout.edits declaration reference) "" (String.join layout.tail)
+
 end SignatureBytes

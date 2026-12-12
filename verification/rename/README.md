@@ -1486,6 +1486,15 @@ real writes. The final signature has the original two branches
 with qualified names and parentheses. The byte proof fixes the
 header and argument offsets independently of Tydy's edits.
 
+The [tuple replay](annotation_tuple.rb) extracts the five-line return type of
+`MethodTypeAnnotation.build`. It compares the nominal first position, the
+union under the middle Array and the final union. The proof works for any
+stable interpretation of the observed names, including Arrays of arbitrary
+length. A parser run produces syntax errors in the last two positions. A
+mutant that drops the error from the middle Array is rejected even though the
+last position still admits it. Complete byte comparisons use bounded chunks
+from the observed files and the same reverse-order splice theorem.
+
 ```sh
 bundle exec ruby inline_parser.rb --emit > /tmp/TydyParser.lean
 lake env lean -DwarningAsError=true /tmp/TydyParser.lean

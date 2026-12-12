@@ -12,11 +12,11 @@ module InlineParser
   DIAGNOSTIC = "::RBS::InlineParser::Diagnostic::t"
   BODY_NODE = "#{OWNER}::body_node"
 
-  def project(dir)
+  def project(dir, ruby = "inline_parser.rb")
     gem = Pathname(Gem.loaded_specs.fetch("rbs").full_gem_path)
     FileUtils.cp_r(gem.join("sig"), dir)
     dir.join("lib").mkdir
-    FileUtils.cp(gem.join("lib/rbs/inline_parser.rb"), dir.join("lib"))
+    FileUtils.cp(gem.join("lib/rbs", ruby), dir.join("lib"))
     dir.join("Steepfile").write(<<~STE)
       target :lib do
         signature "sig"
@@ -281,11 +281,13 @@ module InlineParser
   end
 end
 
-abort "usage: inline_parser.rb [--emit]" unless [[], ["--emit"]].include?(ARGV)
-proof = +"import AliasUnion\nimport SignatureBytes\nopen AliasUnion SignatureBytes\n"
-[InlineParser::CONTEXT, InlineParser::DIAGNOSTIC].each do |name|
-  proof << Dir.mktmpdir { |dir| InlineParser.experiment(Pathname(dir), name) }
+if $PROGRAM_NAME == __FILE__
+  abort "usage: inline_parser.rb [--emit]" unless [[], ["--emit"]].include?(ARGV)
+  proof = +"import AliasUnion\nimport SignatureBytes\nopen AliasUnion SignatureBytes\n"
+  [InlineParser::CONTEXT, InlineParser::DIAGNOSTIC].each do |name|
+    proof << Dir.mktmpdir { |dir| InlineParser.experiment(Pathname(dir), name) }
+  end
+  proof << Dir.mktmpdir { |dir| InlineParser.roundtrip(Pathname(dir)) }
+  DirectShop.replay(proof, true)
+  puts ARGV.empty? ? "Checked eight RBS InlineParser expansion sites, two neighboring edits and the body_node round trip." : proof
 end
-proof << Dir.mktmpdir { |dir| InlineParser.roundtrip(Pathname(dir)) }
-DirectShop.replay(proof, true)
-puts ARGV.empty? ? "Checked eight RBS InlineParser expansion sites, two neighboring edits and the body_node round trip." : proof

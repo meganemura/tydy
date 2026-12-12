@@ -1777,3 +1777,30 @@ A CRuby control also found that `alias value source` inherits
 The current guard checks the names in explicit declarations and
 visibility directives. Follow alias links before relying on the
 same-dispatch premise for calls that reach Ruby method aliases.
+
+## Seventy-fifth review
+
+The [tuple replay](annotation_tuple.rb) extracts the five-line
+return type of `MethodTypeAnnotation.build` in RBS 4.3.0 and
+inlines the resulting alias. All three positions retain their
+types, including the union inside the Array and the final union.
+The [tuple proof](AliasTuple.lean) checks acceptance for arbitrary
+values and arrays, assuming fixed interpretations for the observed
+names. The RBS parser produces a real SyntaxError in the middle
+Array and the final position. A mutant omitting it from the Array
+fails the check even though the last position still admits it.
+
+Both exact byte checks use [bounded chunks](SignatureBytes.lean)
+from the complete files. Their cut points come from offsets in
+the pinned signature independently of the editor's plan. The proof
+preserves every byte between and outside the specified spans. CRLF,
+non-ASCII literals, trailing documentation and embedded comments
+are covered by the Ruby fixtures. The editor refuses an embedded
+comment because replacing the type would discard it.
+
+The alias reference and declaration are separable in this example.
+Next try renaming `RBS::InlineParser::Parser::module_context` with
+the existing handwritten import. Compare the six resolved references.
+The current refusal treats any directive as a visibility change.
+Check whether a renamed name would capture a wildcard import or
+leave a direct use of the old spelling before admitting the edit.
