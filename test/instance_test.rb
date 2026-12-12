@@ -36,6 +36,17 @@ class InstanceTest < Minitest::Test
     assert_includes scope.const_get(:Money).public_instance_methods(false), :price_tag
   end
 
+  def test_an_empty_class_method_has_no_body_to_walk
+    save(CODE, file(CODE).sub("    money.amount.to_s + unit\n", ""))
+    save(SIG, file(SIG).sub("String unit) -> String", "String unit) -> nil")
+                       .sub("price: (Money, String) -> String", "price: (Money, String) -> nil"))
+    assert_nil exercise.first
+    status, lines, = tydy(*ARGS, "--write")
+    assert_equal 0, status, lines.inspect
+    assert_includes file(CODE), "def price_tag(unit)\n  end"
+    assert_nil exercise.first
+  end
+
   def test_argument_order_side_effects_and_exceptions
     save(CODE, file(CODE)
       .sub("def self.price_tag(money, unit)", "def self.price_tag(money, unit, suffix)")

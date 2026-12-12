@@ -32,18 +32,21 @@ module Tydy
     # @rbs after: Calls
     def differences(after) #: Array[[String, Integer, Integer]]
       files = @rename.calls.files.map do |file|
-        next file unless file["path"] == @def_path
-        records = Array(file["calls"]) #: Array[Hash[String, untyped]]
-        file.merge("calls" => records.map do |data|
-          call = Calls::Call.new(@def_path, data)
-          if call.decls == [target.to_s]
-            data.merge("method_decls" => [destination.to_s], "receiver_type" => target.owner)
-          elsif call.receiver_type == target.owner && @reads.include?(@source.offset(@def_path, call.line, call.column))
-            data.merge("receiver_type" => "self")
-          else
-            data
-          end
-        end)
+        if file["path"] == @def_path
+          records = Array(file["calls"]) #: Array[Hash[String, untyped]]
+          file.merge("calls" => records.map do |data|
+            call = Calls::Call.new(@def_path, data)
+            if call.decls == [target.to_s]
+              data.merge("method_decls" => [destination.to_s], "receiver_type" => target.owner)
+            elsif call.receiver_type == target.owner && @reads.include?(@source.offset(@def_path, call.line, call.column))
+              data.merge("receiver_type" => "self")
+            else
+              data
+            end
+          end)
+        else
+          file
+        end
       end
       changes = Calls.new({ "files" => files }).differences(after, [])
       if changes.empty? && !defined_after?(after)
@@ -179,7 +182,9 @@ module Tydy
 
     # @rbs definition: Prism::DefNode
     def body(definition) #: bool?
-      stack = Array(definition.body) #: Array[Prism::Node]
+      stack = [] #: Array[Prism::Node]
+      root = definition.body
+      stack << root if root
       while (node = stack.pop)
         line = node.location.start_line
         case node
@@ -240,9 +245,14 @@ module Tydy
       hierarchy = Hierarchy.load(after, @source.root)
       return false if hierarchy.declares_itself?(target.owner, target) || hierarchy.private?(destination, [target.owner])
       entry = hierarchy.env.class_decls[RBS::TypeName.parse(target.owner)] or return false
-      members = entry.each_decl.flat_map { |d| d.respond_to?(:members) ? d.members : [] }
-      return false unless members.any? { _1.is_a?(RBS::AST::Members::MethodDefinition) && _1.kind == :instance &&
-          _1.name.to_s == target.name && _1.overloads.map(&:method_type) == [@expected] }
+      declared = entry.each_decl.any? do |decl|
+        next false unless decl.respond_to?(:members)
+        decl.members.any? do |member|
+          member.is_a?(RBS::AST::Members::MethodDefinition) && member.kind == :instance &&
+            member.name.to_s == target.name && member.overloads.map(&:method_type) == [@expected]
+        end
+      end
+      return false unless declared
       source = Source.new(@source.root, after.ruby_paths)
       return false unless source.tree(@def_path).success?
       count = 0
