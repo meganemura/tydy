@@ -12,6 +12,8 @@ module Tydy
     # @rbs @column: Integer
     # @rbs @to: String
     # @rbs @expected: RBS::MethodType?
+    # @rbs @constructor_names: Array[Symbol]
+    # @rbs @constructors: Hash[RBS::TypeName, Array[RBS::MethodType]]
 
     attr_reader :edits #: Array[Rename::Edit]
     attr_reader :blockers #: Array[Rename::Blocker]
@@ -30,6 +32,8 @@ module Tydy
       @to = to
       @edits = []
       @blockers = []
+      @constructor_names = []
+      @constructors = {}
       plan
     end
 
@@ -66,6 +70,9 @@ module Tydy
       unless env && after.targets.one? && after.signature_paths == @before.signature_paths &&
           after.ruby_paths == @before.ruby_paths && preserved?(env)
         changes << ["binding at #{@path}:#{@line}:#{@column + 1}", 1, 0]
+      end
+      if env && (owner = changed_constructor(env))
+        changes << ["#{owner}.new", 1, 0]
       end
       changes
     end
@@ -127,8 +134,16 @@ module Tydy
       _, dirs, decls = RBS::Parser.parse_signature(buffer)
       preview = env.unload([src.buffer.name].to_set)
       preview.add_source(RBS::Source::RBS.new(buffer, dirs, decls))
-      unless preserved?(preview.resolve_type_names)
-        refuse("#{@to} would capture a type or change its binding", "qualify the free type name or choose a different parameter name")
+      resolved = preview.resolve_type_names
+      unless preserved?(resolved)
+        return refuse("#{@to} would capture a type or change its binding", "qualify the free type name or choose a different parameter name")
+      end
+      if method.type_params.any? { _1.upper_bound_type || _1.lower_bound_type }
+        @constructor_names = [param.name, @to.to_sym]
+        @constructors = constructors(env)
+        if (owner = changed_constructor(resolved))
+          refuse("renaming #{param.name} changes a bound in #{owner}.new", "keep the parameter name or declare the constructor explicitly")
+        end
       end
     rescue RBS::BaseError
       refuse("the proposed signature does not parse or resolve", "choose a fresh uppercase name and check the signature")
@@ -185,6 +200,30 @@ module Tydy
       bound = method.map_type_bound { _1.sub(subst) }
       params = RBS::AST::TypeParam.rename(bound.type_params, new_names: names)
       method.map_type { _1.sub(subst) }.update(type_params: params)
+    end
+
+    # A class can inherit initialize or alias another method to it.
+    # RBS freshens overlapping names for .new and may leave a direct
+    # bound referring to a class parameter. Check the built overloads
+    # wherever the old or new name can collide with a class parameter.
+    # @rbs env: RBS::Environment
+    def constructors(env) #: Hash[RBS::TypeName, Array[RBS::MethodType]]
+      result = {} #: Hash[RBS::TypeName, Array[RBS::MethodType]]
+      builder = RBS::DefinitionBuilder.new(env: env)
+      env.class_decls.each do |name, entry|
+        next unless entry.is_a?(RBS::Environment::ClassEntry)
+        next unless entry.type_params.any? { @constructor_names.include?(_1.name) }
+        method = builder.build_singleton(name).methods[:new]
+        result[name] = method.method_types.map { numbered(_1) } if method
+      end
+      result
+    end
+
+    # @rbs env: RBS::Environment
+    def changed_constructor(env) #: RBS::TypeName?
+      return if @constructor_names.empty?
+      after = constructors(env)
+      (@constructors.keys | after.keys).find { @constructors[_1] != after[_1] }
     end
 
     # @rbs env: RBS::Environment

@@ -541,6 +541,24 @@ A type parameter can also capture the new name. Return to the shop fixture with 
 {"result":{"class":"::Lib::Gone","edits":4,"moves":0,"blockers":0,"verdict":"written","proof":"proven","command":"tydy class Lib::Gone New"}}
 ```
 
+A method parameter rename can change the generated constructor. In a fresh shop copy, add `class Pair` with an empty `def initialize(a,b)` in `lib/items.rb`. Put these three lines in `sig/items.rbs`.
+
+```rbs
+class Pair[A]
+  def initialize: [A, B < A] (A, B) -> void
+end
+```
+
+Run `tydy rename-type-param sig/items.rbs:2:20 P --write`. RBS 4.3.0 builds the old `Pair.new` with the first parameter as the upper bound of `B`. The proposed edit would switch it to the second parameter. The command lists the planned edits and leaves the file unchanged.
+
+```jsonl
+{"edit":{"path":"sig/items.rbs","line":2,"column":20,"kind":"type parameter","text":"P"}}
+{"edit":{"path":"sig/items.rbs","line":2,"column":27,"kind":"reference","text":"P"}}
+{"edit":{"path":"sig/items.rbs","line":2,"column":31,"kind":"reference","text":"P"}}
+{"blocker":{"path":"sig/items.rbs","line":2,"reason":"renaming A changes a bound in ::Pair.new","fix":"keep the parameter name or declare the constructor explicitly"}}
+{"result":{"at":"sig/items.rbs:2:20","to":"P","edits":3,"blockers":1,"verdict":"refused"}}
+```
+
 In a fresh shop copy, put these declarations in `sig/items.rbs`.
 
 ```rbs

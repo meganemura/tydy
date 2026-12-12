@@ -36,6 +36,7 @@ import DeclarationOwner
 import AliasCapture
 import TypeVariable
 import InlineBound
+import ConstructorBound
 import Allocation
 import ConstantParent
 import LiteralSharing
@@ -96,6 +97,7 @@ run_cmd do
                  ``AliasCapture.capture_iff, ``AliasCapture.qualified,
                  ``TypeVariable.bare_iff, ``TypeVariable.protect, ``TypeVariable.replay,
                  ``InlineBound.preserves,
+                 ``ConstructorBound.same_iff,
                  ``Receiver.send_skipped, ``Receiver.validated, ``LineOf.preserves,
                  ``Allocation.shared_value, ``Allocation.duplicated_value,
                  ``Allocation.mutation_lost, ``Allocation.append_argument, ``Allocation.identity,
@@ -108,7 +110,7 @@ run_cmd do
     let some (.thmInfo _) := env.find? claim | throwError "Missing theorem {claim}"
   let modules := #[`Rename, `Coverage, `Returns, `Main, `Shop, `Forward, `ForwardShop,
                   `Effects, `EffectShop, `RaiseShop, `ArgumentOrder, `SplitLocal, `SplitShop, `GuardShop, `Catalog,
-                  `InlineLocal, `PriceTag, `Receiver, `LocalDispatch, `CliDispatch, `CliDiff, `CliSelector, `CliConstructor, `CliStartup, `CliPrefix, `SafeNavigation, `Modifier, `IndexReceiver, `BlockLocal, `EarlySymbol, `DiagnosticRange, `SignatureBytes, `InlineComment, `ReaderMetadata, `ConstantMetadata, `DeleteClass, `ImportSites, `RenameSites, `ParameterSites, `DeclarationOwner, `AliasCapture, `TypeVariable, `InlineBound, `LineOf, `Allocation, `ConstantParent, `LiteralSharing, `ConstantMove]
+                  `InlineLocal, `PriceTag, `Receiver, `LocalDispatch, `CliDispatch, `CliDiff, `CliSelector, `CliConstructor, `CliStartup, `CliPrefix, `SafeNavigation, `Modifier, `IndexReceiver, `BlockLocal, `EarlySymbol, `DiagnosticRange, `SignatureBytes, `InlineComment, `ReaderMetadata, `ConstantMetadata, `DeleteClass, `ImportSites, `RenameSites, `ParameterSites, `DeclarationOwner, `AliasCapture, `TypeVariable, `InlineBound, `ConstructorBound, `LineOf, `Allocation, `ConstantParent, `LiteralSharing, `ConstantMove]
   for mod in env.header.moduleNames, data in env.header.moduleData do
     unless modules.contains mod do continue
     for decl in data.constNames do

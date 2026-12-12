@@ -42,6 +42,7 @@ bundle exec ruby verification/rename/rename_sites.rb
 bundle exec ruby verification/rename/parameter_sites.rb
 bundle exec ruby verification/rename/declaration_owner.rb
 bundle exec ruby verification/rename/alias_capture.rb
+bundle exec ruby verification/rename/constructor_bound.rb
 bundle exec ruby verification/rename/inline_bound.rb
 bundle exec ruby verification/rename/type_variable.rb
 bundle exec ruby verification/rename/dispatch.rb
@@ -1312,6 +1313,45 @@ Run from this directory after building the project.
 ```sh
 bundle exec ruby inline_bound.rb --emit > /tmp/TydyInlineBound.lean
 lake env lean -DwarningAsError=true /tmp/TydyInlineBound.lean
+```
+
+### Changing an initializer's type parameter
+
+[constructor_bound.rb](constructor_bound.rb) observes eight
+`rename-type-param` proposals. The selected method keeps the
+same binding in all eight. For the five refusals we replay the
+proposed edits in a disposable copy and inspect the generated
+constructor there. The other three checks read the actual files
+written by tydy. The experiment uses the running RBS version's
+`DefinitionBuilder` for both methods and constructors.
+
+In RBS 4.3.0, a class and an initializer can both bind `A`.
+The generated `.new` freshens the second binder and its argument
+but leaves a direct bound `B < A` pointing to the first. A rename
+can remove that collision or introduce one in a child class.
+An existing collision in an unrelated method is harmless to
+this comparison. The product compares whole overloads with
+parameters numbered by position, both during preview and after
+writing. For a method with bounds it checks the classes in the
+loaded environment whose parameters include the old or new
+name. That also covers an alias such as `alias initialize setup`.
+
+[ConstructorBound.lean](ConstructorBound.lean) proves that two
+references in the same bound accept exactly the same assignments
+if and only if they select the same parameter. The compared slots
+must differ from the constrained parameter. The model fixes the
+direction and number of surrounding Array applications. It
+distinguishes Integer, String, Object and invariant arrays of
+these types. Both upper and lower bounds admit a distinguishing
+assignment. The Ruby observation trusts RBS to build the overload
+and extract the indices. The proof does not model inference,
+diagnostics or error recovery in Steep.
+
+Run from this directory after building the project.
+
+```sh
+bundle exec ruby constructor_bound.rb --emit > /tmp/TydyConstructorBound.lean
+lake env lean -DwarningAsError=true /tmp/TydyConstructorBound.lean
 ```
 
 ## JSON Lines

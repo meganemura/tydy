@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `rename-type-param` refuses a change that would redirect a bound in a generated RBS constructor, including an inherited or aliased initializer.
 - `inline-type` expands aliases in type parameter bounds and defaults, including method bounds in single-line Ruby type comments. Qualify references in comments that depend on an inline import.
 - Class edits use parsed RBS type-name locations in inline method annotations and type assertions, preserving same-named record keys and bound type variables.
 - `class` keeps class references distinct from type variables with the new name. It respects the parameters of each overload and the different scopes of instance and singleton methods.

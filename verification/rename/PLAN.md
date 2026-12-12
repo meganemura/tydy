@@ -1421,3 +1421,34 @@ reported a checked write. RBS 4.3.0 built `Pair.new` with
 `[A, A@1, B < A]` before and `[A, P, B < P]` after. The bound
 moved from the first parameter to the second. Check both the
 written signature and the constructor by position.
+
+## Sixty-seventh review • 2026-12-13
+
+[Eight proposals](constructor_bound.rb) preserved the type
+parameter bindings in the selected method. Five changed the
+origin of a constructor bound. The difference appeared with
+direct upper and lower bounds, an initializer inherited from a
+parent with no type parameters, and `alias initialize setup`.
+A child can lose a collision with the old name or acquire one
+with the new name. An existing unrelated collision and two
+bounds inside Array remained stable.
+
+The product numbers the parameters in each built overload. It
+compares the generated constructors of classes with an overlapping
+old or new parameter, including the result after writing. A test
+also changes a child between planning and comparison. This
+measures a difference in the loaded environment. It leaves
+existing constructor issues untouched.
+
+[The proof](ConstructorBound.lean) compares a single reference
+under a fixed bound direction and nesting depth. Two different
+parameter slots can be distinguished by String and Integer,
+even though the builder can invent fresh names on each run.
+The argument assumes the compared slots differ from the
+constrained one. This result concerns the generated contract.
+It does not predict which calls a particular checker diagnoses.
+
+Next, address the split method bound from the previous review.
+Keep the original comment markers and line endings, verify the
+actual file after editing, and check rbs-inline's regenerated
+bound in a separate RBS environment.

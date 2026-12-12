@@ -4,6 +4,10 @@ module Tydy
   # Rename the binder selected in one RBS method type, including uses
   # in its block and bounds. Other overloads have their own bindings.
   class RenameTypeParam
+    @constructors: Hash[RBS::TypeName, Array[RBS::MethodType]]
+
+    @constructor_names: Array[Symbol]
+
     @expected: RBS::MethodType?
 
     @to: String
@@ -70,6 +74,16 @@ module Tydy
     # bounds separately because MethodType#map_type skips them.
     # @rbs method: RBS::MethodType
     def numbered: (RBS::MethodType method) -> RBS::MethodType
+
+    # A class can inherit initialize or alias another method to it.
+    # RBS freshens overlapping names for .new and may leave a direct
+    # bound referring to a class parameter. Check the built overloads
+    # wherever the old or new name can collide with a class parameter.
+    # @rbs env: RBS::Environment
+    def constructors: (RBS::Environment env) -> Hash[RBS::TypeName, Array[RBS::MethodType]]
+
+    # @rbs env: RBS::Environment
+    def changed_constructor: (RBS::Environment env) -> RBS::TypeName?
 
     # @rbs env: RBS::Environment
     def preserved?: (RBS::Environment env) -> bool
