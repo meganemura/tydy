@@ -882,6 +882,12 @@ In `use(saved) # $ String`, a single-line replacement of the
 argument keeps the annotation on the outer call. A multiline
 replacement can move the comment to another line and is refused.
 
+To reverse an extraction that carried a type argument, point
+`inline-local` at the generated assignment. It can move the call
+and the comment back to a direct positional argument on its own
+line in the same method. The file needs LF endings, since Steep
+and Scarp can read a CRLF type argument differently.
+
 An explicit block can reach a protected method that a symbol
 proc cannot reach. For example, give `Probe` a
 `protected def value = :protected` and a public

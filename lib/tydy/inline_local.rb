@@ -72,6 +72,7 @@ module Tydy
       value = write_node.value
       return refuse("the value holds a heredoc, whose body cannot move with it", "inline by hand") if heredoc?(value)
       return refuse("#{@name} is read before it is set") if reads.any? { _1.location.start_offset < write_node.location.end_offset }
+      annotation = trailing_type_argument(value)
       unless preserves_type_arguments?(value, reads)
         return refuse("inlining could change where explicit type arguments attach", "keep the local assignment or move the type arguments by hand")
       end
@@ -97,9 +98,19 @@ module Tydy
           return refuse("#{@name} is read #{reads.size} times, and its value runs code", "set its value to an inert one first, or read it once") unless reads.size == 1
           return refuse("the value runs code, and other code runs between the assignment and the read", "move the read up, or inline by hand")
         end
-        replace(read, value)
+        suffix = ""
+        if annotation
+          if @source.text(@path).include?("\r\n")
+            return refuse("cannot verify a moved type argument in a CRLF source file", "keep the local assignment or convert the source file to LF")
+          end
+          unless type_argument_destination?(read, following, statements, scope)
+            return refuse("cannot preserve the explicit type arguments during inlining", "keep the call and its type annotation together")
+          end
+          suffix = @source.text(@path).byteslice(value.location.end_offset...annotation.end_offset).to_s
+        end
+        replace(read, value, suffix: suffix)
       end
-      remove(write_node)
+      remove(write_node, through: annotation&.end_offset)
     end
 
     # The assignment that is the one statement on the line, with its list of
@@ -255,12 +266,13 @@ module Tydy
 
     # @rbs read: Prism::LocalVariableReadNode
     # @rbs value: Prism::Node
-    def replace(read, value) #: void
+    # @rbs suffix: String
+    def replace(read, value, suffix: "") #: void
       text = value.slice
       text = "(#{text})" unless bare?(value) || (argument_call(read) && !keyword_operator?(value))
       from = @source.substitution_start(@path, read)
       text = " #{text}" if from == read.location.end_offset
-      edit(from, read.location.end_offset, text, "read")
+      edit(from, read.location.end_offset, text + suffix, "read")
     end
 
     # A whole argument, or a keyword's value, of a call with parentheses:
@@ -303,6 +315,43 @@ module Tydy
       end
     end
 
+    # Read a trailing argument only when the assignment's single selector
+    # is the call being moved. A comment after a literal is still refused
+    # by the ordinary assignment removal rule.
+    # @rbs value: Prism::Node
+    def trailing_type_argument(value) #: Prism::Location?
+      return unless value.is_a?(Prism::CallNode) && value.block.nil? &&
+        (selector = value.message_loc) && value.location.start_line == value.location.end_line
+      loc = value.location
+      @source.tree(@path).comments.each do |comment|
+        at = comment.location
+        next unless at.start_line == selector.start_line && at.start_offset >= loc.end_offset
+        payload = TypeArguments.payload(at.slice)
+        next unless payload && TypeArguments.parse(payload)
+        next unless @source.text(@path).byteslice(loc.end_offset...at.start_offset).to_s.strip.empty?
+        return at if TypeArguments.selectors(@source, @path)[selector.start_line] == [selector.start_offset]
+      end
+      nil
+    end
+
+    # The reverse of extracting a direct positional argument on its own
+    # line in an ordinary method statement. A continued source line or a
+    # special factory call can change the attachment seen by the checker.
+    # @rbs read: Prism::LocalVariableReadNode
+    # @rbs following: Prism::Node
+    # @rbs statements: Prism::StatementsNode
+    # @rbs scope: Prism::Node
+    def type_argument_destination?(read, following, statements, scope) #: bool
+      return false unless scope.is_a?(Prism::DefNode) && scope.body.equal?(statements)
+      outer = following.is_a?(Prism::LocalVariableWriteNode) ? following.value : following
+      return false unless outer.is_a?(Prism::CallNode) && outer.receiver.nil? && outer.block.nil? &&
+        outer.closing_loc && outer.arguments&.arguments&.any? { _1.equal?(read) }
+      loc = read.location
+      line = loc.start_line_slice
+      line.byteslice(0, loc.start_column).to_s.strip.empty? &&
+        line.byteslice(loc.end_column..).to_s.strip.empty?
+    end
+
     # `a and b`, `a or b`, and `not a` cannot stand as an argument.
     # @rbs value: Prism::Node
     def keyword_operator?(value) #: bool
@@ -329,10 +378,11 @@ module Tydy
     # The assignment's whole line when it is alone there, so no blank line
     # is left.
     # @rbs node: Prism::Node
-    def remove(node) #: void
+    # @rbs through: Integer?
+    def remove(node, through: nil) #: void
       text = @source.text(@path)
       from = node.location.start_offset
-      to = node.location.end_offset
+      to = through || node.location.end_offset
       line_start = (text.byteslice(0, from).to_s.rindex("\n") || -1) + 1
       line_end = text.index("\n", to) || text.bytesize
       if text.byteslice(line_start, from - line_start).to_s.strip.empty? && text.byteslice(to, line_end - to).to_s.strip.empty?

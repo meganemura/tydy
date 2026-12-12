@@ -90,7 +90,8 @@ module Tydy
 
     # @rbs read: Prism::LocalVariableReadNode
     # @rbs value: Prism::Node
-    def replace: (Prism::LocalVariableReadNode read, Prism::Node value) -> void
+    # @rbs suffix: String
+    def replace: (Prism::LocalVariableReadNode read, Prism::Node value, ?suffix: String) -> void
 
     # A whole argument, or a keyword's value, of a call with parentheses:
     # the commas and the parentheses already end it.
@@ -105,6 +106,21 @@ module Tydy
     # @rbs reads: Array[Prism::LocalVariableReadNode]
     def preserves_type_arguments?: (Prism::Node value, Array[Prism::LocalVariableReadNode] reads) -> bool
 
+    # Read a trailing argument only when the assignment's single selector
+    # is the call being moved. A comment after a literal is still refused
+    # by the ordinary assignment removal rule.
+    # @rbs value: Prism::Node
+    def trailing_type_argument: (Prism::Node value) -> Prism::Location?
+
+    # The reverse of extracting a direct positional argument on its own
+    # line in an ordinary method statement. A continued source line or a
+    # special factory call can change the attachment seen by the checker.
+    # @rbs read: Prism::LocalVariableReadNode
+    # @rbs following: Prism::Node
+    # @rbs statements: Prism::StatementsNode
+    # @rbs scope: Prism::Node
+    def type_argument_destination?: (Prism::LocalVariableReadNode read, Prism::Node following, Prism::StatementsNode statements, Prism::Node scope) -> bool
+
     # `a and b`, `a or b`, and `not a` cannot stand as an argument.
     # @rbs value: Prism::Node
     def keyword_operator?: (Prism::Node value) -> bool
@@ -116,7 +132,8 @@ module Tydy
     # The assignment's whole line when it is alone there, so no blank line
     # is left.
     # @rbs node: Prism::Node
-    def remove: (Prism::Node node) -> void
+    # @rbs through: Integer?
+    def remove: (Prism::Node node, ?through: Integer?) -> void
 
     # @rbs from: Integer
     # @rbs to: Integer

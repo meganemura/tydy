@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `inline-local` can put an extracted call and its explicit type argument back into a direct positional argument on its own line.
+
 - `inline-type` resolves explicit type arguments in classes reopened through a module alias.
 
 - `inline-local` refuses a substitution that could attach a detached Steep type argument or move an attached argument away from its call.

@@ -1987,3 +1987,24 @@ files return `nil`. The unchanged-comment control resolves elsewhere
 after the alias is removed. The Lean replay distinguishes that stale
 type argument. Next, compare the resolved arguments on both sides of
 a rewrite, in addition to checking the Steep attachment coordinates.
+
+## Eighty-first review
+
+The [round-trip replay](extract_type_arguments.rb) uses the CLI
+to extract the only selector on an argument line and then inline
+the resulting local assignment. Steep still resolves the argument
+to `::String` at the same call in all three versions. Lean
+checks the independently observed owner, argument value, and
+original and restored source bytes.
+
+Inlining carries the argument only back to a direct positional
+argument on its own line in the next ordinary method statement.
+A declaration factory can suppress that argument, so the command
+refuses that control. Parser normalizes CRLF before Steep reads
+comment offsets from the original buffer. Scarp can retain an
+argument that Steep misses on CRLF. Extraction still tests
+byte preservation on CRLF and the inverse leaves those bytes in
+place until the attachment can be checked.
+
+Next compare the inner and outer attachment sites when both calls
+have explicit type arguments on separate lines.

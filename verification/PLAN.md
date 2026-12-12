@@ -10,22 +10,23 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** The [local inlining replay](rename/inline_type_arguments.rb)
-distinguishes two edits that change type argument attachment
-while preserving CRuby's return and effects. The command refuses
-both and still permits a single-line argument when its outer
-call keeps the annotation.
+**What changed.** The [extraction and inlining replay](rename/extract_type_arguments.rb)
+checks the original Ruby bytes, the extracted local, and the
+source restored by inlining. The call keeps its resolved type
+argument in both directions. A declaration factory and a CRLF
+move still require evidence that the argument will survive.
 
-**Next action.** Try inlining the result of the checked local
-extraction in the same project. Carry the existing argument
-back to a direct positional call over a separate line.
+**Next action.** Test the same round trip when the outer call has
+its own type argument on a different line.
 
-**Exit test.** Independently check that the type argument moves
-with its original call, the bytes round-trip, and a declaration
-factory that would suppress the argument still blocks the edit.
+**Exit test.** Record independently resolved arguments for both
+calls before, between, and after the writes. Keep the outer
+comment bytes and reject a candidate that attaches the inner
+comment to the outer call.
 
-**Then decide.** Use attachment evidence where available and
-keep the conservative guard for other cases.
+**Then decide.** Use call-site correspondence beyond a single
+observed application only after the independent test distinguishes
+the callers.
 
 ## Route to stronger guarantees
 

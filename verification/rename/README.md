@@ -2527,6 +2527,12 @@ refuses both, although CRuby's result and effects agree. Lean
 compares Steep's observed argument lists. The two other edits
 keep their attachment behavior.
 
+[extract_type_arguments.rb](extract_type_arguments.rb) follows an
+attached argument through the extraction and inverse inlining.
+Steep observes the same owner and resolved argument at all three
+stages. Lean checks the restored source bytes and detects the old
+extraction that left the comment behind.
+
 [block_type_arguments.rb](block_type_arguments.rb) compares the
 type argument lists observed by Steep around two symbol-to-block
 edits. The attached type argument stays attached and the detached
