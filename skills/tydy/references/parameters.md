@@ -81,6 +81,25 @@ tydy omit-default 'Invoice#payable' tax --write
 
 The first call becomes `payable(100)`. The second keeps `tax: 20`. The definition and signature stay intact. Only nil, booleans, simple symbols and small integers qualify. Check for overrides, overloads, repeated keys and forwarding. Spell out splats and move comments away from the argument before retrying.
 
+## split-flag
+
+Use this read-only suggestion when callers pass both literal values to a required positional `bool`. Count from 1 and give the name for `true` first. In the `flags` fixture, the second parameter of `Price#quote` selects express or standard pricing.
+
+```sh
+tydy split-flag 'Price#quote' 2 express standard --checker steep
+```
+
+```jsonl
+{"excluded":{"path":"lib/price.rb","line":7,"column":49,"reason":"flag is not a true or false literal"}}
+{"excluded":{"path":"lib/price.rb","line":17,"column":5,"reason":"reaches ::Label#quote"}}
+{"excluded":{"path":"lib/price.rb","line":23,"column":5,"reason":"no unique typed declaration"}}
+{"candidate":{"path":"lib/price.rb","line":7,"column":6,"from":"quote(amount, true)","to":"express(amount)"}}
+{"candidate":{"path":"lib/price.rb","line":7,"column":27,"from":"quote(amount, false)","to":"standard(amount)"}}
+{"result":{"method":"::Price#quote","position":2,"candidates":2,"excluded":3,"counts":{"express":1,"standard":1},"ruby":["def express(amount) = self.quote(amount, true)","def standard(amount) = self.quote(amount, false)"],"rbs":["def express: (::Integer) -> ::Integer","def standard: (::Integer) -> ::Integer"],"impact":"Keep ::Price#quote. Review the new public methods, reflection and the extra stack frame."}}
+```
+
+Steep checks the proposed methods, signatures and callers together in memory. Each wrapper must reach the original method and preserve its result type. Keep the original method for runtime choices. Review each `excluded` call and check how the new public methods affect reflection and dispatch. A subclass or a reopened class can intercept a wrapper and stop the suggestion.
+
 ## drop or inline-param
 
 Use `drop` when the body does not read a required positional parameter. A discarded argument could still have side effects. Inspect every caller and preserve needed evaluation before trying again.

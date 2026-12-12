@@ -9,6 +9,7 @@
 | `tydy refs METHOD` | METHOD に届く所をすべて出します。ほかに届きうる所がなければ `complete` が true です。 |
 | `tydy require-keyword METHOD PARAM` | キーワード引数を必須にし、省略していた呼び出しにだけ元の既定値を追加します。既定値は単純なリテラルに限り、型が nil を許すかどうかは変えません。 |
 | `tydy omit-default METHOD PARAM` | 既定値と同じリテラルを渡す呼び出しでだけ、キーワード引数を省略します。メソッドの定義と RBS は変えません。後で既定値を変えると、省略した呼び出しにも新しい値が使われます。 |
+| `tydy split-flag METHOD POSITION TRUE_NAME FALSE_NAME` | 必須の `bool` 引数に `true` と `false` の両方が渡される場合に、それぞれの値で元のメソッドを呼ぶ公開メソッドを提案します。引数の位置は 1 から数えます。変数を渡す呼び出しはそのままにして、提案を Steep で検査します。ファイルは変更しません。 |
 | `tydy inline-param METHOD PARAM` | すべての呼び出しで同じシンボル、小さな整数、真偽値、nil のいずれかを渡す必須位置引数を、メソッド内のローカル変数にします。 |
 | `tydy data-keywords FILE:LINE` | 標準の Data コンストラクタの呼び出しを 1 か所指定し、位置引数にメンバー名を付けます。RBS に両形式の `.new` と `.members` のタプルが必要です。 |
 | `tydy unify-overloads METHOD` | 非公開のインスタンスメソッドに手書きの RBS で定義した 2 つのオーバーロードが、必須の位置引数 1 つの型だけ異なる場合に、その型をユニオン型にまとめます。 |

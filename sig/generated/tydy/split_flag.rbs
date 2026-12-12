@@ -1,0 +1,75 @@
+# Generated from lib/tydy/split_flag.rb with RBS::Inline
+
+module Tydy
+  # Keep the boolean method for callers that decide at runtime. Check two
+  # new public entry points and their proposed callers together in memory.
+  class SplitFlag
+    @candidates: Array[Hash[Symbol, untyped]]
+
+    @shifts: Array[[ String, Integer, Integer ]]
+
+    @selected: Hash[Integer, String]
+
+    @changes: Array[Rename::Edit]
+
+    @hierarchy: Hierarchy
+
+    @source: Source
+
+    @calls: Calls
+
+    @names: Array[String]
+
+    @index: Integer
+
+    @target: Target
+
+    attr_reader records: Array[Hash[Symbol, untyped]]
+
+    attr_reader result: Hash[Symbol, untyped]
+
+    # @rbs root: String
+    # @rbs target: Target
+    # @rbs position: String
+    # @rbs names: Array[String]
+    def initialize: (String root, Target target, String position, Array[String] names) -> void
+
+    private
+
+    # @rbs reason: String
+    # @rbs fix: String
+    def refuse: (String reason, String fix) -> nil
+
+    def plan: () -> void
+
+    def declaration: () -> RBS::AST::Members::MethodDefinition?
+
+    # A second Ruby body or a subclass may introduce a different method
+    # even if its signature does not mention the new names.
+    def definition: () -> [ String, Prism::DefNode ]?
+
+    # @rbs visit: Source::Visit
+    # @rbs node: Prism::CallNode
+    def hazard?: (Source::Visit visit, Prism::CallNode node) -> bool
+
+    # Match both ends, since a receiver chain can contain the same
+    # message twice at a single starting column.
+    # @rbs arity: Integer
+    def sites: (Integer arity) -> void
+
+    # Insert immediately after the public member so the wrappers inherit
+    # the same visibility. Keep line shifts for diagnostics as well as calls.
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs column: Integer
+    # @rbs entries: Array[String]
+    def insert: (String path, Integer line, Integer column, Array[String] entries) -> bool?
+
+    # Check both added sends independently. Compare everything else with
+    # only the selected names and their reached declarations substituted.
+    # @rbs path: String
+    # @rbs first: Integer
+    # @rbs returns: String
+    def verified?: (String path, Integer first, String returns) -> bool
+  end
+end

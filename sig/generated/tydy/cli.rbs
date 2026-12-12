@@ -48,6 +48,10 @@ module Tydy
 
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]
+    def split_flag: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
+
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
     def delegate: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
 
     # @rbs args: Array[String]

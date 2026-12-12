@@ -15,6 +15,7 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 | Find references | all | `refs` | |
 | Make an optional keyword required | Rope (inline parameter) | `require-keyword` (supply a literal default where omitted) | checked |
 | Omit an argument equal to its default | Dart ([avoid_redundant_argument_values](https://dart.dev/tools/linter-rules/avoid_redundant_argument_values)) | `omit-default` (optional keywords with simple literal defaults) | checked |
+| Remove a flag argument | Fowler (Remove Flag Argument) | `split-flag` (two forwarding methods, suggestions only) | |
 | Inline a parameter | IntelliJ | `inline-param` (one fixed literal at every call) | checked |
 | Use named arguments | Roslyn | `data-keywords` (one call to a plain Data constructor) | checked |
 | Unify overloads | [typescript-eslint](https://typescript-eslint.io/rules/unified-signatures/) | `unify-overloads` (a private RBS method with one differing argument type) | checked |

@@ -1,0 +1,13 @@
+class Price
+  def quote: (Integer, bool) -> Integer
+  def rates: (Integer, bool) -> Array[Integer]
+end
+
+class Label
+  def quote: (Integer, bool) -> String
+  def sample: () -> String
+end
+
+class Desk
+  def estimate: (untyped) -> untyped
+end

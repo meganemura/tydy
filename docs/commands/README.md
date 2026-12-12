@@ -9,6 +9,7 @@
 | `tydy refs METHOD` | Every place that reaches METHOD. `complete` is true when nothing else might. |
 | `tydy require-keyword METHOD PARAM` | Makes a keyword mandatory and passes its former literal default wherever it was omitted. Preserves nullable types. |
 | `tydy omit-default METHOD PARAM` | Removes an optional keyword only at calls that repeat its literal default. The method and RBS stay unchanged. Edited calls follow future changes to the default. |
+| `tydy split-flag METHOD POSITION TRUE_NAME FALSE_NAME` | Suggests two public wrappers when a required `bool` receives both literals. Count positions from 1. Steep checks the wrappers and calls in memory, keeping the original method for variable arguments. No files change. |
 | `tydy inline-param METHOD PARAM` | Moves a required positional argument into the method when every caller passes the same simple symbol, small integer, boolean or nil. |
 | `tydy data-keywords FILE:LINE` | Adds member names to one positional call of a plain Data constructor. Requires both forms of `.new` and the `.members` tuple in RBS. |
 | `tydy unify-overloads METHOD` | Combines two handwritten RBS overloads of a private instance method into a union when just one required positional argument differs. Steep checks calls, inferred body types and diagnostics. |
