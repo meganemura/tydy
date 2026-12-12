@@ -34,10 +34,17 @@ module Tydy
     # see which files load which, so a file that reads it from another file
     # now must load that one.
     def assumptions #: Array[Rename::Assumption]
-      home = @edits.find { _1.why == "def" && !_1.text.empty? }&.path or return []
-      @references.map(&:first).uniq.reject { _1 == home }.map do |file|
+      insertion = @edits.find { _1.why == "def" && !_1.text.empty? } or return []
+      home = insertion.path
+      loads = @references.map(&:first).uniq.reject { _1 == home }.map do |file|
         Rename::Assumption.new(path: file, line: 0, reason: "#{file} loads #{home}, where #{moved} is set now")
       end
+      @references.each do |file, node|
+        next unless file == home && node.location.start_offset < insertion.from
+        loads << Rename::Assumption.new(path: file, line: node.location.start_line,
+          reason: "the method runs only after #{moved} is set")
+      end
+      loads
     end
 
     private
@@ -159,7 +166,28 @@ module Tydy
       last += " #: #{type}" if text.include?("rbs_inline: enabled") && !last.include?("#:")
       out[-1] = last + "\n"
       blank = text.byteslice(stop + 1, 1) == "\n" ? "" : "\n"
+      # Class bodies execute while loading. A method body can run later,
+      # but a singleton method's receiver runs at definition time.
+      @references.each do |file, node|
+        next unless file == path && node.location.start_offset < stop + 1
+        next if deferred?(file, node)
+        @edits.clear
+        return refuse(file, node.location.start_line, "this read may run before #{moved} is set",
+          "define #{@to} earlier or keep the constant here")
+      end
       @edits << Rename::Edit.new(path: path, from: stop + 1, to: stop + 1, text: out.join + blank, why: "def")
+    end
+
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    def deferred?(path, node) #: bool
+      offset = node.location.start_offset
+      visit = @source.visits_at(path, offset).find { _1.node.equal?(node) } or return false
+      visit.scopes.any? do |scope|
+        next false unless scope.is_a?(Prism::DefNode)
+        receiver = scope.receiver
+        !receiver || receiver.location.end_offset <= offset
+      end
     end
 
     # Check the inserted assignment after every Ruby edit. In a move

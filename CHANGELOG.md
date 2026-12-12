@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `move-constant` refuses an early read in the destination file and reports when a method must wait for the new binding.
 - Argument and receiver edits check the entire constant path. For example, `reorder`, `drop` and `inline` now account for a call such as `left` in `left::NAME`.
 
 - `move-constant` refuses a move that would change a string's bytes, encoding or frozen state at its destination.

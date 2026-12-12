@@ -208,6 +208,15 @@ In a copy of the shop, add `class TeaHolder` with `BASE = "Tea"` and a matching 
 
 Keep the constant where it is if changing the directive would affect other strings. When both files produce the same mutable string, moving it preserves sharing.
 
+In a fresh shop copy put both classes in `lib/tea_holder.rb`, with `TeaHolder` first and `COPY = BASE` on line 3 after the assignment. Declare `COPY: String` too. Running `tydy move-constant TeaHolder::BASE TeaShelf --write --checker steep` would read `TeaShelf::BASE` while the file is still defining `TeaHolder`.
+
+```jsonl
+{"blocker":{"path":"lib/tea_holder.rb","line":3,"reason":"this read may run before ::TeaShelf::BASE is set","fix":"define ::TeaShelf earlier or keep the constant here"}}
+{"result":{"constant":"::TeaHolder::BASE","to":"::TeaShelf::BASE","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
+A method defined earlier in the file can still read the constant after loading. Check the emitted assumption against calls made during initialization.
+
 A constant path can start with a method call. In a copy of the shop, `CounterLabel#create` assigns `text = provider::VALUE` on line 11, then evaluates `text + text`. The method `provider` counts its calls and returns the class `Product`. Running `tydy inline-local lib/counter_label.rb:11 --write --checker steep` leaves the assignment intact.
 
 ```jsonl

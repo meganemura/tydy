@@ -424,3 +424,16 @@ and state. Even if a read cannot change state, another argument can alter
 what it reads. A closure capturing a local changed a checked reorder's
 result from tea to jam. Test that distinction next. The planner currently
 looks for writes directly in the argument, missing the closure body.
+
+## Follow-up on loading a moved constant • 2026-12-13
+
+At `20f939a` a checked move changed `COPY = BASE` in a class body to
+`COPY = Item::BASE` before the destination class was declared. CRuby
+raised NameError during loading. The [load theorem](ConstantMove.lean)
+now characterizes the order needed for a list of successful eager reads.
+The CLI rejects the early read with zero edits and accepts the opposite
+class order. A method written before the insertion is deferred under an
+explicit assumption. Calls during loading, autoloading and ordering
+across files are still open. Preserve the priority of the captured local
+experiment, then investigate whether a call during loading discharges or
+violates a reported assumption.

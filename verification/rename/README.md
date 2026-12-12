@@ -30,6 +30,7 @@ bundle exec ruby verification/rename/line_of.rb
 bundle exec ruby verification/rename/allocation.rb
 bundle exec ruby verification/rename/constant_parent.rb
 bundle exec ruby verification/rename/literal_sharing.rb
+bundle exec ruby verification/rename/constant_move.rb
 ```
 
 - `Audit.lean` checks the named theorems and walks declarations in the
@@ -836,3 +837,12 @@ intervening rebindings, matching allocation context, and complete and
 correct name resolution. Reflective access and the effects of loading
 files in a different order remain outside the model. The planner checks
 the inserted literal with Prism. The proof replay is a separate CI step.
+
+The separate `move_load_iff` theorem considers the reads of this binding
+on a single linear load path. Given an initially absent destination,
+a shared value and successful original reads, inserting the binding
+before every such read is necessary and sufficient for the same values
+without an early lookup failure. Offsets refer to the original file.
+The planner conservatively checks earlier reads outside method bodies,
+including class initializers. Method bodies may run later. Their actual
+invocation times and dependencies between files remain assumptions.

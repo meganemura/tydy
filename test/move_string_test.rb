@@ -45,6 +45,9 @@ class MoveStringTest < Minitest::Test
       assert_equal 0, status, lines.inspect
       assert_includes file(target), "BASE = #{literal}"
       assert_includes file("lib/label.rb"), "Item::BASE"
+      if same_file
+        assert_equal "the method runs only after ::Item::BASE is set", kind(lines, "assumption").fetch(0).fetch("reason")
+      end
     end
   end
 
@@ -70,6 +73,33 @@ class MoveStringTest < Minitest::Test
 
   def test_removal_and_rewritten_read_shift_the_insertion_in_one_file
     run_move(same_file: true, refuse: false)
+  end
+
+  def test_class_body_must_not_read_a_later_binding
+    label = "class Label\n  BASE = \"Tea\"\n  COPY = BASE\nend\n"
+    item = "class Item\nend\n"
+    sig = "class Label\n  BASE: String\n  COPY: String\nend\nclass Item\nend\n"
+    File.write(File.join(@copy, "sig/shop.rbs"), sig)
+    path = File.join(@copy, "lib/shop.rb")
+    File.write(path, label + item)
+    assert_equal "Tea", Module.new.module_eval(label + item + "Label::COPY")
+    assert_raises(NameError) do
+      Module.new.module_eval("class Label\n  COPY = Item::BASE\nend\nclass Item\n  BASE = \"Tea\"\nend\n")
+    end
+
+    status, lines, = tydy("move-constant", "Label::BASE", "Item", "--write")
+    assert_equal 1, status, lines.inspect
+    assert_empty kind(lines, "edit")
+    assert_includes kind(lines, "blocker").first.fetch("reason"), "before ::Item::BASE is set"
+    assert_equal label + item, file("lib/shop.rb")
+    assert_equal sig, file("sig/shop.rbs")
+
+    File.write(path, item + label)
+    status, lines, = tydy("move-constant", "Label::BASE", "Item", "--write")
+    assert_equal 0, status, lines.inspect
+    assert_empty kind(lines, "assumption")
+    assert_includes file("lib/shop.rb"), "COPY = Item::BASE"
+    assert_equal "Tea", Module.new.module_eval(file("lib/shop.rb") + "Label::COPY")
   end
 
   def test_two_frozen_files_can_still_move_the_literal

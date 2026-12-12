@@ -61,6 +61,10 @@ module Tydy
     # @rbs type: String
     def insert: ([ String, Prism::ClassNode | Prism::ModuleNode ] body, String moved_text, String type) -> void
 
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    def deferred?: (String path, Prism::Node node) -> bool
+
     # Check the inserted assignment after every Ruby edit. In a move
     # within one file, removing the source can shift the insertion.
     # @rbs path: String

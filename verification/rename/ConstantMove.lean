@@ -53,4 +53,33 @@ theorem one_read_iff (store : Store) (next : Nat) (src dst : String) (a b : Lite
   · rintro rfl
     simp [observe, bind]
 
+/-- Eager reads on one linear load path. Coordinates are in the
+    original file. An insertion precedes a read at the same offset.
+    An absent binding raises at the first early read. -/
+def duringLoad (v : Value) (atPos : Nat) : List Nat → Except Nat (List Value)
+  | [] => .ok []
+  | pos :: rest =>
+    if atPos ≤ pos then (duringLoad v atPos rest).map (v :: ·) else .error pos
+
+theorem load_success (v : Value) (atPos : Nat) (reads : List Nat) :
+    duringLoad v atPos reads = .ok (reads.map fun _ => v) ↔
+      ∀ pos ∈ reads, atPos ≤ pos := by
+  induction reads with
+  | nil => simp [duringLoad]
+  | cons pos rest ih =>
+    by_cases h : atPos ≤ pos
+    · simp [duringLoad, h]
+      rw [← ih]
+      cases duringLoad v atPos rest <;> simp [Except.map]
+    · simp [duringLoad, h]
+
+/-- Given successful original reads, the single-file position test
+    characterizes preservation along this load path. -/
+theorem move_load_iff (v : Value) (src dst : Nat) (reads : List Nat)
+    (loaded : ∀ pos ∈ reads, src ≤ pos) :
+    duringLoad v src reads = duringLoad v dst reads ↔
+      reads.all (fun pos => decide (dst ≤ pos)) = true := by
+  rw [(load_success _ _ _).mpr loaded, eq_comm, load_success]
+  simp
+
 end ConstantMove
