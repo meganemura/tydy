@@ -17,9 +17,9 @@ def rewritten : Code :=
 
 theorem accepted : check ["text"] ["text"] original rewritten = true := by decide
 
-theorem preserves {V S E : Type} (send : Send V S E) (input : V) (s : S) :
-    ∃ outcome, run send [("text", input)] s original = some outcome ∧
-      run send [("text", input)] s rewritten = some outcome :=
-  validated send original rewritten "text" input s accepted
+theorem preserves {V S E : Type} (send : Send V S E) (truthy : V → Bool) (input : V) (s : S) :
+    ∃ outcome, run send truthy [("text", input)] s original = some outcome ∧
+      run send truthy [("text", input)] s rewritten = some outcome :=
+  validated send truthy original rewritten "text" input s accepted
 
 end SplitShop

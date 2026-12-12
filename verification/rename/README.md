@@ -21,6 +21,7 @@ bundle exec ruby verification/rename/coverage.rb
 bundle exec ruby verification/rename/forward.rb
 bundle exec ruby verification/rename/effects.rb
 bundle exec ruby verification/rename/split_local.rb
+bundle exec ruby verification/rename/split_local.rb --guard
 ```
 
 - `Audit.lean` checks the named theorems and walks declarations in the
@@ -59,6 +60,9 @@ bundle exec ruby verification/rename/split_local.rb
 - `effects.rb` checks the order in which two arguments append symbols to
   a log. It checks both successful calls and exceptions that prevent
   method entry.
+- `split_local.rb` compares reads before and after a local split. The
+  `--guard` variant checks both paths of an early return and a predicate
+  that raises.
 
 The generated cart takes an `Item`. Its one call can reach different methods
 when the cart receives a `Gift` or a `BoxedGift`. In particular, a subclass
@@ -388,7 +392,7 @@ locations or spelling of the assignment. Calls are assumed to terminate
 with a value or exception.
 
 [SplitShop.lean](SplitShop.lean) instantiates this result for the actual
-edit. The fixture reader accepts a single straight-line method with one
+edit. This first example uses a single straight-line method with one
 parameter, local copies, ordinary calls to `strip` and `upcase` without
 arguments, and a final local read. It checks that the RBS remains
 unchanged. Restoring the stale `parts.upcase` read would yield
@@ -401,4 +405,48 @@ From the repository root, regenerate and compare the proof.
 bundle exec ruby verification/rename/split_local.rb --certificate > /tmp/SplitShop.lean
 diff -u verification/rename/SplitShop.lean /tmp/SplitShop.lean
 (cd verification/rename && lake build && lake env lean -DwarningAsError=true SplitShop.lean)
+```
+
+## Splitting after an early return
+
+The `--guard` example splits the assignment on line 5. The resulting
+method body reads
+
+```ruby
+parts = text.strip
+return text if parts.empty?
+segments = parts.upcase
+segments
+```
+
+For the input `" "`, this returns the original space. Testing `text.empty?`
+instead would let execution continue, producing `""`. Changing just the early
+return to `return parts` also produces `""`. The proof fails for both edits
+and for a stale final read that would leave `" tea "` in lowercase after
+stripping.
+
+[GuardShop.lean](GuardShop.lean) checks the predicate's name, the binding
+of its receiver and the reads in both branches. The shared predicate call
+can change the state. `SplitLocal.branch_success` shows that the chosen
+branch sees that updated state. `SplitLocal.branch_error` shows that a raised
+exception keeps the state at that point and prevents both branches from
+running. The proof allows any common, pure truthiness test on values.
+Ruby treats only `false` and `nil` as falsey.
+
+The CRuby test runs the real split on ordinary strings. It also overrides
+methods on individual strings to log calls. Returning `nil` from `empty?`
+runs `upcase` after the predicate. Returning `0` or raising `ArgumentError`
+stops after the predicate. These probes exercise the operational model
+independently of the RBS contract.
+
+The trusted Prism translation adds only a conditional return of one local
+guarded by an ordinary `empty?` call on a local, without arguments or a
+block. It rejects safe navigation, explicit alternatives and other
+predicates. The full catalog example still needs conditional mutation and
+calls with arguments.
+
+```sh
+bundle exec ruby verification/rename/split_local.rb --guard --certificate > /tmp/GuardShop.lean
+diff -u verification/rename/GuardShop.lean /tmp/GuardShop.lean
+(cd verification/rename && lake build && lake env lean -DwarningAsError=true GuardShop.lean)
 ```

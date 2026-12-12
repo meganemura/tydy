@@ -10,26 +10,25 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** The [split-local certificate](rename/SplitShop.lean)
-uses the same reaching assignments on both sides to prove equality of
-results, exceptions and state for arbitrary shared call semantics.
-The test catches stale reads even when all the values have type String.
-Only straight-line methods are covered. The original ProductCode fixture
-also has an early return and a conditional mutation.
+**What changed.** The [guarded split](rename/GuardShop.lean) preserves the
+predicate's effects, including an exception, and checks the reaching
+assignment of every read on both paths. CRuby distinguished a stale read
+in the predicate, early return and fall-through. The shop's actual
+ProductCode method still needs chained sends and a conditional pop.
 
-**Next action.** Cover an early return. Start with a predicate on the
-latest assignment followed by a return of a local on the true path.
-On the other path, split a later assignment. Preserve predicate calls
-and their effects even when the return is not taken.
+**Next action.** Validate a real split of ProductCode#describe in the
+shop fixture. Model literal arguments and ordered calls, including the
+discarded result of pop. Compare the enclosing file and RBS so an edit
+to the unrelated captured method cannot go unnoticed.
 
-**Exit test.** Run a real split with examples for both paths. Change
-only the predicate receiver or only the local returned on one branch.
-Either edit must fail validation. Check an exceptional predicate as well.
-Rerun all prior certificates with `sh verification/check.sh`.
+**Exit test.** Regenerate the certificate from the fixture. Exercise
+the early return, both mutation paths and a throwing call in CRuby.
+Reject changed literals, dropped effects and stale receivers. Rerun
+all prior certificates with `sh verification/check.sh`.
 
-**Then decide.** If this works, test the conditional mutation in the
-catalog example. If a guard can change truthiness through a different
-dispatch, fix the semantics of the guard first.
+**Then decide.** If this works, address the gap between experiments
+on fixed methods and validating an arbitrary input pair from disk.
+If the mutation can be reordered undetected, fix the call model first.
 
 ## Route to stronger guarantees
 

@@ -206,3 +206,18 @@ shown by the repository's ProductCode fixture is the early return.
 Exercise both branches before trying to model the conditional pop.
 The proof audit and all Ruby experiments now share one local and CI
 command so a new example cannot silently replace a previous control.
+
+## Fourteenth review • 2026-12-12
+
+The guarded split runs the predicate once. Both continuations receive
+its updated state, and an exception bypasses both. Lean checks both
+paths even when a particular test exercises only one. On CRuby, a nil
+predicate reached upcase, while 0 and a raised ArgumentError did not.
+All three behavior-changing edits and seven unsupported inputs failed
+validation. This tests the abstract call contract independently of RBS.
+
+The proof still assumes shared, terminating sends that cannot inspect
+caller-local names or locations and a common pure truthiness function.
+It does not prove the Prism translation correct. The next real fixture
+needs two chains of sends and one conditional mutation before the final
+join. Retain the state change even though the result of pop is unused.

@@ -6,6 +6,7 @@ import ForwardShop
 import EffectShop
 import RaiseShop
 import SplitShop
+import GuardShop
 
 open Lean
 
@@ -18,10 +19,11 @@ run_cmd do
                  ``Rename.Shop.preserves, ``Rename.Forward.preserves, ``Rename.ForwardShop.preserves,
                  ``Rename.Effects.preserves, ``Rename.Effects.first_raises, ``Rename.EffectShop.preserves,
                  ``Rename.RaiseShop.sample, ``Rename.RaiseShop.preserves,
-                 ``SplitLocal.validated, ``SplitShop.preserves] do
+                 ``SplitLocal.validated, ``SplitLocal.branch_success, ``SplitLocal.branch_error,
+                 ``SplitShop.preserves, ``GuardShop.preserves] do
     let some (.thmInfo _) := env.find? claim | throwError "Missing theorem {claim}"
   let modules := #[`Rename, `Coverage, `Returns, `Main, `Shop, `Forward, `ForwardShop,
-                  `Effects, `EffectShop, `RaiseShop, `SplitLocal, `SplitShop]
+                  `Effects, `EffectShop, `RaiseShop, `SplitLocal, `SplitShop, `GuardShop]
   for mod in env.header.moduleNames, data in env.header.moduleData do
     unless modules.contains mod do continue
     for decl in data.constNames do
