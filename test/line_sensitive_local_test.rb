@@ -134,4 +134,46 @@ class LineSensitiveLocalTest < Minitest::Test
     assert_equal source, actual
   end
 
+  def test_refuses_a_shifted_method_declaration_observed_after_extraction
+    File.open(File.join(@copy, "sig/tray.rbs"), "a") do |signature|
+      signature.puts "class Tray\n  def marker: () -> Integer\nend"
+    end
+    source = <<~CODE
+      class Tray
+        def use(value) = value
+        def value
+          use(1)
+          method(:marker).source_location&.last || 0
+        end
+        def marker = 0
+      end
+    CODE
+    status, rows, actual = edit(source, "extract-local", "lib/tray.rb:4", "1", "saved")
+
+    assert_equal 1, status, rows.inspect
+    assert_equal "source_location in lib/tray.rb can observe a moved source line", kind(rows, "blocker").fetch(0)["reason"]
+    assert_equal source, actual
+  end
+
+  def test_refuses_a_shifted_constant_observed_after_inlining
+    File.open(File.join(@copy, "sig/tray.rbs"), "a") do |signature|
+      signature.puts "class Tray\n  MARKER: Integer\nend"
+    end
+    source = <<~CODE
+      class Tray
+        def use(value) = value
+        def value
+          local = 1
+          use(local)
+          Tray.const_source_location(:MARKER)&.last || 0
+        end
+        MARKER = 0
+      end
+    CODE
+    status, rows, actual = edit(source, "inline-local", "lib/tray.rb:4")
+
+    assert_equal 1, status, rows.inspect
+    assert_equal "const_source_location in lib/tray.rb can observe a moved source line", kind(rows, "blocker").fetch(0)["reason"]
+    assert_equal source, actual
+  end
 end

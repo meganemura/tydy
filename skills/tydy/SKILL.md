@@ -280,6 +280,16 @@ The command refuses before writing the shifted lines.
 {"result":{"local":"saved","at":"lib/tray.rb:6","edits":0,"blockers":1,"verdict":"refused"}}
 ```
 
+An unrelated later declaration can also move. In a copy where
+`method(:marker).source_location` reads its definition line, running
+`tydy extract-local lib/tray.rb:4 1 saved --write --checker steep`
+refuses the line shift.
+
+```jsonl
+{"blocker":{"path":"lib/tray.rb","line":4,"reason":"source_location in lib/tray.rb can observe a moved source line","fix":"keep the source line positions unchanged"}}
+{"result":{"local":"saved","at":"lib/tray.rb:4","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
 Check the enclosing method before choosing a name in a block. In a shop copy, `PriceBook#price` sets `chosen = :before`, iterates over `rows` and returns `chosen`. Line 5 contains `entry&.fetch(:after)`. The assignment `chosen = :after` would overwrite the method's local even when `entry` is nil. Running `tydy extract-local lib/price_book.rb:5 :after chosen --write --checker steep` reports the following.
 
 ```jsonl

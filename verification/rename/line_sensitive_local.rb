@@ -73,6 +73,41 @@ candidate = original.sub(removed, inserted)
 accepted, = DirectShop.ticket_edit(original, signature, %w[inline-local lib/ticket.rb:5], "__LINE__ could change")
 observe(proof, "Later", original, candidate, accepted, "__LINE__")
 
+method_source = <<~RUBY_CODE
+  class Tray
+    def use(value) = value
+    def value
+      use(1)
+      method(:marker).source_location&.last || 0
+    end
+    def marker = 0
+  end
+RUBY_CODE
+method_candidate = method_source.sub("    use(1)", "    saved = 1\n    use(saved)")
+method_signature = signature.sub("def origin:", "def marker:")
+method_actual, = DirectShop.ticket_edit(
+  method_source, method_signature, %w[extract-local lib/ticket.rb:4 1 saved], "source_location in lib/ticket.rb can observe a moved source line"
+)
+observe(proof, "MethodLocation", method_source, method_candidate, method_actual, "def marker")
+
+constant_source = <<~RUBY_CODE
+  class Tray
+    def use(value) = value
+    def value
+      local = 1
+      use(local)
+      Tray.const_source_location(:MARKER)&.last || 0
+    end
+    MARKER = 0
+  end
+RUBY_CODE
+constant_candidate = constant_source.sub("    local = 1\n    use(local)", "    use(1)")
+constant_signature = signature.sub("def origin: () -> Integer", "MARKER: Integer")
+constant_actual, = DirectShop.ticket_edit(
+  constant_source, constant_signature, %w[inline-local lib/ticket.rb:4], "const_source_location in lib/ticket.rb can observe a moved source line"
+)
+observe(proof, "ConstantLocation", constant_source, constant_candidate, constant_actual, "MARKER = 0")
+
 DirectShop.replay(proof, true)
 case ARGV
 when ["--emit-rbs"]
@@ -98,5 +133,5 @@ when ["--emit-rbs"]
 when ["--emit"]
   puts proof
 else
-  puts "Reproduced three changed CRuby line observations. Lean checked the source bytes and the editor refused all three writes."
+  puts "Reproduced five changed CRuby line observations. Lean checked the source bytes and the editor refused all five writes."
 end

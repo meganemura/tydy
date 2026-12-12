@@ -2102,3 +2102,16 @@ CRLF control starts with a detached assertion and would attach
 it to an integer after removing the first line. The command
 refuses both cases. An assertion on an unchanged outer call
 remains possible.
+
+## Observing shifted declarations
+
+A local extraction moved an unrelated method declaration's
+`source_location`. Inlining moved a later constant's
+`const_source_location`. The replay observes each declaration
+line in CRuby, checks its source bytes in Lean and confirms the
+command refuses the candidate. The observer check recognizes
+these explicit calls across project files.
+
+Next match each untouched `__LINE__` to its corresponding
+offset after the edit. Two line changes can cancel at one
+observation and still change another between them.

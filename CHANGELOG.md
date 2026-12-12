@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Local extraction and inlining also check explicit `source_location` and `const_source_location` queries before shifting a declaration.
+
 - `extract-local` and `inline-local` refuse edits that could change a later `__LINE__` or a project stack observer.
 
 - `inline-local` can carry a trailing type assertion from an extracted assignment back to its argument line. It refuses when the substitution would change an existing assertion's target.

@@ -7,7 +7,8 @@ module Tydy
   # the change, and maybe more than once, so tydy writes it only when that
   # cannot be told apart. An inert value may be read any number of
   # times. Other values must be read once, in the next statement, where
-  # nothing else runs before the read. The checker run after the write keeps every type.
+  # nothing else runs before the read. After writing, the checker compares
+  # the observed calls and diagnostics.
   class InlineLocal
     # Simple syntax. Strings, locals and constant paths need additional checks before repetition.
     INERT = [Prism::IntegerNode, Prism::FloatNode, Prism::StringNode, Prism::SymbolNode, Prism::NilNode,
@@ -20,6 +21,8 @@ module Tydy
       Prism::BeginNode, Prism::RescueModifierNode, Prism::DefNode, Prism::CallOrWriteNode,
       Prism::LocalVariableOrWriteNode, Prism::LocalVariableAndWriteNode, Prism::InstanceVariableOrWriteNode,
       Prism::InstanceVariableAndWriteNode, Prism::IndexOrWriteNode, Prism::IndexAndWriteNode].freeze #: Array[Class]
+
+    LOCATION_QUERIES = (InlineCall::STACK + %i[source_location const_source_location]).freeze #: Array[Symbol]
 
     # @rbs @source: Source
     # @rbs @path: String
@@ -128,7 +131,8 @@ module Tydy
     end
 
     # A line insertion or removal can change a later __LINE__ in this
-    # file. A stack query elsewhere in the project can read these lines.
+    # file. A stack or declaration query can observe shifted lines
+    # even when the query appears in a different project file.
     # @rbs start_offset: Integer
     def line_observation(start_offset) #: String?
       line = @source.tree(@path).value.breadth_first_search do |node|
@@ -138,9 +142,9 @@ module Tydy
 
       @source.ruby_paths.each do |path|
         text = @source.text(path)
-        next unless InlineCall::STACK.any? { text.include?(_1.to_s) }
+        next unless LOCATION_QUERIES.any? { text.include?(_1.to_s) }
         observer = @source.tree(path).value.breadth_first_search do |node|
-          node.is_a?(Prism::CallNode) && InlineCall::STACK.include?(node.name)
+          node.is_a?(Prism::CallNode) && LOCATION_QUERIES.include?(node.name)
         end
         if observer.is_a?(Prism::CallNode)
           return "#{observer.name} in #{path} can observe a moved source line"

@@ -2530,8 +2530,9 @@ keep their attachment behavior.
 [line_sensitive_local.rb](line_sensitive_local.rb) compares
 the original source with an unchecked candidate and the actual
 command's refusal. CRuby observes a changed location through
-`__LINE__` or `caller_locations`. The Lean replay checks the
-observed line numbers against the original and candidate bytes.
+`__LINE__`, `caller_locations`, or a method or constant location
+query. The Lean replay checks the observed line numbers against
+the original and candidate bytes.
 
 To reuse the general source-line theorem from rbs-lean, export
 the observed edit and check it there.
