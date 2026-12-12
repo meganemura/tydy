@@ -45,6 +45,12 @@ Both commands check type parameter bounds and defaults, module self types and th
 
 `rename-type` retargets direct handwritten RBS imports of the alias and preserves their local names. Before using `inline-type` to remove an alias, remove any direct import of it, even if a later import shadows that name. `inline-type` can expand references reached through wildcard imports and imported namespaces. When removing a multiline declaration, it stops if the declaration contains a comment or shares its first or last line with other code.
 
+## Explicit Steep type arguments (unreleased)
+
+`inline-type` follows the call that Steep attaches a `# $` comment to and checks that the attachment survives the edit. It leaves comments in heredoc interpolation alone when Steep cannot attach them to a call. It stops on possible references after a CRLF line ending, where Steep's offsets can differ from the original file.
+
+After `extract-local` moves an annotated call, `inline-local` can restore it and its type argument to a direct positional argument on its own line. It stops if the substitution could attach a detached type argument or detach a type argument from its original call.
+
 ## Checks for changes in Ruby behavior (unreleased)
 
 `block` checks Ruby definitions and alias chains and stops if the called method may be protected. It also stops if project code can replace the core `Symbol#to_proc` used by the call. `block` and `extract-local` keep explicit Steep type arguments attached to their original call when the selector is unambiguous.
