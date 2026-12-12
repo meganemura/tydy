@@ -127,8 +127,9 @@ A move writes the signature as resolved RBS (`::Cart`); in a project that writes
 
 ## For agents
 
-[skills/tydy/SKILL.md](skills/tydy/SKILL.md) is a skill for a coding agent: which step fits, how to read a blocker and fix the type, and how to commit a step apart from a behavior change.
-Copy the folder into the project's `.claude/skills/`.
+[The tydy skill](skills/tydy/SKILL.md) helps a coding agent choose a command by intent, review a plan and respond to a refusal or rollback.
+Its six guides include examples with real CLI output, from [checking who calls a method](skills/tydy/references/methods.md) to [changing a signature](skills/tydy/references/parameters.md).
+Copy the entire `skills/tydy/` directory, including `references/`, into the project's `.agents/skills/` for Codex or `.claude/skills/` for Claude Code.
 
 ## Requirements
 

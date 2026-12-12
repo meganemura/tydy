@@ -1,0 +1,158 @@
+# Find callers before changing an API
+
+Examples show selected JSON Lines from fresh copies of the `shop` fixture with Steep. The two rollback examples use separate projects. Plan each change without `--write` first.
+
+## refs and rename
+
+Use `refs` to find the scope of a method change. A search for `total` alone would also find `Box#total`. The type checker can distinguish the unrelated receiver.
+
+```sh
+tydy refs 'Item#total'
+```
+
+```jsonl
+{"reference":{"path":"lib/shop.rb","line":8,"kind":"def"}}
+{"reference":{"path":"lib/shop.rb","line":14,"kind":"def"}}
+{"reference":{"path":"lib/shop.rb","line":33,"kind":"call"}}
+{"reference":{"path":"sig/shop.rbs","line":4,"kind":"signature"}}
+{"reference":{"path":"sig/shop.rbs","line":8,"kind":"signature"}}
+{"result":{"method":"::Item#total","family":["::Item#total","::Gift#total"],"references":5,"elsewhere":1,"blockers":0,"assumptions":0,"complete":true}}
+```
+
+`references` includes definitions and signatures. Inspect the `reference` records with `kind: call` for direct calls. Look through `family` for overrides and `elsewhere` for same-named calls resolved outside that family. An incomplete result is useful for investigation but leaves possible callers unresolved.
+
+For a rename, give the old owner and just the new method name. Check that the destination name is free throughout the family. The new name may also change a writer or callback. Here the family includes both `Item` and `Gift`.
+
+```sh
+tydy rename 'Item#total' price_total --write
+```
+
+```jsonl
+{"result":{"method":"::Item#total","to":"price_total","family":["::Item#total","::Gift#total"],"edits":5,"elsewhere":1,"blockers":0,"assumptions":0,"verdict":"written","proof":"proven","input":"33d098468ae24ecf75ac4844508a2a1427ff258bd58d17b267383584b74db751","command":"tydy rename ::Item#total price_total"}}
+```
+
+For `before_action :check` or another class-body callback, examine whether tydy proposes a callback edit and lists an assumption. A dynamic `send(name)` needs a runtime check. Inspect unchecked Ruby files, templates and library hooks too. A method hiding a Kernel method can affect library code running with this object as `self`.
+
+## When a route still needs the method
+
+These are three read-only plans for the same action. A route can be the only external caller even when `refs` lists only the definition and signature.
+
+```sh
+tydy refs 'Bazaar::Stall#open_stall'
+```
+
+```jsonl
+{"reference":{"path":"lib/stall.rb","line":24,"kind":"def"}}
+{"reference":{"path":"sig/stall.rbs","line":20,"kind":"signature"}}
+{"assumption":{"path":"lib/stall.rb","line":29,"reason":"the string \"bazaar/stall#open_stall\" names open_stall as an action, which a router calls by name"}}
+{"result":{"method":"::Bazaar::Stall#open_stall","family":["::Bazaar::Stall#open_stall"],"references":2,"elsewhere":0,"blockers":0,"assumptions":1,"complete":true}}
+```
+
+`complete` can be true **with assumptions**. Try `--strict` when working with dispatch by name. It makes the literal a blocker here.
+
+```sh
+tydy refs 'Bazaar::Stall#open_stall' --strict
+```
+
+```jsonl
+{"blocker":{"path":"lib/stall.rb","line":29,"reason":"the string \"bazaar/stall#open_stall\" names open_stall as an action, which a router calls by name","fix":"--strict blocks a literal; leave out --strict to take it as data"}}
+{"result":{"method":"::Bazaar::Stall#open_stall","family":["::Bazaar::Stall#open_stall"],"references":2,"elsewhere":0,"blockers":1,"assumptions":0,"complete":false}}
+```
+
+`delete` already blocks a literal naming the method, including a static `controller#action` string. Removing a live route changes behavior. Keep the action unless retiring or redirecting that route is part of the requested work.
+
+```sh
+tydy delete 'Bazaar::Stall#open_stall'
+```
+
+```jsonl
+{"blocker":{"path":"lib/stall.rb","line":29,"reason":"the string \"bazaar/stall#open_stall\" names open_stall as an action, which a router calls by name","fix":"remove what names the method first"}}
+{"assumption":{"path":"lib/stall.rb","line":29,"reason":"the string \"bazaar/stall#open_stall\" names open_stall as an action, which a router calls by name"}}
+{"result":{"method":"::Bazaar::Stall#open_stall","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
+## When an untyped receiver blocks a rename
+
+For a Data member, use `--members` with both `refs` and `rename` only when the new member name is intended in constructors, `members`, `to_h` and `inspect`. Check consumers of serialized keys. In this plan, the uncertain receiver is in `Report#loose`, away from the requested definition.
+
+```sh
+tydy rename 'Line#label' name --members
+```
+
+```jsonl
+{"blocker":{"path":"lib/shop.rb","line":56,"reason":"the receiver is untyped, so the call may reach ::Line#label","fix":"the parameter thing of ::Report#loose is untyped in its signature: give it a type"}}
+{"result":{"method":"::Line#label","to":"name","family":["::Line#label"],"edits":7,"elsewhere":0,"blockers":1,"assumptions":0,"verdict":"refused"}}
+```
+
+Follow `thing` back to its callers. If they really pass `Line` and the result is a string, change `def loose: (untyped thing) -> untyped` to `def loose: (Line thing) -> String` in `sig/shop.rbs`. Recheck the contract. If several unrelated types are valid, keep that uncertainty visible and split the operation or narrow the receiver in the appropriate branch.
+
+This run uses a shop copy with that specific signature correction. After a fresh plan, the eighth edit handles the newly resolved call.
+
+```sh
+tydy rename 'Line#label' name --members --write
+```
+
+```jsonl
+{"result":{"method":"::Line#label","to":"name","family":["::Line#label"],"edits":8,"elsewhere":0,"blockers":0,"assumptions":0,"verdict":"written","proof":"checked","input":"53d0e47acb2fc14f68b2f7c1b5f6b800bdc35188aa649c4ef3dcd845aabc8610","command":"tydy rename ::Line#label name --members"}}
+```
+
+## block
+
+When `&:size` blocks a rename, first make the send visible. Select the line containing the symbol proc. Every declaration reached by the iterator must yield one value. Check for an enclosing numbered parameter and use a parenthesized call.
+
+```sh
+tydy block lib/shop.rb:295 size --write
+```
+
+```jsonl
+{"edit":{"path":"lib/shop.rb","line":295,"kind":"block","text":" { _1.size }"}}
+{"result":{"block":"size","at":"lib/shop.rb:295","edits":1,"blockers":0,"verdict":"written","proof":"checked","command":"tydy block lib/shop.rb:295 size"}}
+```
+
+The example changes `names.map(&:size)` to `names.map { _1.size }`. Rerun `refs` and the original plan. An iterator yielding multiple values could pass the extras as arguments to the method. Keep the symbol proc if the change would discard them.
+
+## private or delete
+
+Keep an internal helper with `private` when all calls are implicit or use `self`. Verify that no route, external consumer or callback requires public visibility.
+
+```sh
+tydy private 'Tally#lines_of' --write
+```
+
+```jsonl
+{"result":{"method":"::Tally#lines_of","edits":2,"blockers":0,"verdict":"written","proof":"checked","command":"tydy private Tally#lines_of"}}
+```
+
+Use `delete` when the method itself can disappear. Verify that each reference can go, including hooks the checker cannot see. Check that the diff removes the intended comment, definition and RBS declaration.
+
+```sh
+tydy delete 'Tally#spare' --write
+```
+
+```jsonl
+{"result":{"method":"::Tally#spare","edits":2,"blockers":0,"verdict":"written","proof":"checked","command":"tydy delete Tally#spare"}}
+```
+
+## When a deletion is put back
+
+In the `interface` fixture, `Box` includes `_Count` in RBS. It still owes an implementation even though no Ruby call mentions it. The independent check can catch this when the checker hides missing definitions.
+
+```sh
+tydy delete 'Box#count' --write --checker steep
+```
+
+```jsonl
+{"difference":{"key":"[\"lib/box.rb\", \"Ruby::MethodDefinitionMissing\", \"Cannot find implementation of method `::Box#count`\"]","before":0,"after":1}}
+{"difference":{"key":"missing implementation of ::Box#count required by RBS","before":0,"after":1}}
+{"result":{"method":"::Box#count","edits":1,"blockers":0,"verdict":"not the same, put back","differences":2}}
+```
+
+In the `self_type` fixture, `Box` includes a module whose self type requires `count`. The Ruby files still type-check. The reason points to the broken RBS constraint. Keep the method or first redesign the contract with its consumers.
+
+```sh
+tydy delete 'Box#count' --write --checker steep
+```
+
+```jsonl
+{"result":{"method":"::Box#count","edits":2,"blockers":0,"verdict":"not the same, put back","differences":1,"reason":"signature error after the write: sig/box.rbs:9: RBS::ModuleSelfTypeError: Module self type constraint in type `::Box` doesn't satisfy: `::Box <: ::_Counter`\n  ::Box <: ::_Counter\n    Method `count` is missing"}}
+```

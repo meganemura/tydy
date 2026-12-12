@@ -1,0 +1,112 @@
+# Choose the receiver and owner
+
+Look at the body before choosing a command. If it depends on a parameter, try `move`. If it needs no object, consider `static`. If it needs its current receiver, consider a class hierarchy, an included module or a private reader.
+
+Plan without `--write` first. Examples use fresh shop copies with Steep except for the controller refusal. JSON Lines show the result and selected details.
+
+## move
+
+Choose a required positional parameter typed as one project class with a Ruby body and RBS declaration. In this example `width(@cart, 2)` becomes `@cart.width(2)`. The argument named `cart` becomes `self` and disappears from the parameter list. Use `--as NAME` to choose the destination method's name.
+
+```sh
+tydy move 'Shelf#width' cart --write
+```
+
+```jsonl
+{"result":{"method":"::Shelf#width","to":"::Cart#width","calls":1,"blockers":0,"verdict":"written","proof":"checked","command":"tydy move ::Shelf#width cart"}}
+```
+
+A method can mention a parameter often and still depend on its original object. Here the body also reads `@cart`.
+
+```sh
+tydy move 'Shelf#caption' cart
+```
+
+```jsonl
+{"blocker":{"path":"lib/shop.rb","line":128,"reason":"the body reads the Shelf it leaves (@cart)","fix":"pass what it needs as an argument, or move by hand"}}
+{"result":{"method":"::Shelf#caption","to":"::Cart#caption","calls":0,"blockers":1,"verdict":"refused"}}
+```
+
+Look for a smaller operation that depends only on the parameter. [Extract it first](expressions.md), inspect its inferred inputs, then plan the move separately. Check that changing the receiver preserves evaluation order. Moving into a `Data.define` or `Struct.new` block is unsupported.
+
+## static
+
+For a public instance method that uses only its arguments, check for an existing class method and overrides. Dropping an effectful receiver or `&.` could change behavior.
+
+```sh
+tydy static 'Tally#weigh' --write
+```
+
+```jsonl
+{"result":{"method":"::Tally#weigh","to":"::Tally.weigh","blockers":0,"verdict":"written","proof":"checked","command":"tydy static Tally#weigh"}}
+```
+
+Here `weigh` becomes `Tally.weigh`. If the operation actually belongs to an argument, prefer `move` so the argument owns its behavior.
+
+## pull-up and push-down
+
+Pull up a public method when all subclasses should have it and the direct superclass already supplies what the body calls. Check constants resolved through nesting, subclass-only helpers and `super`. Review the assumption that siblings now respond to the name.
+
+```sh
+tydy pull-up 'Envelope#postage' --write
+```
+
+```jsonl
+{"assumption":{"path":"","line":0,"reason":"every subclass of ::Parcel answers postage after the move, which a framework that looks methods up by name sees"}}
+{"result":{"method":"::Envelope#postage","to":"::Parcel#postage","blockers":0,"verdict":"written","proof":"checked","command":"tydy pull-up Envelope#postage"}}
+```
+
+A Rails router can expose an inherited public method as an action. The `controllers` fixture uses `StoreController < ApplicationController`. The guard also covers `ActionController::Base`, `ActionController::API` and descendants, even without a known sibling.
+
+```sh
+tydy pull-up 'OrdersController#create'
+```
+
+```jsonl
+{"blocker":{"path":"lib/orders.rb","line":8,"reason":"moving create to ::StoreController could expose it as a Rails action on other controllers","fix":"keep the action on ::OrdersController and share its implementation through a private helper"}}
+{"result":{"method":"::OrdersController#create","to":"::StoreController#create","blockers":1,"verdict":"refused"}}
+```
+
+Leave the public action in its original controller. Making the action private would also break its original route. Consider sharing the underlying work through a private helper.
+
+Push down when every typed receiver is one direct subclass or below it. Check the lost API on the parent and other subclasses. A caller typed as the parent is a reason to stop.
+
+```sh
+tydy push-down 'Parcel#seal' Envelope --write
+```
+
+```jsonl
+{"assumption":{"path":"","line":0,"reason":"every subclass of ::Envelope answers seal after the move, which a framework that looks methods up by name sees"}}
+{"result":{"method":"::Parcel#seal","to":"::Envelope#seal","blockers":0,"verdict":"written","proof":"checked","command":"tydy push-down Parcel#seal Envelope"}}
+```
+
+## encapsulate
+
+Choose a declared instance variable whose reads should pass through a private method. The reader name must be available in the hierarchy and unshadowed by locals. Writes stay in place. Check the inserted `def` and its private RBS declaration, especially with reopened classes.
+
+```sh
+tydy encapsulate Till @cart --write
+```
+
+```jsonl
+{"edit":{"path":"lib/shop.rb","line":70,"kind":"read","text":"cart"}}
+{"edit":{"path":"lib/shop.rb","line":75,"kind":"reader","text":"\n  private\n\n  def cart\n    @cart\n  end\n"}}
+{"edit":{"path":"sig/shop.rbs","line":43,"kind":"signature","text":"  private def cart: () -> ::Cart\n"}}
+{"result":{"reader":"cart","edits":3,"blockers":0,"verdict":"written","proof":"checked","command":"tydy encapsulate Till @cart"}}
+```
+
+## extract-module
+
+Select related public methods defined together in one class body. Give a new module name and a comma list of **bare method names**. The class still owns the state and includes the module. Review each `create` record and how the file loads.
+
+```sh
+tydy extract-module Bazaar::Stall Charges gross,levy --write
+```
+
+```jsonl
+{"create":{"path":"lib/charges.rb"}}
+{"create":{"path":"sig/charges.rbs"}}
+{"result":{"module":"Bazaar::Charges","methods":2,"edits":7,"blockers":0,"verdict":"written","proof":"checked","command":"tydy extract-module Bazaar::Stall Charges gross,levy"}}
+```
+
+The module's self type describes what its methods need from their host. In this case `price` is public. Direct instance variable reads, `super` and private dependencies can stop the extraction. A private reader from `encapsulate` alone cannot satisfy a public interface. Keep stateful work in the class or separate the logic that uses only the existing public contract.

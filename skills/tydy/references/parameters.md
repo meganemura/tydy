@@ -1,0 +1,135 @@
+# Change arguments and signatures
+
+Decide whether to change one call, a method and all its callers, or the representation of several values. These examples are alternative changes on separate shop copies with Steep. Plan without `--write` first. The JSON Lines below are excerpts.
+
+## param or keyword
+
+Use `param` to change a parameter's name. A positional rename affects bindings inside the method. A keyword rename also changes the labels callers send. Check the new name for collisions with locals and implicit calls.
+
+```sh
+tydy param 'Tally#label_for' by carrier --write
+```
+
+```jsonl
+{"edit":{"path":"lib/shop.rb","line":153,"kind":"def","text":"carrier"}}
+{"edit":{"path":"lib/shop.rb","line":154,"kind":"local","text":"carrier"}}
+{"edit":{"path":"lib/shop.rb","line":150,"kind":"call","text":"carrier"}}
+{"edit":{"path":"sig/shop.rbs","line":76,"kind":"signature","text":"  def label_for: (::Integer count, carrier: ::String) -> ::String\n"}}
+{"result":{"method":"::Tally#label_for","edits":4,"blockers":0,"verdict":"written","proof":"checked","command":"tydy param Tally#label_for by carrier"}}
+```
+
+Use `keyword` to change **how an existing positional value is passed**. Start with the last required positional parameter, with no optional or rest positionals. Convert from right to left if several values need names, checking each step.
+
+```sh
+tydy keyword 'Tally#weigh' unit --write
+```
+
+```jsonl
+{"edit":{"path":"lib/shop.rb","line":145,"kind":"def","text":":"}}
+{"edit":{"path":"lib/shop.rb","line":138,"kind":"call","text":"unit: "}}
+{"edit":{"path":"sig/shop.rbs","line":74,"kind":"signature","text":"  def weigh: (::Integer amount, unit: ::String) -> ::String\n"}}
+{"result":{"method":"::Tally#weigh","edits":3,"blockers":0,"verdict":"written","proof":"checked","command":"tydy keyword Tally#weigh unit"}}
+```
+
+## add or require-keyword
+
+Use `add` to introduce a new keyword with a default. Existing callers can keep omitting it. Pass one Ruby expression as the default. Quote the entire expression so the shell preserves Ruby quotes. Use `--type` for a wider contract or when a literal cannot supply the type.
+
+```sh
+tydy add 'Tally#weigh' note '""' --type 'String?' --write
+```
+
+```jsonl
+{"edit":{"path":"lib/shop.rb","line":145,"kind":"def","text":", note: \"\""}}
+{"edit":{"path":"sig/shop.rbs","line":74,"kind":"signature","text":"  def weigh: (::Integer amount, ::String unit, ?note: String?) -> ::String\n"}}
+{"result":{"method":"::Tally#weigh","edits":2,"blockers":0,"verdict":"written","proof":"checked","command":"tydy add Tally#weigh note \\\"\\\" --type String?"}}
+```
+
+Here `'""'` passes a Ruby empty string and `'String?'` also permits nil. Consider the cost and side effects of evaluating a default on every omission.
+
+Use `require-keyword` when a keyword already exists and every caller should now make the decision explicitly. The default must be nil, a boolean, a simple symbol or a small integer. Existing explicit values stay in place.
+
+```sh
+tydy require-keyword 'Invoice#payable' tax --write
+```
+
+```jsonl
+{"edit":{"path":"lib/pricing.rb","line":26,"kind":"def","text":"tax:"}}
+{"edit":{"path":"lib/pricing.rb","line":31,"kind":"call","text":", tax: nil"}}
+{"edit":{"path":"lib/pricing.rb","line":25,"kind":"signature","text":"  #: (Integer, tax: Integer?) -> Integer\n"}}
+{"edit":{"path":"sig/pricing.rbs","line":12,"kind":"signature","text":"  def payable: (::Integer, tax: ::Integer?) -> ::Integer\n"}}
+{"result":{"method":"::Invoice#payable","edits":4,"blockers":0,"verdict":"written","proof":"checked","command":"tydy require-keyword Invoice#payable tax"}}
+```
+
+In `?tax: Integer?` the leading question mark allows omission. The trailing question mark permits nil. The result `tax: Integer?` still accepts nil. If `**opts` may supply the key, establish the actual set of keys before changing the contract. Inspect forwarding and parameter reflection too.
+
+## drop or inline-param
+
+Use `drop` when the body does not read a required positional parameter. A discarded argument could still have side effects. Inspect every caller and preserve needed evaluation before trying again.
+
+```sh
+tydy drop 'Tally#lines_of' verbose --write
+```
+
+```jsonl
+{"result":{"method":"::Tally#lines_of","edits":3,"blockers":0,"verdict":"written","proof":"checked","command":"tydy drop Tally#lines_of verbose"}}
+```
+
+Use `inline-param` when the body still needs the value but every caller supplies the same simple literal. The old binding becomes a local at the top of the method. Keep the parameter if callers disagree, defaults depend on it, or the method is an external API with unknown callers.
+
+```sh
+tydy inline-param 'Pricing#charge' currency --write
+```
+
+```jsonl
+{"edit":{"path":"lib/pricing.rb","line":9,"kind":"call","text":""}}
+{"edit":{"path":"lib/pricing.rb","line":9,"kind":"call","text":""}}
+{"edit":{"path":"lib/pricing.rb","line":4,"kind":"def","text":"amount"}}
+{"edit":{"path":"lib/pricing.rb","line":5,"kind":"local","text":"    currency = :jpy\n"}}
+{"edit":{"path":"lib/pricing.rb","line":3,"kind":"signature","text":"  #: (Integer) -> [ Integer, Symbol ]\n"}}
+{"edit":{"path":"lib/pricing.rb","line":2,"kind":"signature","text":""}}
+{"edit":{"path":"sig/pricing.rbs","line":2,"kind":"signature","text":"  def charge: (::Integer) -> [ ::Integer, ::Symbol ]\n"}}
+{"result":{"method":"::Pricing#charge","edits":7,"blockers":0,"verdict":"written","proof":"checked","command":"tydy inline-param Pricing#charge currency"}}
+```
+
+The two `Pricing#charge` calls both passed `:jpy`. An unrelated `Fee#charge` call passing `:usd` stays as it was. A narrower receiver type in the body can cause rollback even if the Ruby value looks identical.
+
+## reorder or group
+
+For `reorder`, list **every** required positional parameter exactly once, in the desired order. Keep the order of side effects intact. If the arguments are calls, consider naming their results in their original order first.
+
+```sh
+tydy reorder 'Tally#weigh' unit,amount --write
+```
+
+```jsonl
+{"result":{"method":"::Tally#weigh","edits":5,"blockers":0,"verdict":"written","proof":"checked","command":"tydy reorder Tally#weigh unit,amount"}}
+```
+
+Use `group` for adjacent required positionals representing one concept. Supply the selected names in their current order, then a fresh class name. `--as` chooses the new local parameter name. It defaults to the snake case of the class name.
+
+```sh
+tydy group 'Tally#weigh' amount,unit Weight --as weight --write
+```
+
+```jsonl
+{"result":{"method":"::Tally#weigh","edits":7,"blockers":0,"verdict":"written","proof":"checked","command":"tydy group Tally#weigh amount,unit Weight --as weight"}}
+```
+
+The example defines `Tally::Weight` with `Data.define(:amount, :unit)`. Calls now pass `Tally::Weight.new(amount: @cart.sum, unit: "kg")`. Check the reader names and both forms of the generated constructor. Use `reorder` first only if safe.
+
+## data-keywords
+
+When only one positional Data construction is hard to read, leave the constructor and other callers alone. Select a single call on a constant. The plain `Data.define` order must agree with the RBS `.members` tuple and both `.new` signatures.
+
+```sh
+tydy data-keywords lib/quote.rb:28 --write
+```
+
+```jsonl
+{"edit":{"path":"lib/quote.rb","line":28,"kind":"keyword","text":"width: "}}
+{"edit":{"path":"lib/quote.rb","line":28,"kind":"keyword","text":"height: "}}
+{"result":{"at":"lib/quote.rb:28","edits":2,"blockers":0,"verdict":"written","proof":"checked","command":"tydy data-keywords lib/quote.rb:28"}}
+```
+
+`Size.new(w, h)` becomes `Size.new(width: w, height: h)`. Verify order even if the types are identical. Custom initialization, reopening the class, splats and ambiguous trailing hashes need separate review.

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- The tydy skill now groups commands by task and links to six guides with examples of successful writes, refusals and rollbacks. Copy the whole skill directory when updating.
 - The Steep checker now validates RBS files too. A new signature diagnostic restores the files even when every Ruby file still has a typing.
 - `pull-up` refuses to expose public methods on sibling Rails controllers. Keep the action where it is and share a private helper.
 - `extract` can move an early return out of a method with a nullable return type. A flag distinguishes returning nil from continuing.
