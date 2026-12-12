@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `tydy extract` ends the new method with the value of its last line when that line only sets the one local the caller reads, instead of setting a local the new method never reads.
 - `tydy inline-local` puts no parentheses around a value that becomes a whole argument of a call with parentheses, or a keyword's value there: `rank((scores.where(...)), 3)` is now `rank(scores.where(...), 3)`. `a and b` and `not a` keep them.
 - `tydy class` renames the class where it is the namespace of a longer name in the RBS (`class ::Round::Spread`, `-> Round::Spread`), and `--move-file` moves the folders beside the file that hold the nested classes, with the `require`s that name them. Before, the signatures stopped loading and the write was put back.
 - A write put back because the signatures stopped loading prints one `reason` that says so, instead of a difference for every call.

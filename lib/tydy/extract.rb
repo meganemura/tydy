@@ -379,8 +379,13 @@ module Tydy
 
       indent = text.byteslice(@source.offset(path, definition.location.start_line, 0), definition.location.start_column).to_s
       indent = indent[/\A[ \t]*/].to_s
-      body = reindent(text.byteslice(first.location.start_offset, last.location.end_offset - first.location.start_offset).to_s,
-        first.location.start_column, indent + "  ") or return
+      code = text.byteslice(first.location.start_offset, last.location.end_offset - first.location.start_offset).to_s
+      # The one value the lines hand back, set by the last of them, is what
+      # the new method returns: the name would only be read once, right there.
+      if outputs.size == 1 && last.is_a?(Prism::LocalVariableWriteNode) && last.name.to_s == outputs[0][0]
+        code = text.byteslice(first.location.start_offset, last.location.start_offset - first.location.start_offset).to_s + last.value.slice
+      end
+      body = reindent(code, first.location.start_column, indent + "  ") or return
       unless outputs.empty? || (outputs.size == 1 && last.is_a?(Prism::LocalVariableWriteNode) && last.name.to_s == outputs[0][0])
         body += "\n#{indent}  #{outputs.size == 1 ? outputs[0][0] : "[#{outputs.map(&:first).join(', ')}]"}"
       end

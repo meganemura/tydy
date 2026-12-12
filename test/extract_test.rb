@@ -21,7 +21,7 @@ class ExtractTest < Minitest::Test
 
         private def tax_rounded(subtotal, tax)
           taxed = subtotal * (100 + tax) / 100
-          rounded = taxed.round(-1)
+          taxed.round(-1)
         end
     RUBY
     assert_includes file("sig/shop.rbs"), "def receipt: (Integer tax) -> String\n  private def tax_rounded: (::Integer subtotal, ::Integer tax) -> ::Integer\n"
