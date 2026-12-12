@@ -598,7 +598,7 @@ class ShapeTest < Minitest::Test
     assert_includes file("lib/shop.rb"), "class Parcel\n  STAMP = \"first class\"\n\n  def initialize(grams)\n"
     assert_includes file("lib/shop.rb"), "class Envelope < Parcel\n  def weight\n"
     assert_includes file("lib/shop.rb"), "    Parcel::STAMP\n"
-    assert_includes file("sig/shop.rbs"), "class Parcel\n  STAMP: String\n"
+    assert_includes file("sig/shop.rbs"), "class Parcel\n  STAMP: ::String\n"
   end
 
   def test_refuses_to_move_a_constant_a_literal_names

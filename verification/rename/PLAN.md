@@ -1096,3 +1096,17 @@ the planner see the class's own declaration as a reference. Reuse
 the deletion check and share the conversion from RBS coordinates to
 byte intervals. Steep's language server reports another set of
 positions to editors. Its UTF-16 client contract stays separate.
+
+### Follow-up on constant types
+
+Moving `Tea::NUM` into `Jam` reported a checked write even when
+removing the root qualifier made `::Exception` resolve to
+`::Jam::Exception`. The same rewrite changed the string literal
+type `"::Tea"`. Tests now resolve the emitted RBS and replay both
+mutations in Lean. The planner prints the original resolved type.
+It refuses relative names that the original environment could not
+resolve. A separate fixture left `#: Integer | Exception` on
+the moved Ruby assignment. Steep saw the changed annotation and
+rolled back. Scarp accepted the write, and running rbs-inline again
+generated a type referring to `Jam::Exception`. The next inline-RBS
+check must regenerate the signature before comparing resolved types.

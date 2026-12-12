@@ -32,7 +32,7 @@ class ConstantSignatureTest < Minitest::Test
     before = signature("KEEP: Integer\n  NUM: Integer", "🍀" * 5)
     status, lines, = tydy("move-constant", "Tea::NUM", "Jam", "--write")
     assert_equal 0, status, lines.inspect
-    assert_equal before.sub("  NUM: Integer\n", "").sub("class Jam\n", "class Jam\n  NUM: Integer\n"), file("sig/tea.rbs")
+    assert_equal before.sub("  NUM: Integer\n", "").sub("class Jam\n", "class Jam\n  NUM: ::Integer\n"), file("sig/tea.rbs")
   end
 
   def test_inline_drops_only_the_metadata_for_the_removed_constant
@@ -48,7 +48,8 @@ class ConstantSignatureTest < Minitest::Test
     status, lines, = tydy("move-constant", "Tea::NUM", "Jam", "--write")
     assert_equal 0, status, lines.inspect
     after = file("sig/tea.rbs")
-    assert_equal before.sub("  #{decorated}\n", "").sub("class Jam\n", "class Jam\n  #{decorated}\n"), after
+    moved = decorated.sub("NUM: Integer", "NUM: ::Integer")
+    assert_equal before.sub("  #{decorated}\n", "").sub("class Jam\n", "class Jam\n  #{moved}\n"), after
     jam, tea = RBS::Parser.parse_signature(after).last
     assert_equal "価格🍀\n", jam.members.first.comment.string
     assert_equal %w[unit price], jam.members.first.annotations.map(&:string)

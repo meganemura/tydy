@@ -966,7 +966,15 @@ metadata exactly once on a move, and all other names retain their
 entries in order. Four misplaced transfers to the following method
 and two changes to annotation order fail this check. The association
 of metadata with names is supplied by the parser. The proof does
-not interpret annotation contents or validate the constant's type.
+not interpret annotation contents.
+
+The same comparison checks a resolved constant type before and after
+a move. RBS resolves the actual files, then the replay compares the
+resulting types. The fixture declares `Jam::Exception` and moves
+`::Integer | ::Exception | "::Tea"` to `Jam`. The replay rejects
+both a name shortened to `Exception` and the altered literal
+`"Tea"`. Name resolution is supplied by RBS. The planner prints
+the resolved type and refuses any remaining relative type names.
 
 The planner takes the comment and annotation ranges from the actual
 declaration. Only whitespace may separate them. A comment inside

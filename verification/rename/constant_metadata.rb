@@ -30,7 +30,7 @@ module ConstantMetadata
     rest = "  def value: () -> Integer\nend\n"
     before = prefix + prior + metadata + target + rest
     actual = SignatureBytes.edit(before, move)
-    expected = prefix + (move ? metadata + target : "") + prior + rest
+    expected = prefix + (move ? metadata + "NUM: ::Integer\n" : "") + prior + rest
     abort "unexpected bytes" unless actual == expected
     misplaced = prefix + (move ? "  " + target : "") + prior + metadata + rest.lstrip
     destination = move ? '(some "Jam::NUM")' : 'none'
@@ -60,11 +60,47 @@ module ConstantMetadata
     code << "end Case#{i}\n"
   end
 
+  # Observe the resolved contract, including any literal text within it.
+  def contract(text, name)
+    env = RBS::Environment.from_loader(RBS::EnvironmentLoader.new)
+    env.add_source(RBS::Source::RBS.new(*RBS::Parser.parse_signature(text)))
+    decl = env.resolve_type_names.constant_decls.fetch(RBS::TypeName.parse(name)).decl
+    ReaderMetadata.members([[name, [decl.type.to_s]]])
+  end
+
+  def type_transfer
+    before = <<~RBS
+      class Jam
+        class Exception
+        end
+      end
+      class Tea
+        NUM: ::Integer | ::Exception | "::Tea"
+        def value: () -> untyped
+      end
+    RBS
+    after = SignatureBytes.edit(before, true)
+    shortened_name = after.sub("| ::Exception", "| Exception")
+    changed_literal = after.sub('"::Tea"', '"Tea"')
+    <<~LEAN
+      namespace ResolvedContract
+      def original : List Member := #{contract(before, "::Tea::NUM")}
+      def edited : List Member := #{contract(after, "::Jam::NUM")}
+      def misbound : List Member := #{contract(shortened_name, "::Jam::NUM")}
+      def changedValue : List Member := #{contract(changed_literal, "::Jam::NUM")}
+      theorem ok : check "::Tea::NUM" (some "::Jam::NUM") original edited = true := by decide
+      example : check "::Tea::NUM" (some "::Jam::NUM") original misbound = false := by decide
+      example : check "::Tea::NUM" (some "::Jam::NUM") original changedValue = false := by decide
+      end ResolvedContract
+    LEAN
+  end
+
   def run
     evidence = +"import ConstantMetadata\nopen ConstantMetadata\nopen ReaderMetadata (Member selected)\n"
     [false, true].repeated_permutation(2).each_with_index do |(move, same_line), i|
       evidence << proof(move, same_line, i)
     end
+    evidence << type_transfer
     DirectShop.replay(evidence, true)
     evidence
   end
@@ -72,4 +108,4 @@ end
 
 abort "usage: constant_metadata.rb [--emit]" unless [[], ["--emit"]].include?(ARGV)
 proof = ConstantMetadata.run
-puts ARGV.empty? ? "Checked four constant edits. Rejected four transfers to the next method and two changes in annotation order." : proof
+puts ARGV.empty? ? "Checked four constant edits and a resolved type transfer. Rejected eight metadata or type mutations." : proof

@@ -53,9 +53,21 @@ module Tydy
       return refuse("", 0, "#{@old} is a class or a module", "move a constant that holds a value") if @env.class_decls.key?(@old)
       entry = @env.constant_decls[@old] or return refuse("", 0, "#{@old} has no constant declaration in the RBS")
       location = entry.decl.location or return refuse("", 0, "the declaration of #{@old} has no place in a file")
+      declared_type = entry.decl.type
       sig = relative(location.buffer.name.to_s)
       return refuse(sig, location.start_line, "#{@old} is declared by a library, which tydy does not change") unless own?(sig)
       return refuse("", 0, "#{@old} is in #{@to} already") if @old.namespace == @to.to_namespace
+      # The environment has resolved the type names it could find. An
+      # unresolved relative name may gain a meaning in the destination.
+      unresolved = [] #: Array[RBS::TypeName]
+      declared_type.map_type_name do |type_name, _, _|
+        unresolved << type_name unless type_name.absolute?
+        type_name
+      end
+      unless unresolved.empty?
+        return refuse(sig, location.start_line, "the type of #{@old} has unresolved names: #{unresolved.uniq.join(', ')}",
+          "resolve those type names before moving the constant")
+      end
       @read.each { ruby(_1) }
       @edits.each { refuse(_1.path, line_at(_1.path, _1.from), "#{name} is named by a literal there, which a move cannot carry") }
       @edits.clear
@@ -72,7 +84,9 @@ module Tydy
       remove_statement(path, assignment)
       moved_text = @edits.last&.then { File.binread(File.join(@source.root, _1.path)).byteslice(_1.from, _1.to - _1.from).to_s } or return
       header_gap(path)
-      type = entry.decl.type.to_s.gsub(/(?<![\w:])::(?=[A-Z]\w*\b(?!::))/, "")
+      # Keep the resolved names and literal values when the declaration
+      # enters a new scope. A short name there can refer to another type.
+      type = declared_type.to_s
       insert(body, moved_text, type)
       return unless blockers.empty?
       @references.each { |file, node| reference_edit(file, node) }

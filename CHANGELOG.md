@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `move-constant` emits fully qualified RBS type names and preserves string literal types. Unresolved relative type names block the move.
 - `inline-constant` removes the RBS comment and annotations belonging to the constant. `move-constant` carries them to the new declaration. Both leave the following member's documentation intact.
 - `encapsulate` leaves RBS annotations and comments on their original methods after multibyte text. The new reader goes before trailing comments. A class whose `end` shares a line with a declaration must put it on a separate line first.
 - `inline-constant` and `move-constant` keep adjacent RBS declarations after multibyte text. Both refuse to remove a declaration that shares its line with other code.

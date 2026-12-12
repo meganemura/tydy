@@ -66,6 +66,6 @@ class ExpressionSearchTest < Minitest::Test
 
     assert_equal 0, status, lines.inspect
     assert_includes file("lib/shop.rb"), "  class Cart\n    FEE = 4\n"
-    assert_includes file("sig/shop.rbs"), "  class Cart\n    FEE: Integer\n"
+    assert_includes file("sig/shop.rbs"), "  class Cart\n    FEE: ::Integer\n"
   end
 end

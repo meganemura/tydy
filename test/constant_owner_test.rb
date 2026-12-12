@@ -59,7 +59,7 @@ class ConstantOwnerTest < Minitest::Test
 
     assert_equal 0, status, lines.inspect
     assert_includes file("lib/shop.rb"), "\nclass Cart\n  FEE = 3\n"
-    assert_includes file("sig/shop.rbs"), "class Cart\n  FEE: Integer\n"
+    assert_includes file("sig/shop.rbs"), "class Cart\n  FEE: ::Integer\n"
   end
 
   private

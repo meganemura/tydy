@@ -26,7 +26,7 @@ module SignatureBytes
     middle = "end\nclass Tea\n  KEEP: Integer\n"
     cut = "  NUM: Integer\n"
     tail = "  def value: () -> Integer\nend\n"
-    inserted = move ? cut : ""
+    inserted = move ? "  NUM: ::Integer\n" : ""
     before = head + middle + cut + tail
     after = edit(before, move)
     abort "wrong bytes after edit" unless after == head + inserted + middle + tail
