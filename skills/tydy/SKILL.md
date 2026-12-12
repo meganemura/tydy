@@ -30,6 +30,21 @@ The plan ends with this result. The requested method comes first in `family`, fo
 tydy rename 'Item#total' price_total --write
 ```
 
+The new name must also be available on subclasses that inherit the method.
+For example, add `SaleItem < Item` with its own `price_total` to the shop's Ruby and RBS.
+Running `tydy rename 'Item#total' price_total --checker steep` reports this blocker even when the caller only knows about `Item`.
+
+```json
+{"blocker":{"path":"","line":0,"reason":"::SaleItem#price_total already exists","fix":"choose another name"}}
+```
+
+If `Sticker#text` returns `__method__.to_s`, running `tydy rename 'Sticker#text' caption --checker steep` reports the following.
+Check whether callers need the original name before editing by hand. The same applies to `__callee__`.
+
+```json
+{"blocker":{"path":"lib/sticker.rb","line":3,"reason":"__method__ observes the method name","fix":"decide which name the method should see and rename it by hand"}}
+```
+
 ## Choose by intent
 
 Start with the row that matches the goal. Open just that group's guide for prerequisites, examples and ways past a refusal. The examples use independent fixture copies. Use a name like `_Title` for `_NAME`. Omit `--write` on the first pass in your project.

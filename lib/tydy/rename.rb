@@ -83,6 +83,7 @@ module Tydy
     # Only rename needs an edit. The same plan lets refs report an empty
     # search and lets other refactorings collect their own edits.
     def require_edits #: void
+      check_name_reads
       return unless edits.empty? && blockers.empty?
       if @hierarchy.answers?(target.owner, target.kind, target.name)
         refuse("", 0, "#{target} has no editable occurrence in the project",
@@ -122,6 +123,23 @@ module Tydy
     end
 
     private
+
+    # Resolving to the same body is insufficient when the body observes
+    # its own name. Only check definitions this rename would actually edit.
+    def check_name_reads #: void
+      edits.select { _1.why == "def" }.group_by(&:path).each do |path, definitions|
+        offsets = definitions.map(&:from)
+        @source.each_visit(path) do |v|
+          call = v.node
+          next unless call.is_a?(Prism::CallNode) && %i[__method__ __callee__].include?(call.name)
+          next unless call.receiver.nil? || call.receiver.is_a?(Prism::SelfNode)
+          scope = v.scopes.first
+          next unless scope.is_a?(Prism::DefNode) && offsets.include?(scope.name_loc.start_offset)
+          refuse(path, call.location.start_line, "#{call.name} observes the method name",
+            "decide which name the method should see and rename it by hand")
+        end
+      end
+    end
 
     # @rbs path: String
     # @rbs line: Integer
@@ -175,8 +193,13 @@ module Tydy
       @hierarchy.outside(target, family).each do |decl|
         refuse("", 0, "#{decl} is declared by a library, which tydy does not change", "rename only methods the project declares")
       end
-      @owners.each do |owner|
+      # A call typed as the parent can run on a child that inherits the
+      # old name but already answers the new one. Checking the same call
+      # after the edit still sees only the parent.
+      receivers = @owners | @owners.flat_map { @hierarchy.below(_1) }.sort
+      receivers.each do |owner|
         next unless @hierarchy.answers?(owner, target.kind, new_name)
+        next unless @owners.include?(owner) || @hierarchy.answers?(owner, target.kind, target.name)
         refuse("", 0, "#{target.in(owner).delete_suffix(target.name)}#{new_name} already exists", "choose another name")
       end
     end

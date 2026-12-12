@@ -13,6 +13,7 @@ existing development bundle. From the root of the repository run
 ```sh
 (cd verification/rename && lake build && ruby protocol.rb && ruby generated.rb)
 bundle exec ruby verification/rename/shop.rb
+bundle exec ruby verification/rename/hierarchies.rb
 ```
 
 - `protocol.rb` checks inherited calls, accidental shadowing, stale names,
@@ -27,9 +28,23 @@ bundle exec ruby verification/rename/shop.rb
   the intended family independently of the rename plan. The calls on
   `Item`, `Gift` and the unrelated `Box` all pass. Reverting just the override
   in memory makes only the gift fail, with `["owner"]`.
+- `hierarchies.rb` generates Ruby and RBS for `Item`, `Gift < Item` and
+  `BoxedGift < Gift`. Each descendant either inherits or overrides `total`.
+  The script runs the real rename through Steep on all four combinations
+  and repeats them with `price_total` already defined in one of the three
+  classes. The four fresh renames must preserve all twelve observed calls
+  and update both Ruby and RBS. The twelve collisions must be refused,
+  leaving every file byte for byte unchanged.
 
-The gem ships none of this code. The experiment leaves the existing rename
-checks and their verdicts unchanged.
+The generated cart takes an `Item`. Its one call can reach different methods
+when the cart receives a `Gift` or a `BoxedGift`. In particular, a subclass
+can inherit `total` and already define `price_total`. Renaming the parent's
+method then redirects the call on the subclass, even though the declared
+receiver type stays the same. The script compares the actual owner and result
+in CRuby with the Lean verdict for each concrete receiver.
+
+The gem ships none of this verification code. See [PLAN.md](PLAN.md) for
+the observations that motivated these cases.
 
 ## What Lean proves
 
@@ -45,6 +60,11 @@ spelling exactly when the original call names the target and reaches its family.
   chain. If the original owner belongs to the target family, the destination
   name is fresh on the entire path, and each class applies exactly the family
   rename to its definitions, sending the new name reaches the original owner.
+- `preserves_body` covers every previously resolved call on such a path,
+  including a same-named call outside the family. Assuming the caller uses
+  the expected spelling, lookup still reaches the original owner. Exactly
+  one original declaration maps to that slot. Its abstract `BodyId` is the
+  pair of the original owner and original method name.
 
 A check covers one receiver path of ordinary public instance methods under
 single inheritance. The family, the unchanged class path, the captured names
@@ -53,6 +73,14 @@ the JSON adapter, or the Ruby implementation. A passing case alone cannot
 establish freshness, detect a change of body or an overwrite in the same class,
 or cover other call sites. Mixins, dynamic dispatch through `method_missing`,
 reflection, and the contents of signatures fall outside this model.
+
+For example, `Gift#total` could return Ruby's `__method__`. Its body would
+still have the same original ID after a rename, yet its result would change.
+The planner now refuses direct reads of `__method__` and `__callee__` in
+renamed definitions. Indirect observations are still possible.
+The last two theorems assume exact edits to method tables and a fresh name.
+The JSON checker tests `Spec` for an observed call. It cannot certify those
+assumptions for the entire program.
 
 ## JSON Lines
 

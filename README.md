@@ -110,7 +110,8 @@ METHOD is `Owner#name` or `Owner.name`, as RBS names it.
 - A def under a bare `module_function` whose RBS declares the module method and the instance method apart; `def self?.name` makes them one method.
 - A `self.method_missing` in the class or an ancestor, which may pass a class-level call to the instance method, as ActionMailer does, or an RBS that declares the class-level method of the same name with no def in the project, the sign that a library passes it on.
 - A def inside a block of the class body (`included do`, `Module.new do`), which may define the method on another class. A def in `class_methods do` is the method of the module `ClassMethods`, as ActiveSupport::Concern builds it.
-- A family member declared by a library, or a new name the class already answers to.
+- A family member declared by a library, or a new name already available in the RBS on the class or a descendant that inherits the old method.
+- A direct read of `__method__` or `__callee__` in a definition being renamed.
 
 A symbol passed to a call without a receiver in the class body, or in a block there, such as `before_action :require_host`, `rescue_from E, with: :handle`, or `after_update :touch_room` in `included do`, is renamed with the method, because the framework sends it to the class's instances; the rename lists it as an assumption. The other changes refuse it.
 
@@ -130,7 +131,9 @@ A private method is called without a receiver or with `self.`, so a call on anot
 ## Proven and checked
 
 tydy prints the command and a digest of the files it read.
-Run the same command on the same files and you get the same edits, so a rename with no blocker is `proven`: a reviewer does not need to read its diff.
+For a method rename, `proven` means the plan had no blockers and the calls and diagnostics matched after accounting for the new name.
+Review the reported assumptions, especially where runtime behavior depends on names or declarations missing from RBS.
+The [Lean experiment](verification/rename/README.md) proves a dispatch property under explicit assumptions. The CLI does not run Lean or certify all Ruby behavior.
 A class rename is `proven` the same way: after the write, each call and each diagnostic is the one before with the old name read as the new one.
 This fits a workflow that lands refactorings apart from behavior changes.
 Every other step is `checked`: the checker runs after the write, and every call keeps its types and every diagnostic stays (an inline may narrow the types in the body, and a move's calls reach the method in its new class), or the files are put back.

@@ -36,6 +36,30 @@ through an intermediate class that may omit the method.
 - Repeat with a destination collision. Check the refusal and verify no edits
   survive. Keep the cases small enough to rerun locally.
 
+## Second review • 2026-12-12
+
+On revision `07e3e1a`, three of the sixteen generated projects wrote unsafe
+renames. Four concrete receivers changed their dispatch. A cart typed to
+accept an Item could receive a Gift that inherited total and already had
+price_total. Steep continued to see Item at that site on both runs.
+Checking descendants in the RBS hierarchy prevented all three writes.
+All twelve collisions now leave the files untouched. The four fresh
+renames preserve dispatch for each of the three receiver classes.
+
+The theorem `preserves_body` also covers calls outside the target family.
+It identifies a declaration by its original owner and spelling. Its
+preconditions include correct call edits and freshness along the whole path.
+A direct counterexample to a stronger claim was a method returning
+`__method__.to_s`. Renaming text to caption changed the result even though
+the body had the same origin. The planner now refuses direct reads of
+`__method__` and `__callee__` in edited definitions.
+
+**Next experiment.** Deliberately omit a conflicting method from RBS.
+Compare declarations with Ruby definitions and refuse when the observed
+path cannot establish freshness. Then check whether each actual edit
+satisfies the theorem's premises, including unedited calls. Keep dynamic
+name observations and generated methods explicit as limits.
+
 ## Later decisions
 
 - Test an included module and a prepended module separately. Record Ruby's

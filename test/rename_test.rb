@@ -104,6 +104,43 @@ class RenameTest < Minitest::Test
     assert_equal ["::Cart#lines already exists", "send(:sum) names the method by a literal"], kind(lines, "blocker").map { _1["reason"] }
   end
 
+  def test_refuses_a_name_on_a_descendant_that_inherits_the_old_method
+    tydy()
+    # Cart#sum knows only Item. The same call can dispatch to a SaleItem.
+    ruby = original("lib/shop.rb") + <<~RUBY
+      class SaleItem < Item
+        def price_total = 0
+      end
+    RUBY
+    rbs = original("sig/shop.rbs") + <<~RBS
+      class SaleItem < Item
+        def price_total: () -> Integer
+      end
+    RBS
+    File.write(File.join(@copy, "lib/shop.rb"), ruby)
+    File.write(File.join(@copy, "sig/shop.rbs"), rbs)
+
+    status, lines, = tydy("rename", "Item#total", "price_total", "--write")
+    assert_equal 1, status, lines.inspect
+    assert_equal "refused", lines.last.dig("result", "verdict")
+    assert_equal ["::SaleItem#price_total already exists"], kind(lines, "blocker").map { _1["reason"] }
+    assert_equal ruby, file("lib/shop.rb")
+    assert_equal rbs, file("sig/shop.rbs")
+  end
+
+  def test_refuses_a_method_that_observes_its_own_name_even_inside_a_block
+    tydy()
+    %w[__method__ __callee__].each do |read|
+      ruby = original("lib/sticker.rb").sub('"sale"', "1.times.map { #{read} }.join")
+      File.write(File.join(@copy, "lib/sticker.rb"), ruby)
+      status, lines, = tydy("rename", "Sticker#text", "caption", "--write")
+      assert_equal 1, status, lines.inspect
+      assert_equal ["#{read} observes the method name"], kind(lines, "blocker").map { _1["reason"] }
+      assert_equal ruby, file("lib/sticker.rb")
+      assert_equal original("sig/sticker.rbs"), file("sig/sticker.rbs")
+    end
+  end
+
   def test_only_an_undeclared_instance_variable_needs_a_declaration
     tydy()
     File.write(File.join(@copy, "lib/shop.rb"), original("lib/shop.rb").sub("thing.label", "[@missing.label, @known.label]"))

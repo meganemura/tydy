@@ -21,8 +21,11 @@ inductive Reaches (methods : Frame → List String) (name : String) : List Frame
   | inherited {f fs owner} : name ∉ methods f → Reaches methods name fs owner →
       Reaches methods name (f :: fs) owner
 
+def renamed (oldName newName : String) (family : List String) (owner name : String) : String :=
+  if name = oldName ∧ owner ∈ family then newName else name
+
 def expected (c : Case) (owner : String) : String :=
-  if c.sentBefore = c.oldName ∧ owner ∈ c.family then c.newName else c.sentBefore
+  renamed c.oldName c.newName c.family owner c.sentBefore
 
 /-- Both calls resolve to the same class and the new spelling follows the target family. -/
 def Spec (c : Case) : Prop :=
@@ -83,8 +86,7 @@ theorem checkSpec_iff (c : Case) : checkSpec c = true ↔ Spec c := by
 theorem exact_rename {chain : List Frame} {oldName newName owner : String} {family : List String}
     (hit : Reaches Frame.before oldName chain owner) (target : owner ∈ family)
     (fresh : ∀ f ∈ chain, newName ∉ f.before)
-    (edits : ∀ f ∈ chain, f.after = f.before.map fun n =>
-      if n = oldName ∧ f.owner ∈ family then newName else n) :
+    (edits : ∀ f ∈ chain, f.after = f.before.map (renamed oldName newName family f.owner)) :
     Reaches Frame.after newName chain owner := by
   induction hit with
   | @here f fs present =>
@@ -96,10 +98,87 @@ theorem exact_rename {chain : List Frame} {oldName newName owner : String} {fami
     · rw [edits f (by simp)]
       intro h
       obtain ⟨n, hn, eq⟩ := List.mem_map.mp h
+      unfold renamed at eq
       split at eq
       · rename_i rename
         exact miss (rename.1 ▸ hn)
       · exact fresh f (by simp) (eq ▸ hn)
     · exact ih target (fun g hg => fresh g (by simp [hg])) (fun g hg => edits g (by simp [hg]))
+
+/-- An unchanged send may share the old spelling with an unrelated method.
+    No intervening class can acquire this name because all edits introduce
+    only the fresh destination. -/
+private theorem untouched {chain : List Frame} {oldName newName owner name : String}
+    {family : List String} (hit : Reaches Frame.before name chain owner)
+    (other : ¬(name = oldName ∧ owner ∈ family)) (distinct : name ≠ newName)
+    (edits : ∀ f ∈ chain, f.after = f.before.map (renamed oldName newName family f.owner)) :
+    Reaches Frame.after name chain owner := by
+  induction hit with
+  | @here f fs present =>
+    apply Reaches.here
+    rw [edits f (by simp)]
+    exact List.mem_map.mpr ⟨name, present, if_neg other⟩
+  | @inherited f fs owner miss _ ih =>
+    apply Reaches.inherited
+    · rw [edits f (by simp)]
+      intro h
+      obtain ⟨n, hn, eq⟩ := List.mem_map.mp h
+      unfold renamed at eq
+      split at eq
+      · exact distinct eq.symm
+      · exact miss (eq ▸ hn)
+    · exact ih other (fun g hg => edits g (by simp [hg]))
+
+/-- A body is identified by its original owner and method name. -/
+abbrev BodyId := String × String
+
+def Declared (chain : List Frame) (id : BodyId) : Prop :=
+  ∃ f ∈ chain, f.owner = id.1 ∧ id.2 ∈ f.before
+
+private theorem declared {chain : List Frame} {owner name : String}
+    (hit : Reaches Frame.before name chain owner) : Declared chain (owner, name) := by
+  induction hit with
+  | @here f fs present => exact ⟨f, by simp, rfl, present⟩
+  | inherited _ _ ih =>
+    obtain ⟨f, hf, same, present⟩ := ih
+    exact ⟨f, List.mem_cons_of_mem _ hf, same, present⟩
+
+/-- Could this original definition have supplied the post-edit slot? -/
+def Origin (c : Case) (owner : String) (id : BodyId) : Prop :=
+  Declared c.chain id ∧ id.1 = owner ∧
+    renamed c.oldName c.newName c.family id.1 id.2 = c.sentAfter
+
+/-- For every previously resolved send, the new dispatch reaches the same
+    owner, and its slot has exactly one original body ID. -/
+theorem preserves_body (c : Case) (owner : String)
+    (hit : Reaches Frame.before c.sentBefore c.chain owner)
+    (send : c.sentAfter = expected c owner)
+    (fresh : ∀ f ∈ c.chain, c.newName ∉ f.before)
+    (edits : ∀ f ∈ c.chain, f.after = f.before.map (renamed c.oldName c.newName c.family f.owner)) :
+    Reaches Frame.after c.sentAfter c.chain owner ∧
+      ∀ id, Origin c owner id ↔ id = (owner, c.sentBefore) := by
+  have distinct {id : BodyId} (d : Declared c.chain id) : id.2 ≠ c.newName := by
+    obtain ⟨f, hf, _, present⟩ := d
+    intro eq
+    exact fresh f hf (eq ▸ present)
+  have original : c.sentBefore ≠ c.newName := distinct (declared hit)
+  constructor
+  · rw [send]
+    by_cases target : c.sentBefore = c.oldName ∧ owner ∈ c.family
+    · simp only [expected, renamed, if_pos target]
+      rw [target.1] at hit
+      exact exact_rename hit target.2 fresh edits
+    · simp only [expected, renamed, if_neg target]
+      exact untouched hit target original edits
+  · rintro ⟨o, n⟩
+    constructor
+    · rintro ⟨d, rfl, eq⟩
+      have alt : n ≠ c.newName := distinct d
+      rw [send] at eq
+      simp only [expected, renamed] at eq
+      split at eq <;> split at eq <;> simp_all
+    · intro eq
+      rw [eq]
+      exact ⟨declared hit, rfl, send.symm⟩
 
 end Rename

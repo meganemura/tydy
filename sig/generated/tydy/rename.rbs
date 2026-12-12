@@ -131,6 +131,10 @@ module Tydy
 
     private
 
+    # Resolving to the same body is insufficient when the body observes
+    # its own name. Only check definitions this rename would actually edit.
+    def check_name_reads: () -> void
+
     # @rbs path: String
     # @rbs line: Integer
     # @rbs reason: String
