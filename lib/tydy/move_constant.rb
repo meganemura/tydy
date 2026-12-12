@@ -81,8 +81,8 @@ module Tydy
         return refuse(body.first, body.last.location.start_line, "moving #{name} could change the string's contents, encoding or frozen state",
           "keep the constant here or match the file directives and literal indentation")
       end
-      remove_lines(sig, location.start_pos, location.end_pos, "signature")
-      declare(type)
+      remove_signature(sig, location)
+      declare(type) if blockers.empty?
     end
 
     # A body that started with the assignment keeps no blank line at its
@@ -245,11 +245,13 @@ module Tydy
       location = decl&.location #: untyped
       return refuse("", 0, "#{@to} is declared by a library, which tydy does not change") unless location
       path = relative(location.buffer.name.to_s)
-      text = File.binread(File.join(@source.root, path))
-      name_end = location[:name]&.end_pos or return refuse(path, location.start_line, "the declaration of #{@to} has no name in its text")
+      text = @source.text(path)
+      name_loc = location[:name] or return refuse(path, location.start_line, "the declaration of #{@to} has no name in its text")
+      name_end = @source.offset(path, name_loc.end_line, name_loc.end_column)
       stop = text.index("\n", name_end) or return refuse(path, location.start_line, "the declaration of #{@to} has no body")
-      line_start = (text.byteslice(0, location.start_pos).to_s.rindex("\n") || -1) + 1
-      indent = text.byteslice(line_start, location.start_pos - line_start).to_s[/\A[ \t]*/].to_s + "  "
+      line_start = @source.offset(path, location.start_line, 0)
+      start = @source.offset(path, location.start_line, location.start_column)
+      indent = text.byteslice(line_start, start - line_start).to_s[/\A[ \t]*/].to_s + "  "
       @edits << Rename::Edit.new(path: path, from: stop + 1, to: stop + 1, text: "#{indent}#{name}: #{type}\n", why: "signature")
     end
   end

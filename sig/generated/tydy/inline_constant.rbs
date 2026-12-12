@@ -45,6 +45,12 @@ module Tydy
     # @rbs node: Prism::ConstantWriteNode
     def remove_statement: (String path, Prism::ConstantWriteNode node) -> void
 
+    # RBS positions count characters. Whole-line removal uses bytes and
+    # must leave any adjacent declaration intact, even if no Ruby reads it.
+    # @rbs path: String
+    # @rbs location: RBS::Location
+    def remove_signature: (String path, RBS::Location location) -> void
+
     # Removes the lines from `from` to `to`, the comments right above them,
     # and the blank line below when one is above too.
     # @rbs path: String

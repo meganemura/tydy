@@ -1016,3 +1016,34 @@ positions with UTF-8 byte offsets. With a Japanese comment before
 `class Tea`, inlining `NUM` deleted an adjacent `KEEP` declaration
 from the signature. The CLI reported a checked write. Fix this
 data loss in the shared constant removal path first.
+
+## Fifty-fifth review • 2026-12-13
+
+Both `inline-constant` and `move-constant` could erase an adjacent
+`KEEP: Integer` when removing `NUM: Integer` after a Japanese or
+supplementary character in a comment. The checked write succeeded
+because nothing in Ruby used `KEEP`. The common removal code now
+converts the RBS coordinates through `Source#offset`. Moving uses
+the same conversion at the destination. A second declaration on
+either side on the same line now blocks whole-line removal.
+
+[The splice proof](SignatureBytes.lean) shows what bytes survive
+for supplied boundaries. Six complete files agreed with the CLI
+edits. The previous calculation lost the neighbor in four of
+them. Line selection remains a separate responsibility. For
+example, an annotation on the line before a removed constant can
+be left on the next member even in an ASCII file.
+
+The next priority is another checked write. With a Japanese
+comment above a class, `encapsulate` inserts the new private reader
+between `%a{ticket}` and the method it described. RBS now attaches
+that annotation to the reader. Compare the annotation owner in
+the actual parsed output, then return to the separate constant
+annotation case.
+
+Further position checks include `DeleteClass#own_decls`, which
+uses character positions in byte checks. A shared signature
+starting with `# 日本日本日本日本` made `delete-class Gone` refuse
+its own declaration as a reference. No file changed. A long
+Japanese prefix also made `extract-constant` propose a declaration
+in the wrong scope and roll the edit back.

@@ -423,6 +423,13 @@ In a copy of the shop, `Tea::NAME` is the frozen UTF-8 string `"Tea"`. A menu fi
 {"result":{"constant":"::Tea::NAME","edits":0,"blockers":1,"verdict":"refused"}}
 ```
 
+When removing a constant declaration, both commands check that it occupies its own RBS lines. In a fresh copy of the shop add `class Tea` with `NUM = 3` to `lib/tea.rb` and declare `KEEP: Integer NUM: Integer` together on line 2 of `sig/tea.rbs` inside that class. Running `tydy inline-constant Tea::NUM --write --checker steep` leaves both declarations intact.
+
+```jsonl
+{"blocker":{"path":"sig/tea.rbs","line":2,"reason":"the RBS declaration of ::Tea::NUM shares its line with other text","fix":"put the declaration on a line of its own"}}
+{"result":{"constant":"::Tea::NUM","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
 In a copy of the shop, add `class TeaHolder` with `BASE = "Tea"` and a matching `BASE: String` declaration. Add an empty `TeaShelf` class to Ruby and RBS. Only `lib/tea_shelf.rb` begins with `# frozen_string_literal: true`. Running `tydy move-constant TeaHolder::BASE TeaShelf --write --checker steep` would turn a mutable string into a frozen one.
 
 ```jsonl

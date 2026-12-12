@@ -32,6 +32,7 @@ bundle exec ruby verification/rename/index_receiver.rb
 bundle exec ruby verification/rename/block_local.rb
 bundle exec ruby verification/rename/early_symbol.rb
 bundle exec ruby verification/rename/diagnostic_range.rb
+bundle exec ruby verification/rename/signature_bytes.rb
 bundle exec ruby verification/rename/dispatch.rb
 bundle exec ruby verification/rename/local_dispatch.rb
 bundle exec ruby verification/rename/hierarchies.rb
@@ -880,6 +881,37 @@ Steep's diagnostic object. From this directory run
 lake build DiagnosticRange
 bundle exec ruby diagnostic_range.rb --emit > /tmp/TydyLocations.lean
 lake env lean -DwarningAsError=true /tmp/TydyLocations.lean
+```
+
+## Preserving the rest of a signature file
+
+For an RBS file starting with a Japanese comment, removing a line
+by passing a character index to a byte operation also removed the
+preceding declaration. No Ruby code used that declaration, so both
+`inline-constant` and `move-constant` reported a checked write.
+
+[SignatureBytes.lean](SignatureBytes.lean) converts a character
+position to the length of the UTF-8 prefix. The splice theorem
+proves that replacing the resulting byte interval keeps the exact
+bytes on either side. A second theorem composes deletion with an
+earlier insertion in the original coordinates. It also covers pure
+deletion when the inserted string is empty. These theorems assume
+the intended boundaries are given. Determining which lines,
+comments and annotations belong to a declaration requires a
+separate check.
+
+[signature_bytes.rb](signature_bytes.rb) runs both commands with
+ASCII, Japanese and supplementary characters before two constants.
+It checks the parser's location for `NUM` and the complete observed
+input and output, including the preceding `KEEP` declaration. It
+also reconstructs the old line calculation and detects four
+unintended deletions. Product tests cover two declarations sharing
+a line and a move with a longer multibyte prefix.
+
+```sh
+lake build SignatureBytes
+bundle exec ruby signature_bytes.rb --emit > /tmp/TydySignature.lean
+lake env lean -DwarningAsError=true /tmp/TydySignature.lean
 ```
 
 ## JSON Lines

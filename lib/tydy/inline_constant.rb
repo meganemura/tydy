@@ -54,7 +54,7 @@ module Tydy
         @edits.clear
         return
       end
-      remove_lines(sig, location.start_pos, location.end_pos, "signature")
+      remove_signature(sig, location)
     end
 
     # Each resolved write and read, kept whole: a path such as Rate::FULL
@@ -125,6 +125,25 @@ module Tydy
         return refuse(path, node.location.start_line, "the assignment shares its line with other code")
       end
       remove_lines(path, from, to, "def")
+    end
+
+    # RBS positions count characters. Whole-line removal uses bytes and
+    # must leave any adjacent declaration intact, even if no Ruby reads it.
+    # @rbs path: String
+    # @rbs location: RBS::Location
+    def remove_signature(path, location) #: void
+      text = @source.text(path)
+      from = @source.offset(path, location.start_line, location.start_column)
+      to = @source.offset(path, location.end_line, location.end_column)
+      first = start_of_line(text, from)
+      last = text.index("\n", to) || text.bytesize
+      tail = text.byteslice(to, last - to).to_s.strip
+      unless text.byteslice(first, from - first).to_s.strip.empty? && (tail.empty? || tail.start_with?("#"))
+        @edits.clear
+        return refuse(path, location.start_line, "the RBS declaration of #{@old} shares its line with other text",
+          "put the declaration on a line of its own")
+      end
+      remove_lines(path, from, to, "signature")
     end
 
     # Removes the lines from `from` to `to`, the comments right above them,

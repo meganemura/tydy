@@ -10,23 +10,23 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The diagnostic check](rename/DiagnosticRange.lean)
-now follows an extracted location key into Steep's missing namespace
-diagnostic. The expected message alone missed four wrong ranges.
+**What changed.** [The byte interval proof](rename/SignatureBytes.lean)
+accompanies a fix for checked constant edits that removed a
+neighboring declaration after multibyte text. An intact annotation
+can still change meaning if the next member changes.
 
-**Next action.** Fix the checked deletion of an unrelated declaration
-when `inline-constant` removes RBS lines after a multibyte prefix.
-The RBS parser counts Unicode scalar values. The file editor uses
-bytes. Check other operations sharing that removal path.
+**Next action.** Prevent `encapsulate` from inserting a private
+reader between an RBS annotation and its method. Compare annotation
+ownership by parsing the actual input and output.
 
-**Exit test.** Keep an adjacent constant declaration byte-for-byte
-in the real CLI output for ASCII, Japanese and supplementary text.
-Show how to compute the correct byte interval and include the
-previously accepted deletion as a negative control.
+**Exit test.** Preserve the existing method's metadata with ASCII,
+Japanese and supplementary prefixes. Detect a misplaced insertion
+even when the same signatures and annotation text are present.
+Check class endings that share a line and trailing comments.
 
-**Then decide.** Look for remaining raw character offsets passed to
-byte edits. Keep Steep's language server UTF-16 position convention
-as a separate experiment.
+**Then decide.** Test annotations attached to a removed or moved
+constant. Keep Steep's language server position encoding separate
+from file editing.
 
 ## Route to stronger guarantees
 
