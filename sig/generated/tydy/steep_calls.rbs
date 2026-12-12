@@ -17,13 +17,15 @@ module Tydy
     KINDS: Hash[String, String]
 
     # @rbs root: String
-    def self.check: (String root) -> Calls
+    # @rbs type_arguments: bool
+    def self.check: (String root, ?type_arguments: bool) -> Calls
 
     # @rbs root: String
     # @rbs overrides: Hash[String, String]
     def initialize: (String root, ?overrides: Hash[String, String]) -> void
 
-    def calls: () -> Calls
+    # @rbs type_arguments: bool
+    def calls: (?type_arguments: bool) -> Calls
 
     # The type of each local variable where a line and a column stand, as
     # Steep knows it there, after the flow before it narrowed it. Steep finds
@@ -102,6 +104,11 @@ module Tydy
 
     # @rbs path: Pathname
     def file: (Pathname path) -> Hash[String, untyped]
+
+    # Steep can insert separate application nodes with the same comment.
+    # Use the wrapped call, since the comment stores only one node.
+    # @rbs root: untyped
+    def type_argument_sites: (untyped root) -> Array[[ Integer, Integer, Integer ]]
 
     # @rbs node: untyped
     # @rbs call: untyped

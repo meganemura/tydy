@@ -362,7 +362,7 @@ module Tydy
       raise ArgumentError, "#{command} takes #{expected}" unless args.size == (extract || rename ? 2 : 1)
       raise ArgumentError, "#{command} needs Steep’s resolved signatures, omit --calls" if options[:calls]
       root = options[:root].to_s
-      calls = SteepCalls.check(root)
+      calls = SteepCalls.check(root, type_arguments: command == "inline-type")
       name = rename ? args.fetch(0) : args.fetch(-1)
       plan = TypeAlias.new(calls, Source.new(root, calls.ruby_paths), name: name, at: extract ? args.fetch(0) : nil, to: rename ? args.fetch(1) : nil)
       plan.candidates.each { |l, col| line(candidate: { path: args.fetch(0).sub(/:\d+:\d+\z/, ""), line: l, column: col }) }
@@ -418,7 +418,7 @@ module Tydy
       keep = false
       begin
         steep = SteepCalls.new(root)
-        after = steep.calls
+        after = steep.calls(type_arguments: args.first == "inline-type")
         differences = plan.is_a?(UnifyOverloads) ? plan.differences(after, steep) : plan.differences(after)
         if differences.empty?
           keep = true

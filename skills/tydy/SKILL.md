@@ -831,6 +831,13 @@ when that line lies beyond the heredoc opener. `inline-type` keeps the
 comment bytes. In an ordinary quoted interpolation the same comment
 can be active and require updating.
 
+For checked Ruby files, `inline-type` follows the calls that Steep
+actually attaches to each comment. For example, it keeps a comment on
+an interior argument to a multiline `Data.define` call when Steep
+skips it. A comment on the factory's own selector or a trailing type
+assertion can make that interior argument active. The final check
+compares the attachment sites before and after the edit.
+
 With a parenthesized call, `tydy block FILE:LINE NAME` can keep
 a comment before the symbol argument. A comment inside the
 symbol argument needs its own line outside that argument. A

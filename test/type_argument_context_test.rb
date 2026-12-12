@@ -72,6 +72,25 @@ class TypeArgumentContextTest < Minitest::Test
     assert_equal source.sub("# $ tea", "# $ ::Integer"), file("lib/items.rb")
   end
 
+  def test_resolves_selector_columns_after_multibyte_source
+    source = <<~RUBY
+      module Lib
+        class Kept
+          def pick = nil
+          def value; "🍵"; nil; end; end; end; sink() # $ tea
+      def sink = nil
+    RUBY
+    signature = SIGNATURE + "class Object\n  def sink: [A] () -> nil\nend\n"
+    File.write(File.join(@copy, "lib/items.rb"), source)
+    File.write(File.join(@copy, "sig/items.rbs"), signature)
+
+    status, rows, = tydy("inline-type", "Lib::tea", "--write")
+
+    assert_equal 0, status, rows.inspect
+    assert_equal source, file("lib/items.rb")
+    assert_includes file("sig/items.rbs"), "type menu = (::String)"
+  end
+
   def test_refuses_a_comment_shared_by_calls_in_different_namespaces
     source = "def sink = nil\n" + SOURCE.sub("end # $ tea", "end; sink() # $ tea")
     signature = SIGNATURE + "class Object\n  def sink: [A] () -> nil\nend\n"

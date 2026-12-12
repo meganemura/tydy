@@ -21,9 +21,10 @@ module Tydy
     }.freeze #: Hash[String, String]
 
     # @rbs root: String
-    def self.check(root) #: Calls
+    # @rbs type_arguments: bool
+    def self.check(root, type_arguments: false) #: Calls
       require "steep"
-      new(root).calls
+      new(root).calls(type_arguments: type_arguments)
     end
 
     # @rbs root: String
@@ -40,7 +41,8 @@ module Tydy
       @service = Steep::Services::TypeCheckService.new(project: @project)
     end
 
-    def calls #: Calls
+    # @rbs type_arguments: bool
+    def calls(type_arguments: false) #: Calls
       changes = {} #: Hash[Pathname, Array[untyped]]
       sources = [] #: Array[Pathname]
       signatures = [] #: Array[Pathname]
@@ -63,7 +65,14 @@ module Tydy
         libraries = [] #: Array[Hash[String, String]]
         { "signature_files" => paths.map(&:to_s), "libraries" => libraries }
       end
-      Calls.new({ "version" => 1, "files" => files, "targets" => targets }, env: env)
+      attachment_sites = {} #: Hash[String, Array[[Integer, Integer, Integer]]]
+      if type_arguments
+        sources.each do |path|
+          typing = @service.source_files[path]&.typing
+          attachment_sites[path.to_s] = type_argument_sites(typing.source.node) if typing
+        end
+      end
+      Calls.new({ "version" => 1, "files" => files, "targets" => targets }, env: env, type_argument_sites: attachment_sites)
     end
 
     # The type of each local variable where a line and a column stand, as
@@ -286,6 +295,26 @@ module Tydy
         "path" => path.to_s, "kind" => "ruby", "status" => "typed", "calls" => calls,
         "diagnostics" => diagnostics.map { diagnostic_json(_1) }
       }
+    end
+
+    # Steep can insert separate application nodes with the same comment.
+    # Use the wrapped call, since the comment stores only one node.
+    # @rbs root: untyped
+    def type_argument_sites(root) #: Array[[Integer, Integer, Integer]]
+      sites = [] #: Array[[Integer, Integer, Integer]]
+      nodes = [root] #: Array[untyped]
+      until nodes.empty?
+        node = nodes.pop
+        next unless node.respond_to?(:type) && node.respond_to?(:children)
+        if node.type == :tapp
+          call, annotation = node.children
+          call = call.children.first if %i[block numblock itblock].include?(call.type)
+          selector = call.location.selector
+          sites << [annotation.line, selector.line, selector.column]
+        end
+        nodes.concat(node.children)
+      end
+      sites.sort
     end
 
     # @rbs node: untyped

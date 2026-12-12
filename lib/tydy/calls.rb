@@ -85,11 +85,17 @@ module Tydy
     # The RBS environment the checker built, when it runs in this process.
     attr_reader :env #: RBS::Environment?
 
+    # Steep's attachment coordinates, indexed by checked file. Each row
+    # gives the comment line and the call's selector line and column.
+    attr_reader :type_argument_sites #: Hash[String, Array[[Integer, Integer, Integer]]]
+
     # @rbs json: Hash[String, untyped]
     # @rbs env: RBS::Environment?
-    def initialize(json, env: nil) #: void
+    # @rbs type_argument_sites: Hash[String, Array[[Integer, Integer, Integer]]]
+    def initialize(json, env: nil, type_argument_sites: {}) #: void
       @json = json
       @env = env
+      @type_argument_sites = type_argument_sites
     end
 
     def files #: Array[Hash[String, untyped]]

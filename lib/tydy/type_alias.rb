@@ -88,6 +88,10 @@ module Tydy
         changes << ["definition of #{@name}", 1, 0] unless env && env.type_alias_decls[@name]&.decl&.type == @expected
       else
         changes << ["removed #{@name}", 1, 0] unless env && !env.type_alias_decls.key?(@name)
+        @before.type_argument_sites.each do |path, before|
+          observed = after.type_argument_sites[path]
+          changes << ["explicit type argument sites in #{path}", before.size, observed&.size.to_i] unless before == observed
+        end
       end
       changes
     end
@@ -681,12 +685,17 @@ module Tydy
       imports = inline_imports(path, uses) unless uses.empty?
       return if !uses.empty? && !imports
       enabled = comments.any? { _1.last.chomp == "# rbs_inline: enabled" }
+      observed = @before.type_argument_sites[path]&.group_by(&:first)
       selectors = nil #: Hash[Integer, Array[Integer]]?
       comments.each do |loc, text|
         next unless text.match?(/\b#{Regexp.escape(@name.name.to_s)}\b/)
         if (args = TypeArguments.payload(text))
-          index = selectors ||= TypeArguments.selectors(@source, path)
-          offsets = index[loc.start_line]
+          offsets = if observed
+            observed[loc.start_line]&.map { |_, line, column| @source.offset(path, line, column) }
+          else
+            index = selectors ||= TypeArguments.selectors(@source, path)
+            index[loc.start_line]
+          end
           application(path, loc, args, offsets) if offsets
           next
         end
@@ -728,7 +737,7 @@ module Tydy
     # @rbs offsets: Array[Integer]
     def application(path, loc, code, offsets) #: void
       args = TypeArguments.parse(code)
-      if !args || !@before.ruby_paths.include?(path)
+      if !args || !@before.type_argument_sites.key?(path)
         return refuse(path, loc.start_line, "cannot read the explicit type arguments", "write a complete # $ list after a checked call")
       end
       contexts = offsets.map { comment_context(path, _1) }.uniq

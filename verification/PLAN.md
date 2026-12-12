@@ -10,23 +10,23 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** The [heredoc replay](rename/type_argument_heredoc.rb)
-keeps a `# $` comment that Steep skips and expands the alias in
-the equivalent ordinary interpolation. Steep's observed argument
-lists and CRuby's return values agree with the expected edits.
+**What changed.** The [factory replay](rename/type_argument_factory.rb)
+follows Steep's observed attachment sites in checked Ruby files.
+It keeps ignored comments and expands the alias in active arguments.
+Lean checks the sites and resolved argument lists. Moving an
+argument to another call fails the site comparison.
 
-**Next action.** Compare the corresponding attachment rule for
-multiline factory arguments. Start with `Data.define` and
-`::Data.define`, then check a qualified lookalike and block bodies.
+**Next action.** Compare both checker backends when a checked rewrite
+can move an attached type argument. Start with the existing local
+extraction and symbol block examples.
 
-**Exit test.** A checked type refactoring should preserve comments on
-factory argument lines that Steep skips and expand only actual type
-arguments in the controls. Pin the attachment independently of the
-editor and compare both programs in Lean.
+**Exit test.** Distinguish attachments absent in parsed source from
+type arguments omitted by a backend's call report. Reject a changed
+site when observable behavior and aggregate diagnostics agree.
 
-**Then decide.** See whether one range check covers multiple cases
-before extending it to declaration headers. Keep the rule limited to
-the source constructs with independent evidence.
+**Then decide.** Pass through reliable evidence where the checker
+supplies it. Retain the conservative guard when the projection
+is unavailable.
 
 ## Route to stronger guarantees
 

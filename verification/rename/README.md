@@ -2502,6 +2502,12 @@ the ordinary string, where expanding the alias replaces it with
 `::String`. Lean checks the observed argument lists and rejects
 dropping the attached argument in the ordinary string.
 
+[type_argument_factory.rb](type_argument_factory.rb) verifies seven
+factory layouts. Steep's standalone parser supplies the attachment
+sites and its type checker supplies the argument types. The alias
+inlining preserves both the sites and the CRuby record contents.
+Lean detects a moved argument even though both layouts have one site.
+
 [block_type_arguments.rb](block_type_arguments.rb) compares the
 type argument lists observed by Steep around two symbol-to-block
 edits. The attached type argument stays attached and the detached

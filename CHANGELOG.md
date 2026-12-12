@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `inline-type` follows the explicit type arguments Steep attaches in checked Ruby files. It verifies their call sites after the edit.
+
 - `inline-type` leaves `# $` comments inside heredoc interpolation alone when Steep cannot attach them to a call.
 
 - `extract-local` carries an attached Steep type argument with the extracted call when its selector remains unambiguous.

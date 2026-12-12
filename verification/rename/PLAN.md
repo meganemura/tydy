@@ -1922,3 +1922,26 @@ type alias rename keeps its general type-comment refusal. Other
 attachment cases remain open. Next compare the special argument ranges of
 `Data.define` and `::Data.define` with qualified receivers and
 the body of a passed block.
+
+## Seventy-ninth review
+
+The [factory replay](type_argument_factory.rb) independently
+parses seven programs and observes their resolved explicit type
+arguments during checking. Steep skips the interior comment in
+multiline ordinary sends to `Data.define`, `::Data.define`, and
+`Struct.new`. A qualified spelling, a type application on the
+factory selector, or a final assertion makes the interior
+argument active. The block case keeps the interior comment and
+updates the active comment in the block body.
+
+The alias inlining reads attachment sites from the typing of
+each checked file. It groups them by comment line and checks
+their coordinates again after writing. A different call can get
+the same type with the same number of attached arguments. The
+replay compares coordinates and resolved types separately in Lean
+and rejects that relocation. CRuby returns equal record members
+and contents for each accepted change.
+
+Files without a Steep typing still use the conservative selector
+scan. Next compare available attachment evidence from both checker
+backends for rewrites that intentionally move selectors.
