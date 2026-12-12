@@ -809,3 +809,21 @@ process found `RBS::Diff` defined and `RBS::CLI::Diff` waiting on
 autoload. Check the two owners, their load events and the qualified
 reference separately next. Keep any fact about startup distinct from
 stability throughout a call.
+
+## Forty-sixth review • 2026-12-13
+
+In a fresh CRuby process after `require "rbs"` and `require "rbs/cli"`,
+`RBS::Diff` was loaded from `lib/rbs/diff.rb:4`. The CLI driver's
+autoload at `lib/rbs/cli.rb:11` resolved to `lib/rbs/cli/diff.rb:5`
+without changing the payload class. [The startup proof](CliStartup.lean)
+matched the two snapshots to the projected events and qualified
+reference. It rejected three changes in the source projection, a
+wrong definition owner and a shadowed namespace.
+
+A loaded slot gives a direct read if this snapshot still applies.
+The remaining obligation concerns the state after computing the type
+name. No startup sample proves that this computation preserves the
+class. A preliminary probe found that the CLI parser copied a string
+with a singleton method. A prefix check on a fresh string could still
+reach a prepended implementation. Compare the observed receiver at
+the constructor boundary in the two actual driver versions next.

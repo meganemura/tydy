@@ -25,6 +25,7 @@ bundle exec ruby verification/rename/reflection_survey.rb
 bundle exec ruby verification/rename/cli_dispatch.rb
 bundle exec ruby verification/rename/cli_diff.rb
 bundle exec ruby verification/rename/selector_roundtrip.rb
+bundle exec ruby verification/rename/cli_startup.rb
 bundle exec ruby verification/rename/dispatch.rb
 bundle exec ruby verification/rename/local_dispatch.rb
 bundle exec ruby verification/rename/hierarchies.rb
@@ -529,6 +530,48 @@ which class receives `new`. With an autoload and a raising argument,
 both versions raise, but only the original loads the file. These
 controls use isolated classes. They do not assert that the installed
 RBS gem changes the constant or autoloads it here.
+
+## Where the two Diff constants come from
+
+[cli_startup.rb](cli_startup.rb) reads five pinned RBS 4.3.0 files.
+Prism finds the two entry point requires, the payload require and
+definition, the driver's autoload and class definition, and the
+qualified constructor reference. It projects just those events into
+[CliStartup.lean](CliStartup.lean). Other dependencies are assumed to
+leave these slots alone.
+
+A fresh CRuby child requires the installed `rbs` and `rbs/cli`, records
+the two slots, loads the driver by reading `RBS::CLI::Diff`, and records
+them again. It checks for a shadowing `RBS` in the lexical nesting and
+compares the identity of the payload class across the two snapshots.
+No client program or supplied source runs. From this directory, run
+
+```sh
+lake build CliStartup
+bundle exec ruby cli_startup.rb --emit > /tmp/RbsStartup.lean
+lake env lean -DwarningAsError=true /tmp/RbsStartup.lean
+```
+
+| Slot | After both requires | After reading the driver |
+| --- | --- | --- |
+| `RBS::Diff` | loaded at `lib/rbs/diff.rb:4` | same class |
+| `RBS::CLI::Diff` | autoload registered at `lib/rbs/cli.rb:11` | loaded at `lib/rbs/cli/diff.rb:5` |
+
+The generated proof checks agreement between the projected events
+and both observed snapshots. A missing require, the wrong autoload
+feature, an unqualified receiver, a wrong definition owner and a
+shadowed namespace fail. A loaded slot returns its value without
+changing state in the model. An unresolved slot delegates to a
+possibly effectful operation.
+
+The first read is justified **if the observed snapshot still applies**
+at the start of the edit. Under the constructor proof's pure lookup
+assumption, `remaining_condition` then reduces stability to whether the
+same payload is found after a successful type name computation. It
+does not show that the snapshot holds on other startups or that a
+later computation leaves this constant alone. The source projection,
+runtime probe and correspondence between a site and a class identity
+remain trusted.
 
 ## JSON Lines
 

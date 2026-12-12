@@ -10,24 +10,26 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The constructor proof](rename/CliConstructor.lean)
-identifies the exact stability condition for moving an argument ahead
-of a pure receiver lookup. Both directions of the real edit passed.
-Source comparison alone cannot discharge the two lookup assumptions.
+**What changed.** [The startup proof](rename/CliStartup.lean)
+matched the two `Diff` constants in a fresh process with the pinned
+source. The initial payload was already loaded. Its later identity
+still depends on the code run by the type name computation.
 
-**Next action.** Establish what can be checked about the initial
-`RBS::Diff` binding. Reconstruct the relevant startup events of the
-pinned `exe/rbs` and compare them with the two owners of `Diff` in a
-fresh CRuby process. Distinguish the payload class from the CLI driver.
+**Next action.** Compare the original and the real extracted driver
+in isolated processes up to constructor entry. Track the actual
+input to `TypeName.parse`, the owner of `start_with?` and the class
+receiving `new`. Test whether a call can return the same parsed
+type name and still violate the constructor proof's stability condition.
 
-**Exit test.** Confirm the eager payload definition and the separate
-driver autoload, including their defining files. Detect a missing
-load, a wrong owner or an unqualified reference. State exactly when
-a loaded slot supplies an effect-free read in the model.
+**Exit test.** Contrast ordinary input, a singleton method on the
+argument and a prepended method. Check the effect of option parsing
+on the input. Relate the observed class identity to the Lean criterion
+and reject a stale or contradictory observation. Execute only trusted
+fixtures generated inside the experiment.
 
-**Then decide.** Assess whether the remaining stability condition can
-be checked from the called code. A successful startup observation
-cannot establish the absence of later redefinition.
+**Then decide.** Determine which facts a type signature or a startup
+snapshot cannot supply. Keep single-run observations separate from
+changes certified for all inputs.
 
 ## Route to stronger guarantees
 
