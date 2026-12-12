@@ -1,0 +1,70 @@
+# Generated from lib/tydy/delete_class.rb with RBS::Inline
+
+module Tydy
+  # A class or a module that nothing names, removed: each place the project's
+  # Ruby opens it, each declaration in the project's RBS, a file that holds
+  # nothing else, and the requires of that file. A rename of the class finds
+  # every place the name occurs, so a reference outside the class's own
+  # bodies, a literal that names it, a nested class, or a file the type
+  # checker did not read refuses the delete.
+  class DeleteClass < RenameClass
+    @bodies: Array[[ String, Prism::Node ]]
+
+    @gone: Array[String]
+
+    # The files the delete removes.
+    attr_reader gone: Array[String]
+
+    # @rbs calls: Calls
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs old: String
+    def initialize: (Calls calls, Source source, Hierarchy hierarchy, old: String) -> void
+
+    # Lines whose diagnostics go with the code, by path.
+    def removed: () -> Hash[String, Range[Integer]]
+
+    # Writes the edits, then removes the files that hold nothing else.
+    def write: () -> Hash[String, String]
+
+    # @rbs before: Hash[String, String]
+    def put_back: (Hash[String, String] before) -> void
+
+    private
+
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    # @rbs context: RBS::Resolver::context
+    def walk: (String path, Prism::Node node, RBS::Resolver::context context) -> void
+
+    def plan: () -> void
+
+    # Each declaration of the class in the project's own signature files:
+    # the path and the span of its text.
+    def own_decls: () -> Array[[ String, Integer, Integer ]]
+
+    # Whether an edit falls inside the class's own code, which goes with it.
+    # @rbs e: Rename::Edit
+    # @rbs decls: Array[[String, Integer, Integer]]
+    def inside?: (Rename::Edit e, Array[[ String, Integer, Integer ]] decls) -> bool
+
+    # @rbs e: Rename::Edit
+    def line: (Rename::Edit e) -> Integer
+
+    # Removes the lines from `from` to `to`, with the comments above them,
+    # when nothing else shares those lines.
+    # @rbs path: String
+    # @rbs from: Integer
+    # @rbs to: Integer
+    # @rbs why: String
+    def cut: (String path, Integer from, Integer to, ?String why) -> void
+
+    # A file left with nothing but comments goes, with each require of it.
+    # A file named after the class that keeps other code refuses, because
+    # an autoloader expects the class in it.
+    def emptied: () -> void
+
+    # A require statement alone on its line that loads a removed file.
+    def gone_requires: () -> void
+  end
+end

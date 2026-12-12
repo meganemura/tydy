@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `tydy delete-class NAME` removes a class or a module that nothing names, with its RBS, a file left with nothing else, and the requires of that file. It is checked like a delete of a method.
 - `tydy static METHOD` makes a public instance method that reads nothing of its object a class method, at every call and in the RBS. It is checked like a move.
 - A plan for an instance method refuses when the RBS declares the class-level method of the same name and no def in the project makes it: a library, such as ActionMailer::Base, may pass the class-level call to the instance method.
 - A def in `class_methods do` is read as the method of the module `ClassMethods`, as ActiveSupport::Concern builds it. Before, tydy read it as the method of the module around the block, and a delete removed a method still in use.

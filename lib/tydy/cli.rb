@@ -37,6 +37,7 @@ module Tydy
         tydy static METHOD [options]        make an instance method that reads nothing of its object a method of its class
         tydy encapsulate CLASS @NAME [options] read an instance variable through a private reader in the class's methods
         tydy class OLD NEW [--move-file] [options] rename a class or a module, its RBS types, and with --move-file its files
+        tydy delete-class NAME [options]  remove a class or a module that nothing names, and a file that holds nothing else
         tydy inline-constant CONSTANT [options] put a constant's literal value in place of every reference, and remove it
         tydy extract-constant FILE:LINE TEXT NAME [options] name a literal as a constant of its class
         tydy block FILE:LINE NAME [options] write &:NAME on that line out as { _1.NAME }, when the method yields one value
@@ -87,6 +88,7 @@ module Tydy
       when "extract-constant" then extract_constant(args, options)
       when "constant" then constant(args, options)
       when "class" then rename_class(args, options)
+      when "delete-class" then delete_class(args, options)
       when "inline-local" then inline_local(args, options)
       when "extract-local" then extract_local(args, options)
       when "pull-up" then pull_up(args, options)
@@ -470,6 +472,42 @@ module Tydy
       if differences.empty?
         command = ["tydy", "class", *args] + (options[:move_file] ? ["--move-file"] : [])
         line(result: result.merge(verdict: "written", proof: "proven", command: command.join(" ")))
+        0
+      else
+        plan.put_back(before)
+        put_back_report(result, differences, before_calls, after_calls)
+        3
+      end
+    end
+
+    # A delete of a class is checked like a delete of a method: no call lost
+    # its type, and every diagnostic outside the removed code stays.
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def delete_class(args, options) #: Integer
+      raise ArgumentError, "delete-class takes NAME" unless args.size == 1
+      root = options[:root].to_s
+      before_calls = load_calls(options)
+      plan = DeleteClass.new(before_calls, Source.new(root, before_calls.ruby_paths), Hierarchy.load(before_calls, root), old: args.fetch(0))
+      plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
+      plan.gone.each { line(remove: { path: _1 }) }
+      plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
+      result = { class: plan.target, edits: plan.edits.size, removes: plan.gone.size, blockers: plan.blockers.size } #: Hash[Symbol, untyped]
+      unless plan.ok?
+        line(result: result.merge(verdict: "refused"))
+        return 1
+      end
+      unless options[:write]
+        line(result: result.merge(verdict: "possible"))
+        return 0
+      end
+      raise ArgumentError, "--write runs the checker again after the write, so it does not take --calls" if options[:calls]
+      removed = plan.removed
+      before = plan.write
+      after_calls = Calls.check(root, command: options[:checker])
+      differences = unchanged(before_calls, after_calls, nil, removed)
+      if differences.empty?
+        line(result: result.merge(verdict: "written", proof: "checked", command: ["tydy", "delete-class", *args].join(" ")))
         0
       else
         plan.put_back(before)

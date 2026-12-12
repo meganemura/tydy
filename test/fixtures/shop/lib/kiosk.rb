@@ -1,3 +1,5 @@
+require_relative "sticker"
+
 # A concern in the way ActiveSupport::Concern builds one: the block of
 # class_methods becomes the module ClassMethods.
 module Mixin

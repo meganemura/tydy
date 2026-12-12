@@ -512,4 +512,27 @@ class ShapeTest < Minitest::Test
     assert_equal 1, status
     assert_equal ["the body reads its object (@cart)"], kind(lines, "blocker").map { _1["reason"] }
   end
+  def test_deletes_a_class_nothing_names_with_its_file_and_require
+    status, lines, = tydy("delete-class", "Sticker", "--write")
+
+    assert_equal 0, status, lines.inspect
+    refute File.exist?(File.join(@copy, "lib/sticker.rb"))
+    refute File.exist?(File.join(@copy, "sig/sticker.rbs"))
+    refute_includes file("lib/kiosk.rb"), "sticker"
+  end
+
+  def test_deletes_a_class_that_shares_its_file
+    status, lines, = tydy("delete-class", "Bell", "--write")
+
+    assert_equal 0, status, lines.inspect
+    refute_includes file("lib/shop.rb"), "class Bell"
+    refute_includes file("sig/shop.rbs"), "class Bell"
+  end
+
+  def test_refuses_to_delete_a_class_the_code_names
+    status, lines, = tydy("delete-class", "Ledger::Entry")
+
+    assert_equal 1, status
+    assert_equal ["the RBS names ::Ledger::Entry", "the code names ::Ledger::Entry"], kind(lines, "blocker").map { _1["reason"] }
+  end
 end

@@ -26,6 +26,7 @@ Your job is to choose the step, read what blocks it, fix the types, and run it a
 | A method that must take something new, before any caller passes it | `tydy add METHOD NAME DEFAULT [--type TYPE]` |
 | A constant whose name says how, not what | `tydy constant OLD NEW` |
 | A class or a module whose name is not the domain's word | `tydy class OLD NEW --move-file` |
+| A class or a module nothing names | `tydy delete-class NAME` |
 | A constant that names a literal no reader needs a name for | `tydy inline-constant CONSTANT` |
 | A number or a string whose meaning a reader has to guess (`weights.sum + 1`) | `tydy extract-constant FILE:LINE TEXT NAME` |
 | A local that only names a value once, read on the next line | `tydy inline-local FILE:LINE` |
@@ -147,6 +148,19 @@ tydy static Tally#weigh --write
 {"edit":{"path":"lib/shop.rb","line":138,"kind":"call","text":"Tally."}}
 {"edit":{"path":"sig/shop.rbs","line":74,"kind":"signature","text":"self."}}
 {"result":{"method":"::Tally#weigh","to":"::Tally.weigh","blockers":0,"verdict":"written","proof":"checked","command":"tydy static Tally#weigh"}}
+```
+
+A class that nothing names:
+
+```sh
+tydy delete-class Sticker --write
+```
+
+```json
+{"edit":{"path":"lib/kiosk.rb","line":1,"kind":"require","text":""}}
+{"remove":{"path":"lib/sticker.rb"}}
+{"remove":{"path":"sig/sticker.rbs"}}
+{"result":{"class":"::Sticker","edits":1,"removes":2,"blockers":0,"verdict":"written","proof":"checked","command":"tydy delete-class Sticker"}}
 ```
 
 In a project that writes signatures with rbs-inline, run rbs-inline after it.

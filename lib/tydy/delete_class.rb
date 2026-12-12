@@ -1,0 +1,200 @@
+# frozen_string_literal: true
+# rbs_inline: enabled
+
+module Tydy
+  # A class or a module that nothing names, removed: each place the project's
+  # Ruby opens it, each declaration in the project's RBS, a file that holds
+  # nothing else, and the requires of that file. A rename of the class finds
+  # every place the name occurs, so a reference outside the class's own
+  # bodies, a literal that names it, a nested class, or a file the type
+  # checker did not read refuses the delete.
+  class DeleteClass < RenameClass
+    # @rbs @bodies: Array[[String, Prism::Node]]
+    # @rbs @gone: Array[String]
+
+    # The files the delete removes.
+    attr_reader :gone #: Array[String]
+
+    # @rbs calls: Calls
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs old: String
+    def initialize(calls, source, hierarchy, old:) #: void
+      @bodies = []
+      @gone = []
+      super(calls, source, hierarchy, old: old, new: "TydyDeleted", move: true)
+    end
+
+    # Lines whose diagnostics go with the code, by path.
+    def removed #: Hash[String, Range[Integer]]
+      spans = {} #: Hash[String, Range[Integer]]
+      edits.each do |e|
+        next unless e.text.empty?
+        text = File.binread(File.join(@source.root, e.path))
+        first = text.byteslice(0, e.from).to_s.count("\n") + 1
+        last = text.byteslice(0, e.to).to_s.count("\n")
+        old = spans[e.path]
+        spans[e.path] = old ? ([old.begin, first].min..[old.end, last].max) : (first..last)
+      end
+      gone.each { spans[_1] = 1..(File.binread(File.join(@source.root, _1)).count("\n") + 1) }
+      spans
+    end
+
+    # Writes the edits, then removes the files that hold nothing else.
+    def write #: Hash[String, String]
+      before = {} #: Hash[String, String]
+      gone.each { before[_1] = File.binread(File.join(@source.root, _1)) }
+      edits.reject { gone.include?(_1.path) }.group_by(&:path).each do |file, list|
+        full = File.join(@source.root, file)
+        text = File.binread(full)
+        before[file] = text
+        out = text.dup
+        list.sort_by { [-_1.from, -_1.to] }.each { |e| out[e.from...e.to] = e.text }
+        File.binwrite(full, out)
+      end
+      gone.each { File.delete(File.join(@source.root, _1)) }
+      before
+    end
+
+    # @rbs before: Hash[String, String]
+    def put_back(before) #: void
+      before.each do |file, text|
+        FileUtils.mkdir_p(File.dirname(File.join(@source.root, file)))
+        File.binwrite(File.join(@source.root, file), text)
+      end
+    end
+
+    private
+
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    # @rbs context: RBS::Resolver::context
+    def walk(path, node, context) #: void
+      if (node.is_a?(Prism::ClassNode) || node.is_a?(Prism::ModuleNode)) && !@unknown && defined_name(node.constant_path, context) == @old
+        @bodies << [path, node]
+      end
+      super
+    end
+
+    def plan #: void
+      super
+      found = edits
+      @edits = []
+      @renames = []
+      return unless blockers.empty?
+      nested = @env.class_decls.keys.find { _1 != @old && _1.namespace.path.first(@old.namespace.path.size + 1) == @old.namespace.path + [@old.name] }
+      return refuse("", 0, "#{nested} is nested in #{@old}", "delete or move #{nested} first") if nested
+      found.select { _1.why == "def" }.each do |e|
+        @source.each_visit(e.path) do |v|
+          n = v.node
+          @bodies << [e.path, n] if n.is_a?(Prism::ConstantWriteNode) && n.name_loc.start_offset == e.from
+        end
+      end
+      decls = own_decls
+      found.each do |e|
+        next if inside?(e, decls)
+        case e.why
+        when "require" then next
+        when "signature", "comment" then refuse(e.path, line(e), "the RBS names #{@old}", "remove the type first")
+        when "literal" then refuse(e.path, line(e), "a literal names #{@old}", "remove it first")
+        else refuse(e.path, line(e), "the code names #{@old}", "remove the reference first")
+        end
+      end
+      return unless blockers.empty?
+      @bodies.each { |path, node| cut(path, node.location.start_offset, node.location.end_offset) }
+      decls.each { |path, from, to| cut(path, from, to) }
+      emptied
+    end
+
+    # Each declaration of the class in the project's own signature files:
+    # the path and the span of its text.
+    def own_decls #: Array[[String, Integer, Integer]]
+      entry = @env.class_decls[@old] or return []
+      found = [] #: Array[[String, Integer, Integer]]
+      entry.each_decl do |decl|
+        loc = decl.location or next
+        found << [relative(loc.buffer.name.to_s), loc.start_pos, loc.end_pos]
+      end
+      found
+    end
+
+    # Whether an edit falls inside the class's own code, which goes with it.
+    # @rbs e: Rename::Edit
+    # @rbs decls: Array[[String, Integer, Integer]]
+    def inside?(e, decls) #: bool
+      @bodies.any? { |path, node| path == e.path && node.location.start_offset <= e.from && e.to <= node.location.end_offset } ||
+        decls.any? { |path, from, to| path == e.path && from <= e.from && e.to <= to }
+    end
+
+    # @rbs e: Rename::Edit
+    def line(e) #: Integer
+      File.binread(File.join(@source.root, e.path)).byteslice(0, e.from).to_s.count("\n") + 1
+    end
+
+    # Removes the lines from `from` to `to`, with the comments above them,
+    # when nothing else shares those lines.
+    # @rbs path: String
+    # @rbs from: Integer
+    # @rbs to: Integer
+    # @rbs why: String
+    def cut(path, from, to, why = "def") #: void
+      text = File.binread(File.join(@source.root, path))
+      start = (text.byteslice(0, from).to_s.rindex("\n") || -1) + 1
+      stop = text.index("\n", to)
+      stop = stop ? stop + 1 : text.bytesize
+      unless text.byteslice(start, from - start).to_s.strip.empty? && text.byteslice(to, stop - to).to_s.strip.empty?
+        return refuse(path, text.byteslice(0, from).to_s.count("\n") + 1, "#{@old} shares its lines with other code", "put it on lines of its own")
+      end
+      while start.positive?
+        above = (text.byteslice(0, start - 1).to_s.rindex("\n") || -1) + 1
+        break unless text.byteslice(above, start - above).to_s.strip.start_with?("#") && !text.byteslice(above, start - above).to_s.match?(/\A\s*#\s*(frozen_string_literal|rbs_inline|encoding):/)
+        start = above
+      end
+      start -= 1 if start >= 2 && text.byteslice(start - 2, 2) == "\n\n"
+      stop += 1 if start.zero? && text.byteslice(stop, 1) == "\n"
+      @edits << Rename::Edit.new(path: path, from: start, to: stop, text: "", why: why)
+    end
+
+    # A file left with nothing but comments goes, with each require of it.
+    # A file named after the class that keeps other code refuses, because
+    # an autoloader expects the class in it.
+    def emptied #: void
+      base = underscore(name)
+      @edits.group_by(&:path).each do |path, list|
+        text = File.binread(File.join(@source.root, path))
+        out = text.dup
+        list.sort_by { -_1.from }.each { |e| out[e.from...e.to] = "" }
+        if out.lines.all? { _1.strip.empty? || _1.strip.start_with?("#") }
+          @gone << path
+        elsif File.basename(path, ".*") == base
+          refuse(path, 1, "#{path} is named after #{@old} and holds other code", "move the other code out first")
+        end
+      end
+      @edits.reject! { gone.include?(_1.path) }
+      gone_requires
+    end
+
+    # A require statement alone on its line that loads a removed file.
+    def gone_requires #: void
+      stems = gone.select { _1.end_with?(".rb") }.map { _1.delete_suffix(".rb") }
+      return if stems.empty?
+      @read.each do |path|
+        next if gone.include?(path)
+        @source.tree(path).value.breadth_first_search do |node|
+          if node.is_a?(Prism::CallNode) && node.receiver.nil? && %i[require require_relative].include?(node.name)
+            arg = node.arguments&.arguments&.first
+            if arg.is_a?(Prism::StringNode)
+              wanted = node.name == :require_relative ? File.expand_path(arg.unescaped, File.dirname(File.join(@source.root, path))) : nil
+              hit = stems.find do |stem|
+                full = File.join(File.expand_path(@source.root), stem)
+                wanted ? wanted == full : full.end_with?("/#{arg.unescaped}")
+              end
+              cut(path, node.location.start_offset, node.location.end_offset, "require") if hit
+            end
+          end
+          false
+        end
+      end
+    end
+  end
+end
