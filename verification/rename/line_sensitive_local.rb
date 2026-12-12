@@ -13,7 +13,7 @@ signature = <<~RBS
 RBS
 source = <<~'CODE'
   class Tray # 🍵
-    def origin = caller_locations(1, 1).first&.lineno || 0
+    def origin = ORIGIN
     def use(value) = value
     def value
       use(
@@ -48,7 +48,8 @@ def observe(proof, name, original, candidate, accepted, anchor)
 end
 
 [["__LINE__", "__LINE__ could change", "Selected"], ["origin()", "caller_locations", "Caller"]].each do |expression, reason, name|
-  original = source.sub("FORM", expression)
+  origin = expression == "__LINE__" ? "0" : "caller_locations(1, 1).first&.lineno || 0"
+  original = source.sub("ORIGIN", origin).sub("FORM", expression)
   candidate = original.sub("    use(\n      #{expression}", "    saved = #{expression}\n    use(\n      saved")
   accepted, = DirectShop.ticket_edit(
     original, signature, ["extract-local", "lib/ticket.rb:6", expression, "saved"], reason
