@@ -2578,8 +2578,13 @@ Emit the Lean replay from the Tydy root.
 bundle exec ruby verification/rename/method_location_transport.rb --emit-lean > /tmp/TydyMethodLocationTransport.lean
 ```
 
-From a Lean project that has built `Rbs.EditTransport`, run
-`lake env lean -DwarningAsError=true /tmp/TydyMethodLocationTransport.lean`.
+From the rbs-lean root, build the imported module and check the
+generated proof.
+
+```sh
+lake build Rbs.EditTransport
+lake env lean -DwarningAsError=true /tmp/TydyMethodLocationTransport.lean
+```
 
 [extract_type_assertion.rb](extract_type_assertion.rb) compares
 the array type and the assertion's subject before and after the
