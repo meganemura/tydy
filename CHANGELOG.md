@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- A symbol passed to a call without a receiver in the class body (`before_action :check`, `with: :handle`) is renamed with the method and listed as an assumption; delete and the other shape changes refuse it. Before, the rename left it behind.
+- A def under a bare `module_function` refuses a rename when the RBS declares its module method and its instance method apart. Before, the module method's calls were left behind.
+- A script without an extension whose first line runs Ruby (`bin/setup`) is read for the name like any Ruby file the Steepfile does not check. Before, delete removed a method such a script called.
+- delete leaves the diagnostics inside the removed def out of the check after the write. Before, it put a delete back for them.
 - `tydy group METHOD A,B,... CLASS [--as NAME]` turns required positional parameters next to each other into one `Data.define` object: the def, each read in the body, every call, the `#:` and `# @rbs` comments, and the signature, with the class's RBS beside it. It is checked like the other shape changes.
 - `tydy class OLD NEW [--move-file]` renames a class or a module: every Ruby reference that resolves to it, every type name in the project's RBS, and the type names in rbs-inline comments, each resolved in its nesting. A file named after the class moves with `--move-file`, with its signature file and the `require`s that name it. It is proven: after the write, each call and each diagnostic is the one before with the old name read as the new one.
 - `tydy constant` reads through a class the RBS does not know, such as a test, when that class defines, inherits, and includes nothing that may hold the name, and refuses a constant the project's Ruby never sets, such as a stub of a library.

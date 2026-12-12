@@ -10,6 +10,8 @@ module Tydy
     # @rbs hierarchy: Hierarchy
     def initialize: (Rename rename, Source source, Hierarchy hierarchy) -> void
 
+    def removed: () -> Hash[String, Range[Integer]]
+
     private
 
     def plan: () -> void

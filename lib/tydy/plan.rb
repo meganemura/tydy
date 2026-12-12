@@ -40,6 +40,12 @@ module Tydy
       @rename.assumptions
     end
 
+    # The lines a change removes, by file: the diagnostics in them go with
+    # them, so the check after the write does not look for them.
+    def removed #: Hash[String, Range[Integer]]
+      {}
+    end
+
     def ok? #: bool
       blockers.empty?
     end

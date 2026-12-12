@@ -113,6 +113,7 @@ In a project that writes signatures with rbs-inline, run rbs-inline after it; th
 ## Assumptions
 
 An `assumption` is a place tydy cannot see through, such as `send` with a name built at run time, or library code that calls a hidden `Kernel` method on the object.
+A symbol in a class-body call, such as `before_action :check`, is renamed with the method and listed as one.
 It does not block. Read each one; if it can reach the method, stop and do the step by hand as a behavior change.
 `--strict` makes a literal that spells the name block too.
 

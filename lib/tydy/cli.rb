@@ -254,7 +254,7 @@ end
       raise ArgumentError, "--write runs the checker again after the write, so it does not take --calls" if options[:calls]
       before = plan.write
       after_calls = calls ? SteepCalls.new(root).calls : Calls.check(root, command: options[:checker])
-      differences = unchanged(before_calls, after_calls, target)
+      differences = unchanged(before_calls, after_calls, target, plan.removed)
       if differences.empty?
         line(result: result.merge(verdict: "written", proof: "checked", command: (["tydy", command, *args] + (options[:type] ? ["--type", options[:type].to_s] : []) + (options[:as] ? ["--as", options[:as].to_s] : [])).map { quoted(_1) }.join(" ")))
         0
@@ -459,8 +459,9 @@ end
     # @rbs before: Calls
     # @rbs after: Calls
     # @rbs target: Target?
-    def unchanged(before, after, target) #: Array[[String, Integer, Integer]]
-      a = loose_keys(before, target)
+    # @rbs removed: Hash[String, Range[Integer]]
+    def unchanged(before, after, target, removed = {}) #: Array[[String, Integer, Integer]]
+      a = loose_keys(before, target, removed)
       b = loose_keys(after, target)
       (a.keys | b.keys).filter_map do |k|
         [k, a[k].to_i, b[k].to_i] if b[k].to_i > a[k].to_i || (a[k].to_i > b[k].to_i && !k.end_with?(" call"))
@@ -524,10 +525,12 @@ end
 
     # @rbs calls: Calls
     # @rbs target: Target?
-    def loose_keys(calls, target) #: Hash[String, Integer]
+    # @rbs removed: Hash[String, Range[Integer]]
+    def loose_keys(calls, target, removed = {}) #: Hash[String, Integer]
       list = calls.each_call.filter_map { "#{_1.kind} call" unless _1.kind == "typed" }
       list += calls.each_call.filter_map { "call of #{target}" if _1.decls.include?(target.to_s) } if target
-      list += calls.diagnostics.map { |path, d| [path, d["code"], d["message"].to_s.gsub(/\b([A-Z][A-Za-z_]*)\(\d+\)/, '(_)')].to_s }
+      kept = calls.diagnostics.reject { |path, d| removed[path]&.cover?(d.dig("start", "line").to_i) }
+      list += kept.map { |path, d| [path, d["code"], d["message"].to_s.gsub(/\b([A-Z][A-Za-z_]*)\(\d+\)/, '(_)')].to_s }
       list.tally
     end
 

@@ -7,6 +7,10 @@ module Tydy
   class Rename
     @private: bool?
 
+    @class_body: Hash[String, Hash[Integer, [ String, Symbol ]]]
+
+    @module_functions: Hash[String, Array[Integer]]
+
     @dispatch: Hash[String, Hash[Integer, Symbol]]
 
     @member: bool
@@ -212,6 +216,19 @@ module Tydy
     # @rbs n: Prism::SymbolNode | Prism::StringNode
     # @rbs checked: bool
     def literal: (String path, Source::Visit v, Prism::SymbolNode | Prism::StringNode n, bool checked) -> void
+
+    # The defs that follow a bare `module_function` in the same body.
+    # @rbs path: String
+    def module_functions: (String path) -> Array[Integer]
+
+    # The class and the call a literal is an argument of, when the call has
+    # no receiver and is written in a class body, outside any def or block:
+    # `before_action :require_host`, `validate :check`, and `rescue_from E,
+    # with: :handle` name a method of the class's instances, which the
+    # framework sends to them.
+    # @rbs path: String
+    # @rbs n: Prism::Node
+    def class_body_call: (String path, Prism::Node n) -> [ String, Symbol ]?
 
     # The dispatching call a literal is a direct argument of, if any. Hash
     # keys are data: the walk in Source reaches them, so look at the parent.

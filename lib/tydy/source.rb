@@ -129,7 +129,12 @@ module Tydy
 
     # @rbs path: String
     def ruby?(path) #: bool
-      path.end_with?(".rb", ".rake", ".ru", ".gemspec") || %w[Rakefile Gemfile].include?(File.basename(path))
+      return true if path.end_with?(".rb", ".rake", ".ru", ".gemspec") || %w[Rakefile Gemfile].include?(File.basename(path))
+      # A script such as bin/setup has no extension; its first line says Ruby.
+      return false unless File.extname(path).empty? && File.file?(File.join(root, path))
+      File.open(File.join(root, path), "rb") { _1.gets.to_s }.match?(/\A#!.*\bruby\b/)
+    rescue SystemCallError
+      false
     end
 
     # @rbs text: String

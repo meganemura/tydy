@@ -17,6 +17,8 @@ module Tydy
     # @rbs @member_symbols: Hash[String, Array[Integer]]
     # @rbs @member: bool
     # @rbs @dispatch: Hash[String, Hash[Integer, Symbol]]
+    # @rbs @module_functions: Hash[String, Array[Integer]]
+    # @rbs @class_body: Hash[String, Hash[Integer, [String, Symbol]]]
     # @rbs @private: bool?
 
     Edit = Data.define(:path, :from, :to, :text, :why)
@@ -296,6 +298,12 @@ module Tydy
         end
         return unless n.name.to_s == target.name
         kind = (v.singleton || n.receiver) ? :singleton : :instance
+        both = ["#{v.owner}##{n.name}", "#{v.owner}.#{n.name}"]
+        # `def self?.x` in the RBS makes the two one family; two separate
+        # declarations would leave one behind.
+        if module_functions(path).include?(n.location.start_offset) && @owners.include?(v.owner) && !(both - @family).empty?
+          return refuse(path, line, "module_function makes #{n.name} an instance method and a module method from one def, and the RBS declares them apart", "declare it with def self?.#{n.name} in the RBS")
+        end
         return unless kind == target.kind
         if @owners.include?(v.owner)
           edit(path, n.name_loc, new_name, "def")
@@ -436,13 +444,63 @@ module Tydy
       return if (@member_symbols[path] || []).include?(n.location.start_offset)
       line = n.location.start_line
       parent = dispatch_parent(path, n)
-      if parent
+      body = parent ? nil : class_body_call(path, n)
+      if body && target.kind == :instance && (@owners.include?(body[0]) || @owners.any? { @hierarchy.under?(body[0], _1) })
+        loc = n.is_a?(Prism::SymbolNode) ? n.value_loc : n.content_loc
+        edit(path, loc, new_bare, "callback") if loc
+        assume(path, line, "#{body[1]}(:#{n.unescaped}) in the body of #{body[0]} names the method, as a callback does; it is renamed with it")
+      elsif parent
         refuse(path, line, "#{parent}(:#{n.unescaped}) names the method by a literal", "rename by hand, or call the method directly")
       elsif !checked && !private?
         refuse(path, line, "#{n.is_a?(Prism::SymbolNode) ? "the symbol :#{n.unescaped}" : "the string #{n.unescaped.inspect}"} in a file the type checker did not read", "add the file to the Steepfile's check")
       else
         assume(path, line, "a literal #{n.unescaped.inspect} spells the name")
       end
+    end
+
+    # The defs that follow a bare `module_function` in the same body.
+    # @rbs path: String
+    def module_functions(path) #: Array[Integer]
+      @module_functions ||= {} #: Hash[String, Array[Integer]]
+      @module_functions[path] ||= begin
+        found = [] #: Array[Integer]
+        @source.each_visit(path) do |v|
+          body = v.node
+          next unless body.is_a?(Prism::StatementsNode)
+          on = false
+          body.body.each do |statement|
+            on = true if statement.is_a?(Prism::CallNode) && statement.name == :module_function && statement.receiver.nil? && statement.arguments.nil?
+            on = false if statement.is_a?(Prism::CallNode) && %i[public private protected].include?(statement.name) && statement.receiver.nil? && statement.arguments.nil?
+            found << statement.location.start_offset if on && statement.is_a?(Prism::DefNode)
+          end
+        end
+        found
+      end
+    end
+
+    # The class and the call a literal is an argument of, when the call has
+    # no receiver and is written in a class body, outside any def or block:
+    # `before_action :require_host`, `validate :check`, and `rescue_from E,
+    # with: :handle` name a method of the class's instances, which the
+    # framework sends to them.
+    # @rbs path: String
+    # @rbs n: Prism::Node
+    def class_body_call(path, n) #: [String, Symbol]?
+      @class_body ||= {} #: Hash[String, Hash[Integer, [String, Symbol]]]
+      @class_body[path] ||= begin
+        map = {} #: Hash[Integer, [String, Symbol]]
+        @source.each_visit(path) do |v|
+          c = v.node
+          next unless c.is_a?(Prism::CallNode) && c.receiver.nil? && v.scopes.empty? && !v.singleton && !Source::DISPATCH.include?(c.name)
+          Array(c.arguments&.arguments).each do |a|
+            values = a.is_a?(Prism::KeywordHashNode) ? a.elements.filter_map { _1.value if _1.is_a?(Prism::AssocNode) } : [a]
+            values = values.flat_map { _1.is_a?(Prism::ArrayNode) ? _1.elements : [_1] }
+            values.each { map[_1.location.start_offset] = [v.owner, c.name] if _1.is_a?(Prism::SymbolNode) || _1.is_a?(Prism::StringNode) }
+          end
+        end
+        map
+      end
+      @class_body[path][n.location.start_offset]
     end
 
     # The dispatching call a literal is a direct argument of, if any. Hash

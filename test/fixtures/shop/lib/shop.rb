@@ -259,3 +259,33 @@ class Drawer
 end
 
 require_relative "ledger"
+
+class Counter
+  def self.before_close(name)
+    name
+  end
+
+  before_close :tidy
+
+  def tidy
+    "swept"
+  end
+
+  def leftover_count
+    tally_missing
+  end
+end
+
+module Gauge
+  module_function
+
+  def level(amount)
+    amount
+  end
+end
+
+class Meter
+  def read
+    Gauge.level(1)
+  end
+end

@@ -33,6 +33,10 @@ module Tydy
 
     def assumptions: () -> Array[Rename::Assumption]
 
+    # The lines a change removes, by file: the diagnostics in them go with
+    # them, so the check after the write does not look for them.
+    def removed: () -> Hash[String, Range[Integer]]
+
     def ok?: () -> bool
 
     # Writes the edits, and gives back each file's text before them.

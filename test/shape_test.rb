@@ -317,4 +317,40 @@ class ShapeTest < Minitest::Test
     assert_equal 1, status
     assert_equal ["unit,amount are not next to each other in this order"], kind(lines, "blocker").map { _1["reason"] }
   end
+
+  def test_renames_a_symbol_that_a_call_in_the_class_body_sends
+    status, lines, = tydy("rename", "Counter#tidy", "neaten", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file("lib/shop.rb"), "  before_close :neaten\n"
+    assert_equal 1, kind(lines, "assumption").size
+  end
+
+  def test_refuses_to_delete_a_method_a_callback_names
+    status, lines, = tydy("delete", "Counter#tidy")
+
+    assert_equal 1, status
+    assert_equal ["the name is also a callback, which this change does not carry"], kind(lines, "blocker").map { _1["reason"] }
+  end
+
+  def test_deletes_a_method_with_the_diagnostics_in_its_body
+    status, lines, = tydy("delete", "Counter#leftover_count", "--write")
+
+    assert_equal 0, status, lines.inspect
+    refute_includes file("lib/shop.rb"), "tally_missing"
+  end
+
+  def test_refuses_a_def_that_module_function_makes_twice
+    status, lines, = tydy("rename", "Gauge#level", "height")
+
+    assert_equal 1, status
+    assert_includes kind(lines, "blocker").map { _1["reason"] }, "module_function makes level an instance method and a module method from one def, and the RBS declares them apart"
+  end
+
+  def test_refuses_a_call_in_a_script_without_an_extension
+    status, lines, = tydy("delete", "Till#book")
+
+    assert_equal 1, status
+    assert_equal ["a call of book in a file the type checker did not read"], kind(lines, "blocker").map { _1["reason"] }
+  end
 end

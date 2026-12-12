@@ -128,3 +128,18 @@ end
 class Courier
   def deliver: () -> void
 end
+
+class Counter
+  def self.before_close: (Symbol name) -> Symbol
+  def tidy: () -> String
+  def leftover_count: () -> untyped
+end
+
+module Gauge
+  def self.level: (Integer amount) -> Integer
+  private def level: (Integer amount) -> Integer
+end
+
+class Meter
+  def read: () -> Integer
+end

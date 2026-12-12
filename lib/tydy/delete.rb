@@ -15,6 +15,11 @@ module Tydy
       @blockers = @blockers.uniq
     end
 
+    def removed #: Hash[String, Range[Integer]]
+      definition = @def or return {}
+      { @def_path => definition.location.start_line..definition.location.end_line }
+    end
+
     private
 
     def plan #: void
