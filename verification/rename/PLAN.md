@@ -605,3 +605,18 @@ This technique also applies to constant extraction and inlining. At
 `f642326`, both commands passed the type check while interchanging
 expression and constant. Check those classifications next and distinguish
 the case where a new name affects another occurrence.
+
+## Thirty-fourth review • 2026-12-13
+
+A constant and its literal can be the same value and still have
+different classifications. The constant commands now refuse twelve
+such replacements, including a qualified path. The project-wide name
+check already blocked a thirteenth edit that would have made a missing
+constant available. Two controls preserved a nearby unrelated probe.
+
+[The proof](Receiver.lean) characterizes equality by availability and
+classification. The comparison assumes fixed namespace bindings and
+omits loading effects. It can also explain two edits seen at `a31cb9f`.
+Encapsulation changed an instance variable probe to a method probe.
+Even an unchanged probe could see the new private reader. Check both
+effects next, including an assigned variable whose value is nil.

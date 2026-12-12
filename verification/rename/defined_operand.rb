@@ -81,44 +81,27 @@ def verify(operation, value, raises: false)
       expected = expanded
     end
   end
-  Dir.mktmpdir("operand") do |dir|
-    %w[lib sig].each { Dir.mkdir(File.join(dir, _1)) }
-    FileUtils.cp(File.join(__dir__, "../../test/fixtures/shop/Steepfile"), dir)
-    ruby = File.join(dir, "lib/ticket.rb")
-    rbs = File.join(dir, "sig/ticket.rbs")
-    File.write(ruby, source)
-    File.write(rbs, signature)
-    out = StringIO.new
-    status = Tydy::CLI.new(out, $stderr).run([*command, "--write", "--root", dir, "--checker", "steep"])
-    result = JSON.parse(out.string.lines.last).fetch("result")
-    actual = File.read(ruby)
-    if unchanged
-      abort out.string unless status.zero? && result.values_at("verdict", "proof") == %w[written checked]
-      abort "unexpected edit" unless actual == expected && observe(actual) == before
-    else
-      abort out.string unless status == 1 && result["verdict"] == "refused" && out.string.include?("defined? observes")
-      abort "refusal edited files" unless source == actual && signature == File.read(rbs)
-    end
-    if immediate
-      result = operation == :whole ? "expanded _existsAt s (#{operand(actual)})" : 'eval m env s (.call (.read "self") "value" .nil)'
-      return <<~LEAN
-        example {S E : Type} (m : Model (Option String) S E) (env : String → Option String)
-            (s : S) (_existsAt : String → Bool) :
-            (step (#{result}) fun v t => eval m (Receiver.bind env "name" v) t (.read "name")) = #{result} :=
-          immediate_return m env "name" _
-      LEAN
-    end
-    op = operand(operation == :extract ? source : expected)
-    lhs = "saved m env s (#{op})"
-    rhs = "expanded existsAt s (#{op})"
-    lhs, rhs = rhs, lhs if operation == :extract
-    <<~LEAN
-      example {V S E : Type} (m : Model V S E) (env : String → V) (s : S) (existsAt : String → Bool) :
-          #{lhs} #{unchanged ? "=" : "≠"} #{rhs} := by
-        #{operation == :extract ? 'symm' : ''}
-        simp [saved_iff]
+  actual, = DirectShop.ticket_edit(source, signature, command, unchanged ? nil : "defined? observes")
+  abort "unexpected edit" if unchanged && !(actual == expected && observe(actual) == before)
+  if immediate
+    result = operation == :whole ? "expanded _existsAt s (#{operand(actual)})" : 'eval m env s (.call (.read "self") "value" .nil)'
+    return <<~LEAN
+      example {S E : Type} (m : Model (Option String) S E) (env : String → Option String)
+          (s : S) (_existsAt : String → Bool) :
+          (step (#{result}) fun v t => eval m (Receiver.bind env "name" v) t (.read "name")) = #{result} :=
+        immediate_return m env "name" _
     LEAN
   end
+  op = operand(operation == :extract ? source : expected)
+  lhs = "saved m env s (#{op})"
+  rhs = "expanded existsAt s (#{op})"
+  lhs, rhs = rhs, lhs if operation == :extract
+  <<~LEAN
+    example {V S E : Type} (m : Model V S E) (env : String → V) (s : S) (existsAt : String → Bool) :
+        #{lhs} #{unchanged ? "=" : "≠"} #{rhs} := by
+      #{operation == :extract ? 'symm' : ''}
+      simp [saved_iff]
+  LEAN
 end
 
 proofs = %i[inline inline_local extract].flat_map { |op| [verify(op, "label"), verify(op, '"tea"')] }

@@ -192,6 +192,20 @@ Extracting a local has the opposite risk. In a shop copy, `Ticket#run` returns `
 
 For `return defined?(value)`, selecting `defined?(value)` as a whole keeps the call inside the probe.
 
+Constants have a separate classification. In a shop copy, `Ticket#run` returns `defined?("tea")` in a file with frozen string literals. Running `tydy extract-constant lib/ticket.rb:10 '"tea"' LABEL --write --checker steep` keeps the result `"expression"`.
+
+```jsonl
+{"blocker":{"path":"lib/ticket.rb","line":10,"reason":"defined? observes the literal before it becomes a constant","fix":"leave the literal inside defined?"}}
+{"result":{"constant":"::Ticket::LABEL","at":"lib/ticket.rb:10","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
+In another copy, `LABEL = "tea"` is already defined and the probe is `defined?(Ticket::LABEL)`. Running `tydy inline-constant Ticket::LABEL --write --checker steep` keeps the result `"constant"`.
+
+```jsonl
+{"blocker":{"path":"lib/ticket.rb","line":10,"reason":"defined? observes LABEL before it becomes a literal","fix":"keep the constant and its defined? check"}}
+{"result":{"constant":"::Ticket::LABEL","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
 | Signal | What to try |
 | --- | --- |
 | Untyped receiver | Follow the first untyped link. Correct the parameter or instance variable contract, or try `annotate` on a producer returning `untyped`. |

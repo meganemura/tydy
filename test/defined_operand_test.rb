@@ -16,7 +16,7 @@ class DefinedOperandTest < Minitest::Test
     check_edit(body, "name", ["extract-local", "lib/ticket.rb:10", expression, "name"])
   end
 
-  def check_edit(body, probe, command)
+  def check_edit(body, probe, command, constant: nil)
     @copy = Dir.mktmpdir("defined")
     %w[lib sig].each { Dir.mkdir(File.join(@copy, _1)) }
     File.write(File.join(@copy, "Steepfile"), original("Steepfile"))
@@ -41,6 +41,10 @@ class DefinedOperandTest < Minitest::Test
         def run: (String) -> String?
       end
     RBS
+    if constant
+      source = source.sub("class Ticket\n", "class Ticket\n  LABEL = #{constant}\n")
+      signature = signature.sub("class Ticket\n", "class Ticket\n  LABEL: String\n")
+    end
     File.write(File.join(@copy, "lib/ticket.rb"), source)
     File.write(File.join(@copy, "sig/ticket.rbs"), signature)
     status, rows, = tydy(*command, "--write")
@@ -79,6 +83,28 @@ class DefinedOperandTest < Minitest::Test
   def test_extract_outside_a_probe
     assert_equal 0, extract("value", "return value")
     assert_includes file("lib/ticket.rb"), "name = value\n    return name"
+  end
+
+  def test_extract_constant_preserves_a_literal_probe
+    assert_equal 1, check_edit('defined?("tea")', "name", ["extract-constant", "lib/ticket.rb:10", '"tea"', "LABEL"])
+  end
+
+  def test_inline_constant_preserves_a_direct_probe
+    assert_equal 1, check_edit("defined?(LABEL)", "name", ["inline-constant", "Ticket::LABEL"], constant: '"tea"')
+  end
+
+  def test_inline_constant_cannot_replace_a_qualified_name_even_with_other_reads
+    assert_equal 1, check_edit("defined?(Ticket::LABEL) || LABEL", "name", ["inline-constant", "Ticket::LABEL"], constant: '"tea"')
+  end
+
+  def test_an_unrelated_probe_does_not_block_extract_constant
+    assert_equal 0, check_edit('defined?(value) && "tea"', "name", ["extract-constant", "lib/ticket.rb:10", '"tea"', "LABEL"])
+    assert_includes file("lib/ticket.rb"), "defined?(value) && LABEL"
+  end
+
+  def test_an_unrelated_probe_does_not_block_inline_constant
+    assert_equal 0, check_edit("defined?(value) && Ticket::LABEL", "name", ["inline-constant", "Ticket::LABEL"], constant: '"tea"')
+    assert_includes file("lib/ticket.rb"), 'defined?(value) && "tea"'
   end
 
   def test_parameter_cannot_become_a_literal

@@ -90,6 +90,31 @@ module DirectShop
     LEAN
   end
 
+  # Probe experiments use the real planner and verify that a refusal
+  # leaves the Ruby and RBS byte-for-byte intact.
+  #: (String source, String signature, Array[String] command, String? refusal) -> [String, String]
+  def ticket_edit(source, signature, command, refusal)
+    Dir.mktmpdir("ticket") do |dir|
+      %w[lib sig].each { Dir.mkdir(File.join(dir, _1)) }
+      FileUtils.cp(File.join(__dir__, "../../test/fixtures/shop/Steepfile"), dir)
+      ruby = File.join(dir, "lib/ticket.rb")
+      rbs = File.join(dir, "sig/ticket.rbs")
+      File.write(ruby, source)
+      File.write(rbs, signature)
+      out = StringIO.new
+      status = Tydy::CLI.new(out, $stderr).run([*command, "--write", "--root", dir, "--checker", "steep"])
+      result = JSON.parse(out.string.lines.last).fetch("result")
+      actual = File.read(ruby)
+      if refusal
+        abort out.string unless status == 1 && result["verdict"] == "refused" && out.string.include?(refusal)
+        abort "refusal edited files" unless source == actual && signature == File.read(rbs)
+      else
+        abort out.string unless status.zero? && result.values_at("verdict", "proof") == %w[written checked]
+      end
+      [actual, File.read(rbs)]
+    end
+  end
+
   # Replay both the genuine proof and the mutated proofs. A setup failure
   # must never count as a rejected rename.
   #: (String proof, bool accepted) -> void

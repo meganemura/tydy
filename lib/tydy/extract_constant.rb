@@ -52,6 +52,9 @@ module Tydy
       found = literal or return
       node, klass, owner = found
       @owner = owner
+      if @source.syntax_observed?(@path, node)
+        return refuse(@path, @line, "defined? observes the literal before it becomes a constant", "leave the literal inside defined?")
+      end
       if node.is_a?(Prism::StringNode) && !node.frozen?
         return refuse(@path, 1, "#{@path} does not freeze its string literals, so each read of the literal is another string",
           "add # frozen_string_literal: true to it")

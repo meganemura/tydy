@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `extract-constant` and `inline-constant` refuse to exchange a literal and a constant inside `defined?`, including a qualified constant reference.
 - `extract-local` refuses to move a nonlocal operand out of `defined?`. The assignment could run a skipped call or change the reported kind of expression.
 - `inline` and `inline-local` refuse to replace a local inside `defined?` with a different kind of expression. A direct call moved there could stop executing.
 - A `defined?` check of the old or proposed method name now blocks a rename even when the checker reports no call. The same source check protects delete and inline.

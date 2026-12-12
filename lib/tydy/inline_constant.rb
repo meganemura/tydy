@@ -67,6 +67,9 @@ module Tydy
       super
       return if @edits.size == count
       @edits.pop
+      if @source.syntax_observed?(path, node)
+        return refuse(path, node.location.start_line, "defined? observes #{name} before it becomes a literal", "keep the constant and its defined? check")
+      end
       case node
       when Prism::ConstantWriteNode
         @assignments << [path, node]

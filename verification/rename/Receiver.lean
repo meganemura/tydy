@@ -215,10 +215,35 @@ def expression : Operand → Expr
   | .literal value => .atom (.str value)
   | .bareCall name => .call (.read "self") name .nil
 
+/-- A probe reports both availability and the syntactic kind when present. -/
+def observed (kind : String) (present : Bool) : Option String :=
+  if present then some kind else none
+
+theorem observed_eq_iff (oldKind newKind : String) (before after : Bool) :
+    observed oldKind before = observed newKind after ↔
+      before = after ∧ (before = true → oldKind = newKind) := by
+  cases before <;> cases after <;> simp [observed]
+
+/-- Booleans and nil each have their own label. Strings, numbers and
+    symbols in the constant commands all report "expression". -/
+inductive LiteralKind where
+  | expression | nilValue | trueValue | falseValue
+
+def literalTag : LiteralKind → String
+  | .expression => "expression"
+  | .nilValue => "nil"
+  | .trueValue => "true"
+  | .falseValue => "false"
+
+theorem constant_ne (lit : LiteralKind) (available : Bool) :
+    observed "constant" available ≠ observed (literalTag lit) true := by
+  rw [Ne, observed_eq_iff]
+  cases lit <;> simp [literalTag]
+
 def classify (present : String → Bool) : Operand → Option String
   | .variableRead _ => some "local-variable"
-  | .literal _ => some "expression"
-  | .bareCall name => if present name then some "method" else none
+  | .literal _ => observed (literalTag .expression) true
+  | .bareCall name => observed "method" (present name)
 
 /-- Assignment or parameter passing evaluates the value before the probe. -/
 def saved (model : Model V S E) (locals : String → V) (state : S) (op : Operand) :
@@ -238,12 +263,12 @@ theorem saved_iff (model : Model V S E) (locals : String → V) (state : S)
   | literal value =>
     cases ha : model.atom (.str value) state with
     | mk outcome s =>
-      cases outcome <;> simp [saved, expression, eval, step, expanded, classify, ha]
+      cases outcome <;> simp [saved, expression, eval, step, expanded, classify, observed, literalTag, ha]
   | bareCall name =>
     cases hs : model.send (locals "self") name [] state with
     | mk outcome s =>
       cases outcome <;> cases h : present name <;>
-        simp [saved, expression, eval, arguments, step, expanded, classify, hs, h]
+        simp [saved, expression, eval, arguments, step, expanded, classify, observed, hs, h]
 
 /-- Extracting the method operand forces the send, including all its
     effects and any exception. The direct probe never sends. -/

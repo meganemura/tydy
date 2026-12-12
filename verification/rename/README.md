@@ -204,6 +204,24 @@ The planners conservatively check nested operands too. The operand
 theorem concerns direct operands only. A qualified receiver or a
 compound operand may involve further evaluation.
 
+## Constants inside defined?
+
+`defined?(Ticket::LABEL)` can report `"constant"` or return nil.
+A frozen string reports `"expression"` even when the same string is
+the value of the constant. [Receiver.Defined.constant_ne](Receiver.lean)
+proves the mismatch for the four classifications of literals supported
+by the two commands. It leaves availability arbitrary. The more general
+`observed_eq_iff` compares probes by availability and, for successful
+lookups, the reported kind.
+
+[defined_constant.rb](defined_constant.rb) checks four literal forms
+in both directions, the three keyword literals on inline and a qualified
+reference. It also tests name introduction. An absent `LABEL` in
+`defined?(LABEL)` already blocks extracting a different expression
+under that name. Two controls edit an ordinary value next to a probe.
+These checks assume direct operands and fixed namespace bindings.
+They do not model the effects of resolving a path or loading a file.
+
 ## JSON Lines
 
 From this directory run `.lake/build/bin/rename-check`. Send one object per

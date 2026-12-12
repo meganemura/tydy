@@ -10,23 +10,24 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** Applying [the operand theorem](rename/Receiver.lean)
-in reverse exposed a new call and even a new exception on extraction.
-The planner now checks the operand and still permits moving a whole
-probe to a fresh local before returning it.
+**What changed.** [The probe theorem](rename/Receiver.lean)
+separates availability from the classification returned on success.
+Both constant commands now refuse replacements under `defined?`.
+The existing name check already protects a probe for a missing constant.
 
-**Next action.** Preserve what `defined?` reports for constants.
-Extracting a frozen string to `LABEL` changed expression to constant.
-Inlining the constant changed constant back to expression. Both writes
-passed Steep at `f642326`.
+**Next action.** Check private reader introduction by `encapsulate`.
+At `a31cb9f`, rewriting `defined?(@title)` to `defined?(title)`
+reported method even before the instance variable was assigned.
+Introducing that reader also changed an existing `defined?(title)`
+elsewhere from nil to method. Both edits passed Steep.
 
-**Exit test.** Check both directions with CRuby and the real commands.
-Include a qualified constant and a safe edit outside a probe. Verify
-unchanged Ruby and RBS on refusal. Characterize the direct constant
-case independently of whether constant lookup succeeds.
+**Exit test.** Compare missing, assigned and nil-valued variables.
+Check the newly available private reader separately from replacing
+an operand. Preserve ordinary reads and unrelated probes. Verify that
+refusing an unsafe edit leaves Ruby and RBS untouched.
 
-**Then decide.** Test name introduction. Defining a new constant could
-change an existing availability check elsewhere in the program.
+**Then decide.** Check whether other commands that introduce a method
+also change existing availability observations.
 
 ## Route to stronger guarantees
 
