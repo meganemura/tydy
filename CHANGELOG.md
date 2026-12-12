@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- A plan for an instance method refuses when the RBS declares the class-level method of the same name and no def in the project makes it: a library, such as ActionMailer::Base, may pass the class-level call to the instance method.
 - A def in `class_methods do` is read as the method of the module `ClassMethods`, as ActiveSupport::Concern builds it. Before, tydy read it as the method of the module around the block, and a delete removed a method still in use.
 - A rename, and every step on top of it, refuses a def inside another block of the class body, which may define the method on another class, and an instance method that a `self.method_missing` of the class or an ancestor may reach, as ActionMailer does.
 - `tydy pull-up` refuses a body that calls on self a method the superclass does not have, and names the call. Before, the check after the write put it back.

@@ -61,3 +61,9 @@ class Packet < Parcel
     "tucked"
   end
 end
+
+# Stands for a mailer whose class-level calls a library passes to the
+# instance method.
+class Poster
+  def headline = "sale"
+end

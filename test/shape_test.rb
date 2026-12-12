@@ -480,7 +480,7 @@ class ShapeTest < Minitest::Test
     status, lines, = tydy("delete", "ReceiptNotice#receipt")
 
     assert_equal 1, status
-    assert_equal ["::Notice.method_missing may pass a class-level call of receipt to the instance method"], kind(lines, "blocker").map { _1["reason"] }
+    assert_includes kind(lines, "blocker").map { _1["reason"] }, "::Notice.method_missing may pass a class-level call of receipt to the instance method"
   end
 
   def test_refuses_a_def_in_a_block_that_may_define_it_elsewhere
@@ -488,6 +488,13 @@ class ShapeTest < Minitest::Test
 
     assert_equal 1, status
     assert_includes kind(lines, "blocker").map { _1["reason"] }, "def hours is inside a block, which may define it on another class or module"
+  end
+
+  def test_refuses_an_instance_method_whose_class_level_twin_has_no_def
+    status, lines, = tydy("delete", "Poster#headline")
+
+    assert_equal 1, status
+    assert_equal ["the RBS declares ::Poster.headline and no def in the project makes it, so a library may pass it to the instance method"], kind(lines, "blocker").map { _1["reason"] }
   end
 
 end

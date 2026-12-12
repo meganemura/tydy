@@ -86,7 +86,7 @@ METHOD is `Owner#name` or `Owner.name`, as RBS names it.
 - The name in a template, or in a Ruby file the Steepfile does not check, a script without an extension whose first line runs Ruby included.
 - A gem of the bundle that looks the name up (`respond_to?(:name)`, `send(:name)`, `try(:name)`), which may call it on the project's objects as a hook. tydy reads the source of the gems the process loaded, so run it with `bundle exec`. For a private method, only the forms that reach a private method count.
 - A def under a bare `module_function` whose RBS declares the module method and the instance method apart; `def self?.name` makes them one method.
-- A `self.method_missing` in the class or an ancestor, which may pass a class-level call to the instance method, as ActionMailer does.
+- A `self.method_missing` in the class or an ancestor, which may pass a class-level call to the instance method, as ActionMailer does, or an RBS that declares the class-level method of the same name with no def in the project, the sign that a library passes it on.
 - A def inside a block of the class body (`included do`, `Module.new do`), which may define the method on another class. A def in `class_methods do` is the method of the module `ClassMethods`, as ActiveSupport::Concern builds it.
 - A family member declared by a library, or a new name the class already answers to.
 

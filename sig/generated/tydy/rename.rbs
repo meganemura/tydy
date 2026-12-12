@@ -15,6 +15,8 @@ module Tydy
 
     @member: bool
 
+    @singleton_defs: Array[String]
+
     @member_symbols: Hash[String, Array[Integer]]
 
     @owners: Array[String]
@@ -172,6 +174,12 @@ module Tydy
 
     # Definitions, members, and literals in Ruby files.
     def plan_ruby: () -> void
+
+    # ActionMailer::Base passes a class-level call to the instance method of
+    # that name from its own method_missing, in a gem the project does not
+    # hold. The sign left in the project is an RBS that declares the
+    # class-level method with no def behind it.
+    def forwarded: () -> void
 
     # @rbs path: String
     # @rbs v: Source::Visit

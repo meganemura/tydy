@@ -104,6 +104,8 @@ METHOD は RBS の書き方で `Owner#name` か `Owner.name` です。
 - 引数なしの `module_function` の後の def で、RBS がモジュールのメソッドとインスタンスメソッドを別々に宣言しているもの。`def self?.name` と書けば 1 つのメソッドになります。
 - クラスか祖先の `self.method_missing`。
   ActionMailer のように、クラスへの呼び出しをインスタンスメソッドへ渡す可能性があります。
+  RBS が同じ名前のクラスメソッドを宣言しているのに、それを作る def がプロジェクトに無い場合も同じです。
+  ライブラリが呼び出しを渡しているしるしだからです。
 - クラス本体のブロック(`included do`、`Module.new do`)の中の def。
   ほかのクラスにメソッドを定義する可能性があります。
   `class_methods do` の中の def は、ActiveSupport::Concern と同じく `ClassMethods` モジュールのメソッドとして扱います。

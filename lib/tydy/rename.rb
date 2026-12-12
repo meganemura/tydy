@@ -15,6 +15,7 @@ module Tydy
     # @rbs @members: bool
     # @rbs @owners: Array[String]
     # @rbs @member_symbols: Hash[String, Array[Integer]]
+    # @rbs @singleton_defs: Array[String]
     # @rbs @member: bool
     # @rbs @dispatch: Hash[String, Hash[Integer, Symbol]]
     # @rbs @module_functions: Hash[String, Array[Integer]]
@@ -58,6 +59,7 @@ module Tydy
       @assumptions = []
       @left = 0
       @member_symbols = {} #: Hash[String, Array[Integer]]
+      @singleton_defs = [] #: Array[String]
       check_name
       plan_calls
       plan_ruby
@@ -284,6 +286,21 @@ module Tydy
         checked = !untyped.include?(path) && !unread.include?(path)
         @source.each_visit(path) { ruby_node(path, _1, checked) }
       end
+      forwarded
+    end
+
+    # ActionMailer::Base passes a class-level call to the instance method of
+    # that name from its own method_missing, in a gem the project does not
+    # hold. The sign left in the project is an RBS that declares the
+    # class-level method with no def behind it.
+    def forwarded #: void
+      return unless target.kind == :instance
+      @owners.each do |owner|
+        singleton = Target.parse("#{owner}.#{target.name}")
+        next if @family.include?(singleton.to_s) || @singleton_defs.include?(owner)
+        next unless @hierarchy.declares_itself?(owner, singleton)
+        refuse("", 0, "the RBS declares #{singleton} and no def in the project makes it, so a library may pass it to the instance method", "change it by hand, with the class-level calls")
+      end
     end
 
     # @rbs path: String
@@ -310,6 +327,7 @@ module Tydy
           return refuse(path, line, "def #{n.name} is inside a block, which may define it on another class or module", "move the def out of the block, or change it by hand")
         end
         kind = (v.singleton || n.receiver) ? :singleton : :instance
+        @singleton_defs << v.owner if kind == :singleton
         both = ["#{v.owner}##{n.name}", "#{v.owner}.#{n.name}"]
         # `def self?.x` in the RBS makes the two one family; two separate
         # declarations would leave one behind.

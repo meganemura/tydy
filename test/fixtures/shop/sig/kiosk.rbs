@@ -37,3 +37,8 @@ class Packet < Parcel
   def flap: () -> String
   private def fold: () -> String
 end
+
+class Poster
+  def headline: () -> String
+  def self.headline: () -> String
+end
