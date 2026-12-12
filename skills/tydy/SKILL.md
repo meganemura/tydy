@@ -888,6 +888,18 @@ and the comment back to a direct positional argument on its own
 line in the same method. The file needs LF endings, since Steep
 and Scarp can read a CRLF type argument differently.
 
+In an LF copy of `lib/tray.rb`, run
+`tydy extract-local lib/tray.rb:6 'pick()' saved --write --checker steep`
+to create the assignment on line 5. Then
+`tydy inline-local lib/tray.rb:5 --write --checker steep`
+restores the original source.
+
+```jsonl
+{"edit":{"path":"lib/tray.rb","line":7,"kind":"read","text":"pick() # $ String"}}
+{"edit":{"path":"lib/tray.rb","line":5,"kind":"assignment","text":""}}
+{"result":{"local":"saved","at":"lib/tray.rb:5","edits":2,"blockers":0,"verdict":"written","proof":"checked","command":"tydy inline-local lib/tray.rb:5"}}
+```
+
 An explicit block can reach a protected method that a symbol
 proc cannot reach. For example, give `Probe` a
 `protected def value = :protected` and a public
