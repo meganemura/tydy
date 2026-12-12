@@ -7,6 +7,10 @@ module Tydy
   # method's signature. It writes only when there is no blocker, and the
   # command then checks that every call of the project keeps its types.
   class Extract
+    @bare_returns: Array[Integer]
+
+    @early_return: bool
+
     @tail_return: bool
 
     @return_lines: Array[Integer]
@@ -49,6 +53,9 @@ module Tydy
     attr_reader outputs: Array[[ String, String ]]
 
     attr_reader returns: String
+
+    # Whether the call returns what the new method gives unless it is nil.
+    def early_return?: () -> bool
 
     attr_reader edits: Array[Rename::Edit]
 
@@ -140,6 +147,14 @@ module Tydy
     def rbs: (untyped type, String what) -> String
 
     def plan_edits: () -> void
+
+    # @rbs type: RBS::Types::t
+    def may_be_nil?: (RBS::Types::t type) -> bool
+
+    # The local the call keeps the new method's value in, named after it,
+    # which the method around the lines must not use.
+    # @rbs definition: Prism::DefNode
+    def early_name: (Prism::DefNode definition) -> String?
 
     # @rbs code: String
     # @rbs base: Integer

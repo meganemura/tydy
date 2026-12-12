@@ -51,6 +51,15 @@ class ExtractTest < Minitest::Test
     assert_includes file("lib/shop.rb"), "return 0 unless text\n    tail_price(text)\n  end\n\n  private def tail_price(text)\n    base = text.size\n    return base if base > 100\n"
   end
 
+  def test_returns_early_through_a_value_that_is_not_nil
+    status, lines, = tydy("extract", "lib/shop.rb:95", "cap", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file("lib/shop.rb"), "    cap_value = cap(base)\n    return cap_value unless cap_value.nil?\n    base + 5\n"
+    assert_includes file("lib/shop.rb"), "  private def cap(base)\n    return base if base > 100\n    nil\n  end\n"
+    assert_includes file("sig/shop.rbs"), "  private def cap: (::Integer base) -> Integer?"
+  end
+
   def test_refuses_a_return_in_lines_that_do_not_end_the_method
     status, lines, = tydy("extract", "lib/shop.rb:93-94", "head")
 

@@ -14,7 +14,8 @@ module Tydy
     # @rbs before: Calls
     # @rbs after: Calls
     # @rbs added: String
-    def initialize(before, after, added) #: void
+    # @rbs early: bool
+    def initialize(before, after, added, early: false) #: void
       @added = added
       a = keys(before)
       b = keys(after)
@@ -23,6 +24,11 @@ module Tydy
       # `private def` adds one call of Module#private.
       private_call = b.keys.find { _1.include?("[\"::Module#private\"]") && b.fetch(_1) == a[_1].to_i + 1 }
       b[private_call] = b.fetch(private_call) - 1 if private_call
+      # An extract with a return in the middle adds `value.nil?` after the call.
+      if early
+        nil_check = b.keys.find { _1.include?("\"nil?\", \"typed\"") && b.fetch(_1) == a[_1].to_i + 1 }
+        b[nil_check] = b.fetch(nil_check) - 1 if nil_check
+      end
       b.delete_if { |_, n| n.zero? }
       @differences = (a.keys | b.keys).filter_map { |k| [k, a[k].to_i, b[k].to_i] unless a[k] == b[k] }
       @differences << ["call #{added}", 0, new_calls.size] unless new_calls.size == 1

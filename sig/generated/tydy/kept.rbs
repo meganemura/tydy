@@ -13,7 +13,8 @@ module Tydy
     # @rbs before: Calls
     # @rbs after: Calls
     # @rbs added: String
-    def initialize: (Calls before, Calls after, String added) -> void
+    # @rbs early: bool
+    def initialize: (Calls before, Calls after, String added, ?early: bool) -> void
 
     def same?: () -> bool
 

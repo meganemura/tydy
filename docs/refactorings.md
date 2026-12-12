@@ -13,7 +13,7 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 | Rename a method, its overrides, and its signatures | all | `rename` | proven |
 | Rename a Data member and its keyword arguments | TS (rename property) | `rename --members` | checked |
 | Find references | all | `refs` | |
-| Extract method | all | `extract` | checked |
+| Extract method | all | `extract` (a `return` in the middle of the method too, through a value that is not nil) | checked |
 | Inline method | TS, IntelliJ, rust-analyzer, Rope | `inline` | checked |
 | Move instance method to the class of a parameter | IntelliJ, ReSharper | `move` | checked |
 | Safe delete an unused method | IntelliJ, ReSharper | `delete` | checked |
@@ -38,9 +38,7 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 
 ## Planned, in order
 
-| Refactoring | Found in | Ruby with RBS |
-| --- | --- | --- |
-| Mid-method `return` in extract | IntelliJ, TS | a flag the new method returns |
+None now.
 
 ## Not planned
 

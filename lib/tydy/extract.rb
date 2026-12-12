@@ -24,6 +24,8 @@ module Tydy
     # @rbs @value_used: bool
     # @rbs @return_lines: Array[Integer]
     # @rbs @tail_return: bool
+    # @rbs @early_return: bool
+    # @rbs @bare_returns: Array[Integer]
 
 
     # Calls that read the method around them, which a new method changes.
@@ -35,6 +37,11 @@ module Tydy
     attr_reader :inputs #: Array[[String, String]]
     attr_reader :outputs #: Array[[String, String]]
     attr_reader :returns #: String
+
+    # Whether the call returns what the new method gives unless it is nil.
+    def early_return? #: bool
+      @early_return
+    end
     attr_reader :edits #: Array[Rename::Edit]
     attr_reader :blockers #: Array[Rename::Blocker]
     attr_reader :assumptions #: Array[Rename::Assumption]
@@ -68,6 +75,8 @@ module Tydy
       @value_used = false
       @return_lines = []
       @tail_return = false
+      @early_return = false
+      @bare_returns = []
       locate or return
       check_name
       check_nodes
@@ -195,7 +204,9 @@ module Tydy
     def walk(node, loops, scopes) #: void
       line = node.location.start_line
       case node
-      when Prism::ReturnNode then @return_lines << line
+      when Prism::ReturnNode
+        @return_lines << line
+        @bare_returns << line if node.arguments.nil?
       when Prism::YieldNode then refuse("yield calls the block of the method around the lines", nil, line)
       when Prism::SuperNode, Prism::ForwardingSuperNode then refuse("super calls the method the method around the lines overrides", nil, line)
       when Prism::BreakNode, Prism::NextNode, Prism::RedoNode
@@ -268,8 +279,12 @@ module Tydy
       if @return_lines.any?
         if tail? && outs.empty?
           @tail_return = true
+        elsif outs.empty? && !@value_used && @bare_returns.empty?
+          # The new method returns what a return gave, or nil when the lines
+          # run to their end, and the call returns that unless it is nil.
+          @early_return = true
         else
-          @return_lines.each { refuse("return leaves the method around the lines", "choose lines that run to the end of the method", _1) }
+          @return_lines.each { refuse("return leaves the method around the lines", "choose lines that run to the end of the method, or that set nothing read later and return a value", _1) }
         end
       end
       @inputs = ins.map { [_1, ""] }
@@ -363,10 +378,15 @@ module Tydy
       definition = @def or return
       member = declaration(definition) or return refuse("#{owner}##{definition.name} has no declaration in the project's own signature files",
         "declare it in sig/, so the new method's types sit beside it")
-      if @tail_return
+      if @tail_return || @early_return
         overloads = member[3].overloads
         return refuse("#{owner}##{definition.name} has #{overloads.size} overloads, so a return in the lines has no one type") unless overloads.size == 1
-        @returns = overloads.fetch(0).method_type.type.return_type.to_s
+        type = overloads.fetch(0).method_type.type.return_type
+        @returns = type.to_s
+        if @early_return
+          return refuse("#{owner}##{definition.name} may return nil, which the new method gives when the lines run to their end") if may_be_nil?(type)
+          @returns = type.is_a?(RBS::Types::Union) || type.is_a?(RBS::Types::Intersection) || type.is_a?(RBS::Types::Proc) ? "(#{type})?" : "#{type}?"
+        end
       end
       text = @source.text(path)
       first = @statements.fetch(0)
@@ -375,6 +395,11 @@ module Tydy
       call = args.empty? ? name : "#{name}(#{args.join(', ')})"
       lhs = outputs.map(&:first).join(", ")
       call = "#{lhs} = #{call}" unless lhs.empty?
+      if @early_return
+        held = early_name(definition) or return
+        column = text.byteslice(@source.offset(path, first.location.start_line, 0), first.location.start_column).to_s
+        call = "#{held} = #{call}\n#{column}return #{held} unless #{held}.nil?"
+      end
       @edits << Rename::Edit.new(path: path, from: first.location.start_offset, to: last.location.end_offset, text: call, why: "call")
 
       indent = text.byteslice(@source.offset(path, definition.location.start_line, 0), definition.location.start_column).to_s
@@ -389,12 +414,35 @@ module Tydy
       unless outputs.empty? || (outputs.size == 1 && last.is_a?(Prism::LocalVariableWriteNode) && last.name.to_s == outputs[0][0])
         body += "\n#{indent}  #{outputs.size == 1 ? outputs[0][0] : "[#{outputs.map(&:first).join(', ')}]"}"
       end
+      body += "\n#{indent}  nil" if @early_return
       head = args.empty? ? "private def #{name}" : "private def #{name}(#{args.join(', ')})"
       comment = text.include?("rbs_inline: enabled") ? "#{indent}#: #{signature}\n" : ""
       added = "\n\n#{comment}#{indent}#{head}\n#{body}\n#{indent}end"
       @edits << Rename::Edit.new(path: path, from: definition.location.end_offset, to: definition.location.end_offset, text: added, why: "def")
       relative, stop, rbs_indent, = member
       @edits << Rename::Edit.new(path: relative, from: stop, to: stop, text: "\n#{rbs_indent}private def #{name}: #{signature}", why: "signature")
+    end
+
+    # @rbs type: RBS::Types::t
+    def may_be_nil?(type) #: bool
+      case type
+      when RBS::Types::Optional, RBS::Types::Bases::Nil, RBS::Types::Bases::Any, RBS::Types::Bases::Top, RBS::Types::Bases::Void
+        true
+      when RBS::Types::Union
+        type.types.any? { may_be_nil?(_1) }
+      else
+        false
+      end
+    end
+
+    # The local the call keeps the new method's value in, named after it,
+    # which the method around the lines must not use.
+    # @rbs definition: Prism::DefNode
+    def early_name(definition) #: String?
+      held = name.delete_suffix("?").delete_suffix("!")
+      held = "#{held}_value" if held == name || definition.slice.match?(/\b#{Regexp.escape(held)}\b/)
+      return held unless definition.slice.match?(/\b#{Regexp.escape(held)}\b/)
+      refuse("#{held} is a name the method uses already", "choose another name for the new method")
     end
 
     # @rbs code: String

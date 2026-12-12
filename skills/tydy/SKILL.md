@@ -178,4 +178,4 @@ It does not block. Read each one; if it can reach the method, stop and do the st
 
 ## What tydy does not do
 
-Moving a method into a `Data.define` or `Struct.new` block, and extracting lines with a `return` in the middle of a method are not supported. Do them by hand, and treat them as a behavior change.
+Moving a method into a `Data.define` or `Struct.new` block is not supported. Extracting lines with a `return` in the middle of a method works only when the method never returns nil and the lines set nothing read later; otherwise it is not supported. Do them by hand, and treat them as a behavior change.
