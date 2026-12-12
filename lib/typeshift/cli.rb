@@ -137,10 +137,11 @@ module Typeshift
       root = options[:root].to_s
       source = Source.new(root, before_calls.ruby_paths)
       rename = Rename.new(target, "#{target.bare}__typeshift_inline", calls: before_calls, hierarchy: Hierarchy.load(before_calls, root),
-                          source: source, strict: true)
+                          source: source, strict: options[:strict] == true)
       plan = Inline.new(rename, source)
       plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
       plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
+      plan.assumptions.each { line(assumption: { path: _1.path, line: _1.line, reason: _1.reason }) }
       result = { method: target.to_s, calls: plan.calls, blockers: plan.blockers.size } #: Hash[Symbol, untyped]
       unless plan.inlinable?
         line(result: result.merge(verdict: "refused"))

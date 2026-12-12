@@ -40,6 +40,10 @@ module Typeshift
 
     attr_reader calls: Integer
 
+    # The literals a rename takes as data, an inline takes the same way: a
+    # name read at run time would find no method after it.
+    def assumptions: () -> Array[Rename::Assumption]
+
     # @rbs rename: Rename
     # @rbs source: Source
     def initialize: (Rename rename, Source source) -> void

@@ -36,6 +36,12 @@ module Typeshift
     attr_reader :blockers #: Array[Rename::Blocker]
     attr_reader :calls #: Integer
 
+    # The literals a rename takes as data, an inline takes the same way: a
+    # name read at run time would find no method after it.
+    def assumptions #: Array[Rename::Assumption]
+      @rename.assumptions
+    end
+
     # @rbs rename: Rename
     # @rbs source: Source
     def initialize(rename, source) #: void
@@ -53,7 +59,6 @@ module Typeshift
       if rename.family.size > 1
         refuse("", 0, "#{rename.family.join(', ')} are one method: an override would lose its caller", "inline a method that nothing overrides")
       end
-      rename.assumptions.each { refuse(_1.path, _1.line, "#{_1.reason}, which would name a method that is gone") }
       odd = rename.edits.reject { %w[def call signature].include?(_1.why) }
       odd.each { refuse(_1.path, line_of(_1), "the name is also a #{_1.why}, which a body cannot replace") }
       find_def or return
