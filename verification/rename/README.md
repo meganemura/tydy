@@ -42,6 +42,7 @@ bundle exec ruby verification/rename/rename_sites.rb
 bundle exec ruby verification/rename/parameter_sites.rb
 bundle exec ruby verification/rename/declaration_owner.rb
 bundle exec ruby verification/rename/alias_capture.rb
+bundle exec ruby verification/rename/inline_bound.rb
 bundle exec ruby verification/rename/type_variable.rb
 bundle exec ruby verification/rename/dispatch.rb
 bundle exec ruby verification/rename/local_dispatch.rb
@@ -1283,6 +1284,34 @@ or the exhaustiveness of the RBS traversal.
 cd verification/rename
 bundle exec ruby type_variable.rb --emit > /tmp/TydyTypeVariable.lean
 lake env lean -DwarningAsError=true /tmp/TydyTypeVariable.lean
+```
+
+### Expanding aliases in bounds and defaults
+
+[inline_bound.rb](inline_bound.rb) runs four real `inline-type`
+edits. A local `Lib::tea` denotes String while the root `tea`
+denotes Integer. The experiment inspects each parameter of a
+second alias, a handwritten method and an independent regeneration
+of the method by rbs-inline. Restoring the old partial edit leaves
+the handwritten method correct, but the other two sites silently
+fall back to Integer.
+
+[InlineBound.lean](InlineBound.lean) reuses the parameter index,
+role and nesting depth from [ParameterSites](ParameterSites.lean).
+If the replacement denotes the original alias and unrelated names
+keep their meanings, checking the required expansion at every
+site preserves the meaning of every observed name. The emitted
+proof instantiates these premises for the two aliases and shows
+that each partial edit changes a meaning. The model covers named
+types nested in unary applications. Parsing, choosing sites,
+name resolution and regeneration are trusted Ruby observations.
+It does not prove arbitrary RBS type equivalence.
+
+Run from this directory after building the project.
+
+```sh
+bundle exec ruby inline_bound.rb --emit > /tmp/TydyInlineBound.lean
+lake env lean -DwarningAsError=true /tmp/TydyInlineBound.lean
 ```
 
 ## JSON Lines

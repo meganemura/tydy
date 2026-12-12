@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `inline-type` expands aliases in type parameter bounds and defaults, including method bounds in single-line Ruby type comments. Qualify references in comments that depend on an inline import.
 - Class edits use parsed RBS type-name locations in inline method annotations and type assertions, preserving same-named record keys and bound type variables.
 - `class` keeps class references distinct from type variables with the new name. It respects the parameters of each overload and the different scopes of instance and singleton methods.
 - `class` qualifies an outer RBS alias when the new name would shadow it. A class or module alias already at the destination blocks the rename.

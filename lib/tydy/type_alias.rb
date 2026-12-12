@@ -447,26 +447,21 @@ module Tydy
         return refuse(path, 1, "a use directive can rename #{@name}", "spell the imported types out first")
       end
       locator = RBS::Locator.new(buffer: src.buffer, dirs: src.directives, decls: src.declarations)
-      RBS::Parser.lex(src.buffer).value.each do |token|
-        next unless token.value == @name.name.to_s
-        pos = token.location
+      # Locator does not descend into the type parameters of a type
+      # alias. Take references from the resolved AST and use the
+      # locator only to keep the existing restrictions on ancestors.
+      aliases(src).sort_by { _1.location&.start_pos || 0 }.each do |type|
+        next unless type.name == @name
+        pos = type.location or return refuse(path, 0, "the alias has no source range", "use a handwritten type")
         components = locator.find(line: pos.start_line, column: pos.start_column)
-        type = components.find { _1.is_a?(RBS::Types::Alias) }
-        unless type.is_a?(RBS::Types::Alias) && type.name == @name && type.location
-          if components.any? { _1.is_a?(RBS::AST::Members::Include) || _1.is_a?(RBS::AST::Members::Extend) || _1.is_a?(RBS::AST::Members::Prepend) || _1.is_a?(RBS::AST::Declarations::Class::Super) || _1.is_a?(RBS::AST::Declarations::Module::Self) }
-            refuse(path, pos.start_line, "a superclass or mixin might use #{@name}", "expand that reference first")
-          end
-          next
-        end
-        next unless type.location[:name]&.end_pos == pos.end_pos
-        unless type.args.empty?
+        if components.any? { _1.is_a?(RBS::AST::Members::Include) || _1.is_a?(RBS::AST::Members::Extend) || _1.is_a?(RBS::AST::Members::Prepend) || _1.is_a?(RBS::AST::Declarations::Class::Super) || _1.is_a?(RBS::AST::Declarations::Module::Self) }
+          refuse(path, pos.start_line, "a superclass or mixin might use #{@name}", "expand that reference first")
+        elsif !type.args.empty?
           refuse(path, pos.start_line, "the reference has type arguments", "correct its arity first")
-          next
-        end
-        if generated?(path)
+        elsif generated?(path)
           refuse(path, pos.start_line, "the use is generated", "expand it in the generator input and regenerate the signature")
         else
-          replace(path, type.location, 0, "signature")
+          replace(path, pos, 0, "signature")
         end
       end
     end
@@ -484,7 +479,9 @@ module Tydy
     # have exactly the same name as an alias.
     # @rbs path: String
     def comments(path) #: void
-      @source.tree(path).comments.each do |comment|
+      comments = @source.tree(path).comments
+      imports = comments.any? { _1.location.slice.match?(/\A#\s*@rbs\s+use\b/) }
+      comments.each do |comment|
         loc = comment.location
         text = loc.slice
         next unless text.match?(/\A#\s*(?::|@rbs|@type|\[)/) && text.match?(/\b#{Regexp.escape(@name.name.to_s)}\b/)
@@ -497,7 +494,15 @@ module Tydy
         base = loc.end_offset - code.bytesize
         begin
           type = code.include?("->") ? RBS::Parser.parse_method_type(code, require_eof: true) : RBS::Parser.parse_type(code, require_eof: true)
-          comment_type(path, type, base) if type
+          # MethodType#each_type skips bounds. Collect the same
+          # positions as in a handwritten signature.
+          references = [] #: Array[RBS::Types::Alias]
+          collect_aliases(type, references) if type
+          if imports && references.any? { _1.name.name == @name.name && !_1.name.absolute? }
+            refuse(path, loc.start_line, "a use directive may redirect the alias", "qualify it in the type comment")
+          else
+            references.sort_by { _1.location&.start_pos || 0 }.each { comment_type(path, _1, base) }
+          end
         rescue RBS::ParsingError
           refuse(path, loc.start_line, "cannot parse the type comment", "write the type on one line")
         end
@@ -505,27 +510,26 @@ module Tydy
     end
 
     # @rbs path: String
-    # @rbs type: untyped
+    # @rbs type: RBS::Types::Alias
     # @rbs base: Integer
     def comment_type(path, type, base) #: void
-      if type.is_a?(RBS::Types::Alias) && type.name.name == @name.name && type.location
-        context = nil #: RBS::Resolver::context
-        node = @source.tree(path).value #: Prism::Node
-        while (inner = node.compact_child_nodes.find { _1.location.start_offset <= base && base < _1.location.end_offset })
-          node = inner
-          if node.is_a?(Prism::ClassNode) || node.is_a?(Prism::ModuleNode)
-            outer = context ? context[1].to_s : ""
-            owner = node.constant_path.slice
-            context = [context, RBS::TypeName.parse(owner.start_with?("::") ? owner : "#{outer}::#{owner}")]
-          end
+      return unless type.name.name == @name.name
+      location = type.location or return refuse(path, 0, "the alias has no source range", "use a handwritten type")
+      context = nil #: RBS::Resolver::context
+      node = @source.tree(path).value #: Prism::Node
+      while (inner = node.compact_child_nodes.find { _1.location.start_offset <= base && base < _1.location.end_offset })
+        node = inner
+        if node.is_a?(Prism::ClassNode) || node.is_a?(Prism::ModuleNode)
+          outer = context ? context[1].to_s : ""
+          owner = node.constant_path.slice
+          context = [context, RBS::TypeName.parse(owner.start_with?("::") ? owner : "#{outer}::#{owner}")]
         end
-        resolved = RBS::Resolver::TypeNameResolver.build(@env).resolve(type.name, context: context)
-        unless resolved && type.args.empty?
-          return refuse(path, @source.text(path).byteslice(0, base).to_s.count("\n") + 1, "the alias #{type.name} is unresolved", "use the absolute RBS name")
-        end
-        replace(path, type.location, base, "comment") if resolved == @name
       end
-      type.each_type { |child| comment_type(path, child, base) }
+      resolved = RBS::Resolver::TypeNameResolver.build(@env).resolve(type.name, context: context)
+      unless resolved && type.args.empty?
+        return refuse(path, @source.text(path).byteslice(0, base).to_s.count("\n") + 1, "the alias #{type.name} is unresolved", "use the absolute RBS name")
+      end
+      replace(path, location, base, "comment") if resolved == @name
     end
   end
 end

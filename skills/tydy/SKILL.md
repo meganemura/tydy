@@ -541,6 +541,43 @@ A type parameter can also capture the new name. Return to the shop fixture with 
 {"result":{"class":"::Lib::Gone","edits":4,"moves":0,"blockers":0,"verdict":"written","proof":"proven","command":"tydy class Lib::Gone New"}}
 ```
 
+In a fresh shop copy, put these declarations in `sig/items.rbs`.
+
+```rbs
+type tea = Integer
+module Lib
+  type tea = String
+  type cup[X > tea] = X
+  class Kept
+    def value: [X < tea] () -> X?
+  end
+end
+```
+
+Put the corresponding method annotation in `lib/items.rb` so rbs-inline can regenerate the bound.
+
+```ruby
+# rbs_inline: enabled
+module Lib
+  class Kept
+    #: [X < tea] () -> X?
+    def value = nil
+  end
+end
+```
+
+Running `tydy inline-type Lib::tea --write` expands both bounds and the annotation. A leftover `tea` would resolve to the root alias for Integer.
+
+```jsonl
+{"edit":{"path":"sig/items.rbs","line":4,"kind":"signature","text":"(::String)"}}
+{"edit":{"path":"sig/items.rbs","line":6,"kind":"signature","text":"(::String)"}}
+{"edit":{"path":"lib/items.rb","line":4,"kind":"comment","text":"(::String)"}}
+{"edit":{"path":"sig/items.rbs","line":3,"kind":"definition","text":""}}
+{"result":{"type":"Lib::tea","edits":4,"blockers":0,"verdict":"written","proof":"checked","command":"tydy inline-type Lib::tea"}}
+```
+
+If the Ruby file uses `# @rbs use`, qualify the name in the comment first so the import cannot redirect it.
+
 In a copy of the shop, add `class TeaHolder` with `BASE = "Tea"` and a matching `BASE: String` declaration. Add an empty `TeaShelf` class to Ruby and RBS. Only `lib/tea_shelf.rb` begins with `# frozen_string_literal: true`. Running `tydy move-constant TeaHolder::BASE TeaShelf --write --checker steep` would turn a mutable string into a frozen one.
 
 ```jsonl

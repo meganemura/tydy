@@ -132,8 +132,8 @@ module Tydy
     def comments: (String path) -> void
 
     # @rbs path: String
-    # @rbs type: untyped
+    # @rbs type: RBS::Types::Alias
     # @rbs base: Integer
-    def comment_type: (String path, untyped type, Integer base) -> void
+    def comment_type: (String path, RBS::Types::Alias type, Integer base) -> void
   end
 end
