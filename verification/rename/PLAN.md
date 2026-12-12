@@ -287,3 +287,24 @@ and an immediate read. A direct inline is refused because of its type
 assertion. On a temporary copy, drop-assertion and then inline-local both
 wrote checked edits. This provides a second use of the expression model
 without treating blocks or unknown expressions as opaque calls.
+
+## Eighteenth review • 2026-12-12
+
+On revision `1e66ad0`, PriceTag#print_label was refused a direct inline.
+A temporary copy passed the real drop-assertion and inline-local commands.
+[The certificate](PriceTag.lean) preserves all three outcomes by composing
+a check of the preparation with a proof for concatenated receiver chains.
+The file verifier also checks a direct inline on the last two stages.
+The program's observable state includes a trace of the calls. Reversing
+strip and upcase returned the same ordinary string but changed this trace.
+The checker rejected that case, a missing or duplicated call, a stale read
+and three extra edits. The tests also raised in each call and observed no
+further calls. These runtime claims do not imply that deleting an arbitrary
+type assertion preserves static inference.
+
+A read-only preview of `inline-local lib/tydy/cli.rb:1160 --checker steep`
+reported two edits as possible. CLI#line_of has a fresh temporary and
+an immediate use, but the method calls have nested argument expressions
+and multiple parameters. Moving to arbitrary opaque Ruby expressions
+would hide the evaluation order of those arguments. First measure this
+shape across the library and test a model of left-to-right evaluation.

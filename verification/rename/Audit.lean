@@ -8,6 +8,7 @@ import RaiseShop
 import SplitShop
 import GuardShop
 import Catalog
+import PriceTag
 
 open Lean
 
@@ -23,10 +24,12 @@ run_cmd do
                  ``SplitLocal.validated, ``SplitLocal.branch_success, ``SplitLocal.branch_error,
                  ``SplitLocal.eval_pair, ``SplitLocal.eval_error, ``SplitLocal.perform_success,
                  ``SplitLocal.perform_error, ``SplitShop.preserves, ``GuardShop.preserves,
-                 ``Catalog.accepted, ``Catalog.preserves] do
+                 ``Catalog.accepted, ``Catalog.preserves, ``InlineLocal.eval_append, ``InlineLocal.inline_eq,
+                 ``InlineLocal.validated, ``InlineProof.accepted, ``InlineProof.preserves] do
     let some (.thmInfo _) := env.find? claim | throwError "Missing theorem {claim}"
   let modules := #[`Rename, `Coverage, `Returns, `Main, `Shop, `Forward, `ForwardShop,
-                  `Effects, `EffectShop, `RaiseShop, `SplitLocal, `SplitShop, `GuardShop, `Catalog]
+                  `Effects, `EffectShop, `RaiseShop, `SplitLocal, `SplitShop, `GuardShop, `Catalog,
+                  `InlineLocal, `PriceTag]
   for mod in env.header.moduleNames, data in env.header.moduleData do
     unless modules.contains mod do continue
     for decl in data.constNames do

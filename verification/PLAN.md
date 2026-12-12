@@ -10,27 +10,27 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** The [survey](rename/survey.rb) found repeated
-direct assignments in four of 739 library methods. All four still
-exceed the expression grammar even if file restrictions are relaxed.
-The shop has another supported body, PriceTag#print_label. Its local
-is assigned once and used immediately. The real planner can inline
-that local once its type assertion is removed.
+**What changed.** [The inline verifier](rename/check_inline.rb) covers
+a fresh local assigned a call chain and read once immediately as a
+receiver. It checks either a direct inline or a preliminary String
+assertion removal and an inline. The real PriceTag transformation
+preserved order and exceptional exits in the model and the CRuby probes.
 
-**Next action.** Validate a real drop-assertion followed by inline-local
-on PriceTag. Prove that a chain evaluated into a fresh local and then
-immediately consumed has the same outcome as the concatenated chain.
-Keep the proof about the runtime program separate from Steep's type
-check and ensure the assertion deletion is the only preliminary edit.
+**Next action.** Count the two-statement, immediate-receiver pattern in
+the library and shop. Try the real CLI#line_of inline in a temporary
+copy. Model evaluation of nested arguments left to right, retaining the
+state and first exception. Represent every local read explicitly before
+considering a broader extraction policy.
 
-**Exit test.** Produce a replayable proof for the two real edits.
-Observe order, state and an exceptional call independently in CRuby.
-A swapped strip and upcase can return the same string. That edit must
-fail even when the strings coincide. Retain all split checks.
+**Exit test.** Check that an exception in a receiver prevents argument
+evaluation. An exception in an argument must skip later arguments and
+the send itself. The real edit must preserve the order, and moving or
+dropping a call must fail. Keep the existing read-only file verifier
+restricted while exploring the broader expression model.
 
-**Then decide.** Evaluate how many real methods match the immediate-use
-rule. Before broadening to opaque expressions, identify which evidence
-could safely establish order, nonlocal exits and scope independence.
+**Then decide.** Compare the remaining scope assumptions and coverage
+with the existing proof. Keep reflection, blocks and nonlocal exits out
+until there is evidence that they can be checked safely.
 
 ## Route to stronger guarantees
 

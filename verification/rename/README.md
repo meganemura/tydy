@@ -24,6 +24,7 @@ bundle exec ruby verification/rename/split_local.rb
 bundle exec ruby verification/rename/split_local.rb --guard
 bundle exec ruby verification/rename/catalog.rb
 bundle exec ruby verification/rename/split_files.rb
+bundle exec ruby verification/rename/price_tag.rb
 ```
 
 - `Audit.lean` checks the named theorems and walks declarations in the
@@ -584,3 +585,57 @@ assignment and a supported body, to find candidates for other edits.
 A passing source check describes one side of a possible comparison.
 It does not predict that Steep or the refactoring planner will approve
 the edit. The catalog's real before and after files are checked separately.
+
+## Inlining the sole immediate read
+
+The shop's [PriceTag#print_label](../../test/fixtures/shop/lib/price_tag.rb)
+uses a fresh local for one method call.
+
+```ruby
+text = label.strip #: String
+text.upcase
+```
+
+[price_tag.rb](price_tag.rb) first checks that a direct inline is refused
+without a write. It then runs `drop-assertion` and `inline-local` on the
+copy. Both edits pass the planner's recheck. The resulting expression is
+`label.strip.upcase`.
+
+[InlineLocal.eval_append](InlineLocal.lean) proves that evaluating a
+concatenated list of calls threads the same result and state through both
+lists. An exception in the first list stops the second list. The checker
+requires a fresh local, a chain starting at the parameter and exactly one
+immediate use as the next receiver. [PriceTag.lean](PriceTag.lean) proves
+that all three extracted programs have a single common outcome. It uses
+the existing split check for the preparation step and the new rule for
+inlining. The proof makes no claim about Steep's inference after dropping
+a type assertion. It assumes the shared call semantics above, including
+the restriction on observing caller locals.
+
+An ordinary input `" tea "` gives `"TEA"` even with reversed calls.
+The validator rejects that change. The CRuby test separately instruments
+the receiver of each send, checks the order and values, and raises after
+logging the first or second call. The trace must stop at that call in
+each version. These probes use only the trusted shop source.
+
+For other files with the same method shape, run the read-only
+[inline verifier](check_inline.rb). The two-stage form accepts an
+unannotated method. The three-stage form checks the removal of exactly
+` #: String` following the first assignment. Other source restrictions
+and exit statuses are the same as for the split verifier. The RBS and
+surrounding source must stay unchanged. Each stage is read as data.
+
+```sh
+bundle exec ruby verification/rename/check_inline.rb 'PriceTag#print_label' \
+  prepared.rb prepared.rbs after.rb after.rbs
+bundle exec ruby verification/rename/check_inline.rb --certificate 'PriceTag#print_label' \
+  before.rb before.rbs prepared.rb prepared.rbs after.rb after.rbs > /tmp/InlineProof.lean &&
+  (cd verification/rename && lake env lean -DwarningAsError=true /tmp/InlineProof.lean)
+```
+
+Regenerate the shop proof from the actual edits with
+
+```sh
+bundle exec ruby verification/rename/price_tag.rb --certificate > /tmp/PriceTag.lean
+diff -u verification/rename/PriceTag.lean /tmp/PriceTag.lean
+```

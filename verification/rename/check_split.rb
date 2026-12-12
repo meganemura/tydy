@@ -25,12 +25,13 @@ module CheckSplit
     raise Unsupported, "#{label}: could not read file"
   end
 
-  #: (String source, String klass, String name) -> untyped
-  def definition(source, klass, name)
+  #: (String source, String klass, String name, ?assertion: bool) -> untyped
+  def definition(source, klass, name, assertion: false)
     parsed = Prism.parse(source)
     raise Unsupported, "Ruby syntax error" unless parsed.success?
     # Some encoding directives (e.g. coding=us-ascii) are absent from magic_comments.
-    if parsed.data_loc || !parsed.magic_comments.empty? || parsed.comments.any? { _1.slice.match?(/[=:]|\A#!/) }
+    comments = parsed.comments.reject { assertion && _1.slice == "#: String" }
+    if parsed.data_loc || !parsed.magic_comments.empty? || comments.any? { _1.slice.match?(/[=:]|\A#!/) }
       raise Unsupported, "magic comments and __END__ are unsupported"
     end
     declarations = parsed.value.statements.body
@@ -73,16 +74,21 @@ module CheckSplit
     raise Unsupported, "RBS syntax error"
   end
 
-  # Undo only local tokens in the parsed after tree, never strings, comments or other methods.
-  # Lean checks whether those edits actually preserved every reaching assignment.
-  #: (String before, String after, Prism::DefNode left, Prism::DefNode right) -> untyped
-  def edit(before, after, left, right)
+  #: (String before, String after, Prism::DefNode left, Prism::DefNode right) -> void
+  def same_context(before, after, left, right)
     a = left.body.location
     b = right.body.location
     unless before.byteslice(0...a.start_offset) == after.byteslice(0...b.start_offset) &&
            before.byteslice(a.end_offset..) == after.byteslice(b.end_offset..)
       raise Failed, "source outside the selected body changed"
     end
+  end
+
+  # Undo only local tokens in the parsed after tree, never strings, comments or other methods.
+  # Lean checks whether those edits actually preserved every reaching assignment.
+  #: (String before, String after, Prism::DefNode left, Prism::DefNode right) -> untyped
+  def edit(before, after, left, right)
+    same_context(before, after, left, right)
     writes = [left, right].map { _1.body.body.grep(Prism::LocalVariableWriteNode) }
     differences = writes.first.zip(writes.last).reject { |x, y| x.name == y&.name }
     unless writes.first.size == writes.last.size && differences.one?
@@ -114,15 +120,31 @@ module CheckSplit
                    stdin_data: proof, chdir: __dir__)
   end
 
+  #: (Array[String] args, Array[String] labels, String script) -> untyped
+  def inputs(args, labels, script)
+    target, *paths = args
+    unless paths.size == labels.size && target.ascii_only? && /\A[A-Z][A-Za-z0-9_]{0,47}#[a-z_][A-Za-z0-9_]{0,47}\z/.match?(target)
+      raise Unsupported, "usage: #{script} [--certificate] Class#method #{labels.join(' ')}"
+    end
+    files = paths.zip(labels).map { |file, label| read(file, label) }
+    hashes = labels.zip(files).map { |label, file| "-- #{label} SHA256 #{Digest::SHA256.hexdigest(file)}" }
+    [target, files, "-- #{target}\n#{hashes.join("\n")}\n"]
+  end
+
+  #: (String proof, String reason) { () -> String } -> void
+  def prove(proof, reason)
+    out, err, status = replay(proof)
+    return if status.success?
+    # Tactic diagnostics wrap long parameter names. Require a positive proof of rejection.
+    raise Failed, reason if replay(yield).last.success?
+    warn out, err
+    raise ToolError, "Lean could not replay the proof. Run lake build in verification/rename"
+  end
+
   #: (Array[String] args) -> untyped
   def check(args)
-    target, *paths = args
-    unless paths.size == 4 && target.ascii_only? && /\A[A-Z][A-Za-z0-9_]{0,47}#[a-z_][A-Za-z0-9_]{0,47}\z/.match?(target)
-      raise Unsupported, "usage: check_split.rb [--certificate] Class#method before.rb before.rbs after.rb after.rbs"
-    end
+    target, files, header = inputs(args, %w[before.rb before.rbs after.rb after.rbs], "check_split.rb")
     klass, name = target.split("#")
-    labels = %w[before.rb before.rbs after.rb after.rbs]
-    files = paths.zip(labels).map { |file, label| read(file, label) }
     before, rbs, after, updated = files
     raise Failed, "RBS changed during a local split" unless rbs == updated
     left, original = definition(before, klass, name)
@@ -130,36 +152,28 @@ module CheckSplit
     param = left.parameters.requireds.first.name
     signature(rbs, klass, name, param)
     change = edit(before, after, left, right)
-    hashes = labels.zip(files).map { |label, file| "-- #{label} SHA256 #{Digest::SHA256.hexdigest(file)}" }
-    proof = "-- #{target}\n#{hashes.join("\n")}\n" + SplitSource.render(original, rewritten, "SplitProof", param)
-    out, err, status = replay(proof)
-    unless status.success?
-      # Tactic diagnostics wrap long parameter names. Require a positive proof of rejection.
-      rejection = SplitSource.render(original, rewritten, "SplitProof", param, reject: true)
-      if replay(rejection).last.success?
-        raise Failed, "check reads of #{change[:from]} and #{change[:to]} around line #{change[:line]}: reaching assignment changed"
-      end
-      warn out, err
-      raise ToolError, "Lean could not replay the proof. Run lake build in verification/rename"
-    end
+    proof = header + SplitSource.render(original, rewritten, "SplitProof", param)
+    reason = "check reads of #{change[:from]} and #{change[:to]} around line #{change[:line]}: reaching assignment changed"
+    prove(proof, reason) { SplitSource.render(original, rewritten, "SplitProof", param, reject: true) }
     [{ status: "verified", target: target, **change }, proof]
   end
-end
 
-if $PROGRAM_NAME == __FILE__
-  certificate = ARGV.first == "--certificate"
-  ARGV.shift if certificate
-  begin
-    result, proof = CheckSplit.check(ARGV)
+  #: () { (Array[String]) -> untyped } -> void
+  def main
+    certificate = ARGV.first == "--certificate"
+    ARGV.shift if certificate
+    result, proof = yield ARGV
     puts(certificate ? proof : JSON.generate(result))
-  rescue CheckSplit::Failed => error
+  rescue Failed => error
     puts JSON.generate(status: "failed", reason: error.message)
     exit 1
-  rescue SplitSource::Unsupported => error
+  rescue Unsupported => error
     puts JSON.generate(status: "unsupported", reason: error.message)
     exit 2
-  rescue SystemCallError, CheckSplit::ToolError => error
+  rescue SystemCallError, ToolError => error
     puts JSON.generate(status: "error", reason: error.message)
     exit 3
   end
 end
+
+CheckSplit.main { CheckSplit.check(_1) } if $PROGRAM_NAME == __FILE__

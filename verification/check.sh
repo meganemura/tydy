@@ -21,3 +21,5 @@ echo "Checking supplied source pairs"
 ruby -S bundle exec ruby verification/rename/split_files.rb
 echo "Surveying local assignments"
 ruby -S bundle exec ruby verification/rename/survey.rb
+echo "Checking PriceTag#print_label"
+ruby -S bundle exec ruby verification/rename/price_tag.rb
