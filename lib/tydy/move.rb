@@ -163,9 +163,10 @@ module Tydy
       @member = member
       types = member.overloads.map { _1.method_type.type }
       classes = types.map do |fn|
-        next unless fn.is_a?(RBS::Types::Function)
-        type = fn.required_positionals[@index]&.type
-        type.name.to_s if type.is_a?(RBS::Types::ClassInstance)
+        if fn.is_a?(RBS::Types::Function)
+          type = fn.required_positionals[@index]&.type
+          type.name.to_s if type.is_a?(RBS::Types::ClassInstance)
+        end
       end
       unless classes.uniq.size == 1 && classes.first
         return refuse("", 0, "the signature does not give #{@param} one class type", "give #{@param} a class type in the signature")
@@ -209,31 +210,31 @@ module Tydy
         end
       end
       reads = [] #: Array[[Integer, Integer, String]]
-      ok = true
+      before = @blockers.size
       walk_all(definition.body, 0) do |n, scopes, parent|
         at = n.location.start_line
         case n
         when Prism::SelfNode, Prism::InstanceVariableReadNode, Prism::InstanceVariableWriteNode,
              Prism::InstanceVariableOrWriteNode, Prism::InstanceVariableAndWriteNode, Prism::InstanceVariableOperatorWriteNode,
              Prism::SuperNode, Prism::ForwardingSuperNode, Prism::YieldNode
-          ok = refuse(@def_path, at, "the body reads the #{short(target.owner)} it leaves (#{n.slice.split.first})", "pass what it needs as an argument, or move by hand")
+          refuse(@def_path, at, "the body reads the #{short(target.owner)} it leaves (#{n.slice.split.first})", "pass what it needs as an argument, or move by hand")
         when Prism::LocalVariableWriteNode, Prism::LocalVariableOperatorWriteNode, Prism::LocalVariableOrWriteNode, Prism::LocalVariableAndWriteNode
-          ok = refuse(@def_path, at, "the body sets #{@param}") if n.name.to_s == @param && n.depth == scopes
+          refuse(@def_path, at, "the body sets #{@param}") if n.name.to_s == @param && n.depth == scopes
         when Prism::LocalVariableReadNode
           if n.name.to_s == @param && n.depth == scopes
             reads << read_edit(n, parent, locals)
           end
         when Prism::CallNode
           if n.receiver.nil? && !kernel?(n.name.to_s)
-            ok = refuse(@def_path, at, "the body calls #{n.name} on the #{short(target.owner)} it leaves", "pass what it needs as an argument, or move by hand")
+            refuse(@def_path, at, "the body calls #{n.name} on the #{short(target.owner)} it leaves", "pass what it needs as an argument, or move by hand")
           end
         when Prism::StringNode, Prism::InterpolatedStringNode, Prism::XStringNode, Prism::InterpolatedXStringNode
           if n.location.start_line != n.location.end_line
-            ok = refuse(@def_path, at, "a string that spans lines would change with the indent")
+            refuse(@def_path, at, "a string that spans lines would change with the indent")
           end
         end
       end
-      ok ? reads : nil
+      reads if @blockers.size == before
     end
 
     # @rbs name: String
@@ -361,9 +362,12 @@ module Tydy
     # @rbs to: Integer
     def reindent(text, from, to) #: String
       text.lines.map do |l|
-        next l if l.strip.empty?
-        lead = l[/\A */].to_s.size
-        " " * [lead - from + to, 0].max + l.lstrip
+        if l.strip.empty?
+          l
+        else
+          lead = l[/\A */].to_s.size
+          " " * [lead - from + to, 0].max + l.lstrip
+        end
       end.join.chomp
     end
 
@@ -453,9 +457,12 @@ module Tydy
       end
       types = member.overloads.map do |o|
         fn = o.method_type.type
-        next o.method_type.to_s unless fn.is_a?(RBS::Types::Function)
-        kept = fn.required_positionals.reject.with_index { |_, i| i == @index }
-        o.method_type.update(type: fn.update(required_positionals: kept)).to_s
+        if fn.is_a?(RBS::Types::Function)
+          kept = fn.required_positionals.reject.with_index { |_, i| i == @index }
+          o.method_type.update(type: fn.update(required_positionals: kept)).to_s
+        else
+          o.method_type.to_s
+        end
       end
       # The comments right above the member are its doc, as rbs-inline
       # writes them, and leave with it.
@@ -472,7 +479,6 @@ module Tydy
     def signature_place #: [String, Integer, Integer]?
       entry = @hierarchy.env.class_decls[RBS::TypeName.parse(@to)] or return
       own = @hierarchy.own_files_of(@to)
-      choice = nil #: [String, Integer, Integer]?
       entry.each_decl do |decl|
         loc = decl.location
         next unless loc && decl.respond_to?(:members)
@@ -482,9 +488,9 @@ module Tydy
         text = File.binread(full)
         end_line = line_start(text, loc.end_pos - 3)
         indent = decl.members.first&.location&.start_column || loc.start_column + 2
-        choice ||= [path, end_line, indent]
+        return [path, end_line, indent]
       end
-      choice || refuse("", 0, "#{short(@to)} has no signature file of the project's own")
+      refuse("", 0, "#{short(@to)} has no signature file of the project's own")
     end
 
     # @rbs found: Rename::Edit
