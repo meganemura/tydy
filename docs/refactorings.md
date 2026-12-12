@@ -28,6 +28,7 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 | Extract method | all | `extract` (a `return` in the middle of the method too, with a flag when the method may return nil) | checked |
 | Inline method | TS, IntelliJ, rust-analyzer, Rope | `inline` | checked |
 | Inline a single call | [gopls](https://go.dev/gopls/features/transformation#refactorinlinecall-inline-call-to-function) | `inline-call` (bypass a forwarding method and keep the public API) | checked |
+| Generate a delegate method | rust-analyzer | `delegate` (two public calls without arguments, suggestions only) | |
 | Use an existing method for a duplicate expression | Rope (Use Function) | `use-method` (a private helper of one parameter) | checked |
 | Move instance method to the class of a parameter | IntelliJ, ReSharper | `move` | checked |
 | Safe delete an unused method | IntelliJ, ReSharper | `delete` | checked |

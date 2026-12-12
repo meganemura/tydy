@@ -25,6 +25,7 @@ module Tydy
         tydy extract FILE:FIRST-LAST NEW    move those lines into a new private method; runs Steep
         tydy inline METHOD [options]        put the body in place of every call, and remove the method
         tydy inline-call METHOD FILE:LINE   bypass a forwarding method at one call and keep the method
+        tydy delegate METHOD SECOND --as NAME   suggest a public method for a two-call chain
         tydy use-method METHOD FILE:LINE    replace a matching statement with a call of a private helper
         tydy move METHOD PARAM [options]    move the method to the class of PARAM, which becomes self
         tydy delete METHOD [options]        remove a method that nothing calls, with its signature
@@ -72,7 +73,7 @@ module Tydy
         --strict         a literal that spells the name blocks too
         --members        rename a Data member, though to_h, members, and inspect show the new name
         --write          write the change, then check that every call reaches what it reached
-        --as NAME        the method's name after a move (default: its name now)
+        --as NAME        the new name for a move or a proposed delegate
     TEXT
 
     # @rbs out: IO
@@ -98,6 +99,7 @@ module Tydy
       when "extract" then extract(args, options)
       when "inline" then inline(args, options)
       when "inline-call" then change(args, options, command, ["FILE:LINE"]) { |r, s, h, a| InlineCall.new(r, s, h, at: a.fetch(0)) }
+      when "delegate" then delegate(args, options)
       when "use-method" then change(args, options, command, ["FILE:LINE"]) { |r, s, h, a| UseMethod.new(r, s, h, at: a.fetch(0)) }
       when "move" then move(args, options)
       when "delete" then change(args, options, "delete", []) { |r, s, h, _| Delete.new(r, s, h) }
@@ -195,6 +197,18 @@ module Tydy
         differences.first(20).each { |k, a, b| line(difference: { key: k, before: a, after: b }) }
         line(result: result.merge(verdict: "not the same, put back", differences: differences.size))
       end
+    end
+
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def delegate(args, options) #: Integer
+      raise ArgumentError, "delegate takes METHOD SECOND --as NAME" unless args.size == 2 && options[:as]
+      raise ArgumentError, "delegate only suggests a method, omit --write" if options[:write]
+      raise ArgumentError, "delegate checks the proposed body with Steep, omit --calls" if options[:calls]
+      plan = Delegate.new(options[:root].to_s, Target.parse(args.fetch(0)), args.fetch(1), options[:as].to_s)
+      plan.records.each { line(_1) }
+      line(result: plan.result)
+      plan.result[:verdict] ? 1 : 0
     end
 
     # @rbs args: Array[String]

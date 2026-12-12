@@ -32,6 +32,7 @@
 - `tydy merge-when FILE:LINE` combines adjacent symbol branches with identical bodies when Steep confirms that they keep the same calls and types.
 - `tydy move-constant CONSTANT CLASS` moves a constant that holds a literal into another class, with its RBS and every reference. It is checked like a constant, and names each file that must load the new one.
 - `tydy delete-class NAME` removes a class or a module that nothing names, with its RBS, a file left with nothing else, and the requires of that file. It is checked like a delete of a method.
+- `tydy delegate METHOD SECOND --as NAME` suggests a public method and its signature for a chain of two calls. It checks the body with Steep and leaves files unchanged.
 - `tydy use-method METHOD FILE:LINE` replaces a duplicate expression with a call to a private helper when both expressions reach the same declarations with the same types.
 - `tydy static METHOD` makes a public instance method that reads nothing of its object a class method, at every call and in the RBS. It is checked like a move.
 - A plan for an instance method refuses when the RBS declares the class-level method of the same name and no def in the project makes it: a library, such as ActionMailer::Base, may pass the class-level call to the instance method.

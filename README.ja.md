@@ -73,6 +73,7 @@ bundle exec tydy rename 'Item#total' price_total
 | `tydy extract FILE:FIRST-LAST NEW` | その行を新しい private メソッドにする計画を出します。型は、その行の始まりで Steep が知っているものです。`--write` で、メソッドと呼び出しと RBS の 1 行を書きます。 |
 | `tydy inline METHOD` | すべての呼び出しを本体で置き換えて、メソッドを消す計画を出します。`--write` で書きます。 |
 | `tydy inline-call METHOD FILE:LINE` | 公開メソッドが必須の位置引数を順に 1 回ずつ転送する場合に、同じクラス内で受け手を省略した呼び出しを 1 か所だけ転送先の呼び出しに変えます。元のメソッドの定義とシグネチャ、ほかの呼び出しは残ります。 |
+| `tydy delegate METHOD SECOND --as NAME` | `cart.lines.size` のように引数なしの呼び出しが 2 つ続く箇所に、公開メソッドと RBS を提案します。Steep で本体を検査し、該当箇所を表示します。公開 API を追加する影響を確認してください。ファイルは変更しません。 |
 | `tydy use-method METHOD FILE:LINE` | 指定した行の式を、同じファイルの同じクラスにある private メソッドの呼び出しに置き換えます。式のローカル変数とメソッドの引数はそれぞれ 1 つで、呼び出す先と型がすべて一致する場合に使えます。 |
 | `tydy delete METHOD` | どこからも呼ばれないメソッドを、コメントとシグネチャごと消す計画を出します。RBS のインターフェースが実装を要求していれば元に戻します。 |
 | `tydy private METHOD` | すべての呼び出しが受け手なしか `self` のとき、メソッドを private にする計画を出します。 |

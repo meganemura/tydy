@@ -1,0 +1,73 @@
+# Generated from lib/tydy/delegate.rb with RBS::Inline
+
+module Tydy
+  # A new public method changes respond_to? even when its body makes
+  # exactly the old calls. Offer the body and matching sites for review.
+  class Delegate
+    @source: Source
+
+    @hierarchy: Hierarchy
+
+    @calls: Calls
+
+    @steep: SteepCalls
+
+    @name: String
+
+    @second: String
+
+    @target: Target
+
+    attr_reader result: Hash[Symbol, untyped]
+
+    attr_reader records: Array[Hash[Symbol, untyped]]
+
+    # @rbs root: String
+    # @rbs target: Target
+    # @rbs second: String
+    # @rbs name: String
+    def initialize: (String root, Target target, String second, String name) -> void
+
+    private
+
+    # @rbs reason: String
+    # @rbs fix: String
+    def refuse: (String reason, String fix) -> void
+
+    def plan: () -> void
+
+    # @rbs type: String
+    def concrete?: (String type) -> bool
+
+    # @rbs target: Target
+    def public_method?: (Target target) -> bool
+
+    # Use the target of the proposed owner, even if a caller is checked
+    # against a different set of signatures.
+    def definition_path: () -> String?
+
+    # Ruby visibility and methods created dynamically may not appear in RBS.
+    # @rbs other: Target
+    def available?: (Target other) -> bool
+
+    # Bare visibility directives affect subsequent definitions, not
+    # public readers earlier in the same class.
+    # @rbs body: Prism::StatementsNode
+    # @rbs method: String
+    def hidden?: (Prism::StatementsNode body, String method) -> bool
+
+    # @rbs node: Prism::CallNode
+    # @rbs method: String
+    def dynamic_or_hidden?: (Prism::CallNode node, String method) -> bool
+
+    # Match both ends of each range. The two sends start in the same
+    # column, and may even have the same name.
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    def call_at: (String path, Prism::CallNode node) -> Calls::Call?
+
+    # @rbs first: Calls::Call
+    # @rbs last: Calls::Call
+    def sites: (Calls::Call first, Calls::Call last) -> void
+  end
+end

@@ -60,6 +60,7 @@ When something might reach the method and the types do not say, tydy refuses and
 | `tydy extract FILE:FIRST-LAST NEW` | Plans a new private method from those lines, typed by Steep where the lines start. `--write` writes the method, the call, and the RBS line. |
 | `tydy inline METHOD` | Plans to put the body in place of every call and remove the method. `--write` writes it. |
 | `tydy inline-call METHOD FILE:LINE` | Bypass a public forwarding method at one implicit self call in its class. The wrapper must pass its required positional arguments once each in order. Its definition, signature and other callers stay in place. |
+| `tydy delegate METHOD SECOND --as NAME` | Suggests a public method and RBS for two argument-free calls, such as `cart.lines.size`. Steep checks the body and lists matching sites. Review the new public API. No files change. |
 | `tydy use-method METHOD FILE:LINE` | Replace one statement with a private helper in the same class and file. Its body must make the same calls on one parameter as the statement makes on one local. |
 | `tydy delete METHOD` | Plans to remove a method that nothing calls, with its comments and signature. Restores the method if an RBS interface still requires it. |
 | `tydy private METHOD` | Plans to make a method private when every call has no receiver or `self`. |

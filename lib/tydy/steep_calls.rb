@@ -158,6 +158,23 @@ module Tydy
       nil
     end
 
+    # Check a single, proposed method in a fresh class reopening. The
+    # method has no signature yet and the other definitions live elsewhere.
+    # @rbs path: String
+    # @rbs text: String
+    def delegate_body(path, text) #: [Calls::Call, Calls::Call]?
+      target = @project.target_for_source_path(Pathname(path)) or return
+      subtyping = @service.signature_services.fetch(target.name).current_subtyping or return
+      source = Steep::Source.parse(text, path: Pathname(path), factory: subtyping.factory)
+      resolver = ::RBS::Resolver::ConstantResolver.new(builder: subtyping.factory.definition_builder)
+      typing = Steep::Services::TypeCheckService.type_check(source: source, subtyping: subtyping, constant_resolver: resolver, cursor: nil)
+      return if typing.errors.any? { !%w[Ruby::UndeclaredMethodDefinition Ruby::MethodDefinitionMissing].include?(_1.diagnostic_code) }
+      calls = typing.method_calls.map { |node, call| Calls::Call.new(path, call_json(node, call, typing)) }
+      return unless calls.size == 2 && calls.all? { _1.kind == "typed" }
+      inner, outer = calls.sort_by { _1.data.dig("end", "column") }
+      [inner, outer]
+    end
+
     # Only the resolved signature on this send knows the keyword's type
     # after substituting the receiver's type arguments.
     # @rbs path: String

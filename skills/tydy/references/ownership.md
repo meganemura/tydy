@@ -4,6 +4,24 @@ Look at the body before choosing a command. If it depends on a parameter, try `m
 
 Plan without `--write` first. Examples use fresh shop copies with Steep except for the controller refusal. JSON Lines show the result and selected details.
 
+## delegate
+
+For a chain such as `cart.lines.size`, give the first declaration, the second method name and a proposed public name. This read-only query uses Steep in memory. Omit `--write` and `--calls`.
+
+```sh
+tydy delegate 'Cart#lines' size --as line_count --checker steep
+```
+
+```jsonl
+{"candidate":{"path":"lib/shop.rb","line":124,"column":23,"from":"cart.lines.size","to":"cart.line_count"}}
+{"candidate":{"path":"lib/shop.rb","line":142,"column":5,"from":"cart.lines.size","to":"cart.line_count"}}
+{"result":{"method":"::Cart#lines","second":"size","as":"line_count","candidates":2,"declarations":["::Cart#lines","::Array#size"],"ruby":"def line_count = self.lines.size","rbs":"def line_count: () -> ::Integer","impact":"Every ::Cart instance would answer line_count. Check respond_to?, framework dispatch and external callers."}}
+```
+
+Read each `candidate` and any `excluded` lines. Locations start at 1. The two calls in the new body must reach the original declarations with the same result types. The body calls the reader each time. Keep the original chain where arguments, blocks, safe navigation or unresolved types prevent a match.
+
+Choose a non-generic project class without subclasses, two public methods without overrides and an unused name. Review external subclasses, Rails actions, dynamic attributes and reflection. Even a matching body changes `respond_to?`. Run the project's type checks and tests if you adopt a suggestion by hand.
+
 ## move
 
 Choose a required positional parameter typed as one project class with a Ruby body and RBS declaration. In this example `width(@cart, 2)` becomes `@cart.width(2)`. The argument named `cart` becomes `self` and disappears from the parameter list. Use `--as NAME` to choose the destination method's name.

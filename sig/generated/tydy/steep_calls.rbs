@@ -57,6 +57,12 @@ module Tydy
     # @rbs last: Integer
     def returns_of: (String path, Integer first, Integer last) -> String?
 
+    # Check a single, proposed method in a fresh class reopening. The
+    # method has no signature yet and the other definitions live elsewhere.
+    # @rbs path: String
+    # @rbs text: String
+    def delegate_body: (String path, String text) -> [ Calls::Call, Calls::Call ]?
+
     # Only the resolved signature on this send knows the keyword's type
     # after substituting the receiver's type arguments.
     # @rbs path: String

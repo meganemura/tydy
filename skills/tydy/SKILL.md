@@ -74,6 +74,7 @@ Start with the row that matches the goal. Open just that group's guide for prere
 
 | When | Plan |
 | --- | --- |
+| Review a public method for a chain of two calls without arguments | `tydy delegate METHOD SECOND --as NAME` |
 | A parameter's class owns the behavior and that parameter can become `self` | `tydy move METHOD PARAM [--as NAME]` |
 | All callers of a class method pass a local of that class first | `tydy instance METHOD PARAM` (Steep) |
 | A public method needs no instance state or behavior | `tydy static METHOD` |
@@ -111,14 +112,14 @@ Start with the row that matches the goal. Open just that group's guide for prere
 ## Run and read the result
 
 - Replace uppercase placeholders, omit the brackets around optional flags, and pass comma lists as one argument without spaces. Quote exact Ruby text, defaults and RBS types. Lines and the `fits` and `extract-type` columns start at 1. Recheck positions after every edit.
-- `refs`, `fits`, `extract-interface` and `fill-case` only report findings. For everything else, inspect the plan's JSON Lines, including each `edit`, file operation, `blocker` and `assumption`. An edit line can appear in a refused plan. Read the final `result` and the process exit status.
-- By default tydy uses scarp on `PATH`, otherwise Steep. `--checker CMD` selects a checker. Use `--checker steep` for Steep in process. `extract`, `annotate`, `instance`, `fits`, `extract-interface`, `fill-case`, `merge-when`, `unify-overloads`, `extract-type`, `rename-type` and `inline-type` need Steep even if scarp is installed. For repeated planning on an unchanged snapshot, `--calls FILE` can reuse calls JSON from `scarp check --format=json --calls`. Omit it for these Steep operations and all writes.
+- `refs`, `fits`, `delegate`, `extract-interface` and `fill-case` only report findings. For everything else, inspect the plan's JSON Lines, including each `edit`, file operation, `blocker` and `assumption`. An edit line can appear in a refused plan. Read the final `result` and the process exit status.
+- By default tydy uses scarp on `PATH`, otherwise Steep. `--checker CMD` selects a checker. Use `--checker steep` for Steep in process. `extract`, `annotate`, `instance`, `fits`, `delegate`, `extract-interface`, `fill-case`, `merge-when`, `unify-overloads`, `extract-type`, `rename-type` and `inline-type` need Steep even if scarp is installed. For repeated planning on an unchanged snapshot, `--calls FILE` can reuse calls JSON from `scarp check --format=json --calls`. Omit it for these Steep operations and all writes.
 - For `fits` in a method with a rescue or ensure clause, check where the call runs. Earlier assignments in the protected body can supply values there. An exception can skip those assignments before a handler runs.
 - Treat assumptions as review items. Check framework dispatch, callbacks, serialization and callers outside the project. `--strict` can turn rename assumptions into blockers. If a route or dynamic call depends on the old name, resolve it before proceeding. Never weaken a type to force a plan through.
 
 | Exit | Next action |
 | --- | --- |
-| 0 | For `refs`, inspect `family`, `complete` and assumptions. For `fits`, review each candidate’s meaning. For `extract-interface`, review the proposed contract and each `mapping`. For `fill-case`, inspect `missing` even on success. For a feasible plan, rerun with `--write` only after review. A successful write reports `verdict: written`. |
+| 0 | For `refs`, inspect `family`, `complete` and assumptions. For `fits`, review each candidate’s meaning. For `extract-interface`, review the proposed contract and each `mapping`. For `delegate`, review the new public API before changing any code. For `fill-case`, inspect `missing` even on success. For a feasible plan, rerun with `--write` only after review. A successful write reports `verdict: written`. |
 | 1 | Read each blocker's location, `reason` and optional `fix`. Trace `untyped` to its source, narrow a mixed receiver, or select a smaller step. Plan again after a justified change. |
 | 2 | Read stderr. Check arguments, quoting, project root, checker availability and flag combinations. If a command is missing, run `tydy` without arguments to see the installed command list. That usage query itself exits 2. |
 | 3 | The comparison failed and tydy put the files back. Inspect `difference` records or the final `reason`. Check the working tree. Address the cause before retrying. |
