@@ -406,7 +406,7 @@ module Tydy
       end
       keyword_labels(path, n) if member?
       if n.block.is_a?(Prism::BlockArgumentNode) && n.block.expression.is_a?(Prism::SymbolNode) && names.include?(n.block.expression.unescaped)
-        refuse(path, line, "&:#{target.bare} calls the method by name", "write the block out so the type checker sees the call")
+        refuse(path, line, "&:#{target.bare} calls the method by name", "run tydy block #{path}:#{line} #{target.bare}, which writes the block out so the type checker sees the call")
       end
     end
 

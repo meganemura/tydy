@@ -1,0 +1,139 @@
+# frozen_string_literal: true
+# rbs_inline: enabled
+
+module Tydy
+  # `&:name` written out as a block: `items.map(&:total)` becomes
+  # `items.map { _1.total }`, so the type checker sees the call of `total`
+  # and a rename of it no longer stops there. A symbol's proc calls the
+  # method on its first argument with the rest as arguments, and a block
+  # with `_1` takes the first argument only, so the two are the same only
+  # when the method the call reaches yields one value. tydy reads that from
+  # the block type of every declaration the call reaches, in the RBS.
+  class ExpandBlock
+    # @rbs @source: Source
+    # @rbs @calls: Calls
+    # @rbs @env: RBS::Environment
+    # @rbs @path: String
+    # @rbs @line: Integer
+    # @rbs @name: String
+    # @rbs @builder: RBS::DefinitionBuilder?
+
+    attr_reader :edits #: Array[Rename::Edit]
+    attr_reader :blockers #: Array[Rename::Blocker]
+
+    # @rbs calls: Calls
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs name: String
+    def initialize(calls, source, hierarchy, path:, line:, name:) #: void
+      @calls = calls
+      @source = source
+      @env = hierarchy.env
+      @path = path
+      @line = line
+      @name = name.delete_prefix(":").delete_prefix("&:")
+      @edits = []
+      @blockers = []
+      plan
+    end
+
+    def ok? #: bool
+      blockers.empty?
+    end
+
+    # Writes the edits, and gives back the file's text before them.
+    def write #: Hash[String, String]
+      full = File.join(@source.root, @path)
+      text = File.binread(full)
+      out = text.dup
+      edits.sort_by { [-_1.from, -_1.to] }.each { |e| out[e.from...e.to] = e.text }
+      File.binwrite(full, out)
+      { @path => text }
+    end
+
+    private
+
+    # @rbs reason: String
+    # @rbs fix: String?
+    def refuse(reason, fix = nil) #: nil
+      @blockers << Rename::Blocker.new(path: @path, line: @line, reason: reason, fix: fix)
+      nil
+    end
+
+    def plan #: void
+      return refuse("#{@name} is not a method name a block can call with a dot") unless @name.match?(/\A[a-z_][A-Za-z0-9_]*[?!]?\z/)
+      return refuse("#{@path} is not a Ruby file tydy reads") unless @source.ruby_paths.include?(@path)
+      found = [] #: Array[[Prism::CallNode, Array[Prism::Node]]]
+      @source.each_visit(@path) do |visit|
+        node = visit.node
+        next unless node.is_a?(Prism::CallNode) && node.location.start_line <= @line && @line <= node.location.end_line
+        arg = node.block
+        next unless arg.is_a?(Prism::BlockArgumentNode) && arg.location.start_line == @line
+        symbol = arg.expression
+        found << [node, visit.scopes] if symbol.is_a?(Prism::SymbolNode) && symbol.unescaped == @name
+      end
+      return refuse("no &:#{@name} on line #{@line}") if found.empty?
+      return refuse("&:#{@name} occurs #{found.size} times on line #{@line}", "write the others out by hand first") if found.size > 1
+      node, scopes = found.fetch(0)
+      if scopes.any? { (_1.is_a?(Prism::BlockNode) || _1.is_a?(Prism::LambdaNode)) && (_1.parameters.is_a?(Prism::NumberedParametersNode) || _1.parameters.is_a?(Prism::ItParametersNode)) }
+        return refuse("a block around it uses numbered parameters, so _1 would not parse", "write the block out by hand with a named parameter")
+      end
+      return unless yields_one?(node)
+      write_out(node)
+    end
+
+    # The block type of every declaration the call reaches takes one value.
+    # @rbs node: Prism::CallNode
+    def yields_one?(node) #: bool
+      call = @calls.named(node.name.to_s).find { _1.path == @path && @source.offset(@path, _1.line, _1.column) == node.location.start_offset }
+      return !!refuse("the type checker did not record the call of #{node.name}") unless call
+      return !!refuse("the type checker reports an error at the call of #{node.name}", "fix the error first") if call.kind == "error"
+      return !!refuse("the call of #{node.name} is #{call.kind}, so what it yields is not known", "give the receiver a type") unless call.kind == "typed"
+      return !!refuse("the call of #{node.name} reaches no declaration") if call.decls.empty?
+      call.decls.each do |decl|
+        types = method_types(decl) or return !!refuse("#{decl} is not in the RBS tydy reads")
+        blocks = types.filter_map(&:block)
+        return !!refuse("#{decl} takes no block in the RBS") if blocks.empty?
+        blocks.each do |block|
+          fn = block.type
+          one = fn.is_a?(RBS::Types::Function) && fn.required_positionals.size == 1 && fn.optional_positionals.empty? &&
+            fn.rest_positionals.nil? && fn.trailing_positionals.empty? && fn.required_keywords.empty? && fn.optional_keywords.empty? && fn.rest_keywords.nil?
+          return !!refuse("#{decl} yields #{fn.param_to_s}, and &:#{@name} would pass the rest to #{@name}", "write the block out by hand") unless one
+        end
+      end
+      true
+    end
+
+    # @rbs decl: String
+    def method_types(decl) #: Array[RBS::MethodType]?
+      match = decl.match(/\A(.+?)(#|\.)([^#.]+)\z/) or return
+      name = RBS::TypeName.parse(match[1].to_s)
+      builder = @builder ||= RBS::DefinitionBuilder.new(env: @env)
+      definition = match[2] == "#" ? builder.build_instance(name) : builder.build_singleton(name)
+      definition.methods[match[3].to_s.to_sym]&.method_types
+    rescue RBS::BaseError
+      nil
+    end
+
+    # `(&:name)` alone goes with its parentheses; after other arguments it
+    # goes with its comma. A call without parentheses is refused, because
+    # a brace block there would bind to the last argument.
+    # @rbs node: Prism::CallNode
+    def write_out(node) #: void
+      arg = node.block or return
+      close = node.closing_loc
+      return refuse("the call has no parentheses, so a brace block would go to its last argument", "add parentheses first") unless close && node.opening_loc
+      block = " { _1.#{@name} }"
+      args = node.arguments&.arguments || []
+      if args.empty?
+        opening = node.opening_loc or return
+        @edits << Rename::Edit.new(path: @path, from: opening.start_offset, to: close.end_offset, text: block, why: "block")
+      else
+        @edits << Rename::Edit.new(path: @path, from: args.fetch(-1).location.end_offset, to: arg.location.end_offset, text: "", why: "block")
+        @edits << Rename::Edit.new(path: @path, from: close.end_offset, to: close.end_offset, text: block, why: "block")
+      end
+    end
+  end
+end

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `tydy block FILE:LINE NAME` writes `&:NAME` out as `{ _1.NAME }` when every method the call reaches yields one value, so a rename of NAME can follow the call. A rename refused at `&:NAME` now names this command in its fix.
 - A symbol passed to a call without a receiver in the class body (`before_action :check`, `with: :handle`) is renamed with the method and listed as an assumption; delete and the other shape changes refuse it. Before, the rename left it behind.
 - A def under a bare `module_function` refuses a rename when the RBS declares its module method and its instance method apart. Before, the module method's calls were left behind.
 - A script without an extension whose first line runs Ruby (`bin/setup`) is read for the name like any Ruby file the Steepfile does not check. Before, delete removed a method such a script called.

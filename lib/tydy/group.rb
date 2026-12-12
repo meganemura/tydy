@@ -68,7 +68,7 @@ module Tydy
     def free? #: bool
       name = RBS::TypeName.parse("#{target.owner.start_with?('::') ? '' : '::'}#{target.owner}::#{@klass}")
       if @hierarchy.env.class_decls.key?(name) || @hierarchy.env.constant_decls.key?(name)
-        return !refuse("", 0, "#{name} is a constant already", "choose another name")
+        return !!refuse("", 0, "#{name} is a constant already", "choose another name")
       end
       true
     end
@@ -80,25 +80,25 @@ module Tydy
       definition = @def or return false
       line = definition.location.start_line
       names = Array(definition.parameters&.compact_child_nodes).map { param_name(_1).to_s }
-      return !refuse(@def_path, line, "#{@local} is a parameter of #{target} already") if names.include?(@local)
+      return !!refuse(@def_path, line, "#{@local} is a parameter of #{target} already") if names.include?(@local)
       stack = [definition.body] #: Array[Prism::Node?]
       while (node = stack.pop)
         case node
         when Prism::LocalVariableWriteNode, Prism::LocalVariableOperatorWriteNode, Prism::LocalVariableOrWriteNode,
              Prism::LocalVariableAndWriteNode, Prism::LocalVariableTargetNode
-          return !refuse(@def_path, node.location.start_line, "the body sets #{node.name}", "set another local") if @names.include?(node.name.to_s)
-          return !refuse(@def_path, node.location.start_line, "#{@local} is a local of #{target} already", "pass another name with --as") if node.name.to_s == @local
+          return !!refuse(@def_path, node.location.start_line, "the body sets #{node.name}", "set another local") if @names.include?(node.name.to_s)
+          return !!refuse(@def_path, node.location.start_line, "#{@local} is a local of #{target} already", "pass another name with --as") if node.name.to_s == @local
         when Prism::LocalVariableReadNode, Prism::RequiredParameterNode, Prism::OptionalParameterNode, Prism::BlockLocalVariableNode
-          return !refuse(@def_path, node.location.start_line, "#{@local} is a local of #{target} already", "pass another name with --as") if node.name.to_s == @local
+          return !!refuse(@def_path, node.location.start_line, "#{@local} is a local of #{target} already", "pass another name with --as") if node.name.to_s == @local
         when Prism::CallNode
           if node.receiver.nil? && node.name.to_s == @local
-            return !refuse(@def_path, node.location.start_line, "the body calls #{@local}, which the new parameter would hide", "pass another name with --as")
+            return !!refuse(@def_path, node.location.start_line, "the body calls #{@local}, which the new parameter would hide", "pass another name with --as")
           end
           if node.receiver.nil? && %i[binding local_variables].include?(node.name)
-            return !refuse(@def_path, node.location.start_line, "the body calls #{node.name}, which sees the parameters")
+            return !!refuse(@def_path, node.location.start_line, "the body calls #{node.name}, which sees the parameters")
           end
         when Prism::ForwardingSuperNode
-          return !refuse(@def_path, node.location.start_line, "a bare super passes the parameters on as they came")
+          return !!refuse(@def_path, node.location.start_line, "a bare super passes the parameters on as they came")
         end
         node.compact_child_nodes.each { stack << _1 }
       end

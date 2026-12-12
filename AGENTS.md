@@ -18,6 +18,7 @@ The design records are in `docs/decisions/`. Read them before you change the sha
 - `lib/tydy/plan.rb` is what a change of one method's shape shares on top of a rename plan; `delete.rb`, `privatize.rb`, `drop.rb`, `keyword.rb`, `param.rb`, `reorder.rb`, `group.rb`, `add.rb` (on top of `param.rb`), and `annotate.rb` are such changes.
 - `lib/tydy/constant.rb` plans a constant's rename on its own: the calls JSON holds no constants, so it resolves each reference through the nesting and the RBS. `rename_class.rb` is the same for a class or a module, with the type names of the RBS and of rbs-inline comments, and the file an autoloader reads.
 - `lib/tydy/inline_local.rb` plans an inline of a local variable from Prism alone: when the value may run later or more often, and when that cannot be told apart. `extract_local.rb` is the same rule the other way.
+- `lib/tydy/expand_block.rb` writes `&:name` out as a block when the RBS says every method the call reaches yields one value.
 - `lib/tydy/encapsulate.rb` plans a private reader for an instance variable from the class's RBS and the reads in its own methods.
 - `docs/refactorings.md` is the catalog: what other languages' tools do, and which tydy does.
 - `lib/tydy/move.rb` plans a move to the class of a parameter on top of a rename plan; `moved.rb` checks the calls after it. `pull_up.rb` is a move to the superclass, and `push_down.rb` to a subclass.

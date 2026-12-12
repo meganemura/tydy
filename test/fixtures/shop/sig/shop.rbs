@@ -143,3 +143,8 @@ end
 class Meter
   def read: () -> Integer
 end
+
+class Basket
+  def sizes: (Array[String] names) -> Array[Integer]
+  def mark: (Array[String] names) -> Array[String]
+end

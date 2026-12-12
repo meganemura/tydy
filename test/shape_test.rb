@@ -353,4 +353,18 @@ class ShapeTest < Minitest::Test
     assert_equal 1, status
     assert_equal ["a call of book in a file the type checker did not read"], kind(lines, "blocker").map { _1["reason"] }
   end
+
+  def test_writes_a_symbol_proc_out_as_a_block
+    status, lines, = tydy("block", "lib/shop.rb:295", "size", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file("lib/shop.rb"), "    names.map { _1.size }\n"
+  end
+
+  def test_refuses_a_symbol_proc_at_a_call_the_checker_refuses
+    status, lines, = tydy("block", "lib/shop.rb:299", "center")
+
+    assert_equal 1, status
+    assert_equal ["the type checker reports an error at the call of each_with_index"], kind(lines, "blocker").map { _1["reason"] }
+  end
 end

@@ -1,0 +1,64 @@
+# Generated from lib/tydy/expand_block.rb with RBS::Inline
+
+module Tydy
+  # `&:name` written out as a block: `items.map(&:total)` becomes
+  # `items.map { _1.total }`, so the type checker sees the call of `total`
+  # and a rename of it no longer stops there. A symbol's proc calls the
+  # method on its first argument with the rest as arguments, and a block
+  # with `_1` takes the first argument only, so the two are the same only
+  # when the method the call reaches yields one value. tydy reads that from
+  # the block type of every declaration the call reaches, in the RBS.
+  class ExpandBlock
+    @builder: RBS::DefinitionBuilder?
+
+    @name: String
+
+    @line: Integer
+
+    @path: String
+
+    @env: RBS::Environment
+
+    @calls: Calls
+
+    @source: Source
+
+    attr_reader edits: Array[Rename::Edit]
+
+    attr_reader blockers: Array[Rename::Blocker]
+
+    # @rbs calls: Calls
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs name: String
+    def initialize: (Calls calls, Source source, Hierarchy hierarchy, path: String, line: Integer, name: String) -> void
+
+    def ok?: () -> bool
+
+    # Writes the edits, and gives back the file's text before them.
+    def write: () -> Hash[String, String]
+
+    private
+
+    # @rbs reason: String
+    # @rbs fix: String?
+    def refuse: (String reason, ?String? fix) -> nil
+
+    def plan: () -> void
+
+    # The block type of every declaration the call reaches takes one value.
+    # @rbs node: Prism::CallNode
+    def yields_one?: (Prism::CallNode node) -> bool
+
+    # @rbs decl: String
+    def method_types: (String decl) -> Array[RBS::MethodType]?
+
+    # `(&:name)` alone goes with its parentheses; after other arguments it
+    # goes with its comma. A call without parentheses is refused, because
+    # a brace block there would bind to the last argument.
+    # @rbs node: Prism::CallNode
+    def write_out: (Prism::CallNode node) -> void
+  end
+end

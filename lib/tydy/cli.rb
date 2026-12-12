@@ -36,6 +36,7 @@ module Tydy
         tydy push-down METHOD SUBCLASS [options] move a public method to the one subclass every call's receiver is typed as
         tydy encapsulate CLASS @NAME [options] read an instance variable through a private reader in the class's methods
         tydy class OLD NEW [--move-file] [options] rename a class or a module, its RBS types, and with --move-file its files
+        tydy block FILE:LINE NAME [options] write &:NAME on that line out as { _1.NAME }, when the method yields one value
         tydy annotate METHOD [options]      write the return type Steep infers where the signature says untyped
 
       METHOD is Owner#name or Owner.name, as RBS names it (Room#score, Room.find).
@@ -78,6 +79,7 @@ module Tydy
       when "keyword" then change(args, options, "keyword", %w[PARAM]) { |r, s, h, a| Keyword.new(r, s, h, param: a.fetch(0)) }
       when "param" then change(args, options, "param", %w[OLD NEW]) { |r, s, h, a| Param.new(r, s, h, from: a.fetch(0), to: a.fetch(1)) }
       when "annotate" then annotate(args, options)
+      when "block" then block(args, options)
       when "constant" then constant(args, options)
       when "class" then rename_class(args, options)
       when "inline-local" then inline_local(args, options)
@@ -300,6 +302,21 @@ end
       written(plan, result, before_calls, options, ["tydy", "inline-local", *args].join(" "))
     end
 
+# @rbs args: Array[String]
+# @rbs options: Hash[Symbol, untyped]
+def block(args, options) #: Integer
+  raise ArgumentError, "block takes FILE:LINE and NAME" unless args.size == 2
+  match = args.fetch(0).match(/\A(.+):(\d+)\z/) or raise ArgumentError, "the place is FILE:LINE, not #{args[0]}"
+  root = options[:root].to_s
+  before_calls = load_calls(options)
+  source = Source.new(root, before_calls.ruby_paths)
+  plan = ExpandBlock.new(before_calls, source, Hierarchy.load(before_calls, root), path: match[1].to_s, line: match[2].to_i, name: args.fetch(1))
+  plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
+  plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
+  result = { block: args.fetch(1), at: args.fetch(0), edits: plan.edits.size, blockers: plan.blockers.size } #: Hash[Symbol, untyped]
+  written(plan, result, before_calls, options, ["tydy", "block", *args].join(" "))
+end
+
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]
     def extract_local(args, options) #: Integer
@@ -407,7 +424,7 @@ end
       end
     end
 
-    # @rbs plan: InlineLocal | Constant | Encapsulate
+    # @rbs plan: InlineLocal | Constant | Encapsulate | ExpandBlock
     # @rbs result: Hash[Symbol, untyped]
     # @rbs before_calls: Calls
     # @rbs options: Hash[Symbol, untyped]

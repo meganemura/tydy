@@ -31,6 +31,7 @@ Your job is to choose the step, read what blocks it, fix the types, and run it a
 | A method every subclass needs, written in one of them | `tydy pull-up METHOD` |
 | A method only one subclass's instances are called with | `tydy push-down METHOD SUBCLASS` |
 | An instance variable read in many methods, before its value is computed instead | `tydy encapsulate CLASS @NAME` |
+| A rename refused at `&:name` | `tydy block FILE:LINE NAME`, then the rename again |
 | A signature that returns `untyped` where the code knows the type | `tydy annotate METHOD` |
 
 A method in the wrong class is the common case. When its body reads another object's facts and nothing of its own, move it to that object. When it reads both, extract the part that reads the other object first, then move that.
@@ -89,6 +90,21 @@ tydy group Tally#weigh amount,unit Weight --write
 ```
 
 `def weigh(amount, unit)` becomes `def weigh(weight)` under `Weight = Data.define(:amount, :unit)`, and `weigh(@cart.sum, "kg")` becomes `weigh(Tally::Weight.new(amount: @cart.sum, unit: "kg"))`.
+
+A rename refused at a symbol proc names the next step in its fix:
+
+```json
+{"blocker":{"path":"lib/shop.rb","line":295,"reason":"&:size calls the method by name","fix":"run tydy block lib/shop.rb:295 size, which writes the block out so the type checker sees the call"}}
+```
+
+```sh
+tydy block lib/shop.rb:295 size --write
+```
+
+```json
+{"edit":{"path":"lib/shop.rb","line":295,"kind":"block","text":" { _1.size }"}}
+{"result":{"block":"size","at":"lib/shop.rb:295","edits":1,"blockers":0,"verdict":"written","proof":"checked","command":"tydy block lib/shop.rb:295 size"}}
+```
 
 A class in a file of its name:
 

@@ -289,3 +289,13 @@ class Meter
     Gauge.level(1)
   end
 end
+
+class Basket
+  def sizes(names)
+    names.map(&:size)
+  end
+
+  def mark(names)
+    names.each_with_index(&:center)
+  end
+end

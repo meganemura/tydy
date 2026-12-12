@@ -31,18 +31,21 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 | Extract a local variable | all | `extract-local` | checked |
 | Pull up a method | IntelliJ, ReSharper, Rope | `pull-up` (a public method) | checked |
 | Push down a method | IntelliJ, ReSharper | `push-down` (a public method, to one subclass) | checked |
+| Write `&:name` out as a block | Ruby only (RubyMine's "convert to block") | `block`, when every method the call reaches yields one value | checked |
 | Encapsulate an instance variable | TS (generate get/set accessors), IntelliJ | `encapsulate` (a private reader) | checked |
 
 ## Planned, in order
 
 | Refactoring | Found in | Ruby with RBS |
 | --- | --- | --- |
-| Convert a block to a method | Ruby only | `&method(:name)` and back |
+| Mid-method `return` in extract | IntelliJ, TS | a flag the new method returns |
 
 ## Not planned
 
 | Refactoring | Why |
 | --- | --- |
+| Turn a block into `&:name` | RuboCop's `Style/SymbolProc` does it, and it hides the call from the type checker |
+| Pass `&method(:name)` for a block | the type checker sees a `Method`, not the call, so a rename could no longer follow it |
 | Move to a new file | Ruby has no imports to rewrite; Zeitwerk and `require` decide the place |
 | Replace conditional with polymorphism | the shape is a design choice, not one a type proves |
 | Convert to async, optional chaining, template strings | no Ruby counterpart that types decide |
