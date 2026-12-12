@@ -15,16 +15,21 @@ shows that the old extraction changed the array's inferred type and
 moved the assertion to a local read. Carrying the comment keeps both
 observations. All three Ruby results agree.
 
-**Next action.** Check the inverse inline-local edit. Independently
-identify where the assertion attaches in the assignment and at the
-destination, including a nested or enclosing expression.
+**Next action.** Address the line-sensitive runtime cases first.
+Extracting the direct argument `__LINE__` changed its CRuby value
+from 6 to 5. Extracting a call to a method that reads
+`caller_locations(1, 1).first.lineno` did the same. Both edits were
+reported as checked with no Steep diagnostics.
 
-**Exit test.** A round trip keeps the assertion target and inferred
-type of the selected expression. A control that changes the target
-reports the mismatch even when the outer call and diagnostics agree.
+**Exit test.** Reproduce both changes and check the source-line
+effects of insertion and removal, including an unrelated
+`__LINE__` later in the same file. Keep a control whose line
+observation is unaffected.
 
-**Then decide.** Use the independently checked attachment and type
-evidence to extend the supported syntax one case at a time.
+**Then decide.** Resume the inverse inline-local test with
+independent observations of the assertion target and inferred type.
+When describing an accepted rewrite, state which observations
+the checker has evidence for.
 
 ## Route to stronger guarantees
 
