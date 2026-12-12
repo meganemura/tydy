@@ -199,3 +199,8 @@ to compare its four results. No observed return value enters the proof.
 The extraction, the runtime environment and the correspondence between
 the supplied tables and the actual Ruby sources remain assumptions.
 This experiment makes no claim about general Ruby effects or exceptions.
+
+All input modes reject repeated JSON object keys, including escape-equivalent
+spellings. Duplicate request IDs within an object yield a null ID. The
+reader checks before constructing the maps. This is a tested safeguard
+outside the Lean theorems.

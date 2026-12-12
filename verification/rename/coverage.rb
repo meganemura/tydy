@@ -230,3 +230,18 @@ bad = results.shift
 abort "expected an integer error" unless bad[:id] == "string" && bad.key?(:error) && !bad.key?(:ok)
 abort "unexpected return verdicts:\n#{out}" unless results == want
 puts out
+
+# Scan the wire format before any object parser can discard evidence.
+record = JSON.generate(written.merge(id: "ambiguous"))
+invalid = [
+  record.sub('"value":100', '"value":0,"value":100'),
+  record.sub('"value":100', '"value":100,"value":0'),
+  record.sub('"value":100', '"val\\u0075e":0,"value":100'),
+  record.sub('{', '{"inventory":[],')
+]
+raise "duplicate test missed the field" if invalid.include?(record)
+out, err, status = Open3.capture3(bin, "--returns", stdin_data: (invalid + [record]).join("\n"))
+abort err unless status.success?
+errors = invalid.map { { id: "ambiguous", error: "duplicate JSON key" } }
+expected = errors + [{ id: "ambiguous", ok: true, failed: [] }]
+abort "ambiguous evidence accepted:\n#{out}" unless out.lines.map { JSON.parse(_1, symbolize_names: true) } == expected

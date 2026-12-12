@@ -10,25 +10,23 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** The return checker catches a 100 to 0 mutation that
-preserves all dispatch evidence. Lean proves equal integer results at
-each inventoried site and receiver. The actual closed fixture rename
-passed. Prism extracts the two bodies independently from the sources.
-General expressions, effects and exceptions remain outside this result.
+**What changed.** The reader now refuses ambiguous certificates.
+Integer returns are proved for a decoded batch. The current test
+uses the original RBS inventory and a transient request. A person
+reviewing this particular change still has to trust the test driver
+for the rewritten signatures and the concrete proof inputs.
 
-**Next action.** Resolve ambiguous JSON before handling arguments.
-Two value properties in the same body can currently turn a failed
-check into a success by changing their order. Reject that input in the
-reader used by every mode. No proof over a decoded value can restore
-information discarded before the proof starts.
+**Next action.** Make the small actual rename independently replayable.
+Check the rewritten RBS. Reconstruct the proof inputs on a fresh rename
+and run the Lean kernel on a concrete instance of the return theorem.
 
-**Exit test.** Both orders, escape-equivalent names, a repeated
-inventory and an ambiguous request ID must give input errors. A valid
-request in the same stream must still pass.
+**Exit test.** A stale signature or a stale certificate must fail.
+Changing a body from 100 to 0 must fail to establish the same theorem.
+Replay without invoking the refactoring engine after generation.
 
-**Then decide.** If the evidence survives decoding, move to argument
-forwarding. Keep evaluation order as a separate observable even if
-the returned integer is unchanged.
+**Then decide.** Once the example is reproducible, move to argument
+forwarding. Keep evaluation order as a separate observable even if the
+returned integer is unchanged.
 
 ## Route to stronger guarantees
 

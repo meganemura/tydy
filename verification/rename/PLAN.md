@@ -122,3 +122,15 @@ Testing that boundary exposed a new problem. A request with both 0 and
 100 for one body value passed when 100 was last and failed in reverse
 order. A stream of ambiguous certificates is unsafe even with a correct
 semantic check. Fix this before adding arguments.
+
+## Eighth review • 2026-12-12
+
+The reader now checks for duplicate properties while both occurrences
+are visible. The two contradictory orders, an escaped spelling, a repeated
+inventory and an ambiguous ID gave input errors. The next valid certificate
+still worked. This guard is tested outside the proof.
+
+The next gap appears when trying to replay the actual rename independently.
+The fixture previously used only the original RBS and checked a transient
+request. Check the rewritten signature and materialize a Lean theorem for
+the actual data before adding more program forms.

@@ -10,6 +10,9 @@ request = { id: "inherited", oldName: "total", newName: "price_total", family: %
 
 invalid = [
   ["{", nil],
+  [JSON.generate(request).sub('{', '{"id":"other",'), nil],
+  [JSON.generate(request).sub('"owner":', '"own\\u0065r":"X","owner":'), request[:id]],
+  [JSON.generate(request).sub('{', '{"family":[], '), request[:id]],
   ["", nil],
   [JSON.generate(request.merge(id: 1)), nil],
   *[request.except(:sentBefore), request.merge(unknown: true), request.merge(family: []),
@@ -22,6 +25,7 @@ reordered = item.merge(before: %w[total label], after: %w[label price_total])
 occupied = item.merge(before: ["price_total"])
 cases = [
   [request, [], []],
+  [request.merge(id: '}"id": { "id":'), [], []],
   [request.merge(id: "captured", chain: [gift.merge(after: ["price_total"]), item]), ["owner"], ["table_edits"]],
   [request.merge(id: "unchanged", sentAfter: "total", chain: [item.merge(after: ["total"])]), ["name"], ["table_edits"]],
   [request.merge(id: "stale", sentAfter: "total"), %w[name owner], []],
