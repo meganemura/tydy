@@ -1,0 +1,9 @@
+name = "rename"
+defaultTargets = ["rename-check"]
+
+[[lean_lib]]
+name = "Rename"
+
+[[lean_exe]]
+name = "rename-check"
+root = "Main"
