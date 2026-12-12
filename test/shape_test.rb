@@ -234,6 +234,22 @@ class ShapeTest < Minitest::Test
     assert_equal ["a call on ::Parcel would lose the method"], kind(lines, "blocker").map { _1["reason"] }
   end
 
+  def test_reads_an_instance_variable_through_a_private_reader
+    status, lines, = tydy("encapsulate", "Till", "@cart", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file("lib/shop.rb"), "    \"\#{rounded} yen\"\n  end\n\n  private\n\n  def cart\n    @cart\n  end\nend\n"
+    assert_includes file("lib/shop.rb"), "    subtotal = cart.sum\n"
+    assert_includes file("sig/shop.rbs"), "  def receipt: (Integer tax) -> String\n  private def cart: () -> ::Cart\nend\n"
+  end
+
+  def test_refuses_to_encapsulate_where_a_local_has_the_reader_name
+    status, lines, = tydy("encapsulate", "Shelf", "@cart")
+
+    assert_equal 1, status
+    assert_equal ["a local cart is in scope here"], kind(lines, "blocker").map { _1["reason"] }.uniq
+  end
+
   def test_writes_the_return_type_steep_infers_where_the_signature_says_untyped
     status, lines, = tydy("annotate", "Tally#heavy?", "--write")
 

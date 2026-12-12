@@ -89,12 +89,16 @@ module Tydy
     # @rbs down: bool
     def pull_up: (Array[String] args, Hash[Symbol, untyped] options, ?down: bool) -> Integer
 
-    # @rbs plan: InlineLocal | Constant
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def encapsulate: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
+
+    # @rbs plan: InlineLocal | Constant | Encapsulate
     # @rbs result: Hash[Symbol, untyped]
     # @rbs before_calls: Calls
     # @rbs options: Hash[Symbol, untyped]
     # @rbs command: String
-    def written: (InlineLocal | Constant plan, Hash[Symbol, untyped] result, Calls before_calls, Hash[Symbol, untyped] options, String command) -> Integer
+    def written: (InlineLocal | Constant | Encapsulate plan, Hash[Symbol, untyped] result, Calls before_calls, Hash[Symbol, untyped] options, String command) -> Integer
 
     # A constant has no calls in the calls JSON, so the check after the
     # write is that no call lost its type and every diagnostic stays: a

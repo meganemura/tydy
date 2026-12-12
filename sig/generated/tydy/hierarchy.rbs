@@ -74,6 +74,10 @@ module Tydy
     # @rbs ancestor: String
     def under?: (String name, String ancestor) -> bool
 
+    # Every class below `owner`, not `owner` itself.
+    # @rbs owner: String
+    def below: (String owner) -> Array[String]
+
     # Whether the class's own declaration, not an ancestor's, has the method.
     # @rbs owner: String
     # @rbs target: Target

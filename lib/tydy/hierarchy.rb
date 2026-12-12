@@ -137,6 +137,12 @@ module Tydy
       ancestors(name, :instance).include?(ancestor)
     end
 
+    # Every class below `owner`, not `owner` itself.
+    # @rbs owner: String
+    def below(owner) #: Array[String]
+      classes.select { _1 != owner && under?(_1, owner) }
+    end
+
     # Whether the class's own declaration, not an ancestor's, has the method.
     # @rbs owner: String
     # @rbs target: Target

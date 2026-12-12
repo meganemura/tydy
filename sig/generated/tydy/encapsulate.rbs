@@ -1,0 +1,92 @@
+# Generated from lib/tydy/encapsulate.rb with RBS::Inline
+
+module Tydy
+  # An instance variable read through a private reader: `def name` goes
+  # after the class body's `private`, or under a new one at its end, its RBS goes into
+  # the class's signature, and each read of the variable in the class's own
+  # instance methods calls the reader. Writes stay as they are, and so do
+  # reads in subclasses and in other bodies of the class written elsewhere,
+  # which still read the same variable. A reader name the class or a
+  # subclass answers already, or a local of that name where a read is,
+  # refuses it.
+  class Encapsulate
+    @type: String
+
+    @ivar: String
+
+    @owner: String
+
+    @read: Array[String]
+
+    @hierarchy: Hierarchy
+
+    @source: Source
+
+    attr_reader edits: Array[Rename::Edit]
+
+    attr_reader blockers: Array[Rename::Blocker]
+
+    # @rbs calls: Calls
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs owner: String
+    # @rbs ivar: String
+    def initialize: (Calls calls, Source source, Hierarchy hierarchy, owner: String, ivar: String) -> void
+
+    def reader: () -> String
+
+    def ok?: () -> bool
+
+    # Writes the edits, and gives back each file's text before them.
+    def write: () -> Hash[String, String]
+
+    private
+
+    def plan: () -> void
+
+    # The variable's type, from the class's RBS.
+    def find_type: () -> bool?
+
+    # A method of that name on the class, an ancestor, or a subclass would
+    # be hidden or would hide the reader.
+    def reader_free?: () -> bool
+
+    # A read in an instance method becomes a call of the reader, unless a
+    # local of that name is in scope or the call would read an argument.
+    # @rbs path: String
+    # @rbs visit: Source::Visit
+    def read_at: (String path, Source::Visit visit) -> void
+
+    # A def, not an attr_reader: Steep reports a method an attr_reader
+    # defines as having no implementation (MethodDefinitionMissing), so the
+    # check after the write would put it back.
+    # @rbs path: String
+    # @rbs node: Prism::ClassNode
+    def add_reader: (String path, Prism::ClassNode node) -> void
+
+    # The reader goes at the end of the class's declaration in its own
+    # signature file, the generated one too, which the checker reads.
+    def add_signature: () -> void
+
+    # @rbs owner: String
+    # @rbs node: Prism::ClassNode
+    def qualified: (String owner, Prism::ClassNode node) -> String
+
+    # @rbs text: String
+    # @rbs offset: Integer
+    def line_start: (String text, Integer offset) -> Integer
+
+    # @rbs path: String
+    # @rbs from: Integer
+    # @rbs to: Integer
+    # @rbs text: String
+    # @rbs why: String
+    def edit: (String path, Integer from, Integer to, String text, String why) -> void
+
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs reason: String
+    # @rbs fix: String?
+    def refuse: (String path, Integer line, String reason, ?String? fix) -> nil
+  end
+end

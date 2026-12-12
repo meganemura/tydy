@@ -33,6 +33,7 @@ module Tydy
         tydy extract-local FILE:LINE TEXT NAME [options] name an expression on that line, before its statement
         tydy pull-up METHOD [options] move a public method to the superclass, with its signature
         tydy push-down METHOD SUBCLASS [options] move a public method to the one subclass every call's receiver is typed as
+        tydy encapsulate CLASS @NAME [options] read an instance variable through a private reader in the class's methods
         tydy annotate METHOD [options]      write the return type Steep infers where the signature says untyped
 
       METHOD is Owner#name or Owner.name, as RBS names it (Room#score, Room.find).
@@ -78,6 +79,7 @@ module Tydy
       when "inline-local" then inline_local(args, options)
       when "extract-local" then extract_local(args, options)
       when "pull-up" then pull_up(args, options)
+      when "encapsulate" then encapsulate(args, options)
       when "push-down" then pull_up(args, options, down: true)
       else
         @err.puts USAGE
@@ -349,7 +351,21 @@ end
       end
     end
 
-    # @rbs plan: InlineLocal | Constant
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def encapsulate(args, options) #: Integer
+      raise ArgumentError, "encapsulate takes CLASS and @NAME" unless args.size == 2
+      root = options[:root].to_s
+      before_calls = load_calls(options)
+      plan = Encapsulate.new(before_calls, Source.new(root, before_calls.ruby_paths), Hierarchy.load(before_calls, root),
+                             owner: args.fetch(0), ivar: args.fetch(1))
+      plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
+      plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
+      result = { reader: plan.reader, edits: plan.edits.size, blockers: plan.blockers.size } #: Hash[Symbol, untyped]
+      written(plan, result, before_calls, options, ["tydy", "encapsulate", *args].join(" "))
+    end
+
+    # @rbs plan: InlineLocal | Constant | Encapsulate
     # @rbs result: Hash[Symbol, untyped]
     # @rbs before_calls: Calls
     # @rbs options: Hash[Symbol, untyped]
