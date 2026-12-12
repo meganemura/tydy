@@ -42,4 +42,19 @@ class ExtractTest < Minitest::Test
       kind(tydy("extract", "lib/shop.rb:71", "receipt")[1], "blocker").map { _1["reason"] }
     assert_equal original("lib/shop.rb"), file("lib/shop.rb")
   end
+
+  def test_moves_a_return_when_the_lines_run_to_the_end_of_the_method
+    status, lines, = tydy("extract", "lib/shop.rb:94-96", "tail_price", "--write")
+
+    assert_equal 0, status
+    assert_equal "(::String text) -> Integer", kind(lines, "result").first["signature"]
+    assert_includes file("lib/shop.rb"), "return 0 unless text\n    tail_price(text)\n  end\n\n  private def tail_price(text)\n    base = text.size\n    return base if base > 100\n"
+  end
+
+  def test_refuses_a_return_in_lines_that_do_not_end_the_method
+    status, lines, = tydy("extract", "lib/shop.rb:93-94", "head")
+
+    assert_equal 1, status
+    assert_equal [["return leaves the method around the lines", 93]], kind(lines, "blocker").map { [_1["reason"], _1["line"]] }
+  end
 end

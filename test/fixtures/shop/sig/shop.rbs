@@ -48,3 +48,7 @@ class Label
   def tag: (Integer price) -> String
   def shout: (String text) -> String
 end
+
+class Desk
+  def price: (String? text) -> Integer
+end

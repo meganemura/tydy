@@ -87,3 +87,12 @@ class Label
     text.upcase
   end
 end
+
+class Desk
+  def price(text)
+    return 0 unless text
+    base = text.size
+    return base if base > 100
+    base + 5
+  end
+end

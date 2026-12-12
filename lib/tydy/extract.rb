@@ -22,6 +22,8 @@ module Tydy
     # @rbs @writes: Array[String]
     # @rbs @order: Array[String]
     # @rbs @value_used: bool
+    # @rbs @return_lines: Array[Integer]
+    # @rbs @tail_return: bool
 
 
     # Calls that read the method around them, which a new method changes.
@@ -64,6 +66,8 @@ module Tydy
       @writes = []
       @order = []
       @value_used = false
+      @return_lines = []
+      @tail_return = false
       locate or return
       check_name
       check_nodes
@@ -191,7 +195,7 @@ module Tydy
     def walk(node, loops, scopes) #: void
       line = node.location.start_line
       case node
-      when Prism::ReturnNode then refuse("return leaves the method around the lines", nil, line)
+      when Prism::ReturnNode then @return_lines << line
       when Prism::YieldNode then refuse("yield calls the block of the method around the lines", nil, line)
       when Prism::SuperNode, Prism::ForwardingSuperNode then refuse("super calls the method the method around the lines overrides", nil, line)
       when Prism::BreakNode, Prism::NextNode, Prism::RedoNode
@@ -258,8 +262,27 @@ module Tydy
       if @value_used && outs.any? && !(outs.size == 1 && last.is_a?(Prism::LocalVariableWriteNode) && last.name.to_s == outs[0])
         refuse("the lines give the value of the code around them, and set #{outs.join(', ')}, which is read later")
       end
+      # A return at the tail of a method returns the same value from a new
+      # method whose call is that tail, so it moves; anywhere else it would
+      # return from the new method alone.
+      if @return_lines.any?
+        if tail? && outs.empty?
+          @tail_return = true
+        else
+          @return_lines.each { refuse("return leaves the method around the lines", "choose lines that run to the end of the method", _1) }
+        end
+      end
       @inputs = ins.map { [_1, ""] }
       @outputs = @order.select { outs.include?(_1) }.map { [_1, ""] }
+    end
+
+    # Whether the lines run to the end of the method's own body, so their
+    # value is what the method returns. A body with rescue or else is not:
+    # its value may come from another clause.
+    def tail? #: bool
+      definition = @def or return false
+      body = definition.body
+      @value_used && body.is_a?(Prism::StatementsNode) && @ancestors.last.equal?(body)
     end
 
     # Every local variable the method reads outside the lines.
@@ -302,7 +325,7 @@ module Tydy
         types = (after && locals_at(after.location.start_line, after.location.start_column)) || {} #: Hash[Symbol, untyped]
         @outputs = @outputs.map { |n, _| [n, rbs(types[n.to_sym], n)] }
         @returns = @outputs.size == 1 ? @outputs.fetch(0)[1] : "[#{@outputs.map { _1[1] }.join(', ')}]"
-      elsif @value_used
+      elsif @value_used && !@tail_return
         last = @statements.fetch(-1)
         loc = last.location
         type = @types.type_at(path, loc.start_character_offset, loc.end_character_offset)
@@ -338,6 +361,13 @@ module Tydy
 
     def plan_edits #: void
       definition = @def or return
+      member = declaration(definition) or return refuse("#{owner}##{definition.name} has no declaration in the project's own signature files",
+        "declare it in sig/, so the new method's types sit beside it")
+      if @tail_return
+        overloads = member[3].overloads
+        return refuse("#{owner}##{definition.name} has #{overloads.size} overloads, so a return in the lines has no one type") unless overloads.size == 1
+        @returns = overloads.fetch(0).method_type.type.return_type.to_s
+      end
       text = @source.text(path)
       first = @statements.fetch(0)
       last = @statements.fetch(-1)
@@ -358,7 +388,8 @@ module Tydy
       comment = text.include?("rbs_inline: enabled") ? "#{indent}#: #{signature}\n" : ""
       added = "\n\n#{comment}#{indent}#{head}\n#{body}\n#{indent}end"
       @edits << Rename::Edit.new(path: path, from: definition.location.end_offset, to: definition.location.end_offset, text: added, why: "def")
-      plan_signature(definition)
+      relative, stop, rbs_indent, = member
+      @edits << Rename::Edit.new(path: relative, from: stop, to: stop, text: "\n#{rbs_indent}private def #{name}: #{signature}", why: "signature")
     end
 
     # @rbs code: String
@@ -376,28 +407,27 @@ module Tydy
       out.join("\n")
     end
 
-    # The new method's RBS goes beside the declaration of the method around
-    # the lines, in the project's own signature file.
+    # The declaration of the method around the lines, in the project's own
+    # signature file: the new method's RBS goes right after it. It gives the
+    # file, the offset after the declaration, its indent, and the member.
     # @rbs definition: Prism::DefNode
-    def plan_signature(definition) #: void
+    def declaration(definition) #: [String, Integer, String, RBS::AST::Members::MethodDefinition]?
       @hierarchy.own_files_of(owner).each do |full|
-        text = File.binread(full)
+        text = File.binread(full).force_encoding(Encoding::UTF_8)
         _, _, decls = RBS::Parser.parse_signature(RBS::Buffer.new(name: Pathname(full), content: text))
         each_member(decls, nil) do |klass, member|
           next unless klass == owner && member.is_a?(RBS::AST::Members::MethodDefinition)
           next unless member.name == definition.name && %i[instance singleton_instance].include?(member.kind)
           loc = member.location or next
-          stop = text.byteslice(0, text.bytesize).to_s.force_encoding(Encoding::UTF_8)[0, loc.end_pos].to_s.bytesize
-          start = text.force_encoding(Encoding::UTF_8)[0, loc.start_pos].to_s.bytesize
+          stop = text[0, loc.end_pos].to_s.bytesize
+          start = text[0, loc.start_pos].to_s.bytesize
           line_start = (text.byteslice(0, start).to_s.rindex("\n") || -1) + 1
           indent = text.byteslice(line_start, start - line_start).to_s[/\A[ \t]*/].to_s
           relative = Pathname(full).relative_path_from(Pathname(File.expand_path(@source.root))).to_s
-          @edits << Rename::Edit.new(path: relative, from: stop, to: stop, text: "\n#{indent}private def #{name}: #{signature}", why: "signature")
-          return
+          return [relative, stop, indent, member]
         end
       end
-      refuse("#{owner}##{definition.name} has no declaration in the project's own signature files",
-        "declare it in sig/, so the new method's types sit beside it")
+      nil
     end
 
     # @rbs decls: Array[untyped]

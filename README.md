@@ -62,7 +62,7 @@ METHOD is `Owner#name` or `Owner.name`, as RBS names it.
 
 ## What blocks an extract or an inline
 
-- Extract: `return`, `yield`, `super`, `break` or `next` that leave the lines, `binding` and `__method__`, a string over several lines, a method with no RBS, and lines that give the value of the code around them while they also set a variable read later.
+- Extract: `return` in lines that do not run to the end of the method, `yield`, `super`, `break` or `next` that leave the lines, `binding` and `__method__`, a string over several lines, a method with no RBS, and lines that give the value of the code around them while they also set a variable read later.
 - Inline: an override, a body of more than one expression, a body that sets a local variable, an argument that is not a variable or a literal, a body that reads `self` called on another receiver, and every place that blocks a rename.
 
 ## Proven and checked
