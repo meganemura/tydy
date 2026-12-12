@@ -1,5 +1,5 @@
 # Open3 passes spawn options through to Process.spawn, and the standard
-# library's signature leaves them out. typeshift runs the checker and git in
+# library's signature leaves them out. tydy runs the checker and git in
 # the project's own directory.
 module Open3
   def self?.capture3: (*String, chdir: String) -> [String, String, Process::Status]

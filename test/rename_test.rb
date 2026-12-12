@@ -6,7 +6,7 @@ class RenameTest < Minitest::Test
   include FixtureProject
 
   def test_renames_the_method_and_every_override_and_leaves_the_same_name_elsewhere
-    status, lines, = typeshift("rename", "Item#total", "price_total", "--write")
+    status, lines, = tydy("rename", "Item#total", "price_total", "--write")
     result = kind(lines, "result").first
 
     assert_equal 0, status
@@ -23,7 +23,7 @@ class RenameTest < Minitest::Test
   end
 
   def test_plans_without_writing
-    status, lines, = typeshift("rename", "Box#total", "box_price")
+    status, lines, = tydy("rename", "Box#total", "box_price")
 
     assert_equal 0, status
     assert_equal "renamable", kind(lines, "result").first["verdict"]
@@ -33,7 +33,7 @@ class RenameTest < Minitest::Test
   end
 
   def test_refuses_a_call_on_an_untyped_receiver_and_says_where_the_type_was_lost
-    status, lines, = typeshift("rename", "Line#label", "name", "--members", "--write")
+    status, lines, = tydy("rename", "Line#label", "name", "--members", "--write")
 
     assert_equal 1, status
     assert_equal [{ "path" => "lib/shop.rb", "line" => 56, "reason" => "the receiver is untyped, so the call may reach ::Line#label",
@@ -43,28 +43,28 @@ class RenameTest < Minitest::Test
   end
 
   def test_refuses_a_name_the_class_already_answers_to_and_a_literal_send
-    status, lines, = typeshift("rename", "Cart#sum", "lines")
+    status, lines, = tydy("rename", "Cart#sum", "lines")
 
     assert_equal 1, status
     assert_equal ["::Cart#lines already exists", "send(:sum) names the method by a literal"], kind(lines, "blocker").map { _1["reason"] }
   end
 
   def test_refuses_a_name_a_template_spells
-    status, lines, = typeshift("rename", "Cart#box_total", "boxed")
+    status, lines, = tydy("rename", "Cart#box_total", "boxed")
 
     assert_equal 1, status
     assert_equal [["views/cart.html.erb", 1]], kind(lines, "blocker").map { [_1["path"], _1["line"]] }
   end
 
   def test_refuses_a_data_member_unless_asked_because_its_name_is_data_too
-    status, lines, = typeshift("rename", "Line#count", "amount", "--write")
+    status, lines, = tydy("rename", "Line#count", "amount", "--write")
 
     assert_equal 1, status
     assert_match(/to_h, members, inspect/, kind(lines, "blocker").first["reason"])
   end
 
   def test_renames_a_data_member_with_its_keywords_and_signature_as_checked
-    status, lines, = typeshift("rename", "Line#count", "amount", "--members", "--write")
+    status, lines, = tydy("rename", "Line#count", "amount", "--members", "--write")
 
     assert_equal 0, status
     assert_equal "checked", kind(lines, "result").first["proof"]
@@ -76,7 +76,7 @@ class RenameTest < Minitest::Test
   end
 
   def test_refs_lists_every_reference_and_says_whether_the_list_is_complete
-    status, lines, = typeshift("refs", "Item#total")
+    status, lines, = tydy("refs", "Item#total")
 
     assert_equal 0, status
     assert_equal true, kind(lines, "result").first["complete"]
@@ -84,7 +84,7 @@ class RenameTest < Minitest::Test
   end
 
   def test_a_usage_error_exits_two
-    status, _, err = typeshift("rename", "total")
+    status, _, err = tydy("rename", "total")
 
     assert_equal 2, status
     assert_match(/rename takes METHOD and NEW/, err)

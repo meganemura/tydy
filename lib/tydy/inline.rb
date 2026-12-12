@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 # rbs_inline: enabled
 
-module Typeshift
+module Tydy
   # A method replaced by its body at every call, then removed with its
   # signature. A rename plan finds every place the name occurs, so the same
   # rules that refuse a rename refuse an inline: a place that might reach the

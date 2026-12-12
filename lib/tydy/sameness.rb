@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 # rbs_inline: enabled
 
-module Typeshift
+module Tydy
   # Whether the program after a rename is the program before it, as the type
   # checker sees it: every call keeps its kind, receiver, and result, and
   # reaches the same declarations once the old name reads as the new one;

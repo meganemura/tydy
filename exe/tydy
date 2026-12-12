@@ -1,0 +1,5 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require_relative "../lib/tydy"
+exit Tydy::CLI.new($stdout, $stderr).run(ARGV)

@@ -1,6 +1,6 @@
-# Generated from lib/typeshift/hierarchy.rb with RBS::Inline
+# Generated from lib/tydy/hierarchy.rb with RBS::Inline
 
-module Typeshift
+module Tydy
   # The project's RBS, read the way the type checker read it: the signature
   # files and libraries the calls JSON names. It answers which declarations
   # are one method for a rename (the family) and whether a name is free.
@@ -34,7 +34,7 @@ module Typeshift
     def family: (Target target) -> Array[String]
 
     # Family owners whose declaration of the method lives in a library, which
-    # typeshift does not change.
+    # tydy does not change.
     # @rbs target: Target
     # @rbs family: Array[String]
     def outside: (Target target, Array[String] family) -> Array[String]

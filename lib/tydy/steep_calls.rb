@@ -1,9 +1,9 @@
 # frozen_string_literal: true
 # rbs_inline: enabled
 
-module Typeshift
+module Tydy
   # The calls JSON from Steep itself, in process, for a project without
-  # scarp. It writes the fields typeshift reads (docs/calls.md), from Steep's
+  # scarp. It writes the fields tydy reads (docs/calls.md), from Steep's
   # type check service, which is not a public API, so this file is the one
   # place that touches it. scarp prints the same fields about 20 times faster.
   class SteepCalls

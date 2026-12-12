@@ -1,6 +1,6 @@
-# Generated from lib/typeshift/rename.rb with RBS::Inline
+# Generated from lib/tydy/rename.rb with RBS::Inline
 
-module Typeshift
+module Tydy
   # A rename of one method, planned from types: every place the name occurs
   # is an edit, a place that names another method, or a blocker with its
   # reason. It writes only when there is no blocker (docs/decisions/0001).

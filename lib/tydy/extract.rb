@@ -3,7 +3,7 @@
 
 require "rbs"
 
-module Typeshift
+module Tydy
   # Statements of a method moved into a new private method of the same class,
   # with a call in their place. Prism says which local variables cross the
   # cut; Steep says their types where the cut starts, which make the new

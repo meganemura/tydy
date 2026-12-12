@@ -1,0 +1,23 @@
+# frozen_string_literal: true
+# rbs_inline: enabled
+
+# tydy: refactorings a Ruby project's RBS types prove. The type checker
+# says which method each call reaches (Calls); tydy rewrites the calls
+# that reach the method, refuses when any place might, and checks after the
+# write that every call still reaches what it reached.
+module Tydy
+  class Error < StandardError; end
+end
+
+require_relative "tydy/version"
+require_relative "tydy/target"
+require_relative "tydy/calls"
+require_relative "tydy/steep_calls"
+require_relative "tydy/hierarchy"
+require_relative "tydy/source"
+require_relative "tydy/rename"
+require_relative "tydy/sameness"
+require_relative "tydy/extract"
+require_relative "tydy/kept"
+require_relative "tydy/inline"
+require_relative "tydy/cli"

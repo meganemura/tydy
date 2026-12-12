@@ -3,7 +3,7 @@
 
 require "digest"
 
-module Typeshift
+module Tydy
   # A rename of one method, planned from types: every place the name occurs
   # is an edit, a place that names another method, or a blocker with its
   # reason. It writes only when there is no blocker (docs/decisions/0001).
@@ -131,13 +131,13 @@ module Typeshift
 
     def check_name #: void
       unless new_name.match?(/\A[a-z_][A-Za-z0-9_]*[?!=]?\z/)
-        refuse("", 0, "#{new_name} is not a method name typeshift writes")
+        refuse("", 0, "#{new_name} is not a method name tydy writes")
       end
       if target.name.end_with?("=") != new_name.end_with?("=")
         refuse("", 0, "a writer is renamed to a writer, and a reader to a reader")
       end
       @hierarchy.outside(target, family).each do |decl|
-        refuse("", 0, "#{decl} is declared by a library, which typeshift does not change", "rename only methods the project declares")
+        refuse("", 0, "#{decl} is declared by a library, which tydy does not change", "rename only methods the project declares")
       end
       @owners.each do |owner|
         next unless @hierarchy.answers?(owner, target.kind, new_name)

@@ -1,6 +1,6 @@
-# Generated from lib/typeshift/kept.rb with RBS::Inline
+# Generated from lib/tydy/kept.rb with RBS::Inline
 
-module Typeshift
+module Tydy
   # Whether a write that moved code kept the program as the type checker sees
   # it: every call keeps its kind, receiver, result, and declarations, and
   # every diagnostic stays, wherever the line went; the one call added is a

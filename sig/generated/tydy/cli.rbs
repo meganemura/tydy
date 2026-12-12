@@ -1,7 +1,7 @@
-# Generated from lib/typeshift/cli.rb with RBS::Inline
+# Generated from lib/tydy/cli.rb with RBS::Inline
 
-module Typeshift
-  # The `typeshift` command. It prints JSON Lines, one object per edit,
+module Tydy
+  # The `tydy` command. It prints JSON Lines, one object per edit,
   # blocker, and assumption, then one result, so an agent reads it as it is.
   # Exit status: 0 renamable or written, 1 refused, 2 a usage error, 3
   # written but not the same program, and put back.

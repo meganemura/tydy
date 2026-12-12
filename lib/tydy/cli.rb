@@ -5,8 +5,8 @@ require "json"
 require "optparse"
 require "shellwords"
 
-module Typeshift
-  # The `typeshift` command. It prints JSON Lines, one object per edit,
+module Tydy
+  # The `tydy` command. It prints JSON Lines, one object per edit,
   # blocker, and assumption, then one result, so an agent reads it as it is.
   # Exit status: 0 renamable or written, 1 refused, 2 a usage error, 3
   # written but not the same program, and put back.
@@ -16,10 +16,10 @@ module Typeshift
 
     USAGE = <<~TEXT #: String
       Usage:
-        typeshift refs METHOD [options]          every place that reaches METHOD, and every place that might
-        typeshift rename METHOD NEW [options]    plan the rename; with --write, write it and check it
-        typeshift extract FILE:FIRST-LAST NEW    move those lines into a new private method; runs Steep
-        typeshift inline METHOD [options]        put the body in place of every call, and remove the method
+        tydy refs METHOD [options]          every place that reaches METHOD, and every place that might
+        tydy rename METHOD NEW [options]    plan the rename; with --write, write it and check it
+        tydy extract FILE:FIRST-LAST NEW    move those lines into a new private method; runs Steep
+        tydy inline METHOD [options]        put the body in place of every call, and remove the method
 
       METHOD is Owner#name or Owner.name, as RBS names it (Room#score, Room.find).
 
@@ -54,7 +54,7 @@ module Typeshift
         2
       end
     rescue OptionParser::ParseError, ArgumentError, Error => e
-      @err.puts "typeshift: #{e.message}"
+      @err.puts "tydy: #{e.message}"
       2
     end
 
@@ -81,7 +81,7 @@ module Typeshift
     # @rbs options: Hash[Symbol, untyped]
     def refs(args, options) #: Integer
       raise ArgumentError, "refs takes one METHOD" unless args.size == 1
-      plan = plan(Target.parse(args.first.to_s), "#{Target.parse(args.first.to_s).name}__typeshift_refs", options)
+      plan = plan(Target.parse(args.first.to_s), "#{Target.parse(args.first.to_s).name}__tydy_refs", options)
       plan.edits.reject { _1.why == "signature keyword" }.each { line(reference: { path: _1.path, line: line_of(options, _1), kind: _1.why }) }
       report(plan, false)
       line(result: { method: plan.target.to_s, family: plan.family, references: plan.edits.size, elsewhere: plan.left,
@@ -118,7 +118,7 @@ module Typeshift
       sameness = Sameness.new(before_calls, after_calls, plan)
       if sameness.same?
         line(result: result.merge(verdict: "written", proof: options[:members] ? "checked" : "proven", input: input,
-                                  command: ["typeshift", "rename", target.to_s, new_name].join(" ")))
+                                  command: ["tydy", "rename", target.to_s, new_name].join(" ")))
         0
       else
         before.each { |path, text| File.binwrite(File.join(options[:root], path), text) }
@@ -136,7 +136,7 @@ module Typeshift
       before_calls = load_calls(options)
       root = options[:root].to_s
       source = Source.new(root, before_calls.ruby_paths)
-      rename = Rename.new(target, "#{target.bare}__typeshift_inline", calls: before_calls, hierarchy: Hierarchy.load(before_calls, root),
+      rename = Rename.new(target, "#{target.bare}__tydy_inline", calls: before_calls, hierarchy: Hierarchy.load(before_calls, root),
                           source: source, strict: options[:strict] == true)
       plan = Inline.new(rename, source)
       plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
@@ -156,7 +156,7 @@ module Typeshift
       after_calls = Calls.check(root, command: options[:checker])
       differences = settled(before_calls, after_calls, target)
       if differences.empty?
-        line(result: result.merge(verdict: "written", proof: "checked", command: ["typeshift", "inline", target.to_s].join(" ")))
+        line(result: result.merge(verdict: "written", proof: "checked", command: ["tydy", "inline", target.to_s].join(" ")))
         0
       else
         before.each { |file, text| File.binwrite(File.join(root, file), text) }
@@ -222,7 +222,7 @@ module Typeshift
       after_calls = SteepCalls.new(root).calls
       kept = Kept.new(before_calls, after_calls, plan.method)
       if kept.same?
-        line(result: result.merge(verdict: "written", proof: "checked", command: ["typeshift", "extract", args[0], args[1]].join(" ")))
+        line(result: result.merge(verdict: "written", proof: "checked", command: ["tydy", "extract", args[0], args[1]].join(" ")))
         0
       else
         before.each { |file, text| File.binwrite(File.join(root, file), text) }

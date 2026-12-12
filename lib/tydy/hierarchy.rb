@@ -3,7 +3,7 @@
 
 require "rbs"
 
-module Typeshift
+module Tydy
   # The project's RBS, read the way the type checker read it: the signature
   # files and libraries the calls JSON names. It answers which declarations
   # are one method for a rename (the family) and whether a name is free.
@@ -59,7 +59,7 @@ module Typeshift
     end
 
     # Family owners whose declaration of the method lives in a library, which
-    # typeshift does not change.
+    # tydy does not change.
     # @rbs target: Target
     # @rbs family: Array[String]
     def outside(target, family) #: Array[String]

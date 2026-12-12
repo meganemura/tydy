@@ -1,7 +1,7 @@
 # The calls JSON
 
-typeshift takes one input from a type checker: what each call of each Ruby file reaches.
-`scarp check --format=json --calls` prints it, and `--checker steep` builds the same fields with Steep in the typeshift process.
+tydy takes one input from a type checker: what each call of each Ruby file reaches.
+`scarp check --format=json --calls` prints it, and `--checker steep` builds the same fields with Steep in the tydy process.
 Another checker that prints these fields can stand in for both.
 
 ```json
@@ -14,7 +14,7 @@ Another checker that prints these fields can stand in for both.
  "targets": [{"signature_files": ["sig/shop.rbs"], "libraries": [{"name": "core", "path": "..."}]}]}
 ```
 
-| Field | What typeshift reads it for |
+| Field | What tydy reads it for |
 | --- | --- |
 | `files[].status` | `typed` means the checker read the file. A name in any other Ruby file blocks a rename. |
 | `calls[].method_name`, `start` | Where the call is. The column counts characters. |

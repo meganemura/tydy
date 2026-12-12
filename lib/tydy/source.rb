@@ -3,7 +3,7 @@
 
 require "prism"
 
-module Typeshift
+module Tydy
   # The project's files as text and Prism trees, and the walk that knows
   # which class or module body a node is written in. It knows nothing of
   # types: the calls JSON and the hierarchy give those.

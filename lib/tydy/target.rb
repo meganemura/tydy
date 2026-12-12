@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 # rbs_inline: enabled
 
-module Typeshift
+module Tydy
   # A method as RBS names it: `::Room#score` (instance) or `::Room.find`
   # (singleton). The leading `::` is added when it is missing, because the
   # calls JSON always prints absolute names.

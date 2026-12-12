@@ -5,22 +5,22 @@ require "json"
 require "stringio"
 require "tmpdir"
 require "fileutils"
-require "typeshift"
+require "tydy"
 
 module FixtureProject
   FIXTURES = File.expand_path("fixtures", __dir__)
 
   # Runs the command on a copy of a fixture, with Steep in this process, and
   # gives the exit status, the JSON lines, and the copy.
-  def typeshift(*args, fixture: "shop")
+  def tydy(*args, fixture: "shop")
     @copy ||= begin
-      dir = Dir.mktmpdir("typeshift")
+      dir = Dir.mktmpdir("tydy")
       FileUtils.cp_r(File.join(FIXTURES, fixture, "."), dir)
       dir
     end
     out = StringIO.new
     err = StringIO.new
-    status = Typeshift::CLI.new(out, err).run([*args, "--root", @copy, "--checker", "steep"])
+    status = Tydy::CLI.new(out, err).run([*args, "--root", @copy, "--checker", "steep"])
     [status, out.string.lines.map { JSON.parse(_1) }, err.string]
   end
 

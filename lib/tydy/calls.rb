@@ -4,10 +4,10 @@
 require "json"
 require "open3"
 
-module Typeshift
+module Tydy
   # What the type checker says about every call: the JSON that
   # `scarp check --format=json --calls` prints (docs/calls.md). It is the one
-  # input typeshift takes from a type checker, so another checker that prints
+  # input tydy takes from a type checker, so another checker that prints
   # the same JSON can stand in for scarp.
   class Calls
     # @rbs @by_name: Hash[String, Array[Call]]

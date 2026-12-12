@@ -1,17 +1,17 @@
-# typeshift
+# tydy
 
-Rename a Ruby method the way its RBS types prove, at every call that reaches it, or refuse with the reason.
+tydy (type + tidy) refactors Ruby the way its RBS types prove: it renames a method, extracts lines into a method, or inlines a method, or refuses with the reason.
 
 In TypeScript, a rename goes through the type checker, which knows what every call reaches.
-typeshift does that for Ruby with RBS: the type checker (scarp or Steep) says which declaration each call reached, and typeshift rewrites the calls that reached the method, its overrides, and its signatures.
+tydy does that for Ruby with RBS: the type checker (scarp or Steep) says which declaration each call reached, and tydy rewrites the calls that reached the method, its overrides, and its signatures.
 Ruby also reaches methods in ways no checker sees: an untyped receiver, `send(:name)`, `&:name`, a template.
-typeshift finds those by the name, and writes nothing while one is left.
+tydy finds those by the name, and writes nothing while one is left.
 
 ## Quick start
 
 ```sh
-gem install typeshift
-typeshift rename 'Item#total' price_total --checker steep
+gem install tydy
+tydy rename 'Item#total' price_total --checker steep
 ```
 
 ```json
@@ -24,9 +24,9 @@ typeshift rename 'Item#total' price_total --checker steep
 ```
 
 `Gift#total` overrides `Item#total`, so it is renamed too. `Box#total` is another method with the same name, so its call stays (`elsewhere`).
-Add `--write` to write the rename. typeshift then runs the checker again and puts the files back unless every call still reaches what it reached.
+Add `--write` to write the rename. tydy then runs the checker again and puts the files back unless every call still reaches what it reached.
 
-When something might reach the method and the types do not say, typeshift refuses and says how to fix it:
+When something might reach the method and the types do not say, tydy refuses and says how to fix it:
 
 ```json
 {"blocker":{"path":"lib/shop.rb","line":56,"reason":"the receiver is untyped, so the call may reach ::Line#label","fix":"the parameter thing of ::Report#loose is untyped in its signature: give it a type"}}
@@ -36,17 +36,17 @@ When something might reach the method and the types do not say, typeshift refuse
 
 | Command | What it does |
 | --- | --- |
-| `typeshift refs METHOD` | Every place that reaches METHOD. `complete` is true when nothing else might. |
-| `typeshift rename METHOD NEW` | Plans the rename. Exit 0 when it can be written, 1 when it is refused. |
-| `typeshift rename METHOD NEW --write` | Writes it and checks it. Exit 3 when the program changed, and the files are put back. |
-| `typeshift extract FILE:FIRST-LAST NEW` | Plans a new private method from those lines, typed by Steep where the lines start. `--write` writes the method, the call, and the RBS line. |
-| `typeshift inline METHOD` | Plans to put the body in place of every call and remove the method. `--write` writes it. |
+| `tydy refs METHOD` | Every place that reaches METHOD. `complete` is true when nothing else might. |
+| `tydy rename METHOD NEW` | Plans the rename. Exit 0 when it can be written, 1 when it is refused. |
+| `tydy rename METHOD NEW --write` | Writes it and checks it. Exit 3 when the program changed, and the files are put back. |
+| `tydy extract FILE:FIRST-LAST NEW` | Plans a new private method from those lines, typed by Steep where the lines start. `--write` writes the method, the call, and the RBS line. |
+| `tydy inline METHOD` | Plans to put the body in place of every call and remove the method. `--write` writes it. |
 
 METHOD is `Owner#name` or `Owner.name`, as RBS names it.
 
 | Option | |
 | --- | --- |
-| `--checker CMD` | The command that prints the calls JSON. `scarp` by default; `steep` runs Steep in the typeshift process. |
+| `--checker CMD` | The command that prints the calls JSON. `scarp` by default; `steep` runs Steep in the tydy process. |
 | `--calls FILE` | Read the calls JSON from a file. |
 | `--members` | Rename a Data member too. `to_h` and `inspect` show the new name, so the result is `checked`, not `proven`. |
 | `--strict` | A literal that spells the name (`{total: 1}`) blocks too. |
@@ -67,7 +67,7 @@ METHOD is `Owner#name` or `Owner.name`, as RBS names it.
 
 ## Proven and checked
 
-typeshift prints the command and a digest of the files it read.
+tydy prints the command and a digest of the files it read.
 Run the same command on the same files and you get the same edits, so a rename with no blocker is `proven`: a reviewer does not need to read its diff.
 This fits a workflow that lands refactorings apart from behavior changes.
 An extract or an inline is `checked`: Steep runs after the write, and every call keeps its types and every diagnostic stays (an inline may narrow the types in the body), or the files are put back.
