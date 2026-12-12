@@ -8,6 +8,7 @@ require "open3"
 require "stringio"
 require "tmpdir"
 require_relative "../../lib/tydy"
+require_relative "certificate"
 
 CLASSES = %w[Item Gift BoxedGift].freeze #: Array[String]
 
@@ -45,6 +46,7 @@ end
 # from the method tables supplied to Lean.
 #: (String source) -> Hash[String, untyped]
 def observations(source)
+  Certificate.check_probes!(source, "total", "price_total")
   shop = Module.new
   shop.module_eval(source)
   cart = shop::Cart.new

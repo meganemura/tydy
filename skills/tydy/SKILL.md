@@ -165,6 +165,15 @@ An empty `refs` result can be valid for an inherited method. A rename needs an e
 {"result":{"method":"::Item#totall","to":"price_total","family":["::Item#totall"],"edits":0,"elsewhere":0,"blockers":1,"assumptions":0,"verdict":"refused"}}
 ```
 
+A method can be observed without being called. In a shop copy, `Ticket#run` tests `defined?(pair("tea"))`. Renaming the method alone would change the result from `"method"` to `nil`. Running `tydy rename 'Ticket#pair' title --write --checker steep` reports this blocker and result.
+
+```jsonl
+{"blocker":{"path":"lib/ticket.rb","line":6,"reason":"defined? observes whether pair exists","fix":"keep the method name or update the availability check by hand"}}
+{"result":{"method":"::Ticket#pair","to":"title","family":["::Ticket#pair"],"edits":2,"elsewhere":0,"blockers":1,"assumptions":0,"verdict":"refused"}}
+```
+
+Both planned edits remain unapplied. Check the proposed name too. A probe for a missing method can start succeeding after a rename.
+
 | Signal | What to try |
 | --- | --- |
 | Untyped receiver | Follow the first untyped link. Correct the parameter or instance variable contract, or try `annotate` on a producer returning `untyped`. |

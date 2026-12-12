@@ -207,4 +207,44 @@ theorem checkEdits_preserves_body (c : Case) (ok : checkEdits c = true) :
   obtain ⟨⟨owner, hit, send, _⟩, fresh, edits⟩ := (checkEdits_iff c).mp ok
   exact ⟨owner, hit, preserves_body c owner hit send fresh edits⟩
 
+/-- A plain defined? probe observes availability without executing the method. -/
+def available (methods : Frame → List String) (name : String) (chain : List Frame) : Bool :=
+  (lookup methods name chain).isSome
+
+/-- The guard must account for the fresh destination as well as the old
+    spelling. A negative probe can be just as observable as a positive one. -/
+def probesClear (oldName newName : String) (probes : List String) : Bool :=
+  probes.all fun name => decide (name ≠ oldName ∧ name ≠ newName)
+
+theorem probes_preserved {oldName newName : String} {family probes : List String}
+    {chain : List Frame} (ok : probesClear oldName newName probes = true)
+    (edits : ∀ f ∈ chain, f.after.Perm (f.before.map (renamed oldName newName family f.owner)))
+    (name : String) (observed : name ∈ probes) :
+    available Frame.before name chain = available Frame.after name chain := by
+  simp only [probesClear, List.all_eq_true, decide_eq_true_eq] at ok
+  obtain ⟨old, fresh⟩ := ok name observed
+  unfold available
+  induction chain with
+  | nil => rfl
+  | cons f fs ih =>
+    have mem : name ∈ f.after ↔ name ∈ f.before := by
+      rw [(edits f (by simp)).mem_iff]
+      constructor
+      · intro h
+        obtain ⟨n, present, eq⟩ := List.mem_map.mp h
+        unfold renamed at eq
+        split at eq
+        · exact absurd eq.symm fresh
+        · exact eq ▸ present
+      · exact fun h => List.mem_map.mpr ⟨name, h, by simp [renamed, old]⟩
+    by_cases hit : name ∈ f.before
+    · simp [lookup, hit, mem]
+    · simpa only [lookup, mem, if_neg hit] using ih (fun g hg => edits g (by simp [hg]))
+
+theorem checkEdits_preserves_probes (c : Case) (ok : checkEdits c = true)
+    (probes : List String) (clear : probesClear c.oldName c.newName probes = true)
+    (name : String) (observed : name ∈ probes) :
+    available Frame.before name c.chain = available Frame.after name c.chain :=
+  probes_preserved clear ((checkEdits_iff c).mp ok).2.2 name observed
+
 end Rename

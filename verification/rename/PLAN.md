@@ -556,3 +556,22 @@ rename issue. A method referenced only under defined? was renamed with
 a proven verdict and no assumptions. The reference kept its old name,
 changing method to nil. Check missing evidence for that operation
 before generalizing the inline experiment.
+
+## Thirty-first review • 2026-12-13
+
+At `ce2822f`, the CLI could report a proven rename with no assumptions
+while a probe changed from method to nil. A destination probe could
+also start succeeding. The shared Ruby planner now blocks a matching
+name inside defined?, including a nested occurrence. Refs reports
+incomplete evidence. Inline and delete also refuse the removal.
+
+[The proof](Rename.lean) preserves unrelated availability observations
+on arbitrary inheritance paths with exact table edits. Two altered
+programs passed the ordinary call and table checks but failed the probe
+guard. Two independent controls passed. The source-based certificate
+extractor rejected four attempts to leave a probe out of the evidence.
+The guard is conservative when unrelated receivers share a name.
+
+Substitution still needs its own rule. A local set by a method send was
+inlined under defined?, changing its classification and eliminating
+the only execution of the send. Check both observations next.

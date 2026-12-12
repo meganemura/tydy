@@ -440,6 +440,16 @@ module Tydy
         elsif !checked
           refuse(path, line, "def #{target.name} in a file the type checker did not read", "add the file to the Steepfile's check")
         end
+      when Prism::DefinedNode
+        # The checker can omit these expressions entirely. A probe of
+        # the destination can also change, from absent to present.
+        observed = n.value.breadth_first_search do |node|
+          node.is_a?(Prism::CallNode) && (names.include?(node.name.to_s) || node.name.to_s == new_name)
+        end
+        if observed.is_a?(Prism::CallNode)
+          refuse(path, observed.location.start_line, "defined? observes whether #{observed.name} exists",
+            "keep the method name or update the availability check by hand")
+        end
       when Prism::AliasMethodNode
         if [n.new_name, n.old_name].any? { _1.is_a?(Prism::SymbolNode) && names.include?(_1.unescaped.to_s) }
           refuse(path, line, "alias names the method", "rename the alias by hand")

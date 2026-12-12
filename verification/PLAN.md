@@ -10,27 +10,25 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The argument-role theorem](rename/ArgumentOrder.lean)
-distinguishes passing a value by position, keyword or hash key. Both
-inline commands now preserve shorthand keys. All eight tested rewrites
-retained the intended role and six positional mutations lost it.
+**What changed.** [The availability theorem](rename/Rename.lean)
+protects positive and negative method probes under exact renames.
+The shared planner and the shop certificate extractor now look for
+observations inside `defined?` independently of executed calls.
 
-**Next action.** Prioritize an unreported method reference inside
-`defined?`. At `fc925c2`, renaming `Ticket#pair` to `title` rewrote the
-definition and RBS while leaving `defined?(pair("tea"))` unchanged.
-The CLI reported a proven write with no assumptions. The result changed
-from method to nil. Delete and inline also removed that definition.
+**Next action.** Check the operand of `defined?` when a local or
+parameter is substituted. A string literal replacing a local changes
+the classification from local-variable to expression. With
+`name = value` followed by `defined?(name)`, a checked inline-local
+also suppressed the call to `value`.
 
-**Exit test.** Distinguish observing method availability from sending
-a message. Use independent source evidence when the checker omits a
-site. Prevent a stale reference from passing the rename proof and
-protect delete and inline. Include an unrelated name and controls
-where availability is unchanged. Check both the CRuby result and that
-the method body never runs.
+**Exit test.** Compare the classification and the number of calls, with
+a raising operation as a control for suppressed execution. Prevent unsafe
+edits by both inline commands. Preserve at least the case of substituting
+a plain local of the same classification, with an unchanged binding.
 
-**Then decide.** Check substitutions inside `defined?` separately.
-Inlining a literal can turn local-variable into expression. Removing
-a local assigned a call can also suppress the call's effects entirely.
+**Then decide.** Check other syntax-observing operations where it is
+possible for the call inventory to omit a required reference. Separate
+the guarantees about ordinary sends from the extra source evidence.
 
 ## Route to stronger guarantees
 

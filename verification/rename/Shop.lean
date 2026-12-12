@@ -26,6 +26,9 @@ def batch : Batch where
 def original : Bodies := [(("Item", "total"), 100), (("Gift", "total"), 0)]
 def rewritten : Bodies := [(("Item", "price_total"), 100), (("Gift", "price_total"), 0)]
 
+def probes : List String := []
+theorem probes_clear : probesClear batch.oldName batch.newName probes = true := by decide
+
 theorem accepted : checkReturns batch original rewritten = true := by decide
 
 theorem preserves (e : Entry) (required : e ∈ batch.inventory) :

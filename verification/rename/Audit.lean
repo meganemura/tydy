@@ -23,8 +23,9 @@ open Lean
 run_cmd do
   let env ← getEnv
   let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
-  for claim in #[``Rename.checkCoverage_preserves_body, ``Rename.checkReturns_preserves,
-                 ``Rename.Shop.preserves, ``Rename.Forward.preserves, ``Rename.ForwardShop.preserves,
+  for claim in #[``Rename.probes_preserved, ``Rename.checkEdits_preserves_probes,
+                 ``Rename.checkCoverage_preserves_body, ``Rename.checkReturns_preserves,
+                 ``Rename.Shop.probes_clear, ``Rename.Shop.preserves, ``Rename.Forward.preserves, ``Rename.ForwardShop.preserves,
                  ``Rename.Effects.preserves, ``Rename.Effects.first_raises, ``Rename.EffectShop.preserves,
                  ``Rename.RaiseShop.sample, ``Rename.RaiseShop.preserves,
                  ``ArgumentOrder.read_swap_iff, ``ArgumentOrder.captured_read,

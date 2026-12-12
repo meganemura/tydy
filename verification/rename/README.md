@@ -16,6 +16,7 @@ To run the steps individually, use
 ```sh
 (cd verification/rename && lake build && lake env lean Audit.lean && ruby protocol.rb && ruby generated.rb)
 bundle exec ruby verification/rename/shop.rb
+bundle exec ruby verification/rename/defined_method.rb
 bundle exec ruby verification/rename/hierarchies.rb
 bundle exec ruby verification/rename/coverage.rb
 bundle exec ruby verification/rename/forward.rb
@@ -133,6 +134,41 @@ renamed definitions. Indirect observations are still possible.
 Even with `--edits`, an omitted class or method can hide a violation.
 The guarantee applies only to the supplied path and tables after parsing.
 Use unique JSON keys. A duplicate key can hide an earlier value.
+
+## Availability without a send
+
+A checker can omit `defined?(pair("tea"))` entirely. CRuby can return
+`"method"` without executing `pair`. Renaming the definition alone leaves
+a stale probe. A probe for a missing destination name can also change
+from `nil` to `"method"`.
+
+[defined_method.rb](defined_method.rb) compares an ordinary send with
+a separate availability check. In both unsafe expansions the ordinary
+call and exact table edits still pass `checkEdits`. TracePoint confirms
+that the probe does not call the method. The shared planner refuses
+both writes and permits two unrelated probes, one positive and one
+negative. The source scan also protects deletion and method inlining.
+
+[Rename.probes_preserved](Rename.lean) proves that an exact family
+rename keeps availability unchanged for all probe names distinct from
+the old and new spellings. The theorem covers arbitrary paths including
+negative lookups. `checkEdits_preserves_probes` combines this result
+with the edit checker. The model treats availability as public method
+lookup on a fixed receiver path. It excludes custom reflection,
+visibility changes and effects of evaluating a receiver or arguments.
+
+The [certificate extractor](certificate.rb) scans the two Ruby sources
+independently of the planner and checks that the probe inventory is
+unchanged. The generated shop proof includes the inventory guard.
+The closed literal shop itself has no probes. Four planted probes
+in the input or output must fail certificate generation even when the
+ordinary evidence is unchanged. The JSON Lines protocol still checks
+only the supplied evidence. Neither a list of observed sends nor an
+edit certificate alone establishes that a Ruby source has no probes.
+
+The planner errs on the side of refusal for a matching name inside
+`defined?`, including nested calls and unrelated receivers with that
+name. The type checker may not provide a receiver at those sites.
 
 ## JSON Lines
 

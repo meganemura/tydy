@@ -6,11 +6,13 @@ require "open3"
 require "stringio"
 require "tmpdir"
 require_relative "../../lib/tydy"
+require_relative "certificate"
 
 # Use the fixture's own calls and Ruby classes, independently of the call
 # declarations and family reported by the checker under test.
 #: (String source, String path) -> Hash[String, untyped]
 def observe(source, path)
+  Certificate.check_probes!(source, "total", "price_total")
   shop = Module.new
   shop.module_eval(source, path, 1)
   cart = shop::Cart.new([shop::Item.new(50), shop::Gift.new(50)])

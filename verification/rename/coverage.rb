@@ -123,6 +123,7 @@ end
 
 #: (String original, String rewritten) -> Hash[Symbol, untyped]
 def evidence(original, rewritten)
+  [original, rewritten].each { Certificate.check_probes!(_1, "total", "price_total") }
   before = trace(original)
   after = trace(rewritten)
   raise "receiver set changed" unless before.keys.sort == after.keys.sort
@@ -176,7 +177,18 @@ written_bodies = LiteralShop.bodies(rewritten, :price_total)
 changed_bodies = LiteralShop.bodies(changed, :price_total)
 good = evidence(SOURCE, rewritten)
 written = good.merge(beforeBodies: original_bodies, afterBodies: written_bodies)
-certificate = Certificate.render(written)
+certificate = Certificate.render(written, SOURCE, rewritten)
+# Even if all the observed dispatch paths pass, an omitted probe must
+# prevent replay of the certificate from either input.
+%w[total price_total].each do |name|
+  probe = "\ndefined?(Item.new.#{name})\n"
+  [[SOURCE + probe, rewritten], [SOURCE, rewritten + probe]].each do |source, result|
+    Certificate.render(written, source, result)
+    abort "accepted an unreported availability check"
+  rescue ArgumentError => error
+    raise unless error.message == "observed method availability"
+  end
+end
 if ARGV == ["--certificate"]
   print certificate
   exit
@@ -228,7 +240,7 @@ puts out
 # Reuse exactly the paths checked above. Missing values on both sides must
 # never provide a successful comparison.
 mutation = changed_paths.merge(beforeBodies: original_bodies, afterBodies: changed_bodies)
-abort "certificate missed changed price" if Certificate.render(mutation) == certificate
+abort "certificate missed changed price" if Certificate.render(mutation, SOURCE, changed) == certificate
 checks = [
   ["written", written.merge(afterBodies: written_bodies.reverse), []],
   ["changed-literal", mutation, ["return"]],
