@@ -10,25 +10,24 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [Indexed receiver extraction](rename/IndexReceiver.lean)
-now covers the RBS resolver and restores its source exactly. The
-allowance excludes blocks. An existing extraction of a symbol inside
-a block can change an outer local that no expression in the block
-previously mentioned.
+**What changed.** [The block binding check](rename/BlockLocal.lean)
+now protects later reads of outer variables by checking both depths
+after a proposed extraction. It also keeps safe cases where the
+outer declaration appears only after the block.
 
-**Next action.** Determine where a proposed local assignment in a
-block or lambda actually writes. Refuse a capture of an outer local
-before writing either file. Keep the indexed receiver restriction
-in place while testing this independently.
+**Next action.** Investigate extracting `:type_params` from the RBS
+validation driver's safe-navigation calls. Separate the question
+of fresh binding from the effects of evaluating the literal before
+the receiver and the surrounding arguments.
 
-**Exit test.** Reproduce the outer value change with a nil argument
-and a later read. Compare a fresh block binding, an enclosing block
-local and a lambda. Account for shadowing and for a declaration that
-only appears after the block. Require unchanged files on refusal.
+**Exit test.** Check a real round trip and compare nil, non-nil and
+raising receivers. Contrast a computed argument, interpolation and
+an occupied outer local. Preserve existing restrictions on conditional
+or repeated computations. Avoid extending the rule to arbitrary
+strings, constants or calls.
 
-**Then decide.** Revisit a literal symbol argument under safe
-navigation in the RBS validation driver. Require a separate reason
-to permit early evaluation and fresh binding in the enclosing block.
+**Then decide.** Identify which real sites share these premises and
+which rely on stronger assumptions about allocation or reflection.
 
 ## Route to stronger guarantees
 

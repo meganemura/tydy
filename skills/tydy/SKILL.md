@@ -235,6 +235,15 @@ To restore the original expression, run `tydy inline-local lib/price_book.rb:3 -
 
 This allowance applies only to the receiver itself. The key follows it and a cache hit skips the right hand side.
 
+Check the enclosing method before choosing a name in a block. In a shop copy, `PriceBook#price` sets `chosen = :before`, iterates over `rows` and returns `chosen`. Line 5 contains `entry&.fetch(:after)`. The assignment `chosen = :after` would overwrite the method's local even when `entry` is nil. Running `tydy extract-local lib/price_book.rb:5 :after chosen --write --checker steep` reports the following.
+
+```jsonl
+{"blocker":{"path":"lib/price_book.rb","line":5,"reason":"chosen may capture a local from an enclosing scope","fix":"choose a fresh name unused outside the block or lambda"}}
+{"result":{"local":"chosen","at":"lib/price_book.rb:5","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
+Choose a fresh name and check the reads after the block. Ruby can bind an assignment to an outer variable even when the original block never mentioned it.
+
 Constants have a separate classification. In a shop copy, `Ticket#run` returns `defined?("tea")` in a file with frozen string literals. Running `tydy extract-constant lib/ticket.rb:10 '"tea"' LABEL --write --checker steep` keeps the result `"expression"`.
 
 ```jsonl

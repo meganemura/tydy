@@ -49,8 +49,37 @@ module Tydy
       line_start = (text.byteslice(0, start).to_s.rindex("\n") || -1) + 1
       indent = text.byteslice(line_start, start - line_start).to_s
       return refuse("the statement shares its line with other code", "put it on a line of its own") unless indent.strip.empty?
-      edit(line_start, line_start, "#{indent}#{@new} = #{node.slice}\n", "assignment")
+      assignment = "#{indent}#{@new} = #{node.slice}\n"
+      if scope.is_a?(Prism::BlockNode) || scope.is_a?(Prism::LambdaNode)
+        proposed = text.dup
+        proposed[node.location.start_offset...node.location.end_offset] = @new.b
+        proposed[line_start, 0] = assignment.b
+        unless local_binding?(proposed, start, node.location.start_offset + assignment.bytesize)
+          return refuse("#{@new} may capture a local from an enclosing scope", "choose a fresh name unused outside the block or lambda")
+        end
+      end
+      edit(line_start, line_start, assignment, "assignment")
       edit(node.location.start_offset, node.location.end_offset, @new, "read")
+    end
+
+    # A previously unused name in a block can still write a local in
+    # an outer scope. Parse both edits together so Ruby's declaration
+    # order and block shadowing determine the binding at each token.
+    # @rbs text: String
+    # @rbs write_at: Integer
+    # @rbs read_at: Integer
+    def local_binding?(text, write_at, read_at) #: bool
+      tree = Prism.parse(text, filepath: @path)
+      return false unless tree.success?
+      write = tree.value.breadth_first_search do |node|
+        node.is_a?(Prism::LocalVariableWriteNode) && node.location.start_offset == write_at &&
+          node.name.to_s == @new && node.depth.zero?
+      end
+      read = tree.value.breadth_first_search do |node|
+        node.is_a?(Prism::LocalVariableReadNode) && node.location.start_offset == read_at &&
+          node.name.to_s == @new && node.depth.zero?
+      end
+      !write.nil? && !read.nil?
     end
 
     # The one node on the line whose text is the given text, the statement

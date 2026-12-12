@@ -938,3 +938,25 @@ restriction. Given `chosen = :before`, extracting `:after` from
 later outer read to `:after` even for a nil entry. The write was
 reported as checked. Examine the binding introduced by the actual
 assignment before considering any more block cases.
+
+## Fifty-second review • 2026-12-13
+
+A block can write an outer local even when that name never appeared
+in the block. In four cases the old planner reported a checked edit
+and changed a later read from `:before` to `:after`. The new planner
+parses both edits together, checking each token's name, position
+and depth. The block, lambda, two-level capture and enclosing
+block-local cases now refuse without changes. A later declaration
+alone leaves the new binding local. Three safe edits worked.
+
+[The binding proof](BlockLocal.lean) characterizes preservation for
+all initial values under the supplied depth interpretation. The
+existing freshness check also refused a name explicitly reserved
+by the block. Fourteen CRuby comparisons confirmed the captured
+writes and controls with and without a skipped argument.
+
+The RBS validator uses `decl.decl.location&.aref(:type_params)`
+at lines 238 and 299. A fresh temporary alone does not justify
+crossing the earlier calls. Test separately whether a plain symbol
+literal can be prepared first without changing effects, exceptions
+or the value observed at the eventual use.

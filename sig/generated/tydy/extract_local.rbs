@@ -23,6 +23,14 @@ module Tydy
 
     def plan: () -> void
 
+    # A previously unused name in a block can still write a local in
+    # an outer scope. Parse both edits together so Ruby's declaration
+    # order and block shadowing determine the binding at each token.
+    # @rbs text: String
+    # @rbs write_at: Integer
+    # @rbs read_at: Integer
+    def local_binding?: (String text, Integer write_at, Integer read_at) -> bool
+
     # The one node on the line whose text is the given text, the statement
     # it is in, and the scope of that statement.
     def expression: () -> [ Prism::Node, Prism::Node, Prism::Node ]?

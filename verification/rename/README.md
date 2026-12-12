@@ -29,6 +29,7 @@ bundle exec ruby verification/rename/cli_startup.rb
 bundle exec ruby verification/rename/safe_navigation.rb
 bundle exec ruby verification/rename/modifier.rb
 bundle exec ruby verification/rename/index_receiver.rb
+bundle exec ruby verification/rename/block_local.rb
 bundle exec ruby verification/rename/dispatch.rb
 bundle exec ruby verification/rename/local_dispatch.rb
 bundle exec ruby verification/rename/hierarchies.rb
@@ -764,6 +765,42 @@ safe navigation, earlier calls, modifiers, partial receivers and blocks.
 the three library trees and asks the planner to name each receiver
 `saved_context_cache`. It performs no writes or type checks.
 See the [review log](PLAN.md) for measured counts.
+
+## Where a new block assignment writes
+
+Extracting `:after` from `entry&.fetch(:after)` into `chosen` can
+overwrite a method's `chosen = :before`. A nil entry skips the read
+but the new assignment still runs. A name declared only on a later
+line outside the block has a different outcome. The block can then
+introduce a fresh local.
+
+After checking name availability, the planner parses the proposed
+Ruby bytes with both edits applied. The inserted assignment and
+replacement read must have the requested name at their expected
+byte offsets and both have depth zero. A positive depth means the
+binding belongs to an enclosing scope. An explicit block-local name
+is already occupied, even at depth zero.
+
+[BlockLocal.lean](BlockLocal.lean) treats the depth for a single
+name as an index into a family of bindings. Given a fresh name,
+zero depth at both tokens is necessary and sufficient to return the
+assigned value whenever it is read and preserve every outer binding
+for arbitrary input values. The proof allows a skipped read. It
+assumes the parser supplies the correct depths and that new locals
+are invisible to reflection. It does not justify moving arbitrary
+computations across the guard.
+
+[block_local.rb](block_local.rb) checks four refused captures,
+including a lambda, two levels of nesting and a shadowing block
+local. It also checks an occupied name and three permitted bindings.
+The fourteen CRuby comparisons use both nil and a populated hash.
+From this directory, run
+
+```sh
+lake build BlockLocal
+bundle exec ruby block_local.rb --emit > /tmp/BlockObservations.lean
+lake env lean -DwarningAsError=true /tmp/BlockObservations.lean
+```
 
 ## JSON Lines
 
