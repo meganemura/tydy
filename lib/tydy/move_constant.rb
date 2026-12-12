@@ -6,9 +6,9 @@ module Tydy
   # assignment with the comments above it goes to the top of that class's
   # body, the declaration to that class's RBS, and every reference becomes
   # the new path. References are found the way a constant's rename finds
-  # them. A literal reads nothing, so it means the same in any class body;
-  # a value that runs code or reads a constant could mean another thing
-  # there, and refuses.
+  # them. A literal must mean the same in both locations. Reparse a
+  # string at its destination because file directives and indentation
+  # can change what Ruby builds from the same source lines.
   class MoveConstant < InlineConstant
     # @rbs @to: RBS::TypeName
     # @rbs @contexts: Hash[Prism::Node, RBS::Resolver::context]
@@ -67,7 +67,13 @@ module Tydy
       header_gap(path)
       type = entry.decl.type.to_s.gsub(/(?<![\w:])::(?=[A-Z]\w*\b(?!::))/, "")
       insert(body, moved_text, type)
+      return unless blockers.empty?
       @references.each { |file, node| reference_edit(file, node) }
+      if value.is_a?(Prism::StringNode) && !preserves_literal?(body.first, value)
+        @edits.clear
+        return refuse(body.first, body.last.location.start_line, "moving #{name} could change the string's contents, encoding or frozen state",
+          "keep the constant here or match the file directives and literal indentation")
+      end
       remove_lines(sig, location.start_pos, location.end_pos, "signature")
       declare(type)
     end
@@ -154,6 +160,31 @@ module Tydy
       out[-1] = last + "\n"
       blank = text.byteslice(stop + 1, 1) == "\n" ? "" : "\n"
       @edits << Rename::Edit.new(path: path, from: stop + 1, to: stop + 1, text: out.join + blank, why: "def")
+    end
+
+    # Check the inserted assignment after every Ruby edit. In a move
+    # within one file, removing the source can shift the insertion.
+    # @rbs path: String
+    # @rbs value: Prism::StringNode
+    def preserves_literal?(path, value) #: bool
+      edits = @edits.select { _1.path == path }
+      insertion = edits.find { _1.why == "def" && !_1.text.empty? } or return false
+      text = @source.text(path).dup
+      start = insertion.from
+      edits.sort_by { [-_1.from, -_1.to] }.each do |edit|
+        text[edit.from...edit.to] = edit.text.b
+        start += edit.text.bytesize - (edit.to - edit.from) if edit.from < insertion.from
+      end
+      parsed = Prism.parse(text, filepath: path)
+      return false unless parsed.success?
+      stop = start + insertion.text.bytesize
+      write = parsed.value.breadth_first_search do |node|
+        node.is_a?(Prism::ConstantWriteNode) && node.name.to_s == name &&
+          node.location.start_offset >= start && node.location.end_offset <= stop
+      end
+      return false unless write.is_a?(Prism::ConstantWriteNode)
+      literal = write.value
+      literal.is_a?(Prism::StringNode) && same_string?(value, literal)
     end
 
     # @rbs file: String

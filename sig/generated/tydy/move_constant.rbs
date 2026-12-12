@@ -5,13 +5,13 @@ module Tydy
   # assignment with the comments above it goes to the top of that class's
   # body, the declaration to that class's RBS, and every reference becomes
   # the new path. References are found the way a constant's rename finds
-  # them. A literal reads nothing, so it means the same in any class body;
-  # a value that runs code or reads a constant could mean another thing
-  # there, and refuses.
+  # them. A literal must mean the same in both locations. Reparse a
+  # string at its destination because file directives and indentation
+  # can change what Ruby builds from the same source lines.
   class MoveConstant < InlineConstant
-    @to: RBS::TypeName
-
     @contexts: Hash[Prism::Node, RBS::Resolver::context]
+
+    @to: RBS::TypeName
 
     # @rbs calls: Calls
     # @rbs source: Source
@@ -60,6 +60,12 @@ module Tydy
     # @rbs moved_text: String
     # @rbs type: String
     def insert: ([ String, Prism::ClassNode | Prism::ModuleNode ] body, String moved_text, String type) -> void
+
+    # Check the inserted assignment after every Ruby edit. In a move
+    # within one file, removing the source can shift the insertion.
+    # @rbs path: String
+    # @rbs value: Prism::StringNode
+    def preserves_literal?: (String path, Prism::StringNode value) -> bool
 
     # @rbs file: String
     # @rbs node: Prism::Node

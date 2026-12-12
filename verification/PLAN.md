@@ -10,26 +10,23 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The sharing model](rename/LiteralSharing.lean)
-characterizes the two-read difference between a constant and a string
-literal. Real extraction and inlining now refuse misleading directives
-and incompatible replacement sites. A move still evaluates its value
-only once, so requiring a frozen source would be too restrictive.
+**What changed.** [Moving a string constant](rename/ConstantMove.lean)
+now preserves its descriptor and shared reads in the post-load model.
+The planner checks the proposed Ruby. Four unsafe moves were refused.
+The load order remains an assumption.
 
-**Next action.** Check move-constant on a real cross-file edit. Parse
-the proposed destination assignment. Compare its frozen status, bytes
-and encoding with the original value. Include indentation of multiline
-literals as a potential change to the bytes.
+**Next action.** Follow the evaluation of argument expressions across
+reorder, drop and inline. A constant path can call a method to compute
+its parent. Observe a state change and an exception from that call.
 
-**Exit test.** Exercise both directions of a change in mutability and a
-different destination encoding. Show a multiline case that changes the
-string. Preserve same-descriptor controls including a mutable string.
-Compare CRuby observations before and after each proposed change and
-ensure refusals preserve all source and signature files.
+**Exit test.** Reproduce swapped effects, a changed prefix before an
+exception, a missing exception and a repeated parent via real CLI
+edits. Compare CRuby logs and results. Check what the Lean model must
+preserve, refuse unsafe edits without writes and retain safe controls.
 
-**Then decide.** Identify which remaining literal forms or file-level
-assumptions can invalidate a supposedly stable constant. Separate
-load-order assumptions from literal preservation.
+**Then decide.** Use the failures to identify which expression checks
+can be shared and which depend on argument order or multiplicity.
+Revisit loading assumptions separately.
 
 ## Route to stronger guarantees
 

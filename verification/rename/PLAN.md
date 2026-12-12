@@ -383,3 +383,25 @@ A move differs because it still evaluates a literal only once. It must
 preserve mutability even if both source and destination are mutable.
 A destination encoding and indentation of a multiline literal can also
 change what callers observe. Check the proposed assignment itself.
+
+## Twenty-third review • 2026-12-13
+
+A checked move could turn a successful append into FrozenError or the
+reverse, change UTF-8 to ASCII-8BIT, or remove spaces from the second
+line of a string. All four reproduced with CRuby. The planner now parses
+the proposed destination in memory, including shifts due to earlier
+edits. The four moves leave Ruby and RBS untouched. Both matching
+mutability controls and a same-file move still work.
+
+[The model](ConstantMove.lean) permits one shared mutable allocation.
+For arbitrary lists of resolved reads it accounts for the changed path,
+unchanged unrelated bindings and the allocation index. Two actual CLI
+runs pass, and four altered certificates fail. Load order and completeness
+of the path inventory are still assumptions. In particular a type checker
+can accept a reference before the destination file has been loaded.
+
+An immediate risk spans several commands. Reordering arguments such as
+`left::NAME` and `right::NAME` changed the prefix of the effect log before
+an exception. Dropping an argument even removed the exception. Prioritize
+the shared rule for evaluating these expressions before extending the
+constant model to more kinds of loading.

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `move-constant` refuses a move that would change a string's bytes, encoding or frozen state at its destination.
 - `extract-constant` and `inline-constant` check whether Prism actually freezes a string. Inlining also checks the bytes and encoding at every replacement and keeps leading Ruby file directives in place. Constant edits use byte offsets even in files with multibyte characters.
 - `inline-local` and `extract-local` refuse to repeat or reorder a computation such as `provider` in `provider::VALUE`. A single immediate use as a receiver remains eligible.
 - `extract-constant` and `move-constant` now distinguish a nested class or module missing from RBS from an outer one with the same name.

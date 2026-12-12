@@ -778,3 +778,27 @@ whose encoding is binary. Identical ASCII contents can expose a different
 encoding. The planner checks the parsed destination nodes before writing
 an inline and may conservatively refuse different source encodings even
 if an escape would force the same runtime encoding.
+
+### Move a string constant
+
+Run `bundle exec ruby verification/rename/constant_move.rb` from the
+repository root after building the Lean library. It moves `Label::BASE`
+to `Item::BASE` in two temporary projects. It reads both paths from
+the client's Ruby, checks the declaration in RBS, then observes the
+loaded string in CRuby. Only these generated fixtures are evaluated.
+The script checks an append through one alias and a frozen string error.
+It submits the actual descriptors and paths to Lean, then corrupts a
+path and flips a frozen flag in each certificate.
+
+[ConstantMove](ConstantMove.lean) reuses [LiteralSharing](LiteralSharing.lean).
+Given the same initial allocation index and unrelated bindings, binding
+the literal once at either path preserves the results of any list of
+resolved reads passing the check, including their sharing and the final
+allocation index. A single read distinguishes any two different literal
+descriptors. This permits moves between two mutable files.
+
+The argument starts after loading. It assumes a fresh destination, no
+intervening rebindings, matching allocation context, and complete and
+correct name resolution. Reflective access and the effects of loading
+files in a different order remain outside the model. The planner checks
+the inserted literal with Prism. The proof replay is a separate CI step.

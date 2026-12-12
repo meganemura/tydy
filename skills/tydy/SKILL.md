@@ -199,6 +199,15 @@ In a copy of the shop, `Tea::NAME` is the frozen UTF-8 string `"Tea"`. A menu fi
 {"result":{"constant":"::Tea::NAME","edits":0,"blockers":1,"verdict":"refused"}}
 ```
 
+In a copy of the shop, add `class TeaHolder` with `BASE = "Tea"` and a matching `BASE: String` declaration. Add an empty `TeaShelf` class to Ruby and RBS. Only `lib/tea_shelf.rb` begins with `# frozen_string_literal: true`. Running `tydy move-constant TeaHolder::BASE TeaShelf --write --checker steep` would turn a mutable string into a frozen one.
+
+```jsonl
+{"blocker":{"path":"lib/tea_shelf.rb","line":2,"reason":"moving BASE could change the string's contents, encoding or frozen state","fix":"keep the constant here or match the file directives and literal indentation"}}
+{"result":{"constant":"::TeaHolder::BASE","to":"::TeaShelf::BASE","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
+Keep the constant where it is if changing the directive would affect other strings. When both files produce the same mutable string, moving it preserves sharing.
+
 A constant path can start with a method call. In a copy of the shop, `CounterLabel#create` assigns `text = provider::VALUE` on line 11, then evaluates `text + text`. The method `provider` counts its calls and returns the class `Product`. Running `tydy inline-local lib/counter_label.rb:11 --write --checker steep` leaves the assignment intact.
 
 ```jsonl

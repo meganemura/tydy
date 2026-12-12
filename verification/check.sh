@@ -31,3 +31,5 @@ echo "Checking constant path evaluation"
 ruby -S bundle exec ruby verification/rename/constant_parent.rb
 echo "Checking string constants"
 ruby -S bundle exec ruby verification/rename/literal_sharing.rb
+echo "Checking string moves"
+ruby -S bundle exec ruby verification/rename/constant_move.rb
