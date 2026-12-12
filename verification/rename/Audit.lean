@@ -11,6 +11,7 @@ import Catalog
 import PriceTag
 import LineOf
 import Allocation
+import ConstantParent
 
 open Lean
 
@@ -31,11 +32,13 @@ run_cmd do
                  ``Receiver.receiver_error, ``Receiver.argument_error, ``Receiver.later_error,
                  ``Receiver.send_skipped, ``Receiver.validated, ``LineOf.preserves,
                  ``Allocation.shared_value, ``Allocation.duplicated_value,
-                 ``Allocation.mutation_lost, ``Allocation.identity] do
+                 ``Allocation.mutation_lost, ``Allocation.identity,
+                 ``ConstantParent.repeated_iff, ``ConstantParent.duplicate_parent, ``ConstantParent.reorder_parent,
+                 ``ConstantParent.static_controls, ``ConstantParent.immediate] do
     let some (.thmInfo _) := env.find? claim | throwError "Missing theorem {claim}"
   let modules := #[`Rename, `Coverage, `Returns, `Main, `Shop, `Forward, `ForwardShop,
                   `Effects, `EffectShop, `RaiseShop, `SplitLocal, `SplitShop, `GuardShop, `Catalog,
-                  `InlineLocal, `PriceTag, `Receiver, `LineOf, `Allocation]
+                  `InlineLocal, `PriceTag, `Receiver, `LineOf, `Allocation, `ConstantParent]
   for mod in env.header.moduleNames, data in env.header.moduleData do
     unless modules.contains mod do continue
     for decl in data.constNames do

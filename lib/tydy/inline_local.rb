@@ -9,7 +9,7 @@ module Tydy
   # times. Other values must be read once, in the next statement, where
   # nothing else runs before the read. The checker run after the write keeps every type.
   class InlineLocal
-    # Simple expressions. Repeating a string or a local needs an additional check.
+    # Simple syntax. Strings, locals and constant paths need additional checks before repetition.
     INERT = [Prism::IntegerNode, Prism::FloatNode, Prism::StringNode, Prism::SymbolNode, Prism::NilNode,
       Prism::TrueNode, Prism::FalseNode, Prism::SelfNode, Prism::ConstantReadNode, Prism::ConstantPathNode,
       Prism::LocalVariableReadNode].freeze #: Array[Class]
@@ -79,6 +79,9 @@ module Tydy
         following = statements.body[index + 1]
         read = reads.fetch(0)
         unless reads.size == 1 && following && first_to_run?(following, read)
+          if value.is_a?(Prism::ConstantPathNode)
+            return refuse("inlining #{@name} may repeat or move evaluation of the constant's parent", "keep the local or read it once at the start of the next statement")
+          end
           if value.is_a?(Prism::StringNode)
             return refuse("inlining #{@name} may create a different string at each read", "keep the local or read it once at the start of the next statement")
           end
@@ -139,12 +142,24 @@ module Tydy
       [writes.sort_by { _1.location.start_offset }, reads]
     end
 
+    # A path such as provider::Product::NAME runs provider. Its evaluation
+    # must neither be repeated nor crossed by another expression.
+    # @rbs node: Prism::Node
+    def simple_node?(node) #: bool
+      return INERT.any? { node.is_a?(_1) } unless node.is_a?(Prism::ConstantPathNode)
+      parent = node.parent
+      while parent.is_a?(Prism::ConstantPathNode)
+        parent = parent.parent
+      end
+      !parent || parent.is_a?(Prism::ConstantReadNode)
+    end
+
     # A literal, a constant, self, or a local that nothing sets after the
     # scope's parameters, so it reads the same at the read as at the write.
     # @rbs value: Prism::Node
     # @rbs scope: Prism::Node
     def inert?(value, scope) #: bool
-      return false unless INERT.any? { value.is_a?(_1) }
+      return false unless simple_node?(value)
       # A block can repeat even one syntactic read. Each evaluation of a
       # mutable literal would allocate a new object and lose shared mutations.
       return value.frozen? if value.is_a?(Prism::StringNode)
@@ -192,7 +207,7 @@ module Tydy
     # @rbs node: Prism::Node
     def inert_tree?(node) #: bool
       return true if node.is_a?(Prism::ArgumentsNode) && node.arguments.all? { inert_tree?(_1) }
-      INERT.any? { node.is_a?(_1) } || node.is_a?(Prism::InstanceVariableReadNode)
+      simple_node?(node) || node.is_a?(Prism::InstanceVariableReadNode)
     end
 
     # @rbs read: Prism::Node

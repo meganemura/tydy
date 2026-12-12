@@ -10,24 +10,25 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The allocation proof](rename/Allocation.lean)
-and three CRuby examples show how a string literal can change identity
-when inlined at repeated reads. The planner now refuses those mutable
-literal edits while accepting an immediate use and a frozen control.
+**What changed.** [The constant path experiment](rename/ConstantParent.lean)
+found real duplication and reordering of computed parents. The local
+planners now refuse those edits. A separate counterexample shows that
+a prose mention of frozen_string_literal can change a constant planner's
+decision even when Ruby still creates mutable strings.
 
-**Next action.** Check whether a constant path classified as inert can
-contain a parent expression with effects. Compare a static class
-reference with a computed parent. Track both the number of evaluations
-and the returned value. Keep the source examples small and typed.
+**Next action.** For inline-constant and extract-constant, determine
+whether the actual literal at each relevant site is frozen using Prism.
+Compare with CRuby. Test late comments, a prose mention, a shebang,
+conflicting directives and a reference in another file.
 
-**Exit test.** Run the real planner, inspect whether Steep accepts
-the edit and compare both executions. If the computation can be
-duplicated, express the failure with the existing state model and
-test any resulting guard against a static path control.
+**Exit test.** Reject an edit that would change two calls from sharing
+an object to allocating separate objects or vice versa. Leave both
+files intact. Accept genuinely frozen controls. Relate identity in both
+directions to the allocation model. Rerun static and dynamic checks.
 
-**Then decide.** Distinguish a parent with observable evaluation from
-a plain constant lookup whose stability relies on class loading or
-redefinition. Record those assumptions before changing any wider rule.
+**Then decide.** Examine a move to another file separately. Identify
+whether the destination of a string literal has the same freezing and
+encoding behavior as the source before assuming it is safe to move.
 
 ## Route to stronger guarantees
 

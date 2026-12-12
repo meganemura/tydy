@@ -8,7 +8,7 @@ module Tydy
   # times. Other values must be read once, in the next statement, where
   # nothing else runs before the read. The checker run after the write keeps every type.
   class InlineLocal
-    # Simple expressions. Repeating a string or a local needs an additional check.
+    # Simple syntax. Strings, locals and constant paths need additional checks before repetition.
     INERT: Array[Class]
 
     # Nodes that may skip, repeat, or delay what is under them.
@@ -50,6 +50,11 @@ module Tydy
     # @rbs scope: Prism::Node
     # @rbs name: Symbol
     def uses: (Prism::Node scope, Symbol name) -> [ Array[Prism::Node], Array[Prism::LocalVariableReadNode] ]
+
+    # A path such as provider::Product::NAME runs provider. Its evaluation
+    # must neither be repeated nor crossed by another expression.
+    # @rbs node: Prism::Node
+    def simple_node?: (Prism::Node node) -> bool
 
     # A literal, a constant, self, or a local that nothing sets after the
     # scope's parameters, so it reads the same at the read as at the write.

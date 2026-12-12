@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `inline-local` and `extract-local` refuse to repeat or reorder a computation such as `provider` in `provider::VALUE`. A single immediate use as a receiver remains eligible.
 - `extract-constant` and `move-constant` now distinguish a nested class or module missing from RBS from an outer one with the same name.
 - `inline-local` refuses to duplicate a mutable string literal, including a single read in a repeated block. This preserves shared mutations and object identity.
 - `split-flag METHOD POSITION TRUE_NAME FALSE_NAME` suggests two public wrappers for boolean literals. Steep checks proposed Ruby, RBS and calls together in memory and reports excluded calls separately.

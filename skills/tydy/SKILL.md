@@ -190,6 +190,15 @@ A mutable string can be shared by several reads. In a copy of the shop fixture, 
 
 Keep the local to return the mutated string. Even one read inside a block can run several times.
 
+A constant path can start with a method call. In a copy of the shop, `CounterLabel#create` assigns `text = provider::VALUE` on line 11, then evaluates `text + text`. The method `provider` counts its calls and returns the class `Product`. Running `tydy inline-local lib/counter_label.rb:11 --write --checker steep` leaves the assignment intact.
+
+```jsonl
+{"blocker":{"path":"lib/counter_label.rb","line":11,"reason":"inlining text may repeat or move evaluation of the constant's parent","fix":"keep the local or read it once at the start of the next statement"}}
+{"result":{"local":"text","at":"lib/counter_label.rb:11","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
+Keep the local when both reads must share one call to `provider`. An inline or extraction must also preserve the order of other calls relative to `provider`.
+
 In a copy of the shop fixture where `Report#loose` reads `@missing.label` instead of `thing.label`, `tydy refs 'Line#label' --members --checker steep` reports this blocker.
 
 ```json

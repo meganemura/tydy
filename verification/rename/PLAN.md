@@ -343,3 +343,21 @@ These observations establish the regression without proving that every
 accepted inline preserves sharing. The next assumption worth testing is
 that a constant path can be repeated without repeating a computation in
 its parent expression.
+
+## Twenty-first review • 2026-12-13
+
+At `015d9d3`, a real inline of provider::VALUE called provider twice
+instead of once. Inlining a different value across that path reversed
+the two method calls, and extract-local reversed them in the other
+direction. Steep accepted all three writes. The new check follows the
+parent of every constant path before allowing repetition or crossing
+another operation. The three cases now refuse without edits. Three
+static controls and one immediate receiver still pass.
+
+[The proof](ConstantParent.lean) distinguishes adjacent duplication
+from reordering. Stability on an immediate second evaluation says
+nothing about effects between the reads. A separate investigation of
+literal extraction found another identity problem. A comment mentioning
+frozen_string_literal in prose was interpreted as a real directive by
+the constant planners. Both directions changed the identity of the
+strings returned on successive calls.

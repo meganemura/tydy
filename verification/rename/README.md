@@ -27,6 +27,7 @@ bundle exec ruby verification/rename/split_files.rb
 bundle exec ruby verification/rename/price_tag.rb
 bundle exec ruby verification/rename/line_of.rb
 bundle exec ruby verification/rename/allocation.rb
+bundle exec ruby verification/rename/constant_parent.rb
 ```
 
 - `Audit.lean` checks the named theorems and walks declarations in the
@@ -718,3 +719,36 @@ refuses the append case, an identity comparison and a single block
 read evaluated twice, leaving Ruby and RBS unchanged. An immediate
 `text.upcase` and a frozen-literal identity comparison are the positive
 controls. The latter checks CRuby's behavior on this input.
+
+## When the parent of a constant path runs code
+
+The parent of `provider::VALUE` can be a method call. Inlining
+`text = provider::VALUE` at both reads in `text + text` calls
+`provider` twice. Even a single read can move another operation.
+
+```ruby
+text = value
+provider::VALUE + text
+```
+
+Inlining `text` here evaluates `provider` before `value`. Extracting
+`value` from `provider::VALUE + value` changes the order in reverse.
+
+[ConstantParent.lean](ConstantParent.lean) records the two calls in a
+trace while abstracting away string contents. It assumes the constant
+selection itself is stable. The computed parent changes both the call
+count and the order in the respective examples. An immediate use as a
+receiver is still valid under the general receiver theorem.
+
+The more general `repeated_iff` theorem compares two adjacent evaluations
+with sharing the first result. The observations include both returned
+values, final state and any exception. If the first evaluation succeeds,
+the second must return the same value and leave that state unchanged.
+This condition alone cannot justify moving a computation across another
+effect.
+
+[constant_parent.rb](constant_parent.rb) compares both programs on
+CRuby. It checks that the actual inline and extract commands refuse the
+three changed traces and leave the files untouched. Ordinary static paths
+and an immediate receiver remain eligible. The experiment does not cover
+autoloading, missing constants or redefinition of a static path.
