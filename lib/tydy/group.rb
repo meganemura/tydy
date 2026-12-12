@@ -193,12 +193,12 @@ module Tydy
         readers = @names.zip(@types).map { |name, type| "#{pad}  attr_reader #{name}: #{type}\n" }
         positional = @names.zip(@types).map { |name, type| "#{type} #{name}" }.join(", ")
         keywords = @names.zip(@types).map { |name, type| "#{name}: #{type}" }.join(", ")
-        members = "[ #{symbols.join(', ')} ]"
+        member_tuple = "[ #{symbols.join(', ')} ]"
         rbs = "#{pad}class #{@klass} < Data\n#{readers.join}" \
               "#{pad}  def self.new: (#{positional}) -> instance\n" \
               "#{pad}              | (#{keywords}) -> instance\n" \
-              "#{pad}  def self.members: () -> #{members}\n" \
-              "#{pad}  def members: () -> #{members}\n" \
+              "#{pad}  def self.members: () -> #{member_tuple}\n" \
+              "#{pad}  def members: () -> #{member_tuple}\n" \
               "#{pad}end\n\n"
         edit(path, start, start, rbs, "signature")
       end

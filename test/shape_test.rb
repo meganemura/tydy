@@ -369,6 +369,8 @@ class ShapeTest < Minitest::Test
     assert_includes file("lib/shop.rb"), "weigh(Tally::Weight.new(amount: @cart.sum, unit: \"kg\"))"
     assert_includes file("sig/shop.rbs"), "  def weigh: (::Tally::Weight weight) -> ::String\n"
     assert_includes file("sig/shop.rbs"), "    def self.new: (::Integer amount, ::String unit) -> instance\n"
+    assert_includes file("sig/shop.rbs"), "    def self.members: () -> [ :amount, :unit ]\n"
+    assert_includes file("sig/shop.rbs"), "    def members: () -> [ :amount, :unit ]\n"
   end
 
   def test_refuses_parameters_out_of_their_order
