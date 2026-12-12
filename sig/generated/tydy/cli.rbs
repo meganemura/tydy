@@ -123,6 +123,15 @@ module Tydy
     # @rbs options: Hash[Symbol, untyped]
     def drop_assertion: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
 
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def split_local: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
+
+    # @rbs at: String
+    # @rbs options: Hash[Symbol, untyped]
+    # @rbs name: String?
+    def checked_local: (String at, Hash[Symbol, untyped] options, ?String? name) -> Integer
+
     # A local has no calls of its own, so the check after the write is the
     # one a constant gets: no call loses its type and every diagnostic stays.
     # @rbs args: Array[String]

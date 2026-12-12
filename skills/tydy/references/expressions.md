@@ -20,6 +20,35 @@ tydy extract-local lib/shop.rb:71 '100 + tax' rate --write
 
 Check what ran before that expression. Moving a call ahead of an earlier side effect, outside a conditional or out of a loop can change the program. Select a smaller expression, or leave it where it runs. A condition used for type narrowing can also trigger a rollback.
 
+## split-local
+
+Select one of several direct assignments in a method. Give it a fresh local name. In this shop, `parts` first holds the items in a bundle. Later it holds the segments of a catalog path. Only the second use needs a new name.
+
+```sh
+tydy split-local lib/product_code.rb:7 segments --write
+```
+
+```jsonl
+{"edit":{"path":"lib/product_code.rb","line":7,"kind":"assignment","text":"segments"}}
+{"edit":{"path":"lib/product_code.rb","line":8,"kind":"read","text":"segments"}}
+{"edit":{"path":"lib/product_code.rb","line":8,"kind":"read","text":"segments"}}
+{"edit":{"path":"lib/product_code.rb","line":9,"kind":"read","text":"segments"}}
+{"result":{"local":"parts","at":"lib/product_code.rb:7","edits":4,"blockers":0,"to":"segments","verdict":"written","proof":"checked","command":"tydy split-local lib/product_code.rb:7 segments"}}
+```
+
+An assignment takes effect after its right-hand side runs. Selecting `text = text.strip` with the name `clean` produces `clean = text.strip`. Steep compares the types of all reads, including that earlier value. Keep one variable when writes can meet along different control paths or a block captures the variable.
+
+```sh
+tydy split-local lib/product_code.rb:15 latest --write
+```
+
+```jsonl
+{"blocker":{"path":"lib/product_code.rb","line":15,"reason":"a closure captures count across assignments","fix":"keep one binding or pass each value explicitly"}}
+{"result":{"local":"count","at":"lib/product_code.rb:15","edits":0,"blockers":1,"to":"latest","verdict":"refused"}}
+```
+
+Here the lambda reads the second value of `count` when called. Splitting would change the result from `[2, 2]` to `[2, 1]`.
+
 ## inline-local
 
 Select the **assignment** line. A value with observable work should be read once in the next statement, with nothing else evaluated first. This example moves `@cart.sum` to the start of the next calculation.

@@ -41,6 +41,7 @@ module Tydy
         tydy add METHOD NAME DEFAULT [--type TYPE] [options] add a keyword parameter with a default; calls stay
         tydy constant OLD NEW [options] rename a constant that holds a value, at every reference
         tydy drop-assertion FILE:LINE      remove a redundant Steep assertion on a local assignment
+        tydy split-local FILE:LINE NAME    give one assignment and the reads it supplies a new local name
         tydy inline-local FILE:LINE [options] put a local's value where it is read, and remove the assignment
         tydy extract-local FILE:LINE TEXT NAME [options] name an expression on that line, before its statement
         tydy pull-up METHOD [options] move a public method to the superclass, with its signature
@@ -131,6 +132,7 @@ module Tydy
       when "delete-class" then delete_class(args, options)
       when "extract-module" then extract_module(args, options)
       when "drop-assertion" then drop_assertion(args, options)
+      when "split-local" then split_local(args, options)
       when "inline-local" then inline_local(args, options)
       when "extract-local" then extract_local(args, options)
       when "pull-up" then pull_up(args, options)
@@ -539,18 +541,37 @@ module Tydy
     # @rbs options: Hash[Symbol, untyped]
     def drop_assertion(args, options) #: Integer
       raise ArgumentError, "drop-assertion takes FILE:LINE" unless args.size == 1
-      raise ArgumentError, "drop-assertion needs Steep's local types, omit --calls" if options[:calls]
-      at = args.fetch(0)
+      checked_local(args.fetch(0), options)
+    end
+
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def split_local(args, options) #: Integer
+      raise ArgumentError, "split-local takes FILE:LINE and NAME" unless args.size == 2
+      checked_local(args.fetch(0), options, args.fetch(1))
+    end
+
+    # @rbs at: String
+    # @rbs options: Hash[Symbol, untyped]
+    # @rbs name: String?
+    def checked_local(at, options, name = nil) #: Integer
+      command = name ? "split-local" : "drop-assertion"
+      raise ArgumentError, "#{command} needs Steep's local types, omit --calls" if options[:calls]
       match = at.match(/\A(.+):(\d+)\z/) or raise ArgumentError, "the place is FILE:LINE"
       path = match[1].to_s
       root = options[:root].to_s
       steep = SteepCalls.new(root)
       before = steep.calls
       source = Source.new(root, before.ruby_paths)
-      plan = DropAssertion.new(source, path, match[2].to_i, steep, before)
-      plan.edits.each { line(edit: { path: path, line: match[2].to_i, kind: _1.why, text: _1.text }) }
+      plan = if name
+        SplitLocal.new(source, path, match[2].to_i, steep, before, name: name)
+      else
+        DropAssertion.new(source, path, match[2].to_i, steep, before)
+      end
+      plan.edits.each { line(edit: { path: path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
       plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }) }
       result = { local: plan.name, at: at, edits: plan.edits.size, blockers: plan.blockers.size } #: Hash[Symbol, untyped]
+      result[:to] = name if name
       unless plan.ok? && options[:write]
         line(result: result.merge(verdict: plan.ok? ? "possible" : "refused"))
         return plan.ok? ? 0 : 1
@@ -566,7 +587,7 @@ module Tydy
           put_back_report(result, changes, before, after)
           return 3
         end
-        line(result: result.merge(verdict: "written", proof: "checked", command: "tydy drop-assertion #{quoted(at)}"))
+        line(result: result.merge(verdict: "written", proof: "checked", command: ["tydy", command, at, name].compact.map { quoted(_1) }.join(" ")))
         keep = true
         0
       ensure

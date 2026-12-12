@@ -5,6 +5,7 @@
 - A Ruby subclass missing from the relevant RBS hierarchy now blocks a rename when its named parent can receive the method, even outside the Steepfile.
 - `rename` also checks direct Ruby definitions of the destination on known receivers, including classes reopened outside the Steepfile.
 - `rename` refuses a destination already available on a subclass inheriting the old method, and a definition that reads its own name through `__method__` or `__callee__`.
+- `tydy split-local FILE:LINE NAME` gives one assignment to a reused local a fresh name and follows the reads of that value until the next assignment.
 - `inline-call METHOD FILE:LINE` changes one call to the method a public wrapper forwards to, preserving the wrapper for other clients.
 - `fits` includes earlier local assignments in the protected body of a method with a rescue or ensure clause.
 - `rename` refuses a plan with no edits before it can report a successful write. It distinguishes a missing method from one with no editable occurrences in the project.

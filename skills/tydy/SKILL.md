@@ -76,6 +76,7 @@ Start with the row that matches the goal. Open just that group's guide for prere
 | When | Plan |
 | --- | --- |
 | One expression needs a local name, preserving evaluation order | `tydy extract-local FILE:LINE TEXT NAME` |
+| Give one value of a reassigned local its own name | `tydy split-local FILE:LINE NAME` (Steep) |
 | An assignment adds no clarity and its value can safely move to its reads | `tydy inline-local FILE:LINE` |
 | Whole statements form a new private operation | `tydy extract FILE:FIRST-LAST NEW` |
 | A statement matches a private one-argument helper in this class and file | `tydy use-method METHOD FILE:LINE` |
@@ -141,7 +142,7 @@ Start with the row that matches the goal. Open just that group's guide for prere
 
 - Replace uppercase placeholders, omit the brackets around optional flags, and pass comma lists as one argument without spaces. Quote exact Ruby text, defaults and RBS types. Lines and the `fits` and `extract-type` columns start at 1. Recheck positions after every edit.
 - `refs`, `fits`, `delegate`, `extract-interface` and `fill-case` only report findings. For everything else, inspect the plan's JSON Lines, including each `edit`, file operation, `blocker` and `assumption`. An edit line can appear in a refused plan. Read the final `result` and the process exit status.
-- By default tydy uses scarp on `PATH`, otherwise Steep. `--checker CMD` selects a checker. Use `--checker steep` for Steep in process. `extract`, `annotate`, `drop-assertion`, `instance`, `fits`, `delegate`, `extract-interface`, `fill-case`, `merge-when`, `unify-overloads`, `extract-type`, `rename-type` and `inline-type` need Steep even if scarp is installed. For repeated planning on an unchanged snapshot, `--calls FILE` can reuse calls JSON from `scarp check --format=json --calls`. Omit it for these Steep operations and all writes.
+- By default tydy uses scarp on `PATH`, otherwise Steep. `--checker CMD` selects a checker. Use `--checker steep` for Steep in process. `extract`, `annotate`, `drop-assertion`, `split-local`, `instance`, `fits`, `delegate`, `extract-interface`, `fill-case`, `merge-when`, `unify-overloads`, `extract-type`, `rename-type` and `inline-type` need Steep even if scarp is installed. For repeated planning on an unchanged snapshot, `--calls FILE` can reuse calls JSON from `scarp check --format=json --calls`. Omit it for these Steep operations and all writes.
 - For `fits` in a method with a rescue or ensure clause, check where the call runs. Earlier assignments in the protected body can supply values there. An exception can skip those assignments before a handler runs.
 - Treat assumptions as review items. Check framework dispatch, callbacks, serialization and callers outside the project. `--strict` can turn rename assumptions into blockers. If a route or dynamic call depends on the old name, resolve it before proceeding. Never weaken a type to force a plan through.
 

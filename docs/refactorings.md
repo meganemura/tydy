@@ -48,6 +48,7 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 | Extract a constant | IntelliJ, ReSharper, Rope | `extract-constant` (a literal, into the class it is written in) | checked |
 | Move a constant to another class | IntelliJ (move static member), ReSharper | `move-constant` (a literal) | checked |
 | Extract a module | IntelliJ (extract superclass, extract interface), ReSharper (extract interface, extract superclass) | `extract-module` (public methods, into a module the class includes) | checked |
+| Split a reassigned local | Fowler (Split Variable) | `split-local` (one assignment and the reads it supplies) | checked |
 | Inline a local variable | all | `inline-local` | checked |
 | Extract a local variable | all | `extract-local` | checked |
 | Pull up a method | IntelliJ, ReSharper, Rope | `pull-up` (a public method outside Rails controller hierarchies) | checked |

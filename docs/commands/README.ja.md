@@ -41,6 +41,7 @@
 | `tydy extract-constant FILE:LINE TEXT NAME` | 指定行の TEXT に一致するリテラルを、そのクラスの定数として抽出する変更案を示します。`NAME = TEXT` をクラス本体の先頭に、`NAME: Type` をクラスの RBS に追加し、リテラルを `NAME` に置き換えます。文字列は、文字列リテラルを凍結するファイルからだけ抽出します。 |
 | `tydy move-constant CONSTANT CLASS` | リテラルを持つ定数を別のクラスへ移す計画を出します。コメントつきの代入、RBS の宣言を移し、参照を新しいパスに書き換えます。ほかのファイルから読むことになるファイルは、前提条件として示します。 |
 | `tydy extract-module CLASS NAME METHODS` | クラスの public メソッドを、コメントとシグネチャごと新しいモジュール NAME へ移す計画を出します。モジュールはクラスのファイルの隣の新しいファイルに置き、クラスが include します。モジュールの RBS は、本体が self で呼ぶものをまとめたインターフェースを self 型にするので、どの呼び出しも元と同じ所に届きます。Rails でなければ、クラスのファイルが新しいファイルを require します。 |
+| `tydy split-local FILE:LINE NAME` | メソッド内で何度も代入するローカル変数について、指定した行での代入とその値を読む箇所だけを新しい名前に変え、各読み出しの型を Steep で確認します。 |
 | `tydy inline-local FILE:LINE` | その行で設定するローカル変数の値を、読むところに置き、代入を消す計画を出します。 |
 | `tydy extract-local FILE:LINE TEXT NAME` | その行で TEXT と書かれた式に名前を付ける計画を出します。文の前に `NAME = TEXT` を置き、式を `NAME` にします。 |
 | `tydy pull-up METHOD` | public なメソッドをコメントとシグネチャごと親クラスへ移し、呼び出しはそのままにします。移動先が `ApplicationController`、`ActionController::Base`、`ActionController::API` またはその子孫の場合、ほかのコントローラにアクションが増えるおそれがあるため移動を拒否します。 |

@@ -1,0 +1,4 @@
+class ProductCode
+  def describe: (String) -> String
+  def captured: () -> [Integer, Integer]
+end

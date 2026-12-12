@@ -1,0 +1,55 @@
+# Generated from lib/tydy/split_local.rb with RBS::Inline
+
+module Tydy
+  # A straight-line assignment starts a new role for a local. Reads in the
+  # right-hand side still see the previous value, including at the next write.
+  class SplitLocal < InlineLocal
+    @steep: SteepCalls
+
+    @before: Calls
+
+    @new: String
+
+    @reads: Array[Prism::LocalVariableReadNode]
+
+    @types: Array[String]
+
+    # @rbs source: Source
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs steep: SteepCalls
+    # @rbs before: Calls
+    # @rbs name: String
+    def initialize: (Source source, String path, Integer line, SteepCalls steep, Calls before, name: String) -> void
+
+    # @rbs after: Calls
+    # @rbs steep: SteepCalls
+    def differences: (Calls after, SteepCalls steep) -> Array[[ String, Integer, Integer ]]
+
+    private
+
+    def plan: () -> void
+
+    # The lexical intervals above are valid only if execution cannot return
+    # to an earlier read, bypass a write or observe the local table itself.
+    # @rbs scope: Prism::DefNode
+    def safe_scope?: (Prism::DefNode scope) -> bool
+
+    # @rbs scope: Prism::DefNode
+    # @rbs writes: Array[Prism::Node]
+    def annotations_clear?: (Prism::DefNode scope, Array[Prism::Node] writes) -> bool
+
+    def preview: () -> void
+
+    # Reparse to catch the reverse capture too. Removing a local's first
+    # assignment can turn a later reference back into a method call.
+    # @rbs old: Prism::Node
+    # @rbs fresh: Prism::Node
+    def same_roles?: (Prism::Node old, Prism::Node fresh) -> bool
+
+    # Compare every read of the original local, including unchanged reads
+    # on the right of an assignment. Steep counts characters, Prism edits bytes.
+    # @rbs steep: SteepCalls
+    def types: (SteepCalls steep) -> Array[String]
+  end
+end
