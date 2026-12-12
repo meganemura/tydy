@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `skills/tydy/SKILL.md`, a skill for a coding agent that refactors with tydy.
+- The `command` of a rename written with `--members` carries `--members`, so it replays the same edits.
 - `tydy move METHOD PARAM` moves a method to the class of one of its parameters, which becomes `self`, and rewrites every call and both signatures. It is checked like an extract.
 - `refs`, `inline`, and `move` work on a method whose name ends in `?` or `!`; they refused it as a name tydy does not write.
 - A method that hides a `Kernel` method, such as a private `open`, is renamed alone, with one assumption, instead of being refused as one method with every `open` of every library.

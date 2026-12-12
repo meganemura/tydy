@@ -85,6 +85,11 @@ This fits a workflow that lands refactorings apart from behavior changes.
 An extract, an inline, or a move is `checked`: the checker runs after the write, and every call keeps its types and every diagnostic stays (an inline may narrow the types in the body, and a move's calls reach the method in its new class), or the files are put back.
 A move writes the signature as resolved RBS (`::Cart`); in a project that writes its signatures with rbs-inline, run rbs-inline after it.
 
+## For agents
+
+[skills/tydy/SKILL.md](skills/tydy/SKILL.md) is a skill for a coding agent: which step fits, how to read a blocker and fix the type, and how to commit a step apart from a behavior change.
+Copy the folder into the project's `.claude/skills/`.
+
 ## Requirements
 
 Ruby 3.3 or later, and the project's type checker: [scarp](https://github.com/meganemura/scarp) or Steep 2.1.

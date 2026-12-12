@@ -138,7 +138,7 @@ end
       sameness = Sameness.new(before_calls, after_calls, plan)
       if sameness.same?
         line(result: result.merge(verdict: "written", proof: options[:members] ? "checked" : "proven", input: input,
-                                  command: ["tydy", "rename", target.to_s, new_name].join(" ")))
+                                  command: (["tydy", "rename", target.to_s, new_name] + (options[:members] ? ["--members"] : [])).join(" ")))
         0
       else
         before.each { |path, text| File.binwrite(File.join(options[:root], path), text) }

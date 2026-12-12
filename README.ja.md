@@ -99,6 +99,12 @@ tydy は、実行したコマンドと、読んだファイルのダイジェス
 移動はシグネチャを名前を解決した RBS(`::Cart`)で書きます。
 rbs-inline でシグネチャを書くプロジェクトでは、移動の後に rbs-inline を走らせてください。
 
+## エージェント向け
+
+[skills/tydy/SKILL.md](skills/tydy/SKILL.md) は、コーディングエージェント向けのスキルです。
+どの手を使うか、止める理由の読み方と型の直し方、振る舞いの変更と分けたコミットの仕方を書いています。
+フォルダをプロジェクトの `.claude/skills/` にコピーして使います。
+
 ## 必要なもの
 
 Ruby 3.3 以降と、プロジェクトの型検査器([scarp](https://github.com/meganemura/scarp) か Steep 2.1)です。

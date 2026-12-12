@@ -32,6 +32,7 @@ Do not reference private tools, private repositories, or internal working docume
 - A rename is exact or refused (`docs/decisions/0001-exact-or-refused.md`). Never write when a blocker is left, and never leave a write that the sameness check did not pass.
 - Each blocker says what the code does and how to fix it, so the agent that reads it can add the type and run again.
 - A change to `lib/` keeps `bundle exec steep check` green and regenerates `sig/generated/` in the same commit. Write `#:` and `# @rbs` types on every method, constant, and instance variable. A Steep method that `lib/` starts to call goes into `sig-deps/steep.rbs`.
+- A change to the CLI or an output line changes `skills/tydy/SKILL.md` in the same commit. Run its commands on a copy of the fixture and paste the output a real run printed.
 - Rename methods of this repository with tydy itself, and put the command in the commit message.
 - Comments say why: the constraint, or the alternative that was refused. Each file starts with its responsibility.
 - A release or a change of the repository's visibility is the owner's to run. Every change that a gem user can notice adds a line under `## [Unreleased]` in `CHANGELOG.md`.

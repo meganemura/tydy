@@ -1,0 +1,80 @@
+---
+name: tydy
+description: Refactor Ruby with tydy so the RBS types prove each step - rename, extract, inline, or move a method. Use when a Ruby project checked by Steep or scarp needs a method renamed, lines pulled into a method, a thin method inlined, or a method moved to the class whose facts it reads, and when a refactoring should land apart from a behavior change.
+---
+
+# tydy
+
+tydy plans a refactoring from the type checker's view of every call, refuses while anything might reach the method that the types do not settle, and after `--write` runs the checker again and puts the files back if a call changed.
+Your job is to choose the step, read what blocks it, fix the types, and run it again. Do not do by hand what tydy refuses: the refusal names a place your edit would break.
+
+## Choose the step
+
+| What you see | Step |
+| --- | --- |
+| A name that says how, not what, or that hides a library method (`open`, `format`) | `tydy rename METHOD NEW` |
+| Lines in a long method that do one thing | `tydy extract FILE:FIRST-LAST NEW` |
+| A method that only forwards to one expression | `tydy inline METHOD` |
+| A method that reads only the facts of one parameter (`story.round`, `story.estimates`) | `tydy move METHOD PARAM` |
+
+A method in the wrong class is the common case. When its body reads another object's facts and nothing of its own, move it to that object. When it reads both, extract the part that reads the other object first, then move that.
+
+METHOD is `Owner#name` or `Owner.name`, as RBS names it.
+
+## Run it
+
+1. Plan without `--write`. The exit status is 0 when it can be written and 1 when it is refused.
+2. Read every `blocker`. Each has a `reason` and a `fix`.
+3. Fix the types, not the code: most blockers are an `untyped` receiver, and the fix says where the type was lost.
+4. Run the plan again until it has no blocker, then add `--write`.
+5. Exit 3 means the checker saw a different program after the write; tydy put the files back. Read the `difference` lines.
+
+A refused plan:
+
+```sh
+tydy rename 'Line#label' name --members
+```
+
+```json
+{"blocker":{"path":"lib/shop.rb","line":56,"reason":"the receiver is untyped, so the call may reach ::Line#label","fix":"the parameter thing of ::Report#loose is untyped in its signature: give it a type"}}
+{"result":{"method":"::Line#label","to":"name","family":["::Line#label"],"edits":7,"elsewhere":0,"blockers":1,"assumptions":0,"verdict":"refused"}}
+```
+
+After `def loose: (Line thing) -> String` in the signature, the same command with `--write`:
+
+```json
+{"result":{"method":"::Line#label","to":"name","family":["::Line#label"],"edits":8,"elsewhere":0,"blockers":0,"assumptions":0,"verdict":"written","proof":"checked","input":"959316af1bcd5d2556aa4471b40ff9a79d4fbbe4505a0afb6561c2d5019bc3c6","command":"tydy rename ::Line#label name --members"}}
+```
+
+A move:
+
+```sh
+tydy move 'Shelf#width' cart --write
+```
+
+```json
+{"result":{"method":"::Shelf#width","to":"::Cart#width","calls":1,"blockers":0,"verdict":"written","proof":"checked","command":"tydy move ::Shelf#width cart"}}
+```
+
+A move refused because the body still reads the class it leaves:
+
+```json
+{"blocker":{"path":"lib/shop.rb","line":128,"reason":"the body reads the Shelf it leaves (@cart)","fix":"pass what it needs as an argument, or move by hand"}}
+```
+
+## Assumptions
+
+An `assumption` is a place tydy cannot see through, such as `send` with a name built at run time, or library code that calls a hidden `Kernel` method on the object.
+It does not block. Read each one; if it can reach the method, stop and do the step by hand as a behavior change.
+`--strict` makes a literal that spells the name block too.
+
+## Commit
+
+- One tydy step per commit. Put the `command` from the result in the commit message, so a reviewer can run it on the parent and get the same diff.
+- `proven` (a rename) needs no reading of the diff. `checked` (extract, inline, move, `--members`) means the checker saw the same program; a person may read it, but it holds no behavior change.
+- Keep behavior changes out of these commits. A step you did by hand is not proven: it goes with the behavior change, where a person reads it.
+- A move writes resolved RBS (`::Cart`). In a project that writes signatures with rbs-inline, run rbs-inline after the step and commit its output with it.
+
+## What tydy does not do
+
+Changing keyword arguments, moving a method into a `Data.define` or `Struct.new` block, and extracting lines with a `return` in the middle of a method are not supported. Do them by hand, and treat them as a behavior change.
