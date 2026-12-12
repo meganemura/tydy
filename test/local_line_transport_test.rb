@@ -61,6 +61,22 @@ class LocalLineTransportTest < Minitest::Test
     assert_equal source, actual
   end
 
+  def test_leaves_a_changed_file_untouched_after_planning
+    source = repeated_string_source("[saved, saved, early, __LINE__, __LINE__]")
+    path = "lib/tray.rb"
+    full = File.join(@copy, path)
+    File.binwrite(full, source)
+    plan = Tydy::InlineLocal.new(Tydy::Source.new(@copy, [path]), path, 5)
+    assert plan.ok?, plan.blockers.inspect
+
+    changed = "# Added while the edit was being planned\n" + source
+    File.binwrite(full, changed)
+
+    error = assert_raises(Tydy::Error) { plan.write }
+    assert_includes error.message, "changed since the local edit was planned"
+    assert_equal changed.b, File.binread(full)
+  end
+
   private
 
   def edit(source, signature, *args)

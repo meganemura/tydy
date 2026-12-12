@@ -57,6 +57,7 @@ module Tydy
     def write #: Hash[String, String]
       full = File.join(@source.root, @path)
       text = File.binread(full)
+      raise Error, "#{@path} changed since the local edit was planned" unless text == @source.text(@path)
       File.binwrite(full, edited(text, ordered_edits))
       { @path => text }
     end
