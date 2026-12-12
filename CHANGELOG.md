@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `tydy data-keywords FILE:LINE` labels positional arguments in a single Data constructor call when the Ruby and RBS member orders agree.
 - `tydy extract-type FILE:LINE:COLUMN NAME` names one type in a handwritten method signature and lists matching types in the same class or module.
 - `tydy inline-type TYPE` expands a project-local RBS alias using resolved names and removes the declaration.
 - `tydy fill-case FILE:LINE` lists the symbols that no `when` names, using the type Steep sees at the case. It leaves the fallback intact.

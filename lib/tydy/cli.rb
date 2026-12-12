@@ -46,6 +46,7 @@ module Tydy
         tydy extract-constant FILE:LINE TEXT NAME [options] name a literal as a constant of its class
         tydy move-constant CONSTANT CLASS [options] move a constant that holds a literal into another class
         tydy block FILE:LINE NAME [options] write &:NAME on that line out as { _1.NAME }, when the method yields one value
+        tydy data-keywords FILE:LINE       label positional arguments at a Data constructor call
         tydy annotate METHOD [options]      write the return type Steep infers where the signature says untyped
 
       METHOD is Owner#name or Owner.name, as RBS names it (Room#score, Room.find).
@@ -91,6 +92,7 @@ module Tydy
       when "param" then change(args, options, "param", %w[OLD NEW]) { |r, s, h, a| Param.new(r, s, h, from: a.fetch(0), to: a.fetch(1)) }
       when "annotate" then annotate(args, options)
       when "block" then block(args, options)
+      when "data-keywords" then data_keywords(args, options)
       when "inline-constant" then inline_constant(args, options)
       when "move-constant" then move_constant(args, options)
       when "inline-type", "extract-type" then inline_type(args, options, command)
@@ -460,6 +462,19 @@ module Tydy
 
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]
+    def data_keywords(args, options) #: Integer
+      raise ArgumentError, "data-keywords takes FILE:LINE" unless args.size == 1
+      checked = load_calls(options)
+      source = Source.new(options[:root].to_s, checked.ruby_paths)
+      plan = DataKeywords.new(checked, source, at: args.fetch(0))
+      plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
+      plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }) }
+      result = { at: args.fetch(0), edits: plan.edits.size, blockers: plan.blockers.size } #: Hash[Symbol, untyped]
+      written(plan, result, checked, options, "tydy data-keywords #{quoted(args.fetch(0))}")
+    end
+
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
     def block(args, options) #: Integer
       raise ArgumentError, "block takes FILE:LINE and NAME" unless args.size == 2
       match = args.fetch(0).match(/\A(.+):(\d+)\z/) or raise ArgumentError, "the place is FILE:LINE, not #{args[0]}"
@@ -623,7 +638,7 @@ module Tydy
       end
     end
 
-    # @rbs plan: InlineLocal | Constant | Encapsulate | ExpandBlock
+    # @rbs plan: InlineLocal | Constant | Encapsulate | ExpandBlock | DataKeywords
     # @rbs result: Hash[Symbol, untyped]
     # @rbs before_calls: Calls
     # @rbs options: Hash[Symbol, untyped]
@@ -640,8 +655,13 @@ module Tydy
       raise ArgumentError, "--write runs the checker again after the write, so it does not take --calls" if options[:calls]
       root = options[:root].to_s
       before = plan.write
-      after_calls = Calls.check(root, command: options[:checker])
-      differences = unchanged(before_calls, after_calls, nil)
+      begin
+        after_calls = Calls.check(root, command: options[:checker])
+        differences = plan.is_a?(DataKeywords) ? plan.differences(after_calls) : unchanged(before_calls, after_calls, nil)
+      rescue StandardError
+        before.each { |file, text| File.binwrite(File.join(root, file), text) }
+        raise
+      end
       if differences.empty?
         line(result: result.merge(verdict: "written", proof: "checked", command: command))
         0

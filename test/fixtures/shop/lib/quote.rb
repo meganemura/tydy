@@ -22,3 +22,11 @@ end
 
 QuoteRow = Data.define(:price, :qty)
 EstimateRow = Data.define(:price, :qty)
+
+class Display
+  def size(w, h)
+    Size.new(w, h)
+  end
+
+  Size = Data.define(:width, :height)
+end

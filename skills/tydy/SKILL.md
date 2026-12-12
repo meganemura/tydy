@@ -13,6 +13,7 @@ Your job is to choose the step, read what blocks it, fix the types, and run it a
 | What you see | Step |
 | --- | --- |
 | A name that says how, not what, or that hides a library method (`open`, `format`) | `tydy rename METHOD NEW` |
+| A call such as `Size.new(w, h)` whose arguments are easy to mix up | `tydy data-keywords FILE:LINE` |
 | A repeated type in a handwritten signature | `tydy extract-type FILE:LINE:COLUMN NAME` |
 | A handwritten RBS alias whose definition is clearer at each use | `tydy inline-type TYPE` |
 | A `case` on a finite set of symbols | `tydy fill-case FILE:LINE` |
@@ -54,6 +55,18 @@ METHOD is `Owner#name` or `Owner.name`, as RBS names it.
 3. Fix the types, not the code: most blockers are an `untyped` receiver, and the fix says where the type was lost.
 4. Run the plan again until it has no blocker, then add `--write`.
 5. Exit 3 means the checker saw a different program after the write; tydy put the files back. Read the `difference` lines.
+
+Name the arguments of one Data constructor call. The member order in Ruby, the tuple from `.members` and the two `.new` signatures must agree.
+
+```sh
+tydy data-keywords lib/quote.rb:28 --write
+```
+
+```json
+{"edit":{"path":"lib/quote.rb","line":28,"kind":"keyword","text":"width: "}}
+{"edit":{"path":"lib/quote.rb","line":28,"kind":"keyword","text":"height: "}}
+{"result":{"at":"lib/quote.rb:28","edits":2,"blockers":0,"verdict":"written","proof":"checked","command":"tydy data-keywords lib/quote.rb:28"}}
+```
 
 Select the first character of a type in a handwritten RBS method signature. Lines and columns start at 1. Other occurrences in that class or module are suggestions only.
 

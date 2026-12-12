@@ -56,6 +56,7 @@ bundle exec tydy rename 'Item#total' price_total
 | コマンド | すること |
 | --- | --- |
 | `tydy refs METHOD` | METHOD に届く所をすべて出します。ほかに届きうる所がなければ `complete` が true です。 |
+| `tydy data-keywords FILE:LINE` | 標準の Data コンストラクタを呼ぶ1か所で、位置引数にメンバー名を付けます。RBS に両形式の `.new` と `.members` のタプルが必要です。 |
 | `tydy extract-type FILE:LINE:COLUMN NAME` | 手書きの RBS のメソッド宣言で、型の先頭を 1 から数えた行と列で指定して別名を付けます。同じ型のほかの箇所は候補として表示します。 |
 | `tydy inline-type TYPE` | プロジェクト内で完結する RBS の型別名を参照先に展開し、宣言を削除します。Steep が必要です。外部に公開する別名、型引数のある別名、再帰する別名は残してください。 |
 | `tydy fill-case FILE:LINE` | Steep がその行で絞り込んだ型から、どの `when` にも書かれていないシンボルを表示します。ファイルは変更しません。 |

@@ -1,0 +1,52 @@
+# Generated from lib/tydy/data_keywords.rb with RBS::Inline
+
+module Tydy
+  # Data accepts the same members by position or name. The two signatures
+  # alone do not prove that a custom constructor treats them alike, so also
+  # require a plain Data.define and compare the order in all three places.
+  class DataKeywords
+    @source: Source
+
+    @calls: Calls
+
+    @path: String
+
+    @line: Integer
+
+    attr_reader edits: Array[Rename::Edit]
+
+    attr_reader blockers: Array[Rename::Blocker]
+
+    # @rbs calls: Calls
+    # @rbs source: Source
+    # @rbs at: String
+    def initialize: (Calls calls, Source source, at: String) -> void
+
+    def ok?: () -> bool
+
+    def write: () -> Hash[String, String]
+
+    # Only columns move. Even calls inside the arguments must retain
+    # their targets, multiplicities and types.
+    # @rbs after: Calls
+    def differences: (Calls after) -> Array[[ String, Integer, Integer ]]
+
+    private
+
+    # @rbs checked: Calls
+    def keys: (Calls checked) -> Hash[String, Integer]
+
+    # @rbs reason: String
+    # @rbs fix: String
+    def refuse: (String reason, String fix) -> nil
+
+    def plan: () -> void
+
+    # @rbs owner: String
+    def members: (String owner) -> Array[String]?
+
+    # @rbs owner: String
+    # @rbs names: Array[String]
+    def signatures?: (String owner, Array[String] names) -> bool
+  end
+end

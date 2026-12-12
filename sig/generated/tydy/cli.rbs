@@ -112,6 +112,10 @@ module Tydy
 
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]
+    def data_keywords: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
+
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
     def block: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
 
     # @rbs args: Array[String]
@@ -142,12 +146,12 @@ module Tydy
     # @rbs options: Hash[Symbol, untyped]
     def delete_class: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
 
-    # @rbs plan: InlineLocal | Constant | Encapsulate | ExpandBlock
+    # @rbs plan: InlineLocal | Constant | Encapsulate | ExpandBlock | DataKeywords
     # @rbs result: Hash[Symbol, untyped]
     # @rbs before_calls: Calls
     # @rbs options: Hash[Symbol, untyped]
     # @rbs command: String
-    def written: (InlineLocal | Constant | Encapsulate | ExpandBlock plan, Hash[Symbol, untyped] result, Calls before_calls, Hash[Symbol, untyped] options, String command) -> Integer
+    def written: (InlineLocal | Constant | Encapsulate | ExpandBlock | DataKeywords plan, Hash[Symbol, untyped] result, Calls before_calls, Hash[Symbol, untyped] options, String command) -> Integer
 
     # A constant has no calls in the calls JSON, so the check after the
     # write is that no call lost its type and every diagnostic stays: a

@@ -14,3 +14,14 @@ class EstimateRow < Data
   attr_reader price: Integer
   attr_reader qty: Integer
 end
+
+class Display
+  def size: (Integer, Integer) -> Size
+  class Size < Data
+    attr_reader width: Integer
+    attr_reader height: Integer
+    def self.new: (Integer width, Integer height) -> instance
+                | (width: Integer, height: Integer) -> instance
+    def self.members: () -> [ :width, :height ]
+  end
+end
