@@ -1,0 +1,78 @@
+# typeshift
+
+Ruby のメソッドの名前を、RBS の型が示すとおりに変えます。
+そのメソッドに届く呼び出しをすべて書き換えるか、理由を付けて断ります。
+
+TypeScript では、名前の変更は型検査器を通して行われます。
+型検査器は、どの呼び出しがどこに届くかを知っているからです。
+typeshift は同じことを RBS を使う Ruby で行います。
+型検査器(scarp か Steep)が、各呼び出しがどの宣言に届いたかを教えます。
+typeshift は、そのメソッドとその上書き、シグネチャ、そこに届いた呼び出しを書き換えます。
+Ruby には、型検査器が見えない届き方もあります。
+型のない受け手、`send(:name)`、`&:name`、テンプレートなどです。
+typeshift はそれらを名前で探し、1 つでも残っていれば何も書きません。
+
+## はじめかた
+
+```sh
+gem install typeshift
+typeshift rename 'Item#total' price_total --checker steep
+```
+
+```json
+{"edit":{"path":"lib/shop.rb","line":8,"kind":"def","text":"price_total"}}
+{"edit":{"path":"lib/shop.rb","line":14,"kind":"def","text":"price_total"}}
+{"edit":{"path":"lib/shop.rb","line":33,"kind":"call","text":"price_total"}}
+{"edit":{"path":"sig/shop.rbs","line":4,"kind":"signature","text":"price_total"}}
+{"edit":{"path":"sig/shop.rbs","line":8,"kind":"signature","text":"price_total"}}
+{"result":{"method":"::Item#total","to":"price_total","family":["::Item#total","::Gift#total"],"edits":5,"elsewhere":1,"blockers":0,"assumptions":0,"verdict":"renamable"}}
+```
+
+`Gift#total` は `Item#total` を上書きしているので、一緒に変わります。
+`Box#total` は同じ名前の別のメソッドなので、その呼び出しは変わりません(`elsewhere`)。
+`--write` を付けると書き込みます。
+書いたあと型検査器をもう一度走らせ、すべての呼び出しが前と同じ所に届いていなければ、ファイルを元に戻します。
+
+型がなくて届くかどうか分からない所があると、typeshift は断り、直し方を示します。
+
+```json
+{"blocker":{"path":"lib/shop.rb","line":56,"reason":"the receiver is untyped, so the call may reach ::Line#label","fix":"the parameter thing of ::Report#loose is untyped in its signature: give it a type"}}
+```
+
+## コマンド
+
+| コマンド | すること |
+| --- | --- |
+| `typeshift refs METHOD` | METHOD に届く所をすべて出します。ほかに届きうる所がなければ `complete` が true です。 |
+| `typeshift rename METHOD NEW` | 名前の変更を計画します。書けるなら終了コード 0、断るなら 1 です。 |
+| `typeshift rename METHOD NEW --write` | 書き込んで確かめます。プログラムが変わったら終了コード 3 で、ファイルは元に戻ります。 |
+
+METHOD は RBS の書き方で `Owner#name` か `Owner.name` です。
+
+| オプション | |
+| --- | --- |
+| `--checker CMD` | calls JSON を出すコマンドです。既定は `scarp` で、`steep` なら typeshift の中で Steep を動かします。 |
+| `--calls FILE` | calls JSON をファイルから読みます。 |
+| `--members` | Data の項目も変えます。`to_h` や `inspect` に新しい名前が出るので、結果は `proven` でなく `checked` です。 |
+| `--strict` | 名前と同じ文字の値(`{total: 1}` など)も止める理由にします。 |
+
+## 止める理由
+
+- 型のない受け手への、同じ名前の呼び出し。直し方として、型が消えた場所を示します。
+- そのメソッドとほかの宣言の両方に届く呼び出し。
+- インターフェース越しの呼び出し。
+- `send(:name)`、`respond_to?(:name)`、`&:name`、`alias`、`method_missing`。
+- テンプレートや、Steepfile が検査しない Ruby ファイルに出てくる名前。
+- ライブラリが宣言している仲間のメソッドや、クラスがすでに持っている新しい名前。
+
+## proven と checked
+
+typeshift は、実行したコマンドと、読んだファイルのダイジェストを出します。
+同じファイルに同じコマンドを走らせれば、同じ書き換えになります。
+そのため、止める理由のない名前の変更は `proven` で、レビューする人は差分を読まなくて済みます。
+リファクタと振る舞いの変更を分けて入れる進め方に合います。
+
+## 必要なもの
+
+Ruby 3.3 以降と、プロジェクトの型検査器([scarp](https://github.com/meganemura/scarp) か Steep 2.1)です。
+calls JSON の形は [docs/calls.md](docs/calls.md) にあります。

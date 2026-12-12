@@ -1,0 +1,243 @@
+# Generated from lib/typeshift/rename.rb with RBS::Inline
+
+module Typeshift
+  # A rename of one method, planned from types: every place the name occurs
+  # is an edit, a place that names another method, or a blocker with its
+  # reason. It writes only when there is no blocker (docs/decisions/0001).
+  class Rename
+    @dispatch: Hash[String, Hash[Integer, Symbol]]
+
+    @member: bool
+
+    @member_symbols: Hash[String, Array[Integer]]
+
+    @owners: Array[String]
+
+    @members: bool
+
+    @strict: bool
+
+    @source: Source
+
+    @hierarchy: Hierarchy
+
+    @calls: Calls
+
+    class Edit < Data
+      attr_reader path(): untyped
+
+      attr_reader from(): untyped
+
+      attr_reader to(): untyped
+
+      attr_reader text(): untyped
+
+      attr_reader why(): untyped
+
+      def self.new: (untyped path, untyped from, untyped to, untyped text, untyped why) -> instance
+                  | (path: untyped, from: untyped, to: untyped, text: untyped, why: untyped) -> instance
+
+      def self.members: () -> [ :path, :from, :to, :text, :why ]
+
+      def members: () -> [ :path, :from, :to, :text, :why ]
+    end
+
+    class Blocker < Data
+      attr_reader path(): untyped
+
+      attr_reader line(): untyped
+
+      attr_reader reason(): untyped
+
+      attr_reader fix(): untyped
+
+      def self.new: (untyped path, untyped line, untyped reason, untyped fix) -> instance
+                  | (path: untyped, line: untyped, reason: untyped, fix: untyped) -> instance
+
+      def self.members: () -> [ :path, :line, :reason, :fix ]
+
+      def members: () -> [ :path, :line, :reason, :fix ]
+    end
+
+    class Assumption < Data
+      attr_reader path(): untyped
+
+      attr_reader line(): untyped
+
+      attr_reader reason(): untyped
+
+      def self.new: (untyped path, untyped line, untyped reason) -> instance
+                  | (path: untyped, line: untyped, reason: untyped) -> instance
+
+      def self.members: () -> [ :path, :line, :reason ]
+
+      def members: () -> [ :path, :line, :reason ]
+    end
+
+    # Data and Struct members: the calls that take them as keywords.
+    MEMBER_CALLS: Array[String]
+
+    attr_reader target: Target
+
+    attr_reader new_name: String
+
+    attr_reader family: Array[String]
+
+    attr_reader edits: Array[Edit]
+
+    attr_reader blockers: Array[Blocker]
+
+    attr_reader assumptions: Array[Assumption]
+
+    attr_reader left: Integer
+
+    # @rbs target: Target
+    # @rbs new_name: String
+    # @rbs calls: Calls
+    # @rbs hierarchy: Hierarchy
+    # @rbs source: Source
+    # @rbs strict: bool
+    # @rbs members: bool
+    def initialize: (Target target, String new_name, calls: Calls, hierarchy: Hierarchy, source: Source, ?strict: bool, ?members: bool) -> void
+
+    def renamable?: () -> bool
+
+    def new_bare: () -> String
+
+    # The decl a call reached before the rename, as it reads after it.
+    # @rbs decl: String
+    def renamed: (String decl) -> String
+
+    # Writes the edits and returns the paths and their texts before.
+    def write: () -> Hash[String, String]
+
+    def digest: () -> String
+
+    private
+
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs reason: String
+    # @rbs fix: String?
+    def block: (String path, Integer line, String reason, ?String? fix) -> void
+
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs reason: String
+    def assume: (String path, Integer line, String reason) -> void
+
+    # @rbs path: String
+    # @rbs loc: Prism::Location
+    # @rbs text: String
+    # @rbs why: String
+    def edit: (String path, Prism::Location loc, String text, String why) -> void
+
+    def names: () -> Array[String]
+
+    def check_name: () -> void
+
+    # Calls the type checker saw.
+    def plan_calls: () -> void
+
+    # @rbs call: Calls::Call
+    def lost_hint: (Calls::Call call) -> String
+
+    # @rbs scope: Prism::Node
+    def scope_locals: (Prism::Node scope) -> Array[Symbol]
+
+    # A local that is a parameter gets its type from the signature of its
+    # method, or from the method that yields to its block.
+    # @rbs call: Calls::Call
+    # @rbs link: Hash[String, untyped]
+    # @rbs where: String
+    def parameter_hint: (Calls::Call call, Hash[String, untyped] link, String where) -> String?
+
+    # The names a parameter list binds.
+    # @rbs node: Prism::Node
+    def parameter_names: (Prism::Node node) -> Array[Symbol]
+
+    # @rbs call: Calls::Call
+    def rewrite_call: (Calls::Call call) -> void
+
+    # A call without a receiver would call a local variable of the new name.
+    # @rbs call: Calls::Call
+    # @rbs v: Source::Visit
+    def capture_check: (Calls::Call call, Source::Visit v) -> void
+
+    # Definitions, members, and literals in Ruby files.
+    def plan_ruby: () -> void
+
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs checked: bool
+    def ruby_node: (String path, Source::Visit v, bool checked) -> void
+
+    # @rbs v: Source::Visit
+    # @rbs name: String
+    def qualify: (Source::Visit v, String name) -> String
+
+    # `Data.define(:a, :b)` and `Struct.new(:a)` define readers.
+    # @rbs path: String
+    # @rbs value: Prism::Node?
+    # @rbs owner: String
+    def member_definitions: (String path, Prism::Node? value, String owner) -> void
+
+    # @rbs path: String
+    # @rbs offset: Integer
+    def note_member: (String path, Integer offset) -> void
+
+    def member?: () -> bool
+
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs n: Prism::CallNode
+    # @rbs checked: bool
+    def ruby_call: (String path, Source::Visit v, Prism::CallNode n, bool checked) -> void
+
+    # Keyword labels of a call that builds or copies a member's object.
+    # @rbs path: String
+    # @rbs n: Prism::CallNode
+    def keyword_labels: (String path, Prism::CallNode n) -> void
+
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs n: Prism::SymbolNode | Prism::StringNode
+    # @rbs checked: bool
+    def literal: (String path, Source::Visit v, Prism::SymbolNode | Prism::StringNode n, bool checked) -> void
+
+    # The dispatching call a literal is a direct argument of, if any. Hash
+    # keys are data: the walk in Source reaches them, so look at the parent.
+    # @rbs path: String
+    # @rbs n: Prism::Node
+    def dispatch_parent: (String path, Prism::Node n) -> Symbol?
+
+    # RBS the project owns.
+    def plan_signatures: () -> void
+
+    # @rbs decls: Array[untyped]
+    # @rbs outer: String?
+    # @rbs &block: (String, untyped) -> void
+    def each_class_decl: (Array[untyped] decls, String? outer) { (String, untyped) -> void } -> void
+
+    # @rbs path: String
+    # @rbs text: String
+    # @rbs m: untyped
+    def signature_member: (String path, String text, untyped m) -> void
+
+    # A Data member's name in `new`, `[]`, `initialize`, `with`, and
+    # `members`: as a keyword, a parameter name, and a symbol.
+    # @rbs path: String
+    # @rbs text: String
+    # @rbs m: untyped
+    def keyword_signature: (String path, String text, untyped m) -> void
+
+    # @rbs text: String
+    # @rbs char: Integer
+    def byte: (String text, Integer char) -> Integer
+
+    # @rbs full: String
+    def relative: (String full) -> String
+
+    def plan_templates: () -> void
+  end
+end

@@ -1,0 +1,62 @@
+# An invented shop: a price, items that price it, and a few ways Ruby names
+# a method without calling it.
+class Item
+  def initialize(price)
+    @price = price
+  end
+
+  def total
+    @price
+  end
+end
+
+class Gift < Item
+  def total
+    0
+  end
+end
+
+class Box
+  def total
+    42
+  end
+end
+
+Line = Data.define(:label, :count)
+
+class Cart
+  def initialize(items)
+    @items = items
+  end
+
+  def sum
+    @items.map { |item| item.total }.sum
+  end
+
+  def lines
+    [Line.new(label: "tea", count: 2), Line.new(label: "cup", count: 1)]
+  end
+
+  def counts
+    lines.map { |line| line.count }
+  end
+
+  def box_total
+    Box.new.total
+  end
+end
+
+class Report
+  def initialize(cart)
+    @cart = cart
+  end
+
+  # The argument has no type, so a call on it may reach any label.
+  def loose(thing)
+    thing.label
+  end
+
+  def run
+    @cart.send(:sum)
+  end
+end

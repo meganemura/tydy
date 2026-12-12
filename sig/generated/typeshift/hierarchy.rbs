@@ -1,0 +1,78 @@
+# Generated from lib/typeshift/hierarchy.rb with RBS::Inline
+
+module Typeshift
+  # The project's RBS, read the way the type checker read it: the signature
+  # files and libraries the calls JSON names. It answers which declarations
+  # are one method for a rename (the family) and whether a name is free.
+  # It reads RBS only, never Ruby.
+  class Hierarchy
+    @classes: Array[String]
+
+    @ancestors: Hash[String, Array[String]]
+
+    @builder: RBS::DefinitionBuilder
+
+    @root: String
+
+    @own_files: Array[String]
+
+    attr_reader env: RBS::Environment
+
+    # @rbs calls: Calls
+    # @rbs root: String
+    def self.load: (Calls calls, String root) -> Hierarchy
+
+    # @rbs env: RBS::Environment
+    # @rbs own_files: Array[String]
+    # @rbs root: String
+    def initialize: (RBS::Environment env, Array[String] own_files, String root) -> void
+
+    # Every declaration that is one method with the target: the target, the
+    # declarations it overrides and the ones that override it, closed over
+    # the hierarchy, so a call typed to any of them may run any of them.
+    # @rbs target: Target
+    def family: (Target target) -> Array[String]
+
+    # Family owners whose declaration of the method lives in a library, which
+    # typeshift does not change.
+    # @rbs target: Target
+    # @rbs family: Array[String]
+    def outside: (Target target, Array[String] family) -> Array[String]
+
+    # Whether a family owner already answers to `name`, declared or inherited.
+    # @rbs owner: String
+    # @rbs kind: :instance | :singleton
+    # @rbs name: String
+    def answers?: (String owner, :instance | :singleton kind, String name) -> bool
+
+    # The own signature files that declare `owner`.
+    # @rbs owner: String
+    def own_files_of: (String owner) -> Array[String]
+
+    private
+
+    def classes: () -> Array[String]
+
+    # @rbs a: String
+    # @rbs b: String
+    # @rbs kind: :instance | :singleton
+    def related?: (String a, String b, :instance | :singleton kind) -> bool
+
+    # @rbs name: String
+    # @rbs kind: :instance | :singleton
+    def ancestors: (String name, :instance | :singleton kind) -> Array[String]
+
+    # @rbs owner: String
+    # @rbs target: Target
+    def declares?: (String owner, Target target) -> bool
+
+    # @rbs owner: String
+    # @rbs target: Target
+    def declaring_files: (String owner, Target target) -> Array[String]
+
+    # The method names a member declares, for one kind.
+    # @rbs member: untyped
+    # @rbs kind: :instance | :singleton
+    def member_names: (untyped member, :instance | :singleton kind) -> Array[String]
+  end
+end

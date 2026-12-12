@@ -1,0 +1,37 @@
+class Item
+  @price: Integer
+  def initialize: (Integer price) -> void
+  def total: () -> Integer
+end
+
+class Gift < Item
+  def total: () -> Integer
+end
+
+class Box
+  def total: () -> Integer
+end
+
+class Line
+  attr_reader label: String
+  attr_reader count: Integer
+  def self.new: (String label, Integer count) -> instance
+              | (label: String, count: Integer) -> instance
+  def self.members: () -> [ :label, :count ]
+end
+
+class Cart
+  @items: Array[Item]
+  def initialize: (Array[Item] items) -> void
+  def sum: () -> Integer
+  def lines: () -> Array[Line]
+  def counts: () -> Array[Integer]
+  def box_total: () -> Integer
+end
+
+class Report
+  @cart: Cart
+  def initialize: (Cart cart) -> void
+  def loose: (untyped thing) -> untyped
+  def run: () -> untyped
+end

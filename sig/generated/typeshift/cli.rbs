@@ -1,0 +1,55 @@
+# Generated from lib/typeshift/cli.rb with RBS::Inline
+
+module Typeshift
+  # The `typeshift` command. It prints JSON Lines, one object per edit,
+  # blocker, and assumption, then one result, so an agent reads it as it is.
+  # Exit status: 0 renamable or written, 1 refused, 2 a usage error, 3
+  # written but not the same program, and put back.
+  class CLI
+    @out: IO
+
+    @err: IO
+
+    USAGE: String
+
+    # @rbs out: IO
+    # @rbs err: IO
+    def initialize: (untyped out, IO err) -> void
+
+    # @rbs argv: Array[String]
+    def run: (Array[String] argv) -> Integer
+
+    private
+
+    # @rbs options: Hash[Symbol, untyped]
+    def parser: (Hash[Symbol, untyped] options) -> OptionParser
+
+    # @rbs options: Hash[Symbol, untyped]
+    def load_calls: (Hash[Symbol, untyped] options) -> Calls
+
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def refs: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
+
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def rename: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
+
+    # @rbs target: Target
+    # @rbs new_name: String
+    # @rbs options: Hash[Symbol, untyped]
+    # @rbs calls: Calls?
+    def plan: (Target target, String new_name, Hash[Symbol, untyped] options, ?Calls? calls) -> Rename
+
+    # @rbs plan: Rename
+    # @rbs renaming: bool
+    def report: (Rename plan, bool renaming) -> void
+
+    # @rbs options: Hash[Symbol, untyped]
+    # @rbs edit: Rename::Edit
+    def line_of: (Hash[Symbol, untyped] options, Rename::Edit edit) -> Integer
+
+    # @rbs object: Hash[Symbol, untyped]
+    def line: (Hash[Symbol, untyped] object) -> void
+  end
+end

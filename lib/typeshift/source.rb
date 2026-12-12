@@ -1,0 +1,142 @@
+# frozen_string_literal: true
+# rbs_inline: enabled
+
+require "prism"
+
+module Typeshift
+  # The project's files as text and Prism trees, and the walk that knows
+  # which class or module body a node is written in. It knows nothing of
+  # types: the calls JSON and the hierarchy give those.
+  class Source
+    # @rbs @ruby: Array[String]
+    # @rbs @templates: Array[String]
+    # @rbs @text: Hash[String, String]
+    # @rbs @trees: Hash[String, Prism::ParseResult]
+    # @rbs @starts: Hash[String, Array[Integer]]
+    # @rbs @index: Hash[String, Hash[Integer, Array[Visit]]]
+
+    # Calls that name a method by a literal and reach it at run time.
+    DISPATCH = %i[send public_send __send__ method public_method instance_method public_instance_method respond_to?
+      try try! define_method alias_method remove_method undef_method delegate method_defined? public_method_defined?
+      private_method_defined? instance_variable_get private public protected module_function private_class_method
+      public_class_method].freeze #: Array[Symbol]
+
+    TEMPLATES = %w[erb haml slim jbuilder builder].freeze #: Array[String]
+
+    # A node with the class or module body it is written in.
+    Visit = Data.define(:node, :owner, :singleton, :scopes)
+
+    attr_reader :root #: String
+
+    # @rbs root: String
+    # @rbs ruby_paths: Array[String]
+    def initialize(root, ruby_paths) #: void
+      @root = root
+      listed = project_files
+      @ruby = (ruby_paths + listed.select { ruby?(_1) }).uniq.select { File.file?(File.join(root, _1)) }.sort
+      @templates = listed.select { TEMPLATES.include?(File.extname(_1).delete_prefix(".")) }.sort
+      @text = {} #: Hash[String, String]
+      @trees = {} #: Hash[String, Prism::ParseResult]
+      @starts = {} #: Hash[String, Array[Integer]]
+      @index = {} #: Hash[String, Hash[Integer, Array[Visit]]]
+    end
+
+    def ruby_paths #: Array[String]
+      @ruby
+    end
+
+    def template_paths #: Array[String]
+      @templates
+    end
+
+    # @rbs path: String
+    def text(path) #: String
+      @text[path] ||= File.binread(File.join(root, path))
+    end
+
+    # @rbs path: String
+    def tree(path) #: Prism::ParseResult
+      @trees[path] ||= Prism.parse(text(path), filepath: path)
+    end
+
+    # The byte offset of a line and a column that counts characters, as the
+    # type checker counts them.
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs column: Integer
+    def offset(path, line, column) #: Integer
+      starts = @starts[path] ||= line_starts(text(path))
+      start = starts[line - 1] or return -1
+      rest = text(path).byteslice(start, text(path).bytesize - start).to_s.force_encoding(Encoding::UTF_8)
+      start + rest.each_char.first(column).join.bytesize
+    end
+
+    # Every node of a file, with the class or module it is written in
+    # (`::A::B`, `::Object` at the top level), whether it is in a singleton
+    # context, and the local scopes (defs, blocks, lambdas) around it.
+    # @rbs path: String
+    # @rbs &block: (Visit) -> void
+    def each_visit(path, &block) #: void
+      visit(tree(path).value, [], false, [], &block)
+    end
+
+    # The visits of the nodes that start at a byte offset, outermost first.
+    # @rbs path: String
+    # @rbs offset: Integer
+    def visits_at(path, offset) #: Array[Visit]
+      index = @index[path] ||= begin
+        map = {} #: Hash[Integer, Array[Visit]]
+        each_visit(path) { (map[_1.node.location.start_offset] ||= []) << _1 }
+        map
+      end
+      index[offset] || []
+    end
+
+    private
+
+    # @rbs node: Prism::Node
+    # @rbs nesting: Array[String]
+    # @rbs singleton: bool
+    # @rbs scopes: Array[Prism::Node]
+    # @rbs &block: (Visit) -> void
+    def visit(node, nesting, singleton, scopes, &block) #: void
+      owner = nesting.empty? ? "::Object" : "::" + nesting.join("::")
+      block.call(Visit.new(node: node, owner: owner, singleton: singleton, scopes: scopes))
+      case node
+      when Prism::ClassNode, Prism::ModuleNode
+        path = node.constant_path.slice
+        inner = path.start_with?("::") ? [path.delete_prefix("::")] : nesting + [path]
+        node.superclass && visit(node.superclass, nesting, singleton, scopes, &block) if node.is_a?(Prism::ClassNode)
+        node.body && visit(node.body, inner, false, [], &block)
+      when Prism::SingletonClassNode
+        node.body && visit(node.body, nesting, true, [], &block)
+      when Prism::DefNode
+        node.compact_child_nodes.each { visit(_1, nesting, singleton || !node.receiver.nil?, [node], &block) }
+      when Prism::BlockNode, Prism::LambdaNode
+        node.compact_child_nodes.each { visit(_1, nesting, singleton, scopes + [node], &block) }
+      else
+        node.compact_child_nodes.each { visit(_1, nesting, singleton, scopes, &block) }
+      end
+    end
+
+    def project_files #: Array[String]
+      out, status = Open3.capture2("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", chdir: root)
+      return out.split("\0") if status.success?
+      Dir.glob("**/*", base: root).reject { _1.start_with?("vendor/", "node_modules/", "tmp/") }
+    rescue SystemCallError
+      []
+    end
+
+    # @rbs path: String
+    def ruby?(path) #: bool
+      path.end_with?(".rb", ".rake", ".ru", ".gemspec") || %w[Rakefile Gemfile].include?(File.basename(path))
+    end
+
+    # @rbs text: String
+    def line_starts(text) #: Array[Integer]
+      starts = [0]
+      text.each_byte.with_index { |b, i| starts << i + 1 if b == 10 }
+      starts
+    end
+  end
+end

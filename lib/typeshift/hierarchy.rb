@@ -1,0 +1,163 @@
+# frozen_string_literal: true
+# rbs_inline: enabled
+
+require "rbs"
+
+module Typeshift
+  # The project's RBS, read the way the type checker read it: the signature
+  # files and libraries the calls JSON names. It answers which declarations
+  # are one method for a rename (the family) and whether a name is free.
+  # It reads RBS only, never Ruby.
+  class Hierarchy
+    # @rbs @own_files: Array[String]
+    # @rbs @root: String
+    # @rbs @builder: RBS::DefinitionBuilder
+    # @rbs @ancestors: Hash[String, Array[String]]
+    # @rbs @classes: Array[String]
+
+    attr_reader :env #: RBS::Environment
+
+    # @rbs calls: Calls
+    # @rbs root: String
+    def self.load(calls, root) #: Hierarchy
+      own = calls.signature_paths.map { File.expand_path(_1, root) }
+      return new(calls.env, own, root) if calls.env
+      libs = calls.targets.flat_map { Array(_1["libraries"]) }
+      core = libs.find { _1["name"] == "core" }&.dig("path")
+      loader = RBS::EnvironmentLoader.new(core_root: core ? Pathname(core) : nil)
+      libs.each do |lib|
+        next if lib["name"] == "core" || lib["path"].nil?
+        loader.add(path: Pathname(lib["path"]))
+      end
+      own.each { loader.add(path: Pathname(_1)) }
+      new(RBS::Environment.from_loader(loader).resolve_type_names, own, root)
+    end
+
+    # @rbs env: RBS::Environment
+    # @rbs own_files: Array[String]
+    # @rbs root: String
+    def initialize(env, own_files, root) #: void
+      @env = env
+      @root = root
+      @own_files = own_files
+      @builder = RBS::DefinitionBuilder.new(env: env)
+      @ancestors = {} #: Hash[String, Array[String]]
+    end
+
+    # Every declaration that is one method with the target: the target, the
+    # declarations it overrides and the ones that override it, closed over
+    # the hierarchy, so a call typed to any of them may run any of them.
+    # @rbs target: Target
+    def family(target) #: Array[String]
+      owners = [target.owner]
+      loop do
+        grown = owners | classes.select { |c| declares?(c, target) && owners.any? { |o| related?(c, o, target.kind) } }
+        break if grown.size == owners.size
+        owners = grown
+      end
+      owners.map { target.in(_1) }
+    end
+
+    # Family owners whose declaration of the method lives in a library, which
+    # typeshift does not change.
+    # @rbs target: Target
+    # @rbs family: Array[String]
+    def outside(target, family) #: Array[String]
+      family.filter_map do |decl|
+        owner = decl.delete_suffix(target.separator + target.name)
+        files = declaring_files(owner, target)
+        decl if files.any? && files.none? { @own_files.include?(_1) }
+      end
+    end
+
+    # Whether a family owner already answers to `name`, declared or inherited.
+    # @rbs owner: String
+    # @rbs kind: :instance | :singleton
+    # @rbs name: String
+    def answers?(owner, kind, name) #: bool
+      type = RBS::TypeName.parse(owner)
+      definition = kind == :singleton ? @builder.build_singleton(type) : @builder.build_instance(type)
+      definition.methods.key?(name.to_sym)
+    rescue RBS::BaseError, StandardError
+      false
+    end
+
+    # The own signature files that declare `owner`.
+    # @rbs owner: String
+    def own_files_of(owner) #: Array[String]
+      entry = env.class_decls[RBS::TypeName.parse(owner)] or return []
+      files = [] #: Array[String]
+      entry.each_decl do |d|
+        loc = d.location
+        files << File.expand_path(loc.buffer.name.to_s, @root) if loc
+      end
+      files.select { @own_files.include?(_1) }.uniq
+    end
+
+    private
+
+    def classes #: Array[String]
+      @classes ||= env.class_decls.keys.map(&:to_s)
+    end
+
+    # @rbs a: String
+    # @rbs b: String
+    # @rbs kind: :instance | :singleton
+    def related?(a, b, kind) #: bool
+      ancestors(a, kind).include?(b) || ancestors(b, kind).include?(a)
+    end
+
+    # @rbs name: String
+    # @rbs kind: :instance | :singleton
+    def ancestors(name, kind) #: Array[String]
+      @ancestors["#{kind}:#{name}"] ||= begin
+        type = RBS::TypeName.parse(name)
+        list = kind == :singleton ? @builder.ancestor_builder.singleton_ancestors(type) : @builder.ancestor_builder.instance_ancestors(type)
+        list.ancestors.map { _1.name.to_s }
+      rescue RBS::BaseError, StandardError
+        [name]
+      end
+    end
+
+    # @rbs owner: String
+    # @rbs target: Target
+    def declares?(owner, target) #: bool
+      declaring_files(owner, target).any?
+    end
+
+    # @rbs owner: String
+    # @rbs target: Target
+    def declaring_files(owner, target) #: Array[String]
+      entry = env.class_decls[RBS::TypeName.parse(owner)] or return []
+      files = [] #: Array[String]
+      entry.each_decl do |decl|
+        next unless decl.respond_to?(:members)
+        hit = decl.members.any? { member_names(_1, target.kind).include?(target.name) }
+        loc = decl.location
+        files << File.expand_path(loc.buffer.name.to_s, @root) if hit && loc
+      end
+      files
+    end
+
+    # The method names a member declares, for one kind.
+    # @rbs member: untyped
+    # @rbs kind: :instance | :singleton
+    def member_names(member, kind) #: Array[String]
+      case member
+      when RBS::AST::Members::MethodDefinition
+        kinds = member.kind == :singleton_instance ? %i[instance singleton] : [member.kind]
+        kinds.include?(kind) ? [member.name.to_s] : []
+      when RBS::AST::Members::AttrReader, RBS::AST::Members::AttrWriter, RBS::AST::Members::AttrAccessor
+        return [] unless (member.kind == :singleton) == (kind == :singleton)
+        names = [] #: Array[String]
+        names << member.name.to_s unless member.is_a?(RBS::AST::Members::AttrWriter)
+        names << "#{member.name}=" unless member.is_a?(RBS::AST::Members::AttrReader)
+        names
+      when RBS::AST::Members::Alias
+        (member.kind == kind) ? [member.new_name.to_s, member.old_name.to_s] : []
+      else
+        []
+      end
+    end
+  end
+end

@@ -1,0 +1,10 @@
+# Generated from lib/typeshift.rb with RBS::Inline
+
+# typeshift: refactorings a Ruby project's RBS types prove. The type checker
+# says which method each call reaches (Calls); typeshift rewrites the calls
+# that reach the method, refuses when any place might, and checks after the
+# write that every call still reaches what it reached.
+module Typeshift
+  class Error < StandardError
+  end
+end

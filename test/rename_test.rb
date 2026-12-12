@@ -1,0 +1,92 @@
+# frozen_string_literal: true
+
+require "test_helper"
+
+class RenameTest < Minitest::Test
+  include FixtureProject
+
+  def test_renames_the_method_and_every_override_and_leaves_the_same_name_elsewhere
+    status, lines, = typeshift("rename", "Item#total", "price_total", "--write")
+    result = kind(lines, "result").first
+
+    assert_equal 0, status
+    assert_equal "written", result["verdict"]
+    assert_equal "proven", result["proof"]
+    assert_equal ["::Item#total", "::Gift#total"], result["family"]
+    assert_equal 1, result["elsewhere"]
+    assert_equal original("lib/shop.rb")
+      .sub("def total\n    @price", "def price_total\n    @price")
+      .sub("def total\n    0", "def price_total\n    0")
+      .sub("item.total", "item.price_total"), file("lib/shop.rb")
+    assert_includes file("sig/shop.rbs"), "class Gift < Item\n  def price_total: () -> Integer"
+    assert_includes file("lib/shop.rb"), "def box_total\n    Box.new.total"
+  end
+
+  def test_plans_without_writing
+    status, lines, = typeshift("rename", "Box#total", "box_price")
+
+    assert_equal 0, status
+    assert_equal "renamable", kind(lines, "result").first["verdict"]
+    assert_equal [["lib/shop.rb", 20, "def"], ["lib/shop.rb", 45, "call"], ["sig/shop.rbs", 12, "signature"]],
+      kind(lines, "edit").map { [_1["path"], _1["line"], _1["kind"]] }
+    assert_equal original("lib/shop.rb"), file("lib/shop.rb")
+  end
+
+  def test_refuses_a_call_on_an_untyped_receiver_and_says_where_the_type_was_lost
+    status, lines, = typeshift("rename", "Line#label", "name", "--members", "--write")
+
+    assert_equal 1, status
+    assert_equal [{ "path" => "lib/shop.rb", "line" => 56, "reason" => "the receiver is untyped, so the call may reach ::Line#label",
+                    "fix" => "the parameter thing of ::Report#loose is untyped in its signature: give it a type" }],
+      kind(lines, "blocker")
+    assert_equal original("lib/shop.rb"), file("lib/shop.rb")
+  end
+
+  def test_refuses_a_name_the_class_already_answers_to_and_a_literal_send
+    status, lines, = typeshift("rename", "Cart#sum", "lines")
+
+    assert_equal 1, status
+    assert_equal ["::Cart#lines already exists", "send(:sum) names the method by a literal"], kind(lines, "blocker").map { _1["reason"] }
+  end
+
+  def test_refuses_a_name_a_template_spells
+    status, lines, = typeshift("rename", "Cart#box_total", "boxed")
+
+    assert_equal 1, status
+    assert_equal [["views/cart.html.erb", 1]], kind(lines, "blocker").map { [_1["path"], _1["line"]] }
+  end
+
+  def test_refuses_a_data_member_unless_asked_because_its_name_is_data_too
+    status, lines, = typeshift("rename", "Line#count", "amount", "--write")
+
+    assert_equal 1, status
+    assert_match(/to_h, members, inspect/, kind(lines, "blocker").first["reason"])
+  end
+
+  def test_renames_a_data_member_with_its_keywords_and_signature_as_checked
+    status, lines, = typeshift("rename", "Line#count", "amount", "--members", "--write")
+
+    assert_equal 0, status
+    assert_equal "checked", kind(lines, "result").first["proof"]
+    assert_includes file("lib/shop.rb"), "Line = Data.define(:label, :amount)"
+    assert_includes file("lib/shop.rb"), 'Line.new(label: "tea", amount: 2), Line.new(label: "cup", amount: 1)'
+    assert_includes file("lib/shop.rb"), "line.amount"
+    assert_includes file("sig/shop.rbs"), "def self.new: (String label, Integer amount) -> instance\n              | (label: String, amount: Integer) -> instance"
+    assert_includes file("sig/shop.rbs"), "def self.members: () -> [ :label, :amount ]"
+  end
+
+  def test_refs_lists_every_reference_and_says_whether_the_list_is_complete
+    status, lines, = typeshift("refs", "Item#total")
+
+    assert_equal 0, status
+    assert_equal true, kind(lines, "result").first["complete"]
+    assert_equal 5, kind(lines, "reference").size
+  end
+
+  def test_a_usage_error_exits_two
+    status, _, err = typeshift("rename", "total")
+
+    assert_equal 2, status
+    assert_match(/rename takes METHOD and NEW/, err)
+  end
+end

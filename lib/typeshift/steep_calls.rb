@@ -1,0 +1,134 @@
+# frozen_string_literal: true
+# rbs_inline: enabled
+
+module Typeshift
+  # The calls JSON from Steep itself, in process, for a project without
+  # scarp. It writes the fields typeshift reads (docs/calls.md), from Steep's
+  # type check service, which is not a public API, so this file is the one
+  # place that touches it. scarp prints the same fields about 20 times faster.
+  class SteepCalls
+    # @rbs @root: String
+    # @rbs @project: untyped
+    # @rbs @service: untyped
+
+    KINDS = {
+      "Steep::TypeInference::MethodCall::Typed" => "typed",
+      "Steep::TypeInference::MethodCall::Special" => "typed",
+      "Steep::TypeInference::MethodCall::Untyped" => "untyped",
+      "Steep::TypeInference::MethodCall::NoMethodError" => "no_method",
+      "Steep::TypeInference::MethodCall::Error" => "error"
+    }.freeze #: Hash[String, String]
+
+    # @rbs root: String
+    def self.check(root) #: Calls
+      require "steep"
+      new(root).calls
+    end
+
+    # @rbs root: String
+    def initialize(root) #: void
+      @root = File.expand_path(root)
+      steepfile = File.join(@root, "Steepfile")
+      raise Error, "there is no Steepfile in #{@root}" unless File.file?(steepfile)
+      Steep.logger.level = ::Logger::FATAL
+      @project = Steep::Project.new(steepfile_path: Pathname(steepfile))
+      Steep::Project::DSL.parse(@project, File.read(steepfile, encoding: "UTF-8"), filename: steepfile)
+      @service = Steep::Services::TypeCheckService.new(project: @project)
+    end
+
+    def calls #: Calls
+      changes = {} #: Hash[Pathname, Array[untyped]]
+      sources = [] #: Array[Pathname]
+      signatures = [] #: Array[Pathname]
+      Dir.glob("**/*.{rb,rbs}", base: @root).sort.each do |file|
+        path = Pathname(file)
+        source = @project.targets.any? { _1.possible_source_file?(path) }
+        signature = @project.targets.any? { _1.possible_signature_file?(path) }
+        next unless source || signature
+        sources << path if source
+        signatures << path if signature
+        changes[path] = [Steep::Services::ContentChange.string(File.read(File.join(@root, file), encoding: "UTF-8"))]
+      end
+      @service.update(changes: changes)
+      files = sources.map { file(_1) }
+      env = @project.targets.map { @service.signature_services.fetch(_1.name).latest_env }.first
+      # The environment comes with the calls, so the targets need no library paths.
+      target = { "signature_files" => signatures.map(&:to_s), "libraries" => [] } #: Hash[String, untyped]
+      Calls.new({ "version" => 1, "files" => files, "targets" => [target] }, env: env)
+    end
+
+    private
+
+    # @rbs path: Pathname
+    def file(path) #: Hash[String, untyped]
+      target = @project.target_for_source_path(path) or return { "path" => path.to_s, "kind" => "ruby", "status" => "unread" }
+      diagnostics = @service.typecheck_source(path: path, target: target) || []
+      typing = @service.source_files.fetch(path).typing
+      return { "path" => path.to_s, "kind" => "ruby", "status" => "error", "diagnostics" => [] } unless typing
+      calls = typing.method_calls.map { |node, call| call_json(node, call, typing) }
+      calls.sort_by! { [_1.dig("start", "line"), _1.dig("start", "column")] }
+      {
+        "path" => path.to_s, "kind" => "ruby", "status" => "typed", "calls" => calls,
+        "diagnostics" => diagnostics.map { diagnostic_json(_1) }
+      }
+    end
+
+    # @rbs node: untyped
+    # @rbs call: untyped
+    # @rbs typing: untyped
+    def call_json(node, call, typing) #: Hash[String, untyped]
+      kind = KINDS[call.class.name.to_s]
+      out = {
+        "method_name" => call.method_name.to_s, "node" => node.type.to_s, "start" => start_of(node),
+        "kind" => kind, "receiver_type" => call.receiver_type.to_s, "return_type" => call.return_type.to_s
+      } #: Hash[String, untyped]
+      out["method_decls"] = call.method_decls.map { _1.method_name.to_s }.uniq if kind == "typed"
+      out["receiver_chain"] = chain(node, call, typing) if kind == "untyped"
+      out
+    end
+
+    # The receiver, its receiver, and on, while the type is untyped; the
+    # last link carries the context of the call, where the type was lost.
+    # @rbs node: untyped
+    # @rbs call: untyped
+    # @rbs typing: untyped
+    def chain(node, call, typing) #: Array[Hash[String, untyped]]
+      send = %i[block numblock itblock].include?(node.type) ? node.children[0] : node
+      links = [] #: Array[Hash[String, untyped]]
+      current = send.children[0] if %i[send csend].include?(send.type)
+      while current
+        type = begin
+          typing.type_of(node: current).to_s
+        rescue StandardError
+          nil
+        end
+        break unless type == "untyped"
+        links << { "node" => current.type.to_s, "start" => start_of(current), "type" => type }
+        current = %i[send csend].include?(current.type) ? current.children[0] : nil
+      end
+      if (last = links.last)
+        # The call's context is a method (`::Room#score`), a module, or the top level.
+        where = call.context.respond_to?(:method_name) ? call.context.method_name.to_s : call.context.to_s.delete("@")
+        owner, name = where.split(/[#.]/, 2)
+        last["context"] = { "class_name" => owner, "method_name" => name }
+      end
+      links
+    end
+
+    # @rbs diagnostic: untyped
+    def diagnostic_json(diagnostic) #: Hash[String, untyped]
+      { "code" => diagnostic.diagnostic_code, "start" => start_of_location(diagnostic.location), "message" => diagnostic.header_line }
+    end
+
+    # @rbs node: untyped
+    def start_of(node) #: Hash[String, Integer]
+      start_of_location(node.location.expression)
+    end
+
+    # @rbs location: untyped
+    def start_of_location(location) #: Hash[String, Integer]
+      return { "line" => 0, "column" => 0 } unless location
+      { "line" => location.line, "column" => location.column }
+    end
+  end
+end

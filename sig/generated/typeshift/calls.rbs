@@ -1,0 +1,81 @@
+# Generated from lib/typeshift/calls.rb with RBS::Inline
+
+module Typeshift
+  # What the type checker says about every call: the JSON that
+  # `scarp check --format=json --calls` prints (docs/calls.md). It is the one
+  # input typeshift takes from a type checker, so another checker that prints
+  # the same JSON can stand in for scarp.
+  class Calls
+    @by_name: Hash[String, Array[Call]]
+
+    # One call of a Ruby file.
+    class Call
+      attr_reader path: String
+
+      attr_reader data: Hash[String, untyped]
+
+      # @rbs path: String
+      # @rbs data: Hash[String, untyped]
+      def initialize: (String path, Hash[String, untyped] data) -> void
+
+      def name: () -> String
+
+      def line: () -> Integer
+
+      def column: () -> Integer
+
+      def kind: () -> String?
+
+      def node: () -> String
+
+      def decls: () -> Array[String]
+
+      def receiver_type: () -> String?
+
+      def built?: () -> bool
+
+      # Where along the receiver chain the type was lost, for a call on an
+      # `untyped` receiver: the root link, with the context it sits in.
+      def lost_at: () -> Hash[String, untyped]?
+    end
+
+    # Runs scarp in a project and reads what it prints.
+    # @rbs root: String
+    # @rbs command: Array[String]
+    def self.check: (String root, ?command: Array[String]) -> Calls
+
+    # @rbs path: String
+    def self.read: (String path) -> Calls
+
+    attr_reader json: Hash[String, untyped]
+
+    # The RBS environment the checker built, when it runs in this process.
+    attr_reader env: RBS::Environment?
+
+    # @rbs json: Hash[String, untyped]
+    # @rbs env: RBS::Environment?
+    def initialize: (Hash[String, untyped] json, ?env: RBS::Environment?) -> void
+
+    def files: () -> Array[Hash[String, untyped]]
+
+    def targets: () -> Array[Hash[String, untyped]]
+
+    # The Ruby files the checker read, with or without a typing.
+    def ruby_paths: () -> Array[String]
+
+    # The Ruby files without a typing: their calls are unknown.
+    def untyped_paths: () -> Array[String]
+
+    def signature_paths: () -> Array[String]
+
+    def library_paths: () -> Array[String]
+
+    def each_call: () -> Enumerator[Call, void]
+
+    # Calls named `name`, from every file.
+    # @rbs name: String
+    def named: (String name) -> Array[Call]
+
+    def diagnostics: () -> Array[[ String, Hash[String, untyped] ]]
+  end
+end

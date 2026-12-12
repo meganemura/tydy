@@ -1,0 +1,95 @@
+# Generated from lib/typeshift/source.rb with RBS::Inline
+
+module Typeshift
+  # The project's files as text and Prism trees, and the walk that knows
+  # which class or module body a node is written in. It knows nothing of
+  # types: the calls JSON and the hierarchy give those.
+  class Source
+    @index: Hash[String, Hash[Integer, Array[Visit]]]
+
+    @starts: Hash[String, Array[Integer]]
+
+    @trees: Hash[String, Prism::ParseResult]
+
+    @text: Hash[String, String]
+
+    @templates: Array[String]
+
+    @ruby: Array[String]
+
+    # Calls that name a method by a literal and reach it at run time.
+    DISPATCH: Array[Symbol]
+
+    TEMPLATES: Array[String]
+
+    # A node with the class or module body it is written in.
+    class Visit < Data
+      attr_reader node(): untyped
+
+      attr_reader owner(): untyped
+
+      attr_reader singleton(): untyped
+
+      attr_reader scopes(): untyped
+
+      def self.new: (untyped node, untyped owner, untyped singleton, untyped scopes) -> instance
+                  | (node: untyped, owner: untyped, singleton: untyped, scopes: untyped) -> instance
+
+      def self.members: () -> [ :node, :owner, :singleton, :scopes ]
+
+      def members: () -> [ :node, :owner, :singleton, :scopes ]
+    end
+
+    attr_reader root: String
+
+    # @rbs root: String
+    # @rbs ruby_paths: Array[String]
+    def initialize: (String root, Array[String] ruby_paths) -> void
+
+    def ruby_paths: () -> Array[String]
+
+    def template_paths: () -> Array[String]
+
+    # @rbs path: String
+    def text: (String path) -> String
+
+    # @rbs path: String
+    def tree: (String path) -> Prism::ParseResult
+
+    # The byte offset of a line and a column that counts characters, as the
+    # type checker counts them.
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs column: Integer
+    def offset: (String path, Integer line, Integer column) -> Integer
+
+    # Every node of a file, with the class or module it is written in
+    # (`::A::B`, `::Object` at the top level), whether it is in a singleton
+    # context, and the local scopes (defs, blocks, lambdas) around it.
+    # @rbs path: String
+    # @rbs &block: (Visit) -> void
+    def each_visit: (String path) { (Visit) -> void } -> void
+
+    # The visits of the nodes that start at a byte offset, outermost first.
+    # @rbs path: String
+    # @rbs offset: Integer
+    def visits_at: (String path, Integer offset) -> Array[Visit]
+
+    private
+
+    # @rbs node: Prism::Node
+    # @rbs nesting: Array[String]
+    # @rbs singleton: bool
+    # @rbs scopes: Array[Prism::Node]
+    # @rbs &block: (Visit) -> void
+    def visit: (Prism::Node node, Array[String] nesting, bool singleton, Array[Prism::Node] scopes) { (Visit) -> void } -> void
+
+    def project_files: () -> Array[String]
+
+    # @rbs path: String
+    def ruby?: (String path) -> bool
+
+    # @rbs text: String
+    def line_starts: (String text) -> Array[Integer]
+  end
+end

@@ -1,0 +1,547 @@
+# frozen_string_literal: true
+# rbs_inline: enabled
+
+require "digest"
+
+module Typeshift
+  # A rename of one method, planned from types: every place the name occurs
+  # is an edit, a place that names another method, or a blocker with its
+  # reason. It writes only when there is no blocker (docs/decisions/0001).
+  class Rename
+    # @rbs @calls: Calls
+    # @rbs @hierarchy: Hierarchy
+    # @rbs @source: Source
+    # @rbs @strict: bool
+    # @rbs @members: bool
+    # @rbs @owners: Array[String]
+    # @rbs @member_symbols: Hash[String, Array[Integer]]
+    # @rbs @member: bool
+    # @rbs @dispatch: Hash[String, Hash[Integer, Symbol]]
+
+    Edit = Data.define(:path, :from, :to, :text, :why)
+    Blocker = Data.define(:path, :line, :reason, :fix)
+    Assumption = Data.define(:path, :line, :reason)
+
+    # Data and Struct members: the calls that take them as keywords.
+    MEMBER_CALLS = %w[new [] with].freeze #: Array[String]
+
+    attr_reader :target #: Target
+    attr_reader :new_name #: String
+    attr_reader :family #: Array[String]
+    attr_reader :edits #: Array[Edit]
+    attr_reader :blockers #: Array[Blocker]
+    attr_reader :assumptions #: Array[Assumption]
+    attr_reader :left #: Integer
+
+    # @rbs target: Target
+    # @rbs new_name: String
+    # @rbs calls: Calls
+    # @rbs hierarchy: Hierarchy
+    # @rbs source: Source
+    # @rbs strict: bool
+    # @rbs members: bool
+    def initialize(target, new_name, calls:, hierarchy:, source:, strict: false, members: false) #: void
+      @members = members
+      @target = target
+      @new_name = new_name
+      @calls = calls
+      @hierarchy = hierarchy
+      @source = source
+      @strict = strict
+      @family = hierarchy.family(target)
+      @owners = @family.map { _1.delete_suffix(target.separator + target.name) }
+      @edits = []
+      @blockers = []
+      @assumptions = []
+      @left = 0
+      @member_symbols = {} #: Hash[String, Array[Integer]]
+      check_name
+      plan_calls
+      plan_ruby
+      plan_signatures
+      plan_templates
+      @edits = @edits.uniq { [_1.path, _1.from] }.sort_by { [_1.path, _1.from] }
+      @blockers = @blockers.uniq
+    end
+
+    def renamable? #: bool
+      blockers.empty?
+    end
+
+    def new_bare #: String
+      new_name.delete_suffix("=")
+    end
+
+    # The decl a call reached before the rename, as it reads after it.
+    # @rbs decl: String
+    def renamed(decl) #: String
+      family.include?(decl) ? decl.delete_suffix(target.name) + new_name : decl
+    end
+
+    # Writes the edits and returns the paths and their texts before.
+    def write #: Hash[String, String]
+      before = {} #: Hash[String, String]
+      edits.group_by(&:path).each do |path, list|
+        full = File.join(@source.root, path)
+        text = File.binread(full)
+        before[path] = text
+        out = text.dup
+        list.sort_by { -_1.from }.each { |e| out[e.from...e.to] = e.text }
+        File.binwrite(full, out)
+      end
+      before
+    end
+
+    def digest #: String
+      Digest::SHA256.hexdigest(edits.map(&:path).uniq.sort.map { "#{_1}\0#{@source.text(_1)}" }.join("\0"))
+    end
+
+    private
+
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs reason: String
+    # @rbs fix: String?
+    def block(path, line, reason, fix = nil) #: void
+      @blockers << Blocker.new(path: path, line: line, reason: reason, fix: fix)
+    end
+
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs reason: String
+    def assume(path, line, reason) #: void
+      if @strict
+        block(path, line, reason, "--strict blocks a literal; leave out --strict to take it as data")
+      else
+        @assumptions << Assumption.new(path: path, line: line, reason: reason)
+      end
+    end
+
+    # @rbs path: String
+    # @rbs loc: Prism::Location
+    # @rbs text: String
+    # @rbs why: String
+    def edit(path, loc, text, why) #: void
+      @edits << Edit.new(path: path, from: loc.start_offset, to: loc.end_offset, text: text, why: why)
+    end
+
+    def names #: Array[String]
+      [target.name, target.bare, "#{target.bare}="].uniq
+    end
+
+    def check_name #: void
+      unless new_name.match?(/\A[a-z_][A-Za-z0-9_]*[?!=]?\z/)
+        block("", 0, "#{new_name} is not a method name typeshift writes")
+      end
+      if target.name.end_with?("=") != new_name.end_with?("=")
+        block("", 0, "a writer is renamed to a writer, and a reader to a reader")
+      end
+      @hierarchy.outside(target, family).each do |decl|
+        block("", 0, "#{decl} is declared by a library, which typeshift does not change", "rename only methods the project declares")
+      end
+      @owners.each do |owner|
+        next unless @hierarchy.answers?(owner, target.kind, new_name)
+        block("", 0, "#{target.in(owner).delete_suffix(target.name)}#{new_name} already exists", "choose another name")
+      end
+    end
+
+    # Calls the type checker saw.
+    def plan_calls #: void
+      typed_paths = @calls.ruby_paths - @calls.untyped_paths
+      names.each do |name|
+        @calls.named(name).each do |call|
+          next unless typed_paths.include?(call.path)
+          decls = call.decls
+          if call.kind == "typed" && decls.any?
+            inside = decls & family
+            interface = decls.find { _1.split(/[#.]/).first.to_s.split("::").last.to_s.start_with?("_") }
+            if inside.empty? && interface
+              block(call.path, call.line, "the call goes through the interface #{interface}, and an object of #{target.owner} may stand behind it",
+                "give the receiver a class type, or rename the interface member too")
+            elsif inside.empty?
+              @left += 1
+            elsif inside.size < decls.size
+              block(call.path, call.line, "the call reaches #{inside.join(", ")} and also #{(decls - inside).join(", ")}",
+                "narrow the receiver's type to one side")
+            elsif !%w[super zsuper].include?(call.node) && !call.built?
+              rewrite_call(call)
+            end
+          elsif call.kind == "typed" || call.kind == "no_method" || call.kind == "error"
+            @left += 1 if call.kind == "typed"
+            block(call.path, call.line, "the type checker could not resolve the call (#{call.kind}) on #{call.receiver_type}", "fix the type error first") unless call.kind == "typed"
+          else
+            block(call.path, call.line, "the receiver is untyped, so the call may reach #{target}", lost_hint(call))
+          end
+        end
+      end
+    end
+
+    # @rbs call: Calls::Call
+    def lost_hint(call) #: String
+      link = call.lost_at or return "give the receiver a type"
+      ctx = link["context"] || {}
+      where = [ctx["class_name"], ctx["method_name"]].compact.join("#")
+      at = "#{link["node"]} at line #{link.dig("start", "line")}"
+      case link["node"]
+      when "ivar"
+        link["in_type_env"] == false ? "the type is lost at #{at} in #{where}: declare the instance variable in the class's RBS" : "the type is lost at #{at} in #{where}"
+      when "lvar"
+        parameter_hint(call, link, where) || "the type is lost at #{at} in #{where}: annotate the assignment with `#: Type`"
+      when "send", "csend"
+        "the type is lost at #{at} in #{where}: give the method it calls a signature that returns a type"
+      else
+        "the type is lost at #{at} in #{where}"
+      end
+    end
+
+    # @rbs scope: Prism::Node
+    def scope_locals(scope) #: Array[Symbol]
+      case scope
+      when Prism::DefNode, Prism::BlockNode, Prism::LambdaNode then scope.locals
+      else Array(nil)
+      end
+    end
+
+    # A local that is a parameter gets its type from the signature of its
+    # method, or from the method that yields to its block.
+    # @rbs call: Calls::Call
+    # @rbs link: Hash[String, untyped]
+    # @rbs where: String
+    def parameter_hint(call, link, where) #: String?
+      at = @source.offset(call.path, link.dig("start", "line").to_i, link.dig("start", "column").to_i)
+      visit = @source.visits_at(call.path, at).find { _1.node.is_a?(Prism::LocalVariableReadNode) } or return nil
+      name = visit.node.name
+      visit.scopes.reverse_each do |scope|
+        params = scope.is_a?(Prism::DefNode) || scope.is_a?(Prism::BlockNode) ? scope.parameters : nil
+        next unless params && parameter_names(params).include?(name)
+        return scope.is_a?(Prism::DefNode) ? "the parameter #{name} of #{where} is untyped in its signature: give it a type" : "the block parameter #{name} gets no type from the method that yields it: annotate the block or give that method a signature"
+      end
+      nil
+    end
+
+    # The names a parameter list binds.
+    # @rbs node: Prism::Node
+    def parameter_names(node) #: Array[Symbol]
+      case node
+      when Prism::RequiredParameterNode, Prism::OptionalParameterNode, Prism::RequiredKeywordParameterNode,
+           Prism::OptionalKeywordParameterNode
+        [node.name]
+      when Prism::RestParameterNode, Prism::KeywordRestParameterNode, Prism::BlockParameterNode
+        name = node.name
+        name ? [name] : []
+      else
+        node.compact_child_nodes.flat_map { parameter_names(_1) }
+      end
+    end
+
+    # @rbs call: Calls::Call
+    def rewrite_call(call) #: void
+      at = @source.offset(call.path, call.line, call.column)
+      visit = @source.visits_at(call.path, at).find do |v|
+        n = v.node
+        n.respond_to?(:message_loc) && n.message_loc&.slice == target.bare
+      end
+      if visit
+        loc = visit.node.message_loc
+        edit(call.path, loc, new_bare, "call") if loc
+        capture_check(call, visit)
+      else
+        block(call.path, call.line, "a typed call with no name in the source to rewrite", "rename this call by hand")
+      end
+    end
+
+    # A call without a receiver would call a local variable of the new name.
+    # @rbs call: Calls::Call
+    # @rbs v: Source::Visit
+    def capture_check(call, v) #: void
+      node = v.node
+      return unless node.is_a?(Prism::CallNode) && node.receiver.nil?
+      locals = v.scopes.flat_map { scope_locals(_1) }
+      return unless locals.include?(new_bare.to_sym)
+      block(call.path, call.line, "the call has no receiver and a local variable is named #{new_bare}", "choose another name")
+    end
+
+    # Definitions, members, and literals in Ruby files.
+    def plan_ruby #: void
+      untyped = @calls.untyped_paths
+      unread = @source.ruby_paths - @calls.ruby_paths
+      # Members first: a file read earlier may build the object by keyword.
+      @source.ruby_paths.each do |path|
+        @source.each_visit(path) do |v|
+          n = v.node
+          member_definitions(path, n.superclass, qualify(v, n.constant_path.slice)) if n.is_a?(Prism::ClassNode)
+          member_definitions(path, n.value, qualify(v, n.name.to_s)) if n.is_a?(Prism::ConstantWriteNode)
+        end
+      end
+      @source.ruby_paths.each do |path|
+        checked = !untyped.include?(path) && !unread.include?(path)
+        @source.each_visit(path) { ruby_node(path, _1, checked) }
+      end
+    end
+
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs checked: bool
+    def ruby_node(path, v, checked) #: void
+      n = v.node
+      line = n.location.start_line
+      case n
+      when Prism::DefNode
+        if n.name.to_s == "method_missing" && @owners.include?(v.owner)
+          block(path, line, "#{v.owner} defines method_missing, which may answer the old name", "rename by hand")
+        end
+        return unless n.name.to_s == target.name
+        kind = (v.singleton || n.receiver) ? :singleton : :instance
+        return unless kind == target.kind
+        if @owners.include?(v.owner)
+          edit(path, n.name_loc, new_name, "def")
+        elsif !checked
+          block(path, line, "def #{target.name} in a file the type checker did not read", "add the file to the Steepfile's check")
+        end
+      when Prism::AliasMethodNode
+        if [n.new_name, n.old_name].any? { _1.is_a?(Prism::SymbolNode) && names.include?(_1.unescaped.to_s) }
+          block(path, line, "alias names the method", "rename the alias by hand")
+        end
+      when Prism::CallNode
+        ruby_call(path, v, n, checked)
+      when Prism::HashPatternNode
+        n.elements.each do |e|
+          next unless e.is_a?(Prism::AssocNode) && e.key.is_a?(Prism::SymbolNode) && e.key.unescaped == target.bare && member?
+          block(path, e.location.start_line, "a pattern reads the member #{target.bare} by name, and the type checker does not check patterns", "rename the key by hand")
+        end
+      when Prism::SymbolNode, Prism::StringNode
+        literal(path, v, n, checked)
+      end
+    end
+
+    # @rbs v: Source::Visit
+    # @rbs name: String
+    def qualify(v, name) #: String
+      return name if name.start_with?("::")
+      v.owner == "::Object" ? "::#{name}" : "#{v.owner}::#{name}"
+    end
+
+    # `Data.define(:a, :b)` and `Struct.new(:a)` define readers.
+    # @rbs path: String
+    # @rbs value: Prism::Node?
+    # @rbs owner: String
+    def member_definitions(path, value, owner) #: void
+      return unless value.is_a?(Prism::CallNode) && %i[define new].include?(value.name)
+      return unless value.receiver && %w[Data Struct ::Data ::Struct].include?(value.receiver.slice)
+      Array(value.arguments&.arguments).each do |a|
+        next unless a.is_a?(Prism::SymbolNode) && a.unescaped == target.bare
+        note_member(path, a.location.start_offset)
+        next unless @owners.include?(owner) && target.kind == :instance
+        if value.receiver.slice.end_with?("Struct") || target.name.end_with?("=")
+          block(path, a.location.start_line, "a Struct member is a reader and a writer together", "rename the member by hand")
+        else
+          loc = a.value_loc
+          edit(path, loc, new_bare, "member") if loc
+          @member = true
+          unless @members
+            block(path, a.location.start_line, "#{target.bare} is a member, and to_h, members, inspect, and pattern matching show its name",
+              "pass --members if no code reads the member's name; the rename is then checked, not proven")
+          end
+        end
+      end
+    end
+
+    # @rbs path: String
+    # @rbs offset: Integer
+    def note_member(path, offset) #: void
+      @member_symbols[path] = Array(@member_symbols[path]) + [offset]
+    end
+
+    def member? #: bool
+      @member == true
+    end
+
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs n: Prism::CallNode
+    # @rbs checked: bool
+    def ruby_call(path, v, n, checked) #: void
+      line = n.location.start_line
+      if !checked && names.include?(n.name.to_s)
+        block(path, line, "a call of #{n.name} in a file the type checker did not read", "add the file to the Steepfile's check")
+      end
+      args = Array(n.arguments&.arguments)
+      if %i[attr_reader attr_writer attr_accessor].include?(n.name) && n.receiver.nil?
+        args.each do |a|
+          next unless a.is_a?(Prism::SymbolNode) && a.unescaped == target.bare
+          note_member(path, a.location.start_offset)
+          next unless @owners.include?(v.owner) && (v.singleton ? :singleton : :instance) == target.kind
+          fits = (n.name == :attr_reader && !target.name.end_with?("=")) || (n.name == :attr_writer && target.name.end_with?("="))
+          if fits
+            loc = a.value_loc
+            edit(path, loc, new_bare, "attr") if loc
+          else
+            block(path, line, "#{n.name} :#{target.bare} declares more than #{target.name}", "split the attribute, or rename by hand")
+          end
+        end
+      end
+      if (Source::DISPATCH.include?(n.name) || n.name.to_s.start_with?("instance_variable")) && args.first && !args.first.is_a?(Prism::SymbolNode) && !args.first.is_a?(Prism::StringNode) && %i[send public_send __send__ try].include?(n.name)
+        assume(path, line, "#{n.name} names a method at run time")
+      end
+      keyword_labels(path, n) if member?
+      if n.block.is_a?(Prism::BlockArgumentNode) && n.block.expression.is_a?(Prism::SymbolNode) && names.include?(n.block.expression.unescaped)
+        block(path, line, "&:#{target.bare} calls the method by name", "write the block out so the type checker sees the call")
+      end
+    end
+
+    # Keyword labels of a call that builds or copies a member's object.
+    # @rbs path: String
+    # @rbs n: Prism::CallNode
+    def keyword_labels(path, n) #: void
+      return unless MEMBER_CALLS.include?(n.name.to_s)
+      # Keywords come last among the arguments.
+      hash = Array(n.arguments&.arguments).last
+      return unless hash.is_a?(Prism::KeywordHashNode)
+      call = @calls.named(n.name.to_s).find { _1.path == path && _1.line == n.location.start_line && @source.offset(path, _1.line, _1.column) == n.location.start_offset }
+      owner = call&.receiver_type.to_s.sub(/\Asingleton\((.+)\)\z/, '\1')
+      reaches = call && call.kind == "typed" && @owners.include?(owner)
+      hash.elements.each do |e|
+        next unless e.is_a?(Prism::AssocNode) && e.key.is_a?(Prism::SymbolNode) && e.key.unescaped == target.bare
+        if !reaches
+          block(path, n.location.start_line, "#{n.name}(#{target.bare}: ...) may build an object of #{target.owner}, and the receiver's type does not say", "give the receiver a type") if call.nil? || call.kind != "typed"
+        elsif e.value.is_a?(Prism::ImplicitNode)
+          block(path, n.location.start_line, "#{target.bare}: without a value reads a local of that name", "write the value out")
+        else
+          loc = e.key.value_loc
+          edit(path, loc, new_bare, "keyword") if loc
+        end
+        note_member(path, e.key.location.start_offset)
+      end
+    end
+
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs n: Prism::SymbolNode | Prism::StringNode
+    # @rbs checked: bool
+    def literal(path, v, n, checked) #: void
+      return unless names.include?(n.unescaped)
+      return if (@member_symbols[path] || []).include?(n.location.start_offset)
+      line = n.location.start_line
+      parent = dispatch_parent(path, n)
+      if parent
+        block(path, line, "#{parent}(:#{n.unescaped}) names the method by a literal", "rename by hand, or call the method directly")
+      elsif !checked
+        block(path, line, "#{n.is_a?(Prism::SymbolNode) ? "the symbol :#{n.unescaped}" : "the string #{n.unescaped.inspect}"} in a file the type checker did not read", "add the file to the Steepfile's check")
+      else
+        assume(path, line, "a literal #{n.unescaped.inspect} spells the name")
+      end
+    end
+
+    # The dispatching call a literal is a direct argument of, if any. Hash
+    # keys are data: the walk in Source reaches them, so look at the parent.
+    # @rbs path: String
+    # @rbs n: Prism::Node
+    def dispatch_parent(path, n) #: Symbol?
+      @dispatch ||= {} #: Hash[String, Hash[Integer, Symbol]]
+      @dispatch[path] ||= begin
+        map = {} #: Hash[Integer, Symbol]
+        @source.each_visit(path) do |v|
+          c = v.node
+          next unless c.is_a?(Prism::CallNode) && Source::DISPATCH.include?(c.name)
+          Array(c.arguments&.arguments).each do |a|
+            map[a.location.start_offset] = c.name if a.is_a?(Prism::SymbolNode) || a.is_a?(Prism::StringNode)
+            next unless a.is_a?(Prism::KeywordHashNode)
+            a.elements.each { |e| map[e.value.location.start_offset] = c.name if e.is_a?(Prism::AssocNode) && (e.value.is_a?(Prism::SymbolNode) || e.value.is_a?(Prism::StringNode)) }
+          end
+        end
+        map
+      end
+      @dispatch[path][n.location.start_offset]
+    end
+
+    # RBS the project owns.
+    def plan_signatures #: void
+      @owners.flat_map { @hierarchy.own_files_of(_1) }.uniq.each do |full|
+        path = relative(full)
+        text = File.binread(full)
+        _, _, decls = RBS::Parser.parse_signature(RBS::Buffer.new(name: Pathname(full), content: text))
+        each_class_decl(decls, nil) do |owner, decl|
+          next unless @owners.include?(owner)
+          decl.members.each { signature_member(path, text, _1) }
+        end
+      end
+    end
+
+    # @rbs decls: Array[untyped]
+    # @rbs outer: String?
+    # @rbs &block: (String, untyped) -> void
+    def each_class_decl(decls, outer, &block) #: void
+      decls.each do |d|
+        next unless d.is_a?(RBS::AST::Declarations::Class) || d.is_a?(RBS::AST::Declarations::Module)
+        name = d.name.absolute? || outer.nil? ? d.name.to_s : "#{outer}::#{d.name}"
+        name = "::#{name}" unless name.start_with?("::")
+        yield name, d
+        each_class_decl(d.members, name, &block)
+      end
+    end
+
+    # @rbs path: String
+    # @rbs text: String
+    # @rbs m: untyped
+    def signature_member(path, text, m) #: void
+      case m
+      when RBS::AST::Members::MethodDefinition
+        kinds = m.kind == :singleton_instance ? %i[instance singleton] : [m.kind]
+        if m.name.to_s == target.name && kinds.include?(target.kind)
+          loc = m.location&.[](:name)
+          @edits << Edit.new(path: path, from: byte(text, loc.start_pos), to: byte(text, loc.end_pos), text: new_name, why: "signature") if loc
+        end
+        keyword_signature(path, text, m) if member? && %i[new initialize [] with members].include?(m.name)
+      when RBS::AST::Members::AttrReader, RBS::AST::Members::AttrWriter, RBS::AST::Members::AttrAccessor
+        return unless m.name.to_s == target.bare && (m.kind == :singleton) == (target.kind == :singleton)
+        fits = (m.is_a?(RBS::AST::Members::AttrReader) && !target.name.end_with?("=")) || (m.is_a?(RBS::AST::Members::AttrWriter) && target.name.end_with?("="))
+        if fits
+          loc = m.location&.[](:name)
+          @edits << Edit.new(path: path, from: byte(text, loc.start_pos), to: byte(text, loc.end_pos), text: new_bare, why: "signature") if loc
+        else
+          block(path, m.location&.start_line.to_i, "#{m.class.name.to_s.split("::").last} #{m.name} in RBS declares more than #{target.name}", "split the attribute")
+        end
+      when RBS::AST::Members::Alias
+        if [m.new_name.to_s, m.old_name.to_s].include?(target.name)
+          block(path, m.location&.start_line.to_i, "an RBS alias names the method", "rename the alias by hand")
+        end
+      end
+    end
+
+    # A Data member's name in `new`, `[]`, `initialize`, `with`, and
+    # `members`: as a keyword, a parameter name, and a symbol.
+    # @rbs path: String
+    # @rbs text: String
+    # @rbs m: untyped
+    def keyword_signature(path, text, m) #: void
+      loc = m.location or return
+      from = byte(text, loc.start_pos)
+      span = text.byteslice(from, byte(text, loc.end_pos) - from).to_s
+      span.to_enum(:scan, /(?<=[(,\s?:\[])#{Regexp.escape(target.bare)}(?=[:,\s\])])/).each do
+        md = Regexp.last_match or next
+        start = from + span.byteslice(0, md.begin(0).to_i).to_s.bytesize
+        @edits << Edit.new(path: path, from: start, to: start + target.bare.bytesize, text: new_bare, why: "signature keyword")
+      end
+    end
+
+    # @rbs text: String
+    # @rbs char: Integer
+    def byte(text, char) #: Integer
+      text.dup.force_encoding(Encoding::UTF_8).each_char.first(char).join.bytesize
+    end
+
+    # @rbs full: String
+    def relative(full) #: String
+      full.delete_prefix(File.expand_path(@source.root) + "/")
+    end
+
+    def plan_templates #: void
+      word = /(?<![A-Za-z0-9_@$:])#{Regexp.escape(target.bare)}(?![A-Za-z0-9_])/
+      @source.template_paths.each do |path|
+        @source.text(path).each_line.with_index(1) do |l, i|
+          block(path, i, "a template names #{target.bare}, and the type checker does not read templates", "rename it in the template by hand") if l.match?(word)
+        end
+      end
+    end
+  end
+end

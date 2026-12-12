@@ -1,0 +1,3 @@
+module Typeshift
+  VERSION: String
+end

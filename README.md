@@ -1,0 +1,72 @@
+# typeshift
+
+Rename a Ruby method the way its RBS types prove, at every call that reaches it, or refuse with the reason.
+
+In TypeScript, a rename goes through the type checker, which knows what every call reaches.
+typeshift does that for Ruby with RBS: the type checker (scarp or Steep) says which declaration each call reached, and typeshift rewrites the calls that reached the method, its overrides, and its signatures.
+Ruby also reaches methods in ways no checker sees: an untyped receiver, `send(:name)`, `&:name`, a template.
+typeshift finds those by the name, and writes nothing while one is left.
+
+## Quick start
+
+```sh
+gem install typeshift
+typeshift rename 'Item#total' price_total --checker steep
+```
+
+```json
+{"edit":{"path":"lib/shop.rb","line":8,"kind":"def","text":"price_total"}}
+{"edit":{"path":"lib/shop.rb","line":14,"kind":"def","text":"price_total"}}
+{"edit":{"path":"lib/shop.rb","line":33,"kind":"call","text":"price_total"}}
+{"edit":{"path":"sig/shop.rbs","line":4,"kind":"signature","text":"price_total"}}
+{"edit":{"path":"sig/shop.rbs","line":8,"kind":"signature","text":"price_total"}}
+{"result":{"method":"::Item#total","to":"price_total","family":["::Item#total","::Gift#total"],"edits":5,"elsewhere":1,"blockers":0,"assumptions":0,"verdict":"renamable"}}
+```
+
+`Gift#total` overrides `Item#total`, so it is renamed too. `Box#total` is another method with the same name, so its call stays (`elsewhere`).
+Add `--write` to write the rename. typeshift then runs the checker again and puts the files back unless every call still reaches what it reached.
+
+When something might reach the method and the types do not say, typeshift refuses and says how to fix it:
+
+```json
+{"blocker":{"path":"lib/shop.rb","line":56,"reason":"the receiver is untyped, so the call may reach ::Line#label","fix":"the parameter thing of ::Report#loose is untyped in its signature: give it a type"}}
+```
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `typeshift refs METHOD` | Every place that reaches METHOD. `complete` is true when nothing else might. |
+| `typeshift rename METHOD NEW` | Plans the rename. Exit 0 when it can be written, 1 when it is refused. |
+| `typeshift rename METHOD NEW --write` | Writes it and checks it. Exit 3 when the program changed, and the files are put back. |
+
+METHOD is `Owner#name` or `Owner.name`, as RBS names it.
+
+| Option | |
+| --- | --- |
+| `--checker CMD` | The command that prints the calls JSON. `scarp` by default; `steep` runs Steep in the typeshift process. |
+| `--calls FILE` | Read the calls JSON from a file. |
+| `--members` | Rename a Data member too. `to_h` and `inspect` show the new name, so the result is `checked`, not `proven`. |
+| `--strict` | A literal that spells the name (`{total: 1}`) blocks too. |
+
+## What blocks a rename
+
+- A call on an `untyped` receiver with the same name. The fix says where the type was lost.
+- A call that reaches the method and another declaration together.
+- A call through an interface.
+- `send(:name)`, `respond_to?(:name)`, `&:name`, `alias`, `method_missing`.
+- The name in a template, or in a Ruby file the Steepfile does not check.
+- A family member declared by a library, or a new name the class already answers to.
+
+## Proven and checked
+
+typeshift prints the command and a digest of the files it read.
+Run the same command on the same files and you get the same edits, so a rename with no blocker is `proven`: a reviewer does not need to read its diff.
+This fits a workflow that lands refactorings apart from behavior changes.
+
+## Requirements
+
+Ruby 3.3 or later, and the project's type checker: [scarp](https://github.com/meganemura/scarp) or Steep 2.1.
+The calls JSON is described in [docs/calls.md](docs/calls.md).
+
+[日本語](README.ja.md)

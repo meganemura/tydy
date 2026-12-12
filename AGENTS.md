@@ -1,0 +1,42 @@
+# AGENTS.md
+
+Context for agents that work in this repository.
+
+## What this is
+
+typeshift refactors Ruby the way a project's RBS types prove. `typeshift rename` renames a method at every call that reaches it, its overrides, and its signatures, or refuses with the reason and a fix. `typeshift refs` lists the same places without writing.
+The type checker says which declaration each call reached (the calls JSON, `docs/calls.md`); typeshift finds every other place the name occurs from the source, and writes only when nothing is left that might reach the method.
+The design records are in `docs/decisions/`. Read them before you change the shape.
+
+## Layout
+
+- `lib/typeshift/calls.rb` reads the calls JSON, from scarp or from a file. `steep_calls.rb` builds the same JSON with Steep in process; it is the one file that touches Steep, whose type check service is not a public API.
+- `lib/typeshift/hierarchy.rb` reads the project's RBS: the family of a method (the declarations it overrides and that override it, closed over the hierarchy) and whether a name is free. It reads RBS, never Ruby.
+- `lib/typeshift/source.rb` holds the project's files as Prism trees, with the class each node is written in.
+- `lib/typeshift/rename.rb` plans a rename: edits, blockers, and assumptions. `sameness.rb` compares the calls before and after a write.
+- `lib/typeshift/cli.rb` is the `typeshift` command; it prints JSON Lines.
+- `test/fixtures/shop/` is an invented shop with each kind of place the rules decide.
+
+## Visibility
+
+This repository is private today and intended for public release.
+Write all committed text in English: code, comments, docs, commit messages.
+`README.ja.md` is the one Japanese file. It follows `README.md` in the same commit, in natural Japanese, one sentence per line, with no em dash.
+Do not reference private tools, private repositories, or internal working documents in committed content. Fixtures use the invented shop.
+
+## Rules
+
+- No runtime dependency: rbs and prism come with the project's type checker, and steep is required only for `--checker steep`. The Gemfile pins the development versions exactly. Add a dependency only with the owner's approval, pinned exactly, at least 7 days past its release.
+- A rename is exact or refused (`docs/decisions/0001-exact-or-refused.md`). Never write when a blocker is left, and never leave a write that the sameness check did not pass.
+- Each blocker says what the code does and how to fix it, so the agent that reads it can add the type and run again.
+- A change to `lib/` keeps `bundle exec steep check` green and regenerates `sig/generated/` in the same commit. Write `#:` and `# @rbs` types on every method, constant, and instance variable. A Steep method that `lib/` starts to call goes into `sig-deps/steep.rbs`.
+- Rename methods of this repository with typeshift itself, and put the command in the commit message.
+- Comments say why: the constraint, or the alternative that was refused. Each file starts with its responsibility.
+- A release or a change of the repository's visibility is the owner's to run. Every change that a gem user can notice adds a line under `## [Unreleased]` in `CHANGELOG.md`.
+
+## Commands
+
+- `bundle exec bin/test` runs every test. `bundle exec bin/test test/rename_test.rb` runs one file.
+- `bundle exec rbs-inline --output=sig/generated lib` writes `sig/generated/` from the comments in `lib/`.
+- `bundle exec steep check` checks `lib/` against `sig/` and `sig-deps/`.
+- `bundle exec exe/typeshift rename 'Typeshift::Source#text' source_text --checker steep` runs typeshift on itself.

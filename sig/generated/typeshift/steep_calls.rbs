@@ -1,0 +1,51 @@
+# Generated from lib/typeshift/steep_calls.rb with RBS::Inline
+
+module Typeshift
+  # The calls JSON from Steep itself, in process, for a project without
+  # scarp. It writes the fields typeshift reads (docs/calls.md), from Steep's
+  # type check service, which is not a public API, so this file is the one
+  # place that touches it. scarp prints the same fields about 20 times faster.
+  class SteepCalls
+    @root: String
+
+    @project: untyped
+
+    @service: untyped
+
+    KINDS: Hash[String, String]
+
+    # @rbs root: String
+    def self.check: (String root) -> Calls
+
+    # @rbs root: String
+    def initialize: (String root) -> void
+
+    def calls: () -> Calls
+
+    private
+
+    # @rbs path: Pathname
+    def file: (Pathname path) -> Hash[String, untyped]
+
+    # @rbs node: untyped
+    # @rbs call: untyped
+    # @rbs typing: untyped
+    def call_json: (untyped node, untyped call, untyped typing) -> Hash[String, untyped]
+
+    # The receiver, its receiver, and on, while the type is untyped; the
+    # last link carries the context of the call, where the type was lost.
+    # @rbs node: untyped
+    # @rbs call: untyped
+    # @rbs typing: untyped
+    def chain: (untyped node, untyped call, untyped typing) -> Array[Hash[String, untyped]]
+
+    # @rbs diagnostic: untyped
+    def diagnostic_json: (untyped diagnostic) -> Hash[String, untyped]
+
+    # @rbs node: untyped
+    def start_of: (untyped node) -> Hash[String, Integer]
+
+    # @rbs location: untyped
+    def start_of_location: (untyped location) -> Hash[String, Integer]
+  end
+end

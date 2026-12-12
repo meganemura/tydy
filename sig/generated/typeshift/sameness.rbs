@@ -1,0 +1,33 @@
+# Generated from lib/typeshift/sameness.rb with RBS::Inline
+
+module Typeshift
+  # Whether the program after a rename is the program before it, as the type
+  # checker sees it: every call keeps its kind, receiver, and result, and
+  # reaches the same declarations once the old name reads as the new one;
+  # every diagnostic stays. Calls are compared by file and line, because a
+  # rename moves columns. It cannot see what an untyped call reaches, which
+  # is why a rename with a blocker is refused before it gets here.
+  class Sameness
+    @rename: Rename
+
+    attr_reader differences: Array[[ String, Integer, Integer ]]
+
+    # @rbs before: Calls
+    # @rbs after: Calls
+    # @rbs rename: Rename
+    def initialize: (Calls before, Calls after, Rename rename) -> void
+
+    def same?: () -> bool
+
+    private
+
+    # A checker numbers the type variables it makes (`U(454)`), and a second
+    # run in the same process goes on counting, so the numbers do not compare.
+    # @rbs text: String?
+    def fresh: (String? text) -> String?
+
+    # @rbs calls: Calls
+    # @rbs renamed: bool
+    def keys: (Calls calls, bool renamed) -> Hash[String, Integer]
+  end
+end
