@@ -10,24 +10,25 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The alias experiment](rename/declaration_owner.rb)
-distinguishes the namespace where a name is declared from the
-type the alias denotes. A rename can affect either side or both.
+**What changed.** [The alias capture experiment](rename/alias_capture.rb)
+compares the first matching declaration with the normalized type.
+Both can change, or a captured alias can still normalize to the
+expected class.
 
-**Next action.** Check a collision with an existing class alias.
-With `class New = Object`, introducing `Lib::New` can change the
-meaning of `New?` inside `Lib::Kept` from `::Object?` to
-`::Lib::New?`.
+**Next action.** Check capture by a type parameter. Under
+`module Lib`, renaming `Lib::Gone` to `Lib::New` can turn the
+class in `[New] () -> Gone?` into the type variable `New`.
 
-**Exit test.** Observe the original alias declaration and its
-normalized type separately. Preserve the reference when it would
-be captured. Keep the absolute spelling `::New?` and a relative
-reference outside `Lib` unchanged. Compare both checkers and
-rebuild the resolved environment after each accepted write.
+**Exit test.** Observe the kind of each affected type and its
+actual declaration or binder. Test class and method parameters,
+an existing absolute path and another overload or singleton method
+where the parameter is out of scope. Compare both checkers and
+the result from DefinitionBuilder.
 
-**Then decide.** Check whether alias chains or imports add
-further ambiguity, and whether the effective declaration path
-can be recovered without relying on checker diagnostics.
+**Then decide.** Check nested type positions, including references
+under type applications or in the bounds of other parameters.
+Retain source positions and type roles when matching repeated
+occurrences.
 
 ## Route to stronger guarantees
 

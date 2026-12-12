@@ -1306,3 +1306,35 @@ In `@rbs return: ({ Old: Integer } | Old)?`, renaming the class
 to `New` also rewrote the `Old:` key in regenerated RBS. Use
 parsed type-name locations to preserve record keys and other
 annotation roles that share the same token kind.
+
+## Sixty-fourth review • 2026-12-13
+
+Adding `Lib::New` can redirect `New?` inside `module Lib` even
+when the original alias lives at the root. Qualifying it as
+`::New?` keeps the alias. The shorter nesting of `class Lib::Kept`
+does not search `Lib`, and the same edit there is unnecessary.
+
+[The six comparisons](alias_capture.rb) preserved the original
+alias and the intended normalized target. Three needed a
+qualification. With `class New = Lib::Gone`, undoing just that
+qualification gave the same final type while bypassing the alias.
+[The proof](AliasCapture.lean) distinguishes these outcomes.
+An alias at the exact destination blocks a rename. A deletion
+does not introduce a new name, so the placeholder used by the
+planner must not trigger such a check.
+
+The next failure happens earlier, when parsing a type parameter.
+A method `[New] () -> Gone?` and a method in `class Kept[New]`
+both acquired a variable in their result after a rename that
+Steep and Scarp allowed. DefinitionBuilder reported
+`RBS::Types::Variable` instead of the intended class instance.
+An absolute path prevented this capture. Check the actual kind
+and scope of each use next.
+
+A separate `inline-type tea` case also leaves a reference behind.
+With `type tea = String`, `type cup[X > tea] = X` and a method
+returning `tea?`, both checkers allowed removing the alias while
+the lower bound still named it. An upper bound in a Ruby method
+annotation also survived. Revisit the alias scanner after checking
+the type parameter scopes. Check both actual type references and
+unchanged record keys.

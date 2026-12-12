@@ -76,6 +76,12 @@ module Tydy
       super
     end
 
+    # TydyDeleted is only a placeholder. No binding with that name
+    # is introduced, so an existing alias cannot be captured.
+    def rename_destination #: nil
+      nil
+    end
+
     # A resolved name can be longer than its written alias. Deletion
     # only needs the original span to test whether the reference is
     # inside a disappearing declaration. No name is rewritten here.

@@ -16,7 +16,8 @@ module Tydy
     # @rbs @renames: Array[[String, String]]
     # @rbs @calls: Calls
     # @rbs @defined: bool
-    # @rbs @import_capture: Hash[String, bool]
+    # @rbs @import_capture: Hash[String, bool?]
+    # @rbs @prior_import: Hash[String, RBS::TypeName?]
 
     attr_reader :renames #: Array[[String, String]]
 
@@ -31,6 +32,7 @@ module Tydy
       @renames = []
       @defined = false
       @import_capture = {}
+      @prior_import = {}
       @calls = calls
       super(calls, source, hierarchy, old: old, new: new)
     end
@@ -99,6 +101,10 @@ module Tydy
       fresh(text)&.gsub(/(?<![\w:])(::)?#{Regexp.escape(full)}(?!\w)/) { "#{$1}#{full.sub(/\w+\z/, @new)}" }
     end
 
+    def rename_destination #: RBS::TypeName?
+      RBS::TypeName.new(namespace: @old.namespace, name: @new.to_sym)
+    end
+
     def plan #: void
       return refuse("", 0, "#{@new} is not a constant name") unless @new.match?(/\A[A-Z][A-Za-z0-9_]*\z/)
       entry = @env.class_decls[@old] or return refuse("", 0, "#{@old} is not a class or a module in the RBS")
@@ -107,7 +113,13 @@ module Tydy
         file = decl.location&.buffer&.name.to_s
         refuse(relative(file), decl.location&.start_line || 0, "#{@old} is declared by a library, which tydy does not change") unless own.include?(File.expand_path(file, @source.root))
       end
-      return unless blockers.empty? && free?
+      return unless blockers.empty?
+      if destination = rename_destination
+        return unless free?
+        if @env.class_alias_decls.key?(destination)
+          return refuse("", 0, "#{destination} is already an RBS alias", "choose another name")
+        end
+      end
       @own_sig.each { signatures_in(relative(_1)) }
       @read.each { ruby(_1) }
       defined
@@ -155,15 +167,25 @@ module Tydy
       table.known_types.merge(@env.type_alias_decls.keys)
       table.known_types.merge(@env.interface_decls.keys)
       _, resolved = @env.resolve_signature(resolver, table.compute_children, directives, decls)
-      # A later wildcard can start selecting the new name instead of
-      # an existing alias. Check which clause wins in the new table.
-      destination = RBS::TypeName.new(namespace: @old.namespace, name: @new.to_sym)
-      table.known_types.delete(@old)
-      table.known_types.add(destination)
-      map = RBS::Environment::UseMap.new(table: table.compute_children)
-      uses.each { |directive| directive.clauses.each { map.build_map(_1) } }
-      @import_capture[path] = map.resolve?(RBS::TypeName.parse(@new)) == destination
+      if destination = rename_destination
+        @prior_import[path] = import_for(uses, table)
+        # A later wildcard can start selecting the new name instead of
+        # an existing alias. Check which clause wins in the new table.
+        table.known_types.delete(@old)
+        table.known_types.add(destination)
+        selected = import_for(uses, table.compute_children)
+        # A nil entry leaves the name to ordinary lexical lookup.
+        @import_capture[path] = selected && selected == destination
+      end
       resolved.each { declaration(path, _1, nil, resolver) }
+    end
+
+    # @rbs uses: Array[RBS::AST::Directives::Use]
+    # @rbs table: RBS::Environment::UseMap::Table
+    def import_for(uses, table) #: RBS::TypeName?
+      map = RBS::Environment::UseMap.new(table: table)
+      uses.each { |directive| directive.clauses.each { map.build_map(_1) } }
+      map.resolve?(RBS::TypeName.parse(@new))
     end
 
     # MethodType#each_type omits parameter bounds. Resolve these in
@@ -268,6 +290,24 @@ module Tydy
     # @rbs context: RBS::Resolver::context
     # @rbs resolver: RBS::Resolver::TypeNameResolver
     def type_name(path, name, location, context, resolver) #: void
+      if location && @import_capture[path] != false && location.source.split("::").first == @new && rename_destination
+        if original = @prior_import[path] || captured_alias(context, @import_capture[path] == true)
+          # A suffix might itself name the class or one of its types.
+          # In that case rewrite the whole resolved path in one edit.
+          if location.source != @new
+            resolved = resolver.resolve(name, context: context)
+            return refuse(path, location.start_line, "the RBS cannot resolve #{location.source}", "qualify the type first") unless resolved
+            if resolved.split.first(@old.split.size) == @old.split
+              return imported_type(path, resolved, location)
+            end
+          end
+          edit_text(path, location.start_pos, location.start_pos + @new.bytesize, original.to_s, "signature")
+          return
+        end
+      end
+      # Resolution may have replaced this alias with the old class
+      # it points to. The alias declaration itself carries that edit.
+      return if location && (location.source == @new || location.source == "::#{@new}") && rename_destination
       if @import_capture.key?(path) && name.absolute?
         return imported_type(path, name, location)
       end
@@ -280,6 +320,22 @@ module Tydy
       end
       return name_at(path, location) if resolved == @old
       prefix_at(path, location, resolved)
+    end
+
+    # The existing resolver normalizes an alias to its target. Keep
+    # the alias itself by qualifying the first binding found beyond
+    # the namespace that is about to introduce the new class.
+    # @rbs context: RBS::Resolver::context
+    # @rbs hidden: bool
+    def captured_alias(context, hidden) #: RBS::TypeName?
+      loop do
+        scope = innermost(context)&.to_namespace || RBS::Namespace.root
+        candidate = RBS::TypeName.new(namespace: scope, name: @new.to_sym)
+        return hidden ? candidate : nil if @env.class_alias_decls.key?(candidate)
+        hidden = true if scope == @old.namespace
+        return nil unless context
+        context = context.first
+      end
     end
 
     # Use the resolved path for the replacement and the original

@@ -41,6 +41,7 @@ bundle exec ruby verification/rename/import_sites.rb
 bundle exec ruby verification/rename/rename_sites.rb
 bundle exec ruby verification/rename/parameter_sites.rb
 bundle exec ruby verification/rename/declaration_owner.rb
+bundle exec ruby verification/rename/alias_capture.rb
 bundle exec ruby verification/rename/dispatch.rb
 bundle exec ruby verification/rename/local_dispatch.rb
 bundle exec ruby verification/rename/hierarchies.rb
@@ -1218,6 +1219,38 @@ the three edits against their annotation and name ranges, and
 rejects candidate edits inside the Ruby and RBS strings.
 Prism supplies the Ruby spans. The RBS lexer supplies the name
 tokens used by the planner.
+
+## When a new class name hides an existing alias
+
+[alias_capture.rb](alias_capture.rb) observes the declaration
+selected for `New?` and its normalized target. The RBS 4.3.0
+resolver reports the paths it tried. The experiment checks the
+first existing declaration against `normalize_type_name?` and
+the method type from DefinitionBuilder. It then runs
+`tydy class Lib::Gone New` and repeats these observations.
+
+Three of six projects need a qualification. The absolute spelling
+`::New?`, a use outside `Lib` and a use in `class Lib::Kept` stay
+unchanged. Only the nested form `module Lib` followed by
+`class Kept` searches `Lib` as an enclosing lexical scope.
+With `class New = Lib::Gone` even an unqualified reference can
+still normalize to `::Lib::New` after the rename. Reverting only
+the qualification shows that it now bypasses the alias.
+
+[AliasCapture.lean](AliasCapture.lean) proves that inserting a
+distinct binding captures the name exactly when every nearer
+scope misses. Qualifying the original name makes the remaining
+check depend on its normalized target. The proof assumes an
+ordered lexical lookup and a supplied normalization function.
+The six replays trust the RBS resolver, the extracted syntax and
+the reported declaration inventory. Imports and direct collisions
+are tested separately in Ruby.
+
+```sh
+cd verification/rename
+bundle exec ruby alias_capture.rb --emit > /tmp/TydyAliasCapture.lean
+lake env lean -DwarningAsError=true /tmp/TydyAliasCapture.lean
+```
 
 ## JSON Lines
 

@@ -9,7 +9,9 @@ module Tydy
   # them. An autoloader finds a class by its file's name, so a file named
   # after the class refuses the rename unless it moves.
   class RenameClass < Constant
-    @import_capture: Hash[String, bool]
+    @prior_import: Hash[String, RBS::TypeName?]
+
+    @import_capture: Hash[String, bool?]
 
     @defined: bool
 
@@ -58,6 +60,8 @@ module Tydy
     # @rbs text: String?
     def renamed: (String? text) -> String?
 
+    def rename_destination: () -> RBS::TypeName?
+
     def plan: () -> void
 
     # Every type name in a signature file that resolves to the class.
@@ -71,6 +75,10 @@ module Tydy
     # @rbs directives: Array[RBS::AST::Directives::t]
     # @rbs decls: Array[RBS::AST::Declarations::t]
     def declarations_in: (String path, RBS::Resolver::TypeNameResolver resolver, Array[RBS::AST::Directives::t] directives, Array[RBS::AST::Declarations::t] decls) -> void
+
+    # @rbs uses: Array[RBS::AST::Directives::Use]
+    # @rbs table: RBS::Environment::UseMap::Table
+    def import_for: (Array[RBS::AST::Directives::Use] uses, RBS::Environment::UseMap::Table table) -> RBS::TypeName?
 
     # MethodType#each_type omits parameter bounds. Resolve these in
     # the same lexical context as the declaration that owns them.
@@ -106,6 +114,13 @@ module Tydy
     # @rbs context: RBS::Resolver::context
     # @rbs resolver: RBS::Resolver::TypeNameResolver
     def type_name: (String path, RBS::TypeName name, untyped location, RBS::Resolver::context context, RBS::Resolver::TypeNameResolver resolver) -> void
+
+    # The existing resolver normalizes an alias to its target. Keep
+    # the alias itself by qualifying the first binding found beyond
+    # the namespace that is about to introduce the new class.
+    # @rbs context: RBS::Resolver::context
+    # @rbs hidden: bool
+    def captured_alias: (RBS::Resolver::context context, bool hidden) -> RBS::TypeName?
 
     # Use the resolved path for the replacement and the original
     # location for its extent. An alias can be just one character.
