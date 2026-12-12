@@ -81,7 +81,68 @@ module Tydy
         return refuse("a block around it uses numbered parameters, so _1 would not parse", "write the block out by hand with a named parameter")
       end
       return unless yields_one?(node)
+      if (protected = protected_method)
+        path, location = protected
+        return refuse("#{@name} can be protected at #{path}:#{location.start_line}", "keep the symbol proc or use a public method")
+      end
       write_out(node)
+    end
+
+    # An explicit receiver can reach a protected method when self is
+    # related to its owner. A symbol proc uses public dispatch in CRuby.
+    def protected_method #: [String, Prism::Location]?
+      @source.ruby_paths.each do |path|
+        next unless @source.text(path).match?(/\bprotected\b/)
+        @source.each_visit(path) do |visit|
+          node = visit.node
+          if node.is_a?(Prism::CallNode) && node.name == :protected && (args = node.arguments)
+            return [path, node.location] if args.arguments.any? { protected_name?(_1) }
+          elsif node.is_a?(Prism::StatementsNode)
+            location = protected_definition(node)
+            return [path, location] if location
+          end
+        end
+      end
+      nil
+    end
+
+    # @rbs statements: Prism::StatementsNode
+    def protected_definition(statements) #: Prism::Location?
+      protected = false
+      statements.body.each do |statement|
+        if statement.is_a?(Prism::CallNode) && !statement.receiver && !statement.arguments &&
+            %i[private protected public module_function].include?(statement.name)
+          protected = statement.name == :protected
+        elsif protected && protected_name?(statement, definition: true)
+          return statement.location
+        end
+      end
+      nil
+    end
+
+    # @rbs node: Prism::Node
+    # @rbs definition: bool
+    def protected_name?(node, definition: false) #: bool
+      case node
+      when Prism::DefNode
+        !node.receiver && node.name.to_s == @name
+      when Prism::StringNode, Prism::SymbolNode
+        !definition && node.unescaped == @name
+      when Prism::CallNode
+        if %i[attr attr_reader attr_writer attr_accessor].include?(node.name) && (args = node.arguments)
+          args.arguments.any? do |arg|
+            next false if arg.is_a?(Prism::TrueNode) || arg.is_a?(Prism::FalseNode)
+            next true unless arg.is_a?(Prism::SymbolNode) || arg.is_a?(Prism::StringNode)
+            reader = node.name != :attr_writer && arg.unescaped == @name
+            writer = %i[attr attr_writer attr_accessor].include?(node.name) && "#{arg.unescaped}=" == @name
+            reader || writer
+          end
+        else
+          !definition
+        end
+      else
+        !definition
+      end
     end
 
     # The block type of every declaration the call reaches takes one value.

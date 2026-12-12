@@ -1743,3 +1743,31 @@ starts at `sig/ast/ruby/members.rbs:64:121` and spans five lines.
 The editor still refuses a selected type spanning several lines.
 Inspect that example for extraction and inlining. Check every tuple
 position, exact surrounding bytes and the disposition of comments.
+
+### Positional yields in symbol-to-block edits
+
+[The send model](SymbolProc.lean) proves that a symbol proc and
+its expanded block prepare the same receiver and positional
+arguments exactly when the yield supplies one value. For a list
+of such yields, both versions run the same dispatcher in the
+same order. The theorem holds for any dispatcher and retains
+the state at the first exception.
+
+[The replay](symbol_proc.rb) runs the real edit on an Array
+call. It compares an empty input, two normal sends, and an
+exception that prevents a later send. A two-value CRuby
+control records the extra argument only through the symbol
+proc. The proof assumes the usual `Symbol#to_proc` and a shared
+dispatch rule. The command's arity check uses the checked block
+signature. Reflective changes to dispatch and keyword yields
+remain separate premises to examine.
+
+A separate CRuby control supplies exactly one receiver with a
+protected method. Its RBS describes the method as public. The
+previous planner would report a checked write. The symbol proc
+raises NoMethodError while an explicit receiver in the same
+class succeeds. The replay compares the dispatchers in Lean
+and exercises the new source guard. The planner checks protected
+definitions and visibility directives in the Ruby project before
+changing the call. Runtime visibility changes outside the examined
+source remain a premise of the send model.

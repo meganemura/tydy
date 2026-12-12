@@ -48,6 +48,17 @@ module Tydy
 
     def plan: () -> void
 
+    # An explicit receiver can reach a protected method when self is
+    # related to its owner. A symbol proc uses public dispatch in CRuby.
+    def protected_method: () -> [ String, Prism::Location ]?
+
+    # @rbs statements: Prism::StatementsNode
+    def protected_definition: (Prism::StatementsNode statements) -> Prism::Location?
+
+    # @rbs node: Prism::Node
+    # @rbs definition: bool
+    def protected_name?: (Prism::Node node, ?definition: bool) -> bool
+
     # The block type of every declaration the call reaches takes one value.
     # @rbs node: Prism::CallNode
     def yields_one?: (Prism::CallNode node) -> bool

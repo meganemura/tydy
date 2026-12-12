@@ -2463,3 +2463,11 @@ comment remains detached. The previous collapsed layout loses
 the first observation and introduces the second. CRuby executes
 the before and after Ruby code on the same array. Lean checks
 the observed argument lists and rejects both layout changes.
+
+[symbol_proc.rb](symbol_proc.rb) checks the runtime side of a
+symbol-to-block edit. [SymbolProc.lean](SymbolProc.lean) proves
+that singleton positional yields give both forms the same sends
+under ordinary symbol-proc semantics. A common dispatcher then
+gets the same sequence, including the state at its first
+failure. The replay checks concrete CRuby traces from the real
+edit and a two-value control that forwards an extra argument.

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `block` refuses when a matching Ruby declaration may make the method protected, including protected definitions recorded as public in RBS.
+
 - `extract-type` can write a checked alias in a class with a superclass and in a handwritten signature with imports. It inserts the alias after the complete header and checks where the new reference resolves.
 
 - `block` preserves comments inside the call and keeps explicit Steep type arguments on the correct selector line when expanding a symbol proc.

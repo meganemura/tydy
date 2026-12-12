@@ -766,6 +766,18 @@ separate line. These two inputs produce the following refusals.
 {"result":{"block":"size","at":"lib/items.rb:4","edits":0,"blockers":1,"verdict":"refused"}}
 ```
 
+An explicit block can reach a protected method that a symbol
+proc cannot reach. For example, give `Probe` a
+`protected def value = :protected` and a public
+`def values = [self].map(&:value)`. With a public `value`
+declaration in RBS, running `tydy block lib/items.rb:4 value --write --checker steep`
+produces this refusal.
+
+```jsonl
+{"blocker":{"path":"lib/items.rb","line":4,"reason":"value can be protected at lib/items.rb:2","fix":"keep the symbol proc or use a public method"}}
+{"result":{"block":"value","at":"lib/items.rb:4","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
 In a copy of the shop, add `class TeaHolder` with `BASE = "Tea"` and a matching `BASE: String` declaration. Add an empty `TeaShelf` class to Ruby and RBS. Only `lib/tea_shelf.rb` begins with `# frozen_string_literal: true`. Running `tydy move-constant TeaHolder::BASE TeaShelf --write --checker steep` would turn a mutable string into a frozen one.
 
 ```jsonl

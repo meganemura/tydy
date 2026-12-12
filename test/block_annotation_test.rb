@@ -112,4 +112,31 @@ class BlockAnnotationTest < Minitest::Test
     assert_equal source, file("lib/items.rb")
   end
 
+  def test_refuses_symbol_proc_expansion_for_a_protected_method
+    signature = <<~RBS
+      class Basket
+        def size: () -> Integer
+        def sizes: () -> Array[Integer]
+      end
+    RBS
+    File.write(File.join(@copy, "sig/items.rbs"), signature)
+    ["protected def size = 3", "protected\n  def size = 3", "def size = 3\n  protected :size"].each do |declaration|
+      source = <<~RUBY
+        class Basket
+          #{declaration}
+          public
+          def sizes = [self].map(&:size)
+        end
+      RUBY
+      line = source.lines.index { _1.include?("map") }.to_i + 1
+      File.write(File.join(@copy, "lib/items.rb"), source)
+
+      status, rows, = tydy("block", "lib/items.rb:#{line}", "size", "--write")
+
+      assert_equal 1, status, rows.inspect
+      assert_match(/size can be protected/, kind(rows, "blocker").first.fetch("reason"))
+      assert_equal source, file("lib/items.rb")
+    end
+  end
+
 end
