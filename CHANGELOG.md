@@ -25,6 +25,7 @@
 - `tydy rename-type TYPE NEW` renames a local RBS alias and checks that every reference still reaches the same declaration.
 - `tydy inline-type TYPE` expands a project-local RBS alias using resolved names and removes the declaration.
 - `tydy fill-case FILE:LINE` lists the symbols that no `when` names, using the type Steep sees at the case. It leaves the fallback intact.
+- `tydy merge-when FILE:LINE` combines adjacent symbol branches with identical bodies when Steep confirms that they keep the same calls and types.
 - `tydy move-constant CONSTANT CLASS` moves a constant that holds a literal into another class, with its RBS and every reference. It is checked like a constant, and names each file that must load the new one.
 - `tydy delete-class NAME` removes a class or a module that nothing names, with its RBS, a file left with nothing else, and the requires of that file. It is checked like a delete of a method.
 - `tydy use-method METHOD FILE:LINE` replaces a duplicate expression with a call to a private helper when both expressions reach the same declarations with the same types.

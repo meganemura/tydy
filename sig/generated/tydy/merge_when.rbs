@@ -1,0 +1,89 @@
+# Generated from lib/tydy/merge_when.rb with RBS::Inline
+
+module Tydy
+  # Join two adjacent tests in a finite symbol case. The second body
+  # survives only if its calls still agree with both original bodies.
+  class MergeWhen
+    @body: Array[String]
+
+    @tests: Array[Symbol]
+
+    @delta: Integer
+
+    @second_line: Integer
+
+    @first: Prism::StatementsNode?
+
+    @index: Integer
+
+    @case_line: Integer
+
+    @line: Integer
+
+    @path: String
+
+    @before: Calls
+
+    @source: Source
+
+    attr_reader edits: Array[Rename::Edit]
+
+    attr_reader blockers: Array[Rename::Blocker]
+
+    attr_reader missing: Array[Symbol]
+
+    # @rbs calls: Calls
+    # @rbs source: Source
+    # @rbs steep: SteepCalls
+    # @rbs at: String
+    def initialize: (Calls calls, Source source, SteepCalls steep, at: String) -> void
+
+    def ok?: () -> bool
+
+    def write: () -> Hash[String, String]
+
+    # The second test moves to the first line. Discard only calls inside
+    # the first body, never its === or a diagnostic on the same line.
+    # @rbs after: Calls
+    # @rbs steep: SteepCalls
+    def differences: (Calls after, SteepCalls steep) -> Array[[ String, Integer, Integer ]]
+
+    private
+
+    # @rbs reason: String
+    # @rbs fix: String
+    def refuse: (String reason, String fix) -> nil
+
+    # @rbs source: Source
+    # @rbs calls: Calls
+    def cases: (Source source, Calls calls) -> Array[Prism::CaseNode]
+
+    # @rbs steep: SteepCalls
+    def plan: (SteepCalls steep) -> void
+
+    # Check the location of every test in order, even when several
+    # Symbol#=== calls now share one line and one receiver type.
+    # @rbs source: Source
+    # @rbs calls: Calls
+    # @rbs node: Prism::CaseNode
+    def tests: (Source source, Calls calls, Prism::CaseNode node) -> Array[Symbol]?
+
+    # @rbs a: Prism::WhenNode
+    # @rbs b: Prism::WhenNode
+    def join: (Prism::WhenNode a, Prism::WhenNode b) -> void
+
+    # @rbs a: Prism::WhenNode
+    # @rbs b: Prism::WhenNode
+    def separate?: (Prism::WhenNode a, Prism::WhenNode b) -> bool
+
+    # @rbs node: Prism::Node
+    def plain?: (Prism::Node node) -> bool
+
+    # A tally alone could miss calls exchanging declarations. Match by
+    # offset inside the identical source, including calls on the same line.
+    # @rbs source: Source
+    # @rbs calls: Calls
+    # @rbs body: Prism::StatementsNode
+    def body_calls: (Source source, Calls calls, Prism::StatementsNode body) -> Array[String]?
+  end
+end

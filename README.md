@@ -53,6 +53,7 @@ When something might reach the method and the types do not say, tydy refuses and
 | `tydy inline-type TYPE` | Expands a project-local RBS alias at its uses and removes its declaration. Requires Steep. Keep public, generic and recursive aliases. |
 | `tydy fits FILE:LINE:COLUMN --keyword NAME` | Shows locals that fit an existing keyword value. Select the start of a call (line and column from 1). Steep checks each substitution in memory. No files change. |
 | `tydy fill-case FILE:LINE` | Lists the symbols in the subject’s type that no `when` names. It uses Steep and leaves the file unchanged, including any fallback branch. |
+| `tydy merge-when FILE:LINE` | Joins adjacent single-symbol branches with identical bodies. Select the first `when`. Steep checks the finite set of symbols and the calls in both branches. |
 | `tydy rename METHOD NEW` | Plans the rename. Exit 0 when it can be written, 1 when it is refused. |
 | `tydy rename METHOD NEW --write` | Writes it and checks it. Exit 3 when the program changed, and the files are put back. |
 | `tydy extract FILE:FIRST-LAST NEW` | Plans a new private method from those lines, typed by Steep where the lines start. `--write` writes the method, the call, and the RBS line. |

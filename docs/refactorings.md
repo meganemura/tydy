@@ -23,6 +23,7 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 | Inline a type alias | rust-analyzer | `inline-type` (a local, nonrecursive alias without type parameters) | checked |
 | Find values of the expected type | GHC (typed hole fits) | `fits` (existing keyword arguments, suggestions only) | |
 | List missing cases | Go (gopls Fill switch) | `fill-case` (symbol literals left to the fallback) | |
+| Merge identical case branches | Gleam (MergeCaseBranches) | `merge-when` (adjacent branches in a finite symbol case) | checked |
 | Extract method | all | `extract` (a `return` in the middle of the method too, with a flag when the method may return nil) | checked |
 | Inline method | TS, IntelliJ, rust-analyzer, Rope | `inline` | checked |
 | Use an existing method for a duplicate expression | Rope (Use Function) | `use-method` (a private helper of one parameter) | checked |

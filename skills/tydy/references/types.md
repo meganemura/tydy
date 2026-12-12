@@ -115,3 +115,25 @@ tydy fill-case lib/status.rb:4
 ```
 
 This is a successful read-only query. `complete: false` means `:open` has no explicit branch. Read the fallback and ask whether it already handles that value correctly. Adding a branch can make an `else` unreachable or change behavior. Keep any new handling and its tests separate from a refactoring.
+
+## merge-when
+
+Select the first of two adjacent `when` lines. You can also select the `case` line if it has only one matching pair. Steep must know a finite set of symbols. Each selected branch must test a single distinct symbol and run the same plain expressions.
+
+For this example, replace `when :paid, :void then 1` in the shop copy's `lib/status.rb` with these two lines.
+
+```ruby
+    when :paid then 1.abs
+    when :void then 1.abs
+```
+
+```sh
+tydy merge-when lib/status.rb:5 --write
+```
+
+```jsonl
+{"edit":{"path":"lib/status.rb","line":5,"kind":"when","text":", :void"}}
+{"result":{"at":"lib/status.rb:5","edits":1,"blockers":0,"missing":[":open"],"verdict":"written","proof":"checked","command":"tydy merge-when lib/status.rb:5"}}
+```
+
+The result is `when :paid, :void then 1.abs`. The tests stay in order and `:open` still goes to `else`. Keep branches separate if they bind names, contain comments or rely on different narrowed types. After a write, tydy checks the shared calls against both originals and restores the file if a wider argument selects another overload with a different return type.

@@ -18,6 +18,7 @@ module Tydy
       Usage:
         tydy refs METHOD [options]          every place that reaches METHOD, and every place that might
         tydy fits FILE:LINE:COLUMN --keyword NAME   suggest locals for an existing keyword value
+        tydy merge-when FILE:LINE          combine adjacent symbol branches with identical bodies, using Steep
         tydy fill-case FILE:LINE           list symbols left out of the when clauses, using Steep
         tydy rename METHOD NEW [options]    plan the rename; with --write, write it and check it
         tydy extract FILE:FIRST-LAST NEW    move those lines into a new private method; runs Steep
@@ -87,6 +88,7 @@ module Tydy
       case command
       when "refs" then refs(args, options)
       when "fits" then fits(args, options)
+      when "merge-when" then merge_when(args, options)
       when "fill-case" then fill_case(args, options)
       when "rename" then rename(args, options)
       when "extract" then extract(args, options)
@@ -196,6 +198,23 @@ module Tydy
       plan.records.each { line(_1) }
       line(result: plan.result)
       plan.result[:verdict] ? 1 : 0
+    end
+
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def merge_when(args, options) #: Integer
+      raise ArgumentError, "merge-when takes FILE:LINE" unless args.size == 1
+      raise ArgumentError, "merge-when needs Steep's expression types, omit --calls" if options[:calls]
+      at = args.fetch(0)
+      root = options[:root].to_s
+      steep = SteepCalls.new(root)
+      calls = steep.calls
+      plan = MergeWhen.new(calls, Source.new(root, calls.ruby_paths), steep, at: at)
+      plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
+      plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }) }
+      result = { at: at, edits: plan.edits.size, blockers: plan.blockers.size } #: Hash[Symbol, untyped]
+      result[:missing] = plan.missing.map(&:inspect) if plan.ok?
+      written(plan, result, calls, options, "tydy merge-when #{quoted(at)}")
     end
 
     # Listing the values a case leaves to else is safe. Adding a when
@@ -764,7 +783,7 @@ module Tydy
       end
     end
 
-    # @rbs plan: InlineLocal | Constant | Encapsulate | RenameIvar | ExpandBlock | DataKeywords
+    # @rbs plan: InlineLocal | Constant | Encapsulate | RenameIvar | ExpandBlock | DataKeywords | MergeWhen
     # @rbs result: Hash[Symbol, untyped]
     # @rbs before_calls: Calls
     # @rbs options: Hash[Symbol, untyped]
@@ -782,8 +801,14 @@ module Tydy
       root = options[:root].to_s
       before = plan.write
       begin
-        after_calls = Calls.check(root, command: options[:checker])
-        differences = (plan.is_a?(DataKeywords) || plan.is_a?(RenameIvar)) ? plan.differences(after_calls) : unchanged(before_calls, after_calls, nil)
+        if plan.is_a?(MergeWhen)
+          steep = SteepCalls.new(root)
+          after_calls = steep.calls
+          differences = plan.differences(after_calls, steep)
+        else
+          after_calls = Calls.check(root, command: options[:checker])
+          differences = (plan.is_a?(DataKeywords) || plan.is_a?(RenameIvar)) ? plan.differences(after_calls) : unchanged(before_calls, after_calls, nil)
+        end
         if plan.is_a?(Encapsulate) && !plan.reader_defined?(after_calls)
           differences << ["missing private reader #{plan.reader} or its signature", 0, 1]
         end
