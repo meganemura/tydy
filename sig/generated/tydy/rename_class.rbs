@@ -1,0 +1,134 @@
+# Generated from lib/tydy/rename_class.rb with RBS::Inline
+
+module Tydy
+  # A class or a module renamed in its namespace: every Ruby reference that
+  # resolves to it, the way a constant's rename resolves them; every type
+  # name in the project's own RBS that resolves to it; the type names in
+  # rbs-inline comments, when no other class has the same last name; and,
+  # with `--move-file`, the files named after it with the requires that name
+  # them. An autoloader finds a class by its file's name, so a file named
+  # after the class refuses the rename unless it moves.
+  class RenameClass < Constant
+    @defined: bool
+
+    @calls: Calls
+
+    @renames: Array[[ String, String ]]
+
+    @move: bool
+
+    attr_reader renames: Array[[ String, String ]]
+
+    # @rbs calls: Calls
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs old: String
+    # @rbs new: String
+    # @rbs move: bool
+    def initialize: (Calls calls, Source source, Hierarchy hierarchy, old: String, new: String, ?move: bool) -> void
+
+    # Writes the edits, then moves the files, and gives back each file's
+    # text before, by its path before.
+    def write: () -> Hash[String, String]
+
+    # Puts the files back where they were, with their text before.
+    # @rbs before: Hash[String, String]
+    def put_back: (Hash[String, String] before) -> void
+
+    # Each call and each diagnostic after the write, against the ones before
+    # with the old name read as the new one and each moved file at its new
+    # path. A rename edits names within a line, so lines compare.
+    # @rbs before: Calls
+    # @rbs after: Calls
+    def differences: (Calls before, Calls after) -> Array[[ String, Integer, Integer ]]
+
+    private
+
+    # @rbs calls: Calls
+    # @rbs renamed: bool
+    def keys: (Calls calls, bool renamed) -> Hash[String, Integer]
+
+    # A checker numbers the type variables it makes, and the numbers go on
+    # counting in a second run of the same process.
+    # @rbs text: String?
+    def fresh: (String? text) -> String?
+
+    # @rbs text: String?
+    def renamed: (String? text) -> String?
+
+    def plan: () -> void
+
+    # Every type name in a signature file that resolves to the class.
+    # @rbs path: String
+    def signatures_in: (String path) -> void
+
+    # @rbs path: String
+    # @rbs decl: untyped
+    # @rbs context: RBS::Resolver::context
+    # @rbs resolver: RBS::Resolver::TypeNameResolver
+    def declaration: (String path, untyped decl, RBS::Resolver::context context, RBS::Resolver::TypeNameResolver resolver) -> void
+
+    # @rbs path: String
+    # @rbs type: untyped
+    # @rbs context: RBS::Resolver::context
+    # @rbs resolver: RBS::Resolver::TypeNameResolver
+    def type: (String path, untyped type, RBS::Resolver::context context, RBS::Resolver::TypeNameResolver resolver) -> void
+
+    # @rbs path: String
+    # @rbs name: RBS::TypeName
+    # @rbs location: untyped
+    # @rbs context: RBS::Resolver::context
+    # @rbs resolver: RBS::Resolver::TypeNameResolver
+    def type_name: (String path, RBS::TypeName name, untyped location, RBS::Resolver::context context, RBS::Resolver::TypeNameResolver resolver) -> void
+
+    # The last name of a written type name, which is the class's own.
+    # @rbs path: String
+    # @rbs location: untyped
+    def name_at: (String path, untyped location) -> void
+
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    # @rbs context: RBS::Resolver::context
+    def walk: (String path, Prism::Node node, RBS::Resolver::context context) -> void
+
+    # A class the project's RBS declares and its Ruby never opens or sets is a
+    # library's, such as a stub of what the project calls.
+    def defined: () -> void
+
+    # rbs-inline writes the types of its comments into the declaration of
+    # the class the comment sits in, so a name in a comment resolves in the
+    # nesting of that class, the way the RBS resolves it.
+    def comments: () -> void
+
+    # @rbs path: String
+    # @rbs text: String
+    # @rbs stop: Integer
+    # @rbs written: String
+    # @rbs resolver: RBS::Resolver::TypeNameResolver
+    def comment: (String path, String text, Integer stop, String written, RBS::Resolver::TypeNameResolver resolver) -> void
+
+    # The nesting of the classes and modules around an offset, or nil when
+    # one of them is not in the RBS.
+    # @rbs path: String
+    # @rbs offset: Integer
+    def nesting_at: (String path, Integer offset) -> [ RBS::Resolver::context ]?
+
+    # A file named after the class, which an autoloader reads by its name.
+    def files: () -> void
+
+    # require and require_relative strings that end in the old file name.
+    # @rbs old_base: String
+    # @rbs new_base: String
+    def requires: (String old_base, String new_base) -> void
+
+    # @rbs path: String
+    # @rbs from: Integer
+    # @rbs to: Integer
+    # @rbs text: String
+    # @rbs why: String
+    def edit_text: (String path, Integer from, Integer to, String text, String why) -> void
+
+    # @rbs word: String
+    def underscore: (String word) -> String
+  end
+end

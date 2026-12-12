@@ -21,6 +21,7 @@ module Tydy
     # @rbs @source: Source
     # @rbs @env: RBS::Environment
     # @rbs @resolver: RBS::Resolver::ConstantResolver
+    # @rbs @unknown: bool
     # @rbs @old: RBS::TypeName
     # @rbs @new: String
     # @rbs @own_sig: Array[String]
@@ -42,6 +43,7 @@ module Tydy
       @old = RBS::TypeName.parse(old.start_with?("::") ? old : "::#{old}")
       @new = new
       @own_sig = calls.signature_paths
+      @unknown = false
       @edits = []
       @blockers = []
       plan
@@ -83,14 +85,23 @@ module Tydy
     def plan #: void
       return refuse("", 0, "#{@new} is not a constant name") unless @new.match?(/\A[A-Z][A-Za-z0-9_]*\z/)
       if @env.class_decls.key?(@old)
-        return refuse("", 0, "#{@old} is a class or a module, which an autoloader finds by its file's name", "rename the file and the class by hand")
+        return refuse("", 0, "#{@old} is a class or a module, which an autoloader finds by its file's name", "run tydy class")
       end
       entry = @env.constant_decls[@old]
       return refuse("", 0, "#{@old} has no constant declaration in the RBS", "declare it, with `#:` after the assignment in rbs-inline") unless entry
       return unless free?
       signature(entry)
       @read.each { ruby(_1) }
+      defined
       unread
+    end
+
+    # The RBS also describes constants of libraries, such as stubs of what
+    # the project calls. Those are set outside the project, where tydy does
+    # not write.
+    def defined #: void
+      return if @edits.any? { _1.why == "def" }
+      refuse("", 0, "#{@old} is not set in the project's Ruby, so its RBS describes a library", "rename it in the library")
     end
 
     # The new name must name nothing the project or its libraries declare,
@@ -130,9 +141,16 @@ module Tydy
       when Prism::ClassNode, Prism::ModuleNode
         walk(path, node.superclass, context) if node.is_a?(Prism::ClassNode) && node.superclass
         walk(path, node.constant_path, context)
-        inner = defined_name(node.constant_path, context)
+        inner = @unknown ? nil : defined_name(node.constant_path, context)
         unless inner
-          refuse(path, node.location.start_line, "the class #{node.constant_path.slice} is not in the RBS, so its constants cannot be resolved") if mentions?(node)
+          return unless mentions?(node)
+          return refuse(path, node.location.start_line, "the class #{node.constant_path.slice} is not in the RBS, so its constants cannot be resolved") unless see_through?(node, context)
+          @unknown = true
+          begin
+            node.body && walk(path, node.body, context)
+          ensure
+            @unknown = false
+          end
           return
         end
         node.body && walk(path, node.body, [context, inner])
@@ -253,6 +271,43 @@ module Tydy
       return unless context
       last = context.last
       last.is_a?(RBS::TypeName) ? last : nil
+    end
+
+    # @rbs node: Prism::Node
+    # A class the RBS does not know, such as a test, adds to the nesting
+    # only what it defines and what it inherits or includes. When none of
+    # those has the name, the name resolves inside it as it does outside, so
+    # its body is read in the outer nesting. A class or module inside it is
+    # not known either, and refuses.
+    # @rbs node: Prism::ClassNode | Prism::ModuleNode
+    # @rbs context: RBS::Resolver::context
+    def see_through?(node, context) #: bool
+      parents = [] #: Array[Prism::Node]
+      parents << node.superclass if node.is_a?(Prism::ClassNode) && node.superclass
+      found = node.body&.breadth_first_search do |inner|
+        case inner
+        when Prism::ConstantWriteNode, Prism::ConstantOrWriteNode, Prism::ConstantAndWriteNode, Prism::ConstantOperatorWriteNode
+          inner.name.to_s == name
+        when Prism::ClassNode, Prism::ModuleNode
+          inner.constant_path.slice.split("::").last == name
+        when Prism::CallNode
+          if inner.receiver.nil? && %i[include extend prepend].include?(inner.name)
+            args = inner.arguments&.arguments || []
+            next true unless args.all? { _1.is_a?(Prism::ConstantReadNode) || _1.is_a?(Prism::ConstantPathNode) }
+            parents.concat(args)
+          end
+          false
+        else
+          false
+        end
+      end
+      return false if found
+      parents.all? do |parent|
+        owner = resolve(parent, context)
+        owner && !@resolver.children(owner).key?(name.to_sym)
+      rescue RBS::BaseError
+        false
+      end
     end
 
     # @rbs node: Prism::Node

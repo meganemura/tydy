@@ -25,6 +25,7 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 | Reorder parameters | IntelliJ, ReSharper, Rope (change signature) | `reorder` | checked |
 | Add a parameter with a default | IntelliJ, Rope (change signature) | `add` (a keyword) | checked |
 | Rename a constant | all | `constant` (a value, not a class) | checked |
+| Rename a class or a module | all | `class` (`--move-file` moves the file an autoloader reads) | proven |
 | Inline a local variable | all | `inline-local` | checked |
 | Extract a local variable | all | `extract-local` | checked |
 | Pull up a method | IntelliJ, ReSharper, Rope | `pull-up` (a public method) | checked |
@@ -35,7 +36,6 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 
 | Refactoring | Found in | Ruby with RBS |
 | --- | --- | --- |
-| Rename a class or a module | all | the file moves with it, which an autoloader reads |
 | Introduce a parameter object | IntelliJ, ReSharper | a `Data.define` for parameters that travel together |
 | Convert a block to a method | Ruby only | `&method(:name)` and back |
 

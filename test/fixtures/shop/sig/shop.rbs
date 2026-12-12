@@ -108,3 +108,23 @@ class PostOffice
   def send_off: (Envelope envelope) -> String
   def tag: (Parcel parcel) -> String
 end
+
+class Coupon
+  @code: String
+  def initialize: (String code) -> void
+  def code: () -> String
+end
+
+class Till
+  def redeem: (String code) -> Coupon
+  def accept?: (Coupon coupon) -> bool
+  def book: (Integer amount) -> Integer
+end
+
+class Ledger
+  def enter: (Integer amount) -> Integer
+end
+
+class Courier
+  def deliver: () -> void
+end

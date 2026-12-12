@@ -263,4 +263,41 @@ class ShapeTest < Minitest::Test
     assert_equal 1, status
     assert_equal ["Steep infers untyped, which holds untyped"], kind(lines, "blocker").map { _1["reason"] }
   end
+
+  def test_renames_a_class_in_ruby_and_in_the_rbs
+    status, lines, = tydy("class", "Coupon", "Voucher", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_equal "proven", kind(lines, "result").first["proof"]
+    assert_includes file("lib/shop.rb"), "class Voucher\n"
+    assert_includes file("lib/shop.rb"), "    Voucher.new(code)\n"
+    assert_includes file("lib/shop.rb"), "coupon.is_a?(Voucher)"
+    assert_includes file("lib/shop.rb"), "    Voucher.new(\"TEN\")\n"
+    assert_includes file("sig/shop.rbs"), "  def redeem: (String code) -> Voucher\n"
+    assert_includes file("sig/shop.rbs"), "  def accept?: (Voucher coupon) -> bool\n"
+    refute_includes file("sig/shop.rbs"), "Coupon"
+  end
+
+  def test_refuses_a_class_in_a_file_of_its_name
+    status, lines, = tydy("class", "Ledger", "Journal")
+
+    assert_equal 1, status
+    assert_equal ["pass --move-file to move it"], kind(lines, "blocker").map { _1["fix"] }
+  end
+
+  def test_moves_the_file_of_a_class_and_the_require_that_names_it
+    status, lines, = tydy("class", "Ledger", "Journal", "--move-file", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file("lib/journal.rb"), "class Journal\n"
+    refute File.exist?(File.join(@copy, "lib/ledger.rb"))
+    assert_includes file("lib/shop.rb"), "require_relative \"journal\""
+  end
+
+def test_refuses_a_class_that_only_the_rbs_declares
+  status, lines, = tydy("class", "Courier", "Carrier")
+
+  assert_equal 1, status
+  assert_equal ["::Courier is not opened in the project's Ruby, so its RBS describes a library"], kind(lines, "blocker").map { _1["reason"] }
+end
 end

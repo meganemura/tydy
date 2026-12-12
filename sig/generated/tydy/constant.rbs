@@ -25,6 +25,8 @@ module Tydy
 
     @old: RBS::TypeName
 
+    @unknown: bool
+
     @resolver: RBS::Resolver::ConstantResolver
 
     @env: RBS::Environment
@@ -56,6 +58,11 @@ module Tydy
     def name: () -> String
 
     def plan: () -> void
+
+    # The RBS also describes constants of libraries, such as stubs of what
+    # the project calls. Those are set outside the project, where tydy does
+    # not write.
+    def defined: () -> void
 
     # The new name must name nothing the project or its libraries declare,
     # so no reference can resolve to another constant after the rename.
@@ -102,6 +109,16 @@ module Tydy
     # not know.
     # @rbs context: RBS::Resolver::context
     def innermost: (RBS::Resolver::context context) -> RBS::TypeName?
+
+    # @rbs node: Prism::Node
+    # A class the RBS does not know, such as a test, adds to the nesting
+    # only what it defines and what it inherits or includes. When none of
+    # those has the name, the name resolves inside it as it does outside, so
+    # its body is read in the outer nesting. A class or module inside it is
+    # not known either, and refuses.
+    # @rbs node: Prism::ClassNode | Prism::ModuleNode
+    # @rbs context: RBS::Resolver::context
+    def see_through?: (Prism::ClassNode | Prism::ModuleNode node, RBS::Resolver::context context) -> bool
 
     # @rbs node: Prism::Node
     def mentions?: (Prism::Node node) -> bool

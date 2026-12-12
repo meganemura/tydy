@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `tydy class OLD NEW [--move-file]` renames a class or a module: every Ruby reference that resolves to it, every type name in the project's RBS, and the type names in rbs-inline comments, each resolved in its nesting. A file named after the class moves with `--move-file`, with its signature file and the `require`s that name it. It is proven: after the write, each call and each diagnostic is the one before with the old name read as the new one.
+- `tydy constant` reads through a class the RBS does not know, such as a test, when that class defines, inherits, and includes nothing that may hold the name, and refuses a constant the project's Ruby never sets, such as a stub of a library.
 - `tydy encapsulate CLASS @NAME` adds a private reader for an instance variable, with its signature, and reads the variable through it in the class's own instance methods. The reader is a `def`, because Steep reports a method an `attr_reader` defines as missing. It is checked like a constant.
 - `tydy push-down METHOD SUBCLASS` moves a public method to one direct subclass, when every call's receiver is typed as that subclass or below it. It is checked like a move.
 - `tydy pull-up METHOD` moves a public method to the superclass, with its comments and its signature. A call in the body on self that reached the subclass's method reaches the superclass's after the move; the check reads the two as one. It is checked like a move.

@@ -24,6 +24,7 @@ Your job is to choose the step, read what blocks it, fix the types, and run it a
 | Arguments in an order a reader trips on (`weigh("kg", amount)` next to `price(amount, "yen")`) | `tydy reorder METHOD A,B,...` |
 | A method that must take something new, before any caller passes it | `tydy add METHOD NAME DEFAULT [--type TYPE]` |
 | A constant whose name says how, not what | `tydy constant OLD NEW` |
+| A class or a module whose name is not the domain's word | `tydy class OLD NEW --move-file` |
 | A local that only names a value once, read on the next line | `tydy inline-local FILE:LINE` |
 | An expression a reader has to work out (`items.sum(&:price) * (100 + tax) / 100`) | `tydy extract-local FILE:LINE TEXT NAME` |
 | A method every subclass needs, written in one of them | `tydy pull-up METHOD` |
@@ -76,6 +77,26 @@ A move refused because the body still reads the class it leaves:
 {"blocker":{"path":"lib/shop.rb","line":128,"reason":"the body reads the Shelf it leaves (@cart)","fix":"pass what it needs as an argument, or move by hand"}}
 ```
 
+A class in a file of its name:
+
+```sh
+tydy class Ledger Journal
+```
+
+```json
+{"blocker":{"path":"lib/ledger.rb","line":1,"reason":"lib/ledger.rb is named after Ledger, and an autoloader finds the class by it","fix":"pass --move-file to move it"}}
+{"result":{"class":"::Ledger","edits":3,"moves":0,"blockers":1,"verdict":"refused"}}
+```
+
+With `--move-file --write`, the file, its signature file, and the `require`s that name it move too:
+
+```json
+{"move":{"from":"lib/ledger.rb","to":"lib/journal.rb"}}
+{"result":{"class":"::Ledger","edits":4,"moves":1,"blockers":0,"verdict":"written","proof":"proven","command":"tydy class Ledger Journal --move-file"}}
+```
+
+In a project that writes signatures with rbs-inline, run rbs-inline after it; the generated files move with their Ruby file.
+
 ## Assumptions
 
 An `assumption` is a place tydy cannot see through, such as `send` with a name built at run time, or library code that calls a hidden `Kernel` method on the object.
@@ -85,7 +106,7 @@ It does not block. Read each one; if it can reach the method, stop and do the st
 ## Commit
 
 - One tydy step per commit. Put the `command` from the result in the commit message, so a reviewer can run it on the parent and get the same diff.
-- `proven` (a rename) needs no reading of the diff. `checked` (every other step, and `--members`) means the checker saw the same program; a person may read it, but it holds no behavior change.
+- `proven` (a rename of a method, a class, or a module) needs no reading of the diff. `checked` (every other step, and `--members`) means the checker saw the same program; a person may read it, but it holds no behavior change.
 - Keep behavior changes out of these commits. A step you did by hand is not proven: it goes with the behavior change, where a person reads it.
 - A move writes resolved RBS (`::Cart`). In a project that writes signatures with rbs-inline, run rbs-inline after the step and commit its output with it.
 

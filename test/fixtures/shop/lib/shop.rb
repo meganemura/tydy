@@ -227,3 +227,35 @@ class PostOffice
     parcel.postmark
   end
 end
+
+class Coupon
+  def initialize(code)
+    @code = code
+  end
+
+  def code
+    @code
+  end
+end
+
+class Till
+  def redeem(code)
+    Coupon.new(code)
+  end
+
+  def accept?(coupon)
+    coupon.is_a?(Coupon)
+  end
+
+  def book(amount)
+    Ledger.new.enter(amount)
+  end
+end
+
+class Drawer
+  def pull
+    Coupon.new("TEN")
+  end
+end
+
+require_relative "ledger"

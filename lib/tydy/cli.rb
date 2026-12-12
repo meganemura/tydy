@@ -34,6 +34,7 @@ module Tydy
         tydy pull-up METHOD [options] move a public method to the superclass, with its signature
         tydy push-down METHOD SUBCLASS [options] move a public method to the one subclass every call's receiver is typed as
         tydy encapsulate CLASS @NAME [options] read an instance variable through a private reader in the class's methods
+        tydy class OLD NEW [--move-file] [options] rename a class or a module, its RBS types, and with --move-file its files
         tydy annotate METHOD [options]      write the return type Steep infers where the signature says untyped
 
       METHOD is Owner#name or Owner.name, as RBS names it (Room#score, Room.find).
@@ -76,6 +77,7 @@ module Tydy
       when "param" then change(args, options, "param", %w[OLD NEW]) { |r, s, h, a| Param.new(r, s, h, from: a.fetch(0), to: a.fetch(1)) }
       when "annotate" then annotate(args, options)
       when "constant" then constant(args, options)
+      when "class" then rename_class(args, options)
       when "inline-local" then inline_local(args, options)
       when "extract-local" then extract_local(args, options)
       when "pull-up" then pull_up(args, options)
@@ -110,6 +112,7 @@ end
         o.on("--members") { options[:members] = true }
         o.on("--as NAME") { options[:as] = _1 }
         o.on("--type TYPE") { options[:type] = _1 }
+        o.on("--move-file") { options[:move_file] = true }
       end
     end
 
@@ -363,6 +366,43 @@ end
       plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
       result = { reader: plan.reader, edits: plan.edits.size, blockers: plan.blockers.size } #: Hash[Symbol, untyped]
       written(plan, result, before_calls, options, ["tydy", "encapsulate", *args].join(" "))
+    end
+
+    # A class's rename is checked like a constant's, and a put back also
+    # moves the files back.
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def rename_class(args, options) #: Integer
+      raise ArgumentError, "class takes OLD and NEW" unless args.size == 2
+      root = options[:root].to_s
+      before_calls = load_calls(options)
+      plan = RenameClass.new(before_calls, Source.new(root, before_calls.ruby_paths), Hierarchy.load(before_calls, root),
+                             old: args.fetch(0), new: args.fetch(1), move: options[:move_file] == true)
+      plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
+      plan.renames.each { |from, to| line(move: { from: from, to: to }) }
+      plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
+      result = { class: plan.target, edits: plan.edits.size, moves: plan.renames.size, blockers: plan.blockers.size } #: Hash[Symbol, untyped]
+      unless plan.ok?
+        line(result: result.merge(verdict: "refused"))
+        return 1
+      end
+      unless options[:write]
+        line(result: result.merge(verdict: "possible"))
+        return 0
+      end
+      raise ArgumentError, "--write runs the checker again after the write, so it does not take --calls" if options[:calls]
+      before = plan.write
+      differences = plan.differences(before_calls, Calls.check(root, command: options[:checker]))
+      if differences.empty?
+        command = ["tydy", "class", *args] + (options[:move_file] ? ["--move-file"] : [])
+        line(result: result.merge(verdict: "written", proof: "proven", command: command.join(" ")))
+        0
+      else
+        plan.put_back(before)
+        differences.first(20).each { |k, a, b| line(difference: { key: k, before: a, after: b }) }
+        line(result: result.merge(verdict: "not the same, put back", differences: differences.size))
+        3
+      end
     end
 
     # @rbs plan: InlineLocal | Constant | Encapsulate

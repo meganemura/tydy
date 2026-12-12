@@ -93,6 +93,12 @@ module Tydy
     # @rbs options: Hash[Symbol, untyped]
     def encapsulate: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
 
+    # A class's rename is checked like a constant's, and a put back also
+    # moves the files back.
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def rename_class: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
+
     # @rbs plan: InlineLocal | Constant | Encapsulate
     # @rbs result: Hash[Symbol, untyped]
     # @rbs before_calls: Calls
