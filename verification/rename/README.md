@@ -26,6 +26,7 @@ bundle exec ruby verification/rename/catalog.rb
 bundle exec ruby verification/rename/split_files.rb
 bundle exec ruby verification/rename/price_tag.rb
 bundle exec ruby verification/rename/line_of.rb
+bundle exec ruby verification/rename/allocation.rb
 ```
 
 - `Audit.lean` checks the named theorems and walks declarations in the
@@ -687,3 +688,33 @@ bundle exec ruby verification/rename/line_of.rb --steep
 bundle exec ruby verification/rename/line_of.rb --certificate > /tmp/LineOf.lean
 diff -u verification/rename/LineOf.lean /tmp/LineOf.lean
 ```
+
+## When two reads allocate two objects
+
+A mutable string illustrates why immediate use matters.
+
+```ruby
+text = "Tea"
+text << "!"
+text
+```
+
+Replacing each read with the literal produces `"Tea" << "!"` followed
+by a second `"Tea"`. On CRuby the method then returns `"Tea"` instead of
+`"Tea!"`. Steep had accepted both versions with return type String.
+
+[Allocation.lean](Allocation.lean) instantiates the receiver model
+with references into a heap. Evaluating a mutable string literal
+allocates a fresh cell. Append updates just the receiver's cell.
+`mutation_lost` proves the returned contents differ for every starting
+heap and every nonempty suffix. `identity` shows how two reads of the
+local share a reference while two allocations yield distinct references.
+The proof concerns this heap model. It does not formalize Ruby's parser,
+string freezing, iteration or the planner's decision procedure.
+
+[allocation.rb](allocation.rb) compares the original and expanded
+programs independently on CRuby. It checks that the actual planner
+refuses the append case, an identity comparison and a single block
+read evaluated twice, leaving Ruby and RBS unchanged. An immediate
+`text.upcase` and a frozen-literal identity comparison are the positive
+controls. The latter checks CRuby's behavior on this input.

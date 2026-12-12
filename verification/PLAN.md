@@ -10,25 +10,24 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The nested-call proof](rename/LineOf.lean)
-preserves the state and first exception for a real library edit with
-one immediate read. The real inline planner also permits duplicating a
-mutable string literal. Appending to that string and then returning it
-changed the result even though the edit passed Steep's recheck.
+**What changed.** [The allocation proof](rename/Allocation.lean)
+and three CRuby examples show how a string literal can change identity
+when inlined at repeated reads. The planner now refuses those mutable
+literal edits while accepting an immediate use and a frozen control.
 
-**Next action.** Model allocation and aliasing. Show what goes wrong
-when two uses of one local become two evaluations of a string literal.
-Compare the model with CRuby and the real CLI before and after a guard.
+**Next action.** Check whether a constant path classified as inert can
+contain a parent expression with effects. Compare a static class
+reference with a computed parent. Track both the number of evaluations
+and the returned value. Keep the source examples small and typed.
 
-**Exit test.** A mutation must be visible through the original alias.
-Prove a concrete difference in the result or object identity after
-duplication. Check that the guarded planner leaves the files unchanged.
-Include one syntactic read evaluated twice and a safe immediate-use
-control. Rerun the previous proofs and the repository example.
+**Exit test.** Run the real planner, inspect whether Steep accepts
+the edit and compare both executions. If the computation can be
+duplicated, express the failure with the existing state model and
+test any resulting guard against a static path control.
 
-**Then decide.** Examine which other purportedly inert expressions can
-change when evaluated again or later. Require a concrete counterexample
-or a checkable stability condition before adjusting the boundary.
+**Then decide.** Distinguish a parent with observable evaluation from
+a plain constant lookup whose stability relies on class loading or
+redefinition. Record those assumptions before changing any wider rule.
 
 ## Route to stronger guarantees
 

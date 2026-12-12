@@ -327,3 +327,19 @@ literals. The planner reported a checked edit, but the return changed
 from Tea! to Tea. Treating a string literal as an inert expression loses
 the identity of the allocated object. Address that concrete failure
 before widening the reader to cover blocks.
+
+## Twentieth review • 2026-12-13
+
+At `03b9822` the actual inline command returned written and checked for
+three unsafe edits. A mutation became invisible, an identity comparison
+changed from true to false, and a single read in a block evaluated twice
+produced distinct objects. The declared return types still matched.
+
+[The allocation model](Allocation.lean) now shows that the loss of a
+nonempty append is independent of the starting heap and the literal's
+contents. The repaired planner refused all three cases and left the
+files unchanged. The immediate and frozen controls still passed.
+These observations establish the regression without proving that every
+accepted inline preserves sharing. The next assumption worth testing is
+that a constant path can be repeated without repeating a computation in
+its parent expression.

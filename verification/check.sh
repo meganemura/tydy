@@ -25,3 +25,5 @@ echo "Checking PriceTag#print_label"
 ruby -S bundle exec ruby verification/rename/price_tag.rb
 echo "Checking Tydy::CLI#line_of"
 ruby -S bundle exec ruby verification/rename/line_of.rb
+echo "Checking mutable string allocation"
+ruby -S bundle exec ruby verification/rename/allocation.rb

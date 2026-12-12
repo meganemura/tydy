@@ -10,6 +10,7 @@ import GuardShop
 import Catalog
 import PriceTag
 import LineOf
+import Allocation
 
 open Lean
 
@@ -28,11 +29,13 @@ run_cmd do
                  ``Catalog.accepted, ``Catalog.preserves, ``InlineLocal.eval_append, ``InlineLocal.inline_eq,
                  ``InlineLocal.validated, ``InlineProof.accepted, ``InlineProof.preserves,
                  ``Receiver.receiver_error, ``Receiver.argument_error, ``Receiver.later_error,
-                 ``Receiver.send_skipped, ``Receiver.validated, ``LineOf.preserves] do
+                 ``Receiver.send_skipped, ``Receiver.validated, ``LineOf.preserves,
+                 ``Allocation.shared_value, ``Allocation.duplicated_value,
+                 ``Allocation.mutation_lost, ``Allocation.identity] do
     let some (.thmInfo _) := env.find? claim | throwError "Missing theorem {claim}"
   let modules := #[`Rename, `Coverage, `Returns, `Main, `Shop, `Forward, `ForwardShop,
                   `Effects, `EffectShop, `RaiseShop, `SplitLocal, `SplitShop, `GuardShop, `Catalog,
-                  `InlineLocal, `PriceTag, `Receiver, `LineOf]
+                  `InlineLocal, `PriceTag, `Receiver, `LineOf, `Allocation]
   for mod in env.header.moduleNames, data in env.header.moduleData do
     unless modules.contains mod do continue
     for decl in data.constNames do
