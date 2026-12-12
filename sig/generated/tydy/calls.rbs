@@ -66,6 +66,16 @@ module Tydy
     # The Ruby files without a typing: their calls are unknown.
     def untyped_paths: () -> Array[String]
 
+    # Why the checker could not read the project after a change, in one
+    # sentence, or nil: a signature file that reports a new error, or Ruby
+    # files that lost their typing, which Steep gives when its signatures do
+    # not load. Either one turns every call into a difference.
+    # @rbs before: Calls
+    def unloaded: (Calls before) -> String?
+
+    # The diagnostics of the signature files.
+    def signature_diagnostics: () -> Array[[ String, Hash[String, untyped] ]]
+
     def signature_paths: () -> Array[String]
 
     def library_paths: () -> Array[String]

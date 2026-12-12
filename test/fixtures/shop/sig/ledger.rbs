@@ -1,0 +1,3 @@
+class Ledger
+  def enter: (Integer amount) -> Ledger::Entry
+end

@@ -248,7 +248,7 @@ class Till
   end
 
   def book(amount)
-    Ledger.new.enter(amount)
+    Ledger.new.enter(amount).amount
   end
 end
 
@@ -298,4 +298,6 @@ class Basket
   def mark(names)
     names.each_with_index(&:center)
   end
+
+  private def hollow?(names) = names.empty?
 end

@@ -110,6 +110,28 @@ module Tydy
       files.select { _1["kind"] == "ruby" && _1["status"] != "typed" }.map { _1["path"].to_s }
     end
 
+    # Why the checker could not read the project after a change, in one
+    # sentence, or nil: a signature file that reports a new error, or Ruby
+    # files that lost their typing, which Steep gives when its signatures do
+    # not load. Either one turns every call into a difference.
+    # @rbs before: Calls
+    def unloaded(before) #: String?
+      seen = before.signature_diagnostics.map(&:to_s)
+      fresh = signature_diagnostics.reject { seen.include?(_1.to_s) }
+      if (first = fresh.first)
+        path, diagnostic = first
+        return "the signatures do not load after the write: #{path}:#{diagnostic.dig("start", "line")}: #{diagnostic["code"]}: #{diagnostic["message"]}"
+      end
+      lost = untyped_paths - before.untyped_paths
+      return if lost.empty? || lost.size < ruby_paths.size - before.untyped_paths.size
+      "the signatures do not load after the write: no Ruby file the checker typed before has a typing (#{lost.size} files)"
+    end
+
+    # The diagnostics of the signature files.
+    def signature_diagnostics #: Array[[String, Hash[String, untyped]]]
+      files.reject { _1["kind"] == "ruby" }.flat_map { |f| Array(f["diagnostics"]).map { [f["path"].to_s, _1] } }
+    end
+
     def signature_paths #: Array[String]
       targets.flat_map { Array(_1["signature_files"]) }.map(&:to_s).uniq
     end

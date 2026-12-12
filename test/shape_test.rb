@@ -18,6 +18,14 @@ class ShapeTest < Minitest::Test
     refute_includes file("sig/shop.rbs"), "spare"
   end
 
+  def test_deletes_a_private_endless_def
+    status, lines, = tydy("delete", "Basket#hollow?", "--write")
+
+    assert_equal 0, status, lines.inspect
+    refute_includes file("lib/shop.rb"), "hollow?"
+    refute_includes file("sig/shop.rbs"), "hollow?"
+  end
+
   def test_refuses_to_delete_a_method_that_a_call_reaches
     status, lines, = tydy("delete", "Tally#weigh")
 
@@ -292,6 +300,19 @@ class ShapeTest < Minitest::Test
     assert_includes file("lib/journal.rb"), "class Journal\n"
     refute File.exist?(File.join(@copy, "lib/ledger.rb"))
     assert_includes file("lib/shop.rb"), "require_relative \"journal\""
+    assert_includes file("lib/journal.rb"), "require_relative \"journal/entry\""
+    assert_includes file("lib/journal/entry.rb"), "class Journal\n"
+    assert_includes file("sig/journal.rbs"), "def enter: (Integer amount) -> Journal::Entry"
+    assert_includes file("sig/journal/entry.rbs"), "class ::Journal::Entry < ::Data"
+    refute File.exist?(File.join(@copy, "sig/ledger"))
+  end
+
+  def test_says_in_one_line_when_the_signatures_stop_loading
+    before = Tydy::Calls.new({ "files" => [{ "path" => "lib/a.rb", "kind" => "ruby", "status" => "typed" }] })
+    after = Tydy::Calls.new({ "files" => [{ "path" => "lib/a.rb", "kind" => "ruby", "status" => "error" }] })
+
+    assert_equal "the signatures do not load after the write: no Ruby file the checker typed before has a typing (1 files)", after.unloaded(before)
+    assert_nil before.unloaded(before)
   end
 
   def test_refuses_a_class_that_only_the_rbs_declares

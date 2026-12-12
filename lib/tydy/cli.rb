@@ -135,6 +135,22 @@ module Tydy
       options[:calls] ? Calls.read(options[:calls]) : Calls.check(options[:root], command: options[:checker])
     end
 
+    # What a write that was put back prints: the first differences, or one
+    # line when the signatures stopped loading, which turns every call into
+    # a difference and hides the cause.
+    # @rbs result: Hash[Symbol, untyped]
+    # @rbs differences: Array[[String, Integer, Integer]]
+    # @rbs before_calls: Calls
+    # @rbs after_calls: Calls
+    def put_back_report(result, differences, before_calls, after_calls) #: void
+      if (reason = after_calls.unloaded(before_calls))
+        line(result: result.merge(verdict: "not the same, put back", differences: differences.size, reason: reason))
+      else
+        differences.first(20).each { |k, a, b| line(difference: { key: k, before: a, after: b }) }
+        line(result: result.merge(verdict: "not the same, put back", differences: differences.size))
+      end
+    end
+
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]
     def refs(args, options) #: Integer
@@ -180,8 +196,7 @@ module Tydy
         0
       else
         before.each { |path, text| File.binwrite(File.join(options[:root], path), text) }
-        sameness.differences.first(20).each { |k, a, b| line(difference: { key: k, before: a, after: b }) }
-        line(result: result.merge(verdict: "not the same, put back", differences: sameness.differences.size))
+        put_back_report(result, sameness.differences, before_calls, after_calls)
         3
       end
     end
@@ -218,8 +233,7 @@ module Tydy
         0
       else
         before.each { |file, text| File.binwrite(File.join(root, file), text) }
-        differences.first(20).each { |k, a, b| line(difference: { key: k, before: a, after: b }) }
-        line(result: result.merge(verdict: "not the same, put back", differences: differences.size))
+        put_back_report(result, differences, before_calls, after_calls)
         3
       end
     end
@@ -264,8 +278,7 @@ module Tydy
         0
       else
         before.each { |file, text| File.binwrite(File.join(root, file), text) }
-        differences.first(20).each { |k, a, b| line(difference: { key: k, before: a, after: b }) }
-        line(result: result.merge(verdict: "not the same, put back", differences: differences.size))
+        put_back_report(result, differences, before_calls, after_calls)
         3
       end
     end
@@ -376,14 +389,14 @@ end
       end
       raise ArgumentError, "--write runs the checker again after the write, so it does not take --calls" if options[:calls]
       before = plan.write
-      moved = Moved.new(before_calls, Calls.check(root, command: options[:checker]), target.to_s, plan.moved, same: plan.equivalents)
+      after_calls = Calls.check(root, command: options[:checker])
+      moved = Moved.new(before_calls, after_calls, target.to_s, plan.moved, same: plan.equivalents)
       if moved.same?
         line(result: result.merge(verdict: "written", proof: "checked", command: ["tydy", command, *args].join(" ")))
         0
       else
         before.each { |file, text| File.binwrite(File.join(root, file), text) }
-        moved.differences.first(20).each { |k, a, b| line(difference: { key: k, before: a, after: b }) }
-        line(result: result.merge(verdict: "not the same, put back", differences: moved.differences.size))
+        put_back_report(result, moved.differences, before_calls, after_calls)
         3
       end
     end
@@ -426,15 +439,15 @@ end
       end
       raise ArgumentError, "--write runs the checker again after the write, so it does not take --calls" if options[:calls]
       before = plan.write
-      differences = plan.differences(before_calls, Calls.check(root, command: options[:checker]))
+      after_calls = Calls.check(root, command: options[:checker])
+      differences = plan.differences(before_calls, after_calls)
       if differences.empty?
         command = ["tydy", "class", *args] + (options[:move_file] ? ["--move-file"] : [])
         line(result: result.merge(verdict: "written", proof: "proven", command: command.join(" ")))
         0
       else
         plan.put_back(before)
-        differences.first(20).each { |k, a, b| line(difference: { key: k, before: a, after: b }) }
-        line(result: result.merge(verdict: "not the same, put back", differences: differences.size))
+        put_back_report(result, differences, before_calls, after_calls)
         3
       end
     end
@@ -463,8 +476,7 @@ end
         0
       else
         before.each { |file, text| File.binwrite(File.join(root, file), text) }
-        differences.first(20).each { |k, a, b| line(difference: { key: k, before: a, after: b }) }
-        line(result: result.merge(verdict: "not the same, put back", differences: differences.size))
+        put_back_report(result, differences, before_calls, after_calls)
         3
       end
     end
@@ -534,8 +546,7 @@ end
         0
       else
         before.each { |file, text| File.binwrite(File.join(root, file), text) }
-        moved.differences.first(20).each { |k, a, b| line(difference: { key: k, before: a, after: b }) }
-        line(result: result.merge(verdict: "not the same, put back", differences: moved.differences.size))
+        put_back_report(result, moved.differences, before_calls, after_calls)
         3
       end
     end
@@ -602,8 +613,7 @@ end
         0
       else
         before.each { |file, text| File.binwrite(File.join(root, file), text) }
-        kept.differences.first(20).each { |k, a, b| line(difference: { key: k, before: a, after: b }) }
-        line(result: result.merge(verdict: "not the same, put back", differences: kept.differences.size))
+        put_back_report(result, kept.differences, before_calls, after_calls)
         3
       end
     end

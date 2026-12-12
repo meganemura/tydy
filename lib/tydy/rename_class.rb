@@ -42,6 +42,7 @@ module Tydy
         FileUtils.mkdir_p(File.dirname(File.join(@source.root, to)))
         File.rename(File.join(@source.root, from), File.join(@source.root, to))
       end
+      renames.map { File.dirname(File.join(@source.root, _1[0])) }.uniq.sort_by { -_1.size }.each { Dir.rmdir(_1) if Dir.empty?(_1) }
       before
     end
 
@@ -49,7 +50,10 @@ module Tydy
     # @rbs before: Hash[String, String]
     def put_back(before) #: void
       renames.each { |from, to| File.delete(File.join(@source.root, to)) if File.exist?(File.join(@source.root, to)) && from != to }
-      before.each { |file, text| File.binwrite(File.join(@source.root, file), text) }
+      before.each do |file, text|
+        FileUtils.mkdir_p(File.dirname(File.join(@source.root, file)))
+        File.binwrite(File.join(@source.root, file), text)
+      end
     end
 
     # Each call and each diagnostic after the write, against the ones before
@@ -129,7 +133,11 @@ module Tydy
       when RBS::AST::Declarations::Class, RBS::AST::Declarations::Module
         outer = innermost(context)
         full = decl.name.absolute? ? decl.name : RBS::TypeName.new(name: decl.name.name, namespace: outer ? outer.to_namespace + decl.name.namespace : RBS::Namespace.root + decl.name.namespace)
-        name_at(path, decl.location&.[](:name)) if full == @old
+        if full == @old
+          name_at(path, decl.location&.[](:name))
+        else
+          prefix_at(path, decl.name, decl.location&.[](:name), full)
+        end
         if decl.is_a?(RBS::AST::Declarations::Class) && (parent = decl.super_class)
           type_name(path, parent.name, parent.location&.[](:name), context, resolver)
           parent.args.each { type(path, _1, context, resolver) }
@@ -173,10 +181,39 @@ module Tydy
     # @rbs context: RBS::Resolver::context
     # @rbs resolver: RBS::Resolver::TypeNameResolver
     def type_name(path, name, location, context, resolver) #: void
-      return unless name.name == @old.name
+      written = name.namespace.path + [name.name]
+      return unless written.include?(@old.name)
       resolved = resolver.resolve(name, context: context)
-      return refuse(path, location&.start_line || 0, "the RBS cannot resolve #{name}") unless resolved
-      name_at(path, location) if resolved == @old
+      unless resolved
+        return unless name.name == @old.name
+        return refuse(path, location&.start_line || 0, "the RBS cannot resolve #{name}")
+      end
+      return name_at(path, location) if resolved == @old
+      prefix_at(path, name, location, resolved)
+    end
+
+    # The class's name where it is the namespace of a longer name, such as
+    # Round in ::Round::Spread. The written name is the tail of the resolved
+    # one, so the class's place in it counts from the end.
+    # @rbs path: String
+    # @rbs name: RBS::TypeName
+    # @rbs location: untyped
+    # @rbs resolved: RBS::TypeName
+    def prefix_at(path, name, location, resolved) #: void
+      return unless location
+      old = @old.namespace.path + [@old.name]
+      full = resolved.namespace.path + [resolved.name]
+      return unless full.size > old.size && full.first(old.size) == old
+      written = name.namespace.path + [name.name]
+      index = old.size - 1 - (full.size - written.size)
+      return if index.negative?
+      text = File.binread(File.join(@source.root, path)).byteslice(location.start_pos, location.end_pos - location.start_pos).to_s
+      offset = text.start_with?("::") ? 2 : 0
+      text.delete_prefix("::").split("::").first(index).each { offset += _1.bytesize + 2 }
+      from = location.start_pos + offset
+      stop = from + @old.name.to_s.bytesize
+      return refuse(path, location.start_line, "the name #{text} does not hold #{@old.name} where it resolves to") unless text.byteslice(offset, stop - from) == @old.name.to_s
+      edit(path, from, stop, "signature")
     end
 
     # The last name of a written type name, which is the class's own.
@@ -279,7 +316,27 @@ module Tydy
         next refuse(path, 1, "#{to} exists already") if File.exist?(File.join(@source.root, to))
         @renames << [path, to]
       end
+      nested(paths, old_base, new_base)
       requires(old_base, new_base)
+    end
+
+    # The folder beside a moved file that holds the classes nested in it
+    # (lib/round/spread.rb, sig/round/spread.rbs) moves too, so an
+    # autoloader still finds them.
+    # @rbs paths: Array[String]
+    # @rbs old_base: String
+    # @rbs new_base: String
+    def nested(paths, old_base, new_base) #: void
+      paths.map { File.dirname(_1) }.uniq.each do |dir|
+        folder = File.join(dir, old_base).delete_prefix("./")
+        Dir.glob("**/*", base: File.join(@source.root, folder)).sort.each do |rest|
+          from = File.join(folder, rest)
+          next unless File.file?(File.join(@source.root, from))
+          to = File.join(dir, new_base, rest).delete_prefix("./")
+          next refuse(from, 1, "#{to} exists already") if File.exist?(File.join(@source.root, to))
+          @renames << [from, to]
+        end
+      end
     end
 
     # require and require_relative strings that end in the old file name.
@@ -290,8 +347,14 @@ module Tydy
         @source.tree(path).value.breadth_first_search do |node|
           if node.is_a?(Prism::CallNode) && node.receiver.nil? && %i[require require_relative].include?(node.name)
             arg = node.arguments&.arguments&.first
-            if arg.is_a?(Prism::StringNode) && File.basename(arg.unescaped) == old_base && (loc = arg.content_loc)
-              edit_text(path, loc.end_offset - old_base.bytesize, loc.end_offset, new_base, "require")
+            if arg.is_a?(Prism::StringNode) && (loc = arg.content_loc) && arg.unescaped == loc.slice
+              parts = arg.unescaped.split("/")
+              last = parts.rindex(old_base)
+              # a file named after the class, or one in the folder beside it
+              if last && (last == parts.size - 1 || (last == parts.size - 2 && @renames.size > 1))
+                from = loc.start_offset + parts.first(last).sum { _1.bytesize + 1 }
+                edit_text(path, from, from + old_base.bytesize, new_base, "require")
+              end
             end
           end
           false

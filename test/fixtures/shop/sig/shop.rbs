@@ -121,10 +121,6 @@ class Till
   def book: (Integer amount) -> Integer
 end
 
-class Ledger
-  def enter: (Integer amount) -> Integer
-end
-
 class Courier
   def deliver: () -> void
 end
@@ -147,4 +143,5 @@ end
 class Basket
   def sizes: (Array[String] names) -> Array[Integer]
   def mark: (Array[String] names) -> Array[String]
+  private def hollow?: (Array[String] names) -> bool
 end

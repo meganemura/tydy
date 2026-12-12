@@ -81,6 +81,15 @@ module Tydy
     # @rbs resolver: RBS::Resolver::TypeNameResolver
     def type_name: (String path, RBS::TypeName name, untyped location, RBS::Resolver::context context, RBS::Resolver::TypeNameResolver resolver) -> void
 
+    # The class's name where it is the namespace of a longer name, such as
+    # Round in ::Round::Spread. The written name is the tail of the resolved
+    # one, so the class's place in it counts from the end.
+    # @rbs path: String
+    # @rbs name: RBS::TypeName
+    # @rbs location: untyped
+    # @rbs resolved: RBS::TypeName
+    def prefix_at: (String path, RBS::TypeName name, untyped location, RBS::TypeName resolved) -> void
+
     # The last name of a written type name, which is the class's own.
     # @rbs path: String
     # @rbs location: untyped
@@ -115,6 +124,14 @@ module Tydy
 
     # A file named after the class, which an autoloader reads by its name.
     def files: () -> void
+
+    # The folder beside a moved file that holds the classes nested in it
+    # (lib/round/spread.rb, sig/round/spread.rbs) moves too, so an
+    # autoloader still finds them.
+    # @rbs paths: Array[String]
+    # @rbs old_base: String
+    # @rbs new_base: String
+    def nested: (Array[String] paths, String old_base, String new_base) -> void
 
     # require and require_relative strings that end in the old file name.
     # @rbs old_base: String

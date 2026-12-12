@@ -1,0 +1,5 @@
+class ::Ledger::Entry < ::Data
+  attr_reader amount: Integer
+  def self.new: (Integer amount) -> instance
+              | (amount: Integer) -> instance
+end

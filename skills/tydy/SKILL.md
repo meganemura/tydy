@@ -129,17 +129,22 @@ tydy class Ledger Journal
 
 ```json
 {"blocker":{"path":"lib/ledger.rb","line":1,"reason":"lib/ledger.rb is named after Ledger, and an autoloader finds the class by it","fix":"pass --move-file to move it"}}
-{"result":{"class":"::Ledger","edits":3,"moves":0,"blockers":1,"verdict":"refused"}}
+{"result":{"class":"::Ledger","edits":6,"moves":0,"blockers":1,"verdict":"refused"}}
 ```
 
-With `--move-file --write`, the file, its signature file, and the `require`s that name it move too:
+With `--move-file --write`, the file, its signature file, the folders beside them that hold the nested classes, and the `require`s that name them move too:
 
 ```json
 {"move":{"from":"lib/ledger.rb","to":"lib/journal.rb"}}
-{"result":{"class":"::Ledger","edits":4,"moves":1,"blockers":0,"verdict":"written","proof":"proven","command":"tydy class Ledger Journal --move-file"}}
+{"move":{"from":"sig/ledger.rbs","to":"sig/journal.rbs"}}
+{"move":{"from":"lib/ledger/entry.rb","to":"lib/journal/entry.rb"}}
+{"move":{"from":"sig/ledger/entry.rbs","to":"sig/journal/entry.rbs"}}
+{"result":{"class":"::Ledger","edits":8,"moves":4,"blockers":0,"verdict":"written","proof":"proven","command":"tydy class Ledger Journal --move-file"}}
 ```
 
 In a project that writes signatures with rbs-inline, run rbs-inline after it; the generated files move with their Ruby file.
+
+When a write is put back because the signatures stopped loading, the result says so in one `reason` instead of listing every call.
 
 ## Assumptions
 

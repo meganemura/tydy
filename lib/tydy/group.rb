@@ -178,7 +178,7 @@ module Tydy
       span = def_span or return
       from = span.first
       from += 1 if text.byteslice(from, 1) == "\n"
-      indent = text.byteslice(line_start(text, definition.location.start_offset), definition.location.start_offset - line_start(text, definition.location.start_offset)).to_s
+      indent = text.byteslice(line_start(text, definition.location.start_offset), definition.location.start_offset - line_start(text, definition.location.start_offset)).to_s[/\A[ \t]*/].to_s
       symbols = @names.map { ":#{_1}" }
       ruby = if text.include?("rbs_inline: enabled")
         members = symbols.zip(@types).each_with_index.map { |(symbol, type), i| "#{indent}  #{symbol}#{i == symbols.size - 1 ? '' : ','} #: #{type}\n" }

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- `tydy class` renames the class where it is the namespace of a longer name in the RBS (`class ::Round::Spread`, `-> Round::Spread`), and `--move-file` moves the folders beside the file that hold the nested classes, with the `require`s that name them. Before, the signatures stopped loading and the write was put back.
+- A write put back because the signatures stopped loading prints one `reason` that says so, instead of a difference for every call.
+- delete removes `private def x = ...` with its line. Before, it refused the def as sharing its line.
 - `tydy inline-constant CONSTANT` puts the literal a constant holds at every reference, and removes the assignment and the RBS declaration. A string is inlined only where each file that reads it has `frozen_string_literal: true`. It is checked like a constant.
 - `tydy block FILE:LINE NAME` writes `&:NAME` out as `{ _1.NAME }` when every method the call reaches yields one value, so a rename of NAME can follow the call. A rename refused at `&:NAME` now names this command in its fix.
 - A symbol passed to a call without a receiver in the class body (`before_action :check`, `with: :handle`) is renamed with the method and listed as an assumption; delete and the other shape changes refuse it. Before, the rename left it behind.

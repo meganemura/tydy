@@ -304,7 +304,8 @@ module Tydy
       from = line_start(text, definition.location.start_offset)
       to = line_end(text, definition.location.end_offset)
       head = text.byteslice(from, definition.location.start_offset - from).to_s
-      unless head.strip.empty?
+      # `private def x = ...` is one statement, and goes with the def.
+      unless head.strip.empty? || %w[private protected public].include?(head.strip)
         return refuse(@def_path, definition.location.start_line, "the def shares its line with other code (#{head.strip})")
       end
       from = line_start(text, from - 1) while from.positive? && comment_line?(text, line_start(text, from - 1), from)

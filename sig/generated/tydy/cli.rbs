@@ -37,6 +37,15 @@ module Tydy
     # @rbs options: Hash[Symbol, untyped]
     def load_calls: (Hash[Symbol, untyped] options) -> Calls
 
+    # What a write that was put back prints: the first differences, or one
+    # line when the signatures stopped loading, which turns every call into
+    # a difference and hides the cause.
+    # @rbs result: Hash[Symbol, untyped]
+    # @rbs differences: Array[[String, Integer, Integer]]
+    # @rbs before_calls: Calls
+    # @rbs after_calls: Calls
+    def put_back_report: (Hash[Symbol, untyped] result, Array[[ String, Integer, Integer ]] differences, Calls before_calls, Calls after_calls) -> void
+
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]
     def refs: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
