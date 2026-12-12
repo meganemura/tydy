@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `tydy pull-up` no longer refuses for a literal, a template, or a call on an untyped receiver that names the method: the name and self stay, so they reach it as before. It lists an assumption that every subclass of the superclass answers the name, which a framework that looks methods up by name, such as Rails routing, sees.
 - A rename refuses a name that a gem of the bundle looks up with `respond_to?`, `send`, `try`, or `method`, because the gem may call it on the project's objects as a hook. Before, renaming an ActionText hook broke the app.
 - A symbol passed to a call without a receiver in a block of the class body (`included do after_update :x end`) is renamed with the method, as one in the class body is. Before, the rename left it behind.
 - `tydy extract-constant FILE:LINE TEXT NAME` names a literal as a constant of its class, with its type in the class's RBS. A symbol that names a method or a member, and a string of a file that does not freeze its string literals, refuse it. It is checked like a constant.

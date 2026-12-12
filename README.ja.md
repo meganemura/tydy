@@ -74,7 +74,7 @@ bundle exec tydy rename 'Item#total' price_total
 | `tydy extract-constant FILE:LINE TEXT NAME` | 指定行の TEXT に一致するリテラルを、そのクラスの定数として抽出する変更案を示します。`NAME = TEXT` をクラス本体の先頭に、`NAME: Type` をクラスの RBS に追加し、リテラルを `NAME` に置き換えます。文字列は、文字列リテラルを凍結するファイルからだけ抽出します。 |
 | `tydy inline-local FILE:LINE` | その行で設定するローカル変数の値を、読むところに置き、代入を消す計画を出します。 |
 | `tydy extract-local FILE:LINE TEXT NAME` | その行で TEXT と書かれた式に名前を付ける計画を出します。文の前に `NAME = TEXT` を置き、式を `NAME` にします。 |
-| `tydy pull-up METHOD` | public なメソッドを、コメントとシグネチャごと親クラスへ移す計画を出します。呼び出しはそのままです。 |
+| `tydy pull-up METHOD` | public なメソッドを、コメントとシグネチャごと親クラスへ移す計画を出します。呼び出しはそのままです。移動後は、ほかの子クラスもそのメソッドを持つことになります。Rails のルーティングのように名前でメソッドを探すフレームワークではこの違いが見えるため、前提条件として明示します。 |
 | `tydy push-down METHOD SUBCLASS` | すべての呼び出しの受け手がその子クラスかその下の型だと型検査器が決めたとき、public なメソッドをその直接の子クラスへ移す計画を出します。 |
 | `tydy encapsulate CLASS @NAME` | インスタンス変数の private な読み取りメソッド `def NAME` をシグネチャごと足し、クラス自身のインスタンスメソッドでの読み取りをその呼び出しにする計画を出します。代入はそのままです。 |
 | `tydy block FILE:LINE NAME` | その行の `&:NAME` を `{ _1.NAME }` と書き出す計画を出します。型検査器がその呼び出しを見られるようになり、NAME の名前の変更がたどれます。記号の proc は残りの値を引数として渡すので、呼び出しが届くすべての宣言が RBS で値を 1 つだけ渡すときに限ります。 |

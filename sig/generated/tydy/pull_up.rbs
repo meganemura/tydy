@@ -22,6 +22,11 @@ module Tydy
     # after the write reads each such declaration as the subclass's.
     def equivalents: () -> Hash[String, String]
 
+    # Every other subclass of the superclass answers the name after the
+    # move: a framework that looks methods up by name, such as Rails
+    # routing to a controller's public methods, sees one more there.
+    def assumptions: () -> Array[Rename::Assumption]
+
     private
 
     # The class whose instances run the body, before and after.

@@ -248,6 +248,7 @@ class ShapeTest < Minitest::Test
     assert_includes file("lib/shop.rb"), "    \"parcel\"\n  end\n\n  # Says what the envelope weighs.\n  def postage\n    \"\#{weight} g\"\n  end\nend\n"
     assert_includes file("lib/shop.rb"), "  def weight\n    10\n  end\n\n  def stamp\n"
     assert_includes file("sig/shop.rbs"), "  def postage: () -> ::String\nend\n\nclass Envelope < Parcel"
+    assert_includes kind(lines, "assumption").map { _1["reason"] }, "every subclass of ::Parcel answers postage after the move, which a framework that looks methods up by name sees"
   end
 
   def test_refuses_to_pull_up_a_body_whose_constant_the_superclass_cannot_see

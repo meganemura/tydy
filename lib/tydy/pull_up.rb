@@ -38,6 +38,14 @@ module Tydy
       map
     end
 
+    # Every other subclass of the superclass answers the name after the
+    # move: a framework that looks methods up by name, such as Rails
+    # routing to a controller's public methods, sees one more there.
+    def assumptions #: Array[Rename::Assumption]
+      return @rename.assumptions if @to.empty?
+      @rename.assumptions + [Rename::Assumption.new(path: "", line: 0, reason: "every subclass of #{@to} answers #{target.name} after the move, which a framework that looks methods up by name sees")]
+    end
+
     private
 
     # The class whose instances run the body, before and after.
@@ -52,12 +60,16 @@ module Tydy
 
     def plan #: void
       @index = -1
+      # The name stays and so does self, so a literal, a template, or a call
+      # on an untyped receiver that reached the method still reaches it. A
+      # rename's blockers are about those, and do not hold here.
+      @blockers = []
       return refuse("", 0, "pull-up takes an instance method") unless target.kind == :instance
       if @rename.family.size > 1
         return refuse("", 0, "#{@rename.family.join(', ')} are one method: it overrides or is overridden", "pull up a method that nothing overrides")
       end
-      @rename.edits.reject { %w[def call signature].include?(_1.why) }.each do
-        refuse(_1.path, line_of(_1), "the name is also a #{_1.why}, which a pull-up does not carry")
+      @rename.edits.select { _1.why == "member" }.each do
+        refuse(_1.path, line_of(_1), "the name is also a member, which a pull-up does not carry")
       end
       return refuse("", 0, "#{target} is private or protected", "pull up a public method") if @hierarchy.private?(target, [target.owner])
       return unless find_def && find_superclass && body_stays?
