@@ -72,12 +72,13 @@ module Tydy
     # @rbs decls: Array[RBS::AST::Declarations::t]
     def declarations_in: (String path, RBS::Resolver::TypeNameResolver resolver, Array[RBS::AST::Directives::t] directives, Array[RBS::AST::Declarations::t] decls) -> void
 
-    # MethodType#each_type omits bounds and defaults. Their names in
-    # these resolved declarations already include the import context.
+    # MethodType#each_type omits parameter bounds. Resolve these in
+    # the same lexical context as the declaration that owns them.
     # @rbs path: String
-    # @rbs decl: untyped
+    # @rbs params: Array[RBS::AST::TypeParam]
+    # @rbs context: RBS::Resolver::context
     # @rbs resolver: RBS::Resolver::TypeNameResolver
-    def imported_bounds: (String path, untyped decl, RBS::Resolver::TypeNameResolver resolver) -> void
+    def parameter_types: (String path, Array[RBS::AST::TypeParam] params, RBS::Resolver::context context, RBS::Resolver::TypeNameResolver resolver) -> void
 
     # @rbs path: String
     # @rbs decl: untyped

@@ -1237,3 +1237,29 @@ after deletion and rename. A nil body let the commands report
 the same way. Next, decouple traversal of type parameter bounds
 from the presence of imports, and verify resolution in the
 original lexical context.
+
+## Sixty-second review • 2026-12-13
+
+`RBS::MethodType#each_type` skips the type parameters. Traversing
+their bounds only for files with imports let a method lose its
+constraint on a class after a successful deletion or rename.
+Scanning the parameters at their declaration now keeps the
+original lexical scope. The same walk checks a module's self
+types, including their arguments, inside the module.
+
+[Ten projects](parameter_sites.rb) included a bound on an
+array element, a class default type, a wildcard affecting
+`_HasValue[Gone]` and a self type naming the module's own
+`Gone`. All ten renames preserved the intended bindings and eight
+deletions were refused. The [comparison](ParameterSites.lean)
+detected ten missing or spurious edits and ten changes of role.
+Its scope is the extracted list of named types with at most one
+argument at each level. A separate CLI check also updated a union
+and an optional upper bound. A singleton self type exposed an
+upstream Steep 2.1.0 ancestor validation error and is outside
+this experiment.
+
+The next gap is on the declaration side. With a separate
+`class Lib::Gone::A = Object`, both checkers allowed a rename to
+retain the old namespace on the left of the alias. Test this
+independently from renaming the class on its right.

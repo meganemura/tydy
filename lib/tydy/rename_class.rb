@@ -163,27 +163,20 @@ module Tydy
       map = RBS::Environment::UseMap.new(table: table.compute_children)
       uses.each { |directive| directive.clauses.each { map.build_map(_1) } }
       @import_capture[path] = map.resolve?(RBS::TypeName.parse(@new)) == destination
-      resolved.each { |decl| imported_bounds(path, decl, resolver) }
       resolved.each { declaration(path, _1, nil, resolver) }
     end
 
-    # MethodType#each_type omits bounds and defaults. Their names in
-    # these resolved declarations already include the import context.
+    # MethodType#each_type omits parameter bounds. Resolve these in
+    # the same lexical context as the declaration that owns them.
     # @rbs path: String
-    # @rbs decl: untyped
+    # @rbs params: Array[RBS::AST::TypeParam]
+    # @rbs context: RBS::Resolver::context
     # @rbs resolver: RBS::Resolver::TypeNameResolver
-    def imported_bounds(path, decl, resolver) #: void
-      if decl.respond_to?(:type_params)
-        decl.type_params.each do |param|
-          [param.upper_bound_type, param.lower_bound_type, param.default_type].compact.each do |bound|
-            type(path, bound, nil, resolver)
-          end
+    def parameter_types(path, params, context, resolver) #: void
+      params.each do |param|
+        [param.upper_bound_type, param.lower_bound_type, param.default_type].compact.each do |bound|
+          type(path, bound, context, resolver)
         end
-      end
-      if decl.is_a?(RBS::AST::Members::MethodDefinition)
-        decl.overloads.each { |overload| imported_bounds(path, overload.method_type, resolver) }
-      elsif decl.respond_to?(:members)
-        decl.members.each { |member| imported_bounds(path, member, resolver) }
       end
     end
 
@@ -205,19 +198,34 @@ module Tydy
           type_name(path, parent.name, parent.location&.[](:name), context, resolver)
           parent.args.each { type(path, _1, context, resolver) }
         end
-        if decl.is_a?(RBS::AST::Declarations::Module)
-          decl.self_types.each { type_name(path, _1.name, _1.location&.[](:name), context, resolver) }
-        end
         inner = [context, full] #: RBS::Resolver::context
+        if decl.is_a?(RBS::AST::Declarations::Module)
+          # A module's self types resolve inside the new nesting,
+          # unlike a class's superclass, which resolves outside it.
+          decl.self_types.each do |constraint|
+            type_name(path, constraint.name, constraint.location&.[](:name), inner, resolver)
+            if constraint.is_a?(RBS::AST::Declarations::Module::Self)
+              constraint.args.each { type(path, _1, inner, resolver) }
+            end
+          end
+        end
+        parameter_types(path, decl.type_params, inner, resolver)
         decl.members.each { declaration(path, _1, inner, resolver) }
       when RBS::AST::Declarations::Interface
+        parameter_types(path, decl.type_params, context, resolver)
         decl.members.each { declaration(path, _1, context, resolver) }
-      when RBS::AST::Declarations::TypeAlias, RBS::AST::Declarations::Constant, RBS::AST::Declarations::Global,
+      when RBS::AST::Declarations::TypeAlias
+        parameter_types(path, decl.type_params, context, resolver)
+        type(path, decl.type, context, resolver)
+      when RBS::AST::Declarations::Constant, RBS::AST::Declarations::Global,
            RBS::AST::Members::InstanceVariable, RBS::AST::Members::ClassInstanceVariable, RBS::AST::Members::ClassVariable,
            RBS::AST::Members::AttrReader, RBS::AST::Members::AttrWriter, RBS::AST::Members::AttrAccessor
         type(path, decl.type, context, resolver)
       when RBS::AST::Members::MethodDefinition
-        decl.overloads.each { |o| o.method_type.each_type { type(path, _1, context, resolver) } }
+        decl.overloads.each do |overload|
+          parameter_types(path, overload.method_type.type_params, context, resolver)
+          overload.method_type.each_type { type(path, _1, context, resolver) }
+        end
       when RBS::AST::Members::Include, RBS::AST::Members::Extend, RBS::AST::Members::Prepend
         type_name(path, decl.name, decl.location&.[](:name), context, resolver)
         decl.args.each { type(path, _1, context, resolver) }

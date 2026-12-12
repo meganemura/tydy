@@ -39,6 +39,7 @@ bundle exec ruby verification/rename/delete_class.rb
 bundle exec ruby verification/rename/constant_header.rb
 bundle exec ruby verification/rename/import_sites.rb
 bundle exec ruby verification/rename/rename_sites.rb
+bundle exec ruby verification/rename/parameter_sites.rb
 bundle exec ruby verification/rename/dispatch.rb
 bundle exec ruby verification/rename/local_dispatch.rb
 bundle exec ruby verification/rename/hierarchies.rb
@@ -1133,6 +1134,39 @@ or the meaning of the CLI's own `proven` field.
 cd verification/rename
 bundle exec ruby rename_sites.rb --emit > /tmp/TydyRenameSites.lean
 lake env lean -DwarningAsError=true /tmp/TydyRenameSites.lean
+```
+
+## References in type parameters and module self types
+
+[parameter_sites.rb](parameter_sites.rb) uses ten small projects.
+A nil method body can hide a missing class used only in a bound
+such as `[X < Lib::Gone] () -> X?`. A short name under `Lib` may
+even start resolving to a real class at the root. The same issue
+arises under `use Lib::*` for a module constrained by
+`_HasValue[Gone]`. A self type can also name a class nested
+inside the module itself.
+
+Each run checks the exact output of `class Lib::Gone New`. The
+eight references to the class also block `delete-class` without
+changing files. The experiment reads upper bounds, lower bounds,
+defaults and self types back from RBS, checking the presence of
+each named class or interface in the environment. Omitting a
+necessary edit or capturing either of the two unrelated names
+fails the comparison. Moving the same names into different roles
+also fails in all ten cases.
+
+[ParameterSites.lean](ParameterSites.lean) proves equivalence
+between checking the transformed lists and comparing every index,
+role and nesting depth under the intended rename. The extractor
+handles named types with at most one argument per level. The
+theorem assumes that RBS resolution and the extracted rows are
+correct. It does not cover arbitrary RBS syntax or prove that a
+given type satisfies its bounds.
+
+```sh
+cd verification/rename
+bundle exec ruby parameter_sites.rb --emit > /tmp/TydyParameterSites.lean
+lake env lean -DwarningAsError=true /tmp/TydyParameterSites.lean
 ```
 
 ## JSON Lines

@@ -483,6 +483,22 @@ Replace the first line with `use Lib::Other as New` and `use Lib::*` on separate
 {"result":{"class":"::Lib::Gone","edits":3,"moves":0,"blockers":0,"verdict":"written","proof":"proven","command":"tydy class Lib::Gone New"}}
 ```
 
+For a check without imports, return to the original fixture with `Lib::Gone`. In `sig/consumer.rbs` write `class Kept`, `  def value: [X < Lib::Gone] () -> X?` and `end` on separate lines. The type parameter bound still needs the class. Run `tydy delete-class Lib::Gone --write --checker steep` first.
+
+```jsonl
+{"blocker":{"path":"sig/consumer.rbs","line":2,"reason":"the RBS names ::Lib::Gone","fix":"remove the type first"}}
+{"result":{"class":"::Lib::Gone","edits":0,"removes":0,"blockers":1,"verdict":"refused"}}
+```
+
+Running `tydy class Lib::Gone New --write --checker steep` updates the bound.
+
+```jsonl
+{"edit":{"path":"sig/consumer.rbs","line":2,"kind":"signature","text":"New"}}
+{"edit":{"path":"sig/items.rbs","line":2,"kind":"signature","text":"New"}}
+{"edit":{"path":"lib/items.rb","line":2,"kind":"reference","text":"New"}}
+{"result":{"class":"::Lib::Gone","edits":3,"moves":0,"blockers":0,"verdict":"written","proof":"proven","command":"tydy class Lib::Gone New"}}
+```
+
 In a copy of the shop, add `class TeaHolder` with `BASE = "Tea"` and a matching `BASE: String` declaration. Add an empty `TeaShelf` class to Ruby and RBS. Only `lib/tea_shelf.rb` begins with `# frozen_string_literal: true`. Running `tydy move-constant TeaHolder::BASE TeaShelf --write --checker steep` would turn a mutable string into a frozen one.
 
 ```jsonl

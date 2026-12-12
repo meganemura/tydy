@@ -10,24 +10,24 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The rename experiment](rename/rename_sites.rb)
-checks the intended target at each original site against a newly
-resolved RBS environment. It caught both a missed update and an
-unrelated alias captured by a wildcard.
+**What changed.** [The parameter experiment](rename/parameter_sites.rb)
+checks the resolved names in bounds, defaults and module self
+types. Both omitting an edit and changing an unrelated name can
+leave a signature that still passes the type checker.
 
-**Next action.** Follow references through type parameter bounds
-in files without imports. Both `delete-class` and `class` allowed
-a method to retain a reference to a missing class in the bound of
-`[X < Lib::Gone] () -> X?`.
+**Next action.** Check the declaration side of a qualified name.
+When `Lib::Gone` becomes `Lib::New`, the old path can remain in
+`class Lib::Gone::A = Object`, even on a write marked `proven`.
 
-**Exit test.** Check relative and absolute references, including
-an unaffected bound and a local class with the same short name.
-Test real renames and deletion refusals. Compare the resolved
-targets with declaration membership after the change.
+**Exit test.** Compare the actual declaration path and the target
+of the alias separately. Test class and module aliases, unrelated
+owners, and nested declarations with a similar spelling. Check
+for the same mistake in qualified constant, interface and type
+alias declarations. Require an unchanged project on refusal.
 
-**Then decide.** Inspect remaining type positions such as type
-parameter defaults and arguments to module self types. Prioritize
-a verified failure where the checker accepts a changed binding.
+**Then decide.** Compare effective type lookup through a renamed
+alias with the declared spelling, including cyclic or missing
+targets if RBS permits them.
 
 ## Route to stronger guarantees
 
