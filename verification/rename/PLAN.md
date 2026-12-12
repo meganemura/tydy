@@ -590,3 +590,18 @@ local reads. The planner is more conservative under compound probes.
 The inverse problem also occurs. Extracting a method operand to a
 local introduced an extra execution, and extracting a literal changed
 the reported classification. Check extraction next.
+
+## Thirty-third review • 2026-12-13
+
+Extracting a call from defined? forced a method that could raise.
+Extracting a literal changed the result even without an effect.
+Replaying [the same proof](Receiver.lean) in reverse covered a plain
+local alias and three unsafe extractions. The planner refused all three
+without writing either file. Four further controls moved the entire
+probe or a regular call immediately before returning its result.
+The proof assumes a fresh local whose presence cannot be observed.
+
+This technique also applies to constant extraction and inlining. At
+`f642326`, both commands passed the type check while interchanging
+expression and constant. Check those classifications next and distinguish
+the case where a new name affects another occurrence.

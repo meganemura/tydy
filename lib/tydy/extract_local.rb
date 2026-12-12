@@ -35,6 +35,9 @@ module Tydy
       end
       return refuse("the expression holds a heredoc, whose body cannot move with it") if heredoc?(node)
       return refuse("the expression is the whole statement") if node.equal?(statement)
+      if !node.is_a?(Prism::LocalVariableReadNode) && @source.syntax_observed?(@path, node)
+        return refuse("defined? observes the expression and may skip its evaluation", "leave the operand in place or extract the whole defined? expression")
+      end
       unless first_to_run?(statement, node)
         return refuse("other code runs before the expression in its statement, or may skip or repeat it", "extract the code that runs first, or extract by hand")
       end

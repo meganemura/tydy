@@ -36,8 +36,10 @@ def operand(code)
   end
 end
 
-#: (bool local, String value, ?raises: bool) -> String
-def verify(local, value, raises: false)
+#: (Symbol operation, String value, ?raises: bool) -> String
+def verify(operation, value, raises: false)
+  local = operation != :inline
+  immediate = %i[whole ordinary].include?(operation)
   definition = "  def probe(name)\n    defined?(name)\n  end\n"
   source = <<~CODE
     # frozen_string_literal: true
@@ -55,12 +57,30 @@ def verify(local, value, raises: false)
   signature = "class Ticket\n  @count: Integer\n  def value: () -> String\n"
   signature += "  def probe: (String) -> String?\n" unless local
   signature += "  def run: (String) -> String?\nend\n"
-  replacement = "defined?(#{value})"
-  expanded = source.sub(definition, "").sub(expression, local ? replacement : "(#{replacement})")
-  unchanged = value == "label"
-  before = [raises ? ArgumentError : "local-variable", value == "value" ? 1 : 0]
-  tag = { "label" => "local-variable", "value" => "method", '"tea"' => "expression" }.fetch(value)
-  abort "unexpected observation" unless observe(source) == before && observe(expanded) == [tag, 0]
+  probe = "defined?(#{value})"
+  site = "lib/ticket.rb:#{line}"
+  if immediate
+    term = operation == :whole ? probe : value
+    source = source.sub(expression, "return #{term}")
+    expected = source.sub("return #{term}", "name = #{term}\n    return name")
+    command = ["extract-local", site, term, "name"]
+    unchanged = true
+    before = operation == :whole ? ["method", 0] : [raises ? ArgumentError : "tea", 1]
+    abort "unexpected observation" unless observe(source) == before
+  else
+    expanded = source.sub(definition, "").sub(expression, local ? probe : "(#{probe})")
+    unchanged = value == "label"
+    before = [raises ? ArgumentError : "local-variable", value == "value" ? 1 : 0]
+    tag = { "label" => "local-variable", "value" => "method", '"tea"' => "expression" }.fetch(value)
+    abort "unexpected observation" unless observe(source) == before && observe(expanded) == [tag, 0]
+    if operation == :extract
+      command = ["extract-local", site, value, "name"]
+      source, expected = expanded, source
+    else
+      command = local ? ["inline-local", site] : ["inline", "Ticket#probe"]
+      expected = expanded
+    end
+  end
   Dir.mktmpdir("operand") do |dir|
     %w[lib sig].each { Dir.mkdir(File.join(dir, _1)) }
     FileUtils.cp(File.join(__dir__, "../../test/fixtures/shop/Steepfile"), dir)
@@ -68,28 +88,42 @@ def verify(local, value, raises: false)
     rbs = File.join(dir, "sig/ticket.rbs")
     File.write(ruby, source)
     File.write(rbs, signature)
-    command = local ? ["inline-local", "lib/ticket.rb:#{line}"] : ["inline", "Ticket#probe"]
     out = StringIO.new
     status = Tydy::CLI.new(out, $stderr).run([*command, "--write", "--root", dir, "--checker", "steep"])
     result = JSON.parse(out.string.lines.last).fetch("result")
     actual = File.read(ruby)
     if unchanged
       abort out.string unless status.zero? && result.values_at("verdict", "proof") == %w[written checked]
-      abort "unexpected edit" unless actual == expanded && observe(actual) == before
+      abort "unexpected edit" unless actual == expected && observe(actual) == before
     else
       abort out.string unless status == 1 && result["verdict"] == "refused" && out.string.include?("defined? observes")
       abort "refusal edited files" unless source == actual && signature == File.read(rbs)
     end
-    op = operand(unchanged ? actual : expanded)
+    if immediate
+      result = operation == :whole ? "expanded _existsAt s (#{operand(actual)})" : 'eval m env s (.call (.read "self") "value" .nil)'
+      return <<~LEAN
+        example {S E : Type} (m : Model (Option String) S E) (env : String → Option String)
+            (s : S) (_existsAt : String → Bool) :
+            (step (#{result}) fun v t => eval m (Receiver.bind env "name" v) t (.read "name")) = #{result} :=
+          immediate_return m env "name" _
+      LEAN
+    end
+    op = operand(operation == :extract ? source : expected)
+    lhs = "saved m env s (#{op})"
+    rhs = "expanded existsAt s (#{op})"
+    lhs, rhs = rhs, lhs if operation == :extract
     <<~LEAN
       example {V S E : Type} (m : Model V S E) (env : String → V) (s : S) (existsAt : String → Bool) :
-          saved m env s (#{op}) #{unchanged ? "=" : "≠"} expanded existsAt s (#{op}) := by
+          #{lhs} #{unchanged ? "=" : "≠"} #{rhs} := by
+        #{operation == :extract ? 'symm' : ''}
         simp [saved_iff]
     LEAN
   end
 end
 
-proofs = [false, true].flat_map { |local| [verify(local, "label"), verify(local, '"tea"')] }
-proofs << verify(true, "value") << verify(true, "value", raises: true)
+proofs = %i[inline inline_local extract].flat_map { |op| [verify(op, "label"), verify(op, '"tea"')] }
+%i[inline_local extract whole ordinary].each do |op|
+  proofs << verify(op, "value") << verify(op, "value", raises: true)
+end
 DirectShop.replay("import Receiver\nopen Receiver Receiver.Defined\n" + proofs.join, true)
-puts "Preserved two local operands. Refused four changed classifications, including a suppressed call and exception."
+puts "Preserved three local aliases and four immediate returns. Refused seven edits that change a defined? observation."

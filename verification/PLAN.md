@@ -10,24 +10,23 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The operand theorem](rename/Receiver.lean)
-characterizes the classification and execution of direct local, string
-and method operands of `defined?`. The two inline commands now refuse
-to replace these observed locals with nonlocal expressions.
+**What changed.** Applying [the operand theorem](rename/Receiver.lean)
+in reverse exposed a new call and even a new exception on extraction.
+The planner now checks the operand and still permits moving a whole
+probe to a fresh local before returning it.
 
-**Next action.** Check the reverse transformation. Extracting the call
-from `defined?(value)` into a local made the body of `value` run, changing
-the result from method to local-variable. Extracting a string literal
-changed expression to local-variable. Both writes passed Steep.
+**Next action.** Preserve what `defined?` reports for constants.
+Extracting a frozen string to `LABEL` changed expression to constant.
+Inlining the constant changed constant back to expression. Both writes
+passed Steep at `f642326`.
 
-**Exit test.** Reuse the operand theorem in the opposite direction.
-Check the classification, a counted method and a raising method on
-CRuby. Refuse unsafe extractions without writes. Retain controls for
-extracting an ordinary expression outside a probe and for moving an
-entire probe when it stays a probe.
+**Exit test.** Check both directions with CRuby and the real commands.
+Include a qualified constant and a safe edit outside a probe. Verify
+unchanged Ruby and RBS on refusal. Characterize the direct constant
+case independently of whether constant lookup succeeds.
 
-**Then decide.** Check other extraction commands that can move a
-literal or expression out of a syntax-sensitive context.
+**Then decide.** Test name introduction. Defining a new constant could
+change an existing availability check elsewhere in the program.
 
 ## Route to stronger guarantees
 

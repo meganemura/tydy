@@ -183,6 +183,15 @@ The operand of `defined?` can also be a local. In a shop copy, `Ticket#run` assi
 
 A plain local alias can still preserve this classification. A method parameter under `defined?` also needs a local when inlining the method.
 
+Extracting a local has the opposite risk. In a shop copy, `Ticket#run` returns `defined?(value)`. The assignment would run the method even though the original code only checks whether it exists. Running `tydy extract-local lib/ticket.rb:10 value name --write --checker steep` reports the following.
+
+```jsonl
+{"blocker":{"path":"lib/ticket.rb","line":10,"reason":"defined? observes the expression and may skip its evaluation","fix":"leave the operand in place or extract the whole defined? expression"}}
+{"result":{"local":"name","at":"lib/ticket.rb:10","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
+For `return defined?(value)`, selecting `defined?(value)` as a whole keeps the call inside the probe.
+
 | Signal | What to try |
 | --- | --- |
 | Untyped receiver | Follow the first untyped link. Correct the parameter or instance variable contract, or try `annotate` on a producer returning `untyped`. |

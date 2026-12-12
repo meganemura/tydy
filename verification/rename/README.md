@@ -189,9 +189,20 @@ state and method availability are arbitrary.
 actual or proposed expansions and replays the theorem. CRuby checks the
 classification and call count. Both inline commands preserve a local
 alias and refuse to substitute a literal. The local inline also refuses
-to suppress a side effect or an exception. The planners conservatively
-check nested operands too. The theorem concerns direct operands only.
-A qualified receiver or a compound operand may involve further evaluation.
+to suppress a side effect or an exception. The reverse check applies
+the same theorem to `extract-local` and rejects three unsafe extractions.
+
+The `forced_call` theorem identifies the exception and final state
+introduced by extracting the method operand. The `immediate_return`
+theorem covers assigning an entire result and immediately returning
+the new local. The four return controls move either a call or a whole
+probe around that call. A raising method runs exactly once in the
+first case and never in the second. This assumes a fresh binding with
+no observer of the local environment.
+
+The planners conservatively check nested operands too. The operand
+theorem concerns direct operands only. A qualified receiver or a
+compound operand may involve further evaluation.
 
 ## JSON Lines
 

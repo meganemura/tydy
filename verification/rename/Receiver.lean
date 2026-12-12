@@ -245,5 +245,22 @@ theorem saved_iff (model : Model V S E) (locals : String → V) (state : S)
       cases outcome <;> cases h : present name <;>
         simp [saved, expression, eval, arguments, step, expanded, classify, hs, h]
 
+/-- Extracting the method operand forces the send, including all its
+    effects and any exception. The direct probe never sends. -/
+theorem forced_call (model : Model V S E) (locals : String → V) (state : S)
+    (name : String) (outcome : Except E V) (finalState : S)
+    (sent : model.send (locals "self") name [] state = (outcome, finalState)) :
+    saved model locals state (.bareCall name) =
+      (outcome.map (fun _ => some "local-variable"), finalState) := by
+  cases outcome <;> simp [saved, step, expression, eval, arguments, sent, Except.map]
+
+/-- Extracting a whole probe or call before its immediate return only
+    stores its result. Assume a fresh name and no observer of locals. -/
+theorem immediate_return (model : Model V S E) (locals : String → V) (name : String)
+    (result : Result S E V) :
+    (step result fun v s => eval model (bind locals name v) s (.read name)) = result := by
+  obtain ⟨outcome, s⟩ := result
+  cases outcome <;> simp [step, eval, bind]
+
 end Defined
 end Receiver

@@ -7,10 +7,19 @@ class DefinedOperandTest < Minitest::Test
   include FixtureProject
 
   def expand(expression, local: false, probe: "defined?(name)")
+    body = local ? "name = #{expression}\n    #{probe}" : "pair(#{expression})"
+    command = local ? ["inline-local", "lib/ticket.rb:10"] : ["inline", "Ticket#pair"]
+    check_edit(body, probe, command)
+  end
+
+  def extract(expression, body = "defined?(#{expression})")
+    check_edit(body, "name", ["extract-local", "lib/ticket.rb:10", expression, "name"])
+  end
+
+  def check_edit(body, probe, command)
     @copy = Dir.mktmpdir("defined")
     %w[lib sig].each { Dir.mkdir(File.join(@copy, _1)) }
     File.write(File.join(@copy, "Steepfile"), original("Steepfile"))
-    body = local ? "name = #{expression}\n    #{probe}" : "pair(#{expression})"
     source = <<~CODE
       # frozen_string_literal: true
       class Ticket
@@ -34,7 +43,6 @@ class DefinedOperandTest < Minitest::Test
     RBS
     File.write(File.join(@copy, "lib/ticket.rb"), source)
     File.write(File.join(@copy, "sig/ticket.rbs"), signature)
-    command = local ? ["inline-local", "lib/ticket.rb:10"] : ["inline", "Ticket#pair"]
     status, rows, = tydy(*command, "--write")
     if status == 1
       assert_equal source, file("lib/ticket.rb")
@@ -44,6 +52,33 @@ class DefinedOperandTest < Minitest::Test
       assert blocker["fix"]
     end
     status
+  end
+
+  def test_extract_cannot_force_a_call
+    assert_equal 1, extract("value")
+  end
+
+  def test_extract_cannot_reclassify_a_literal
+    assert_equal 1, extract('"tea"', 'defined? "tea"')
+  end
+
+  def test_extract_checks_nested_operands
+    assert_equal 1, extract("value", "defined?(pair(value))")
+  end
+
+  def test_extract_preserves_a_local_alias
+    assert_equal 0, extract("label")
+    assert_includes file("lib/ticket.rb"), "name = label\n    defined?(name)"
+  end
+
+  def test_extract_can_move_the_entire_probe
+    assert_equal 0, extract("defined?(value)", "return defined?(value)")
+    assert_includes file("lib/ticket.rb"), "name = defined?(value)\n    return name"
+  end
+
+  def test_extract_outside_a_probe
+    assert_equal 0, extract("value", "return value")
+    assert_includes file("lib/ticket.rb"), "name = value\n    return name"
   end
 
   def test_parameter_cannot_become_a_literal

@@ -40,6 +40,7 @@ run_cmd do
                  ``InlineLocal.validated, ``InlineProof.accepted, ``InlineProof.preserves,
                  ``Receiver.receiver_error, ``Receiver.argument_error, ``Receiver.later_error,
                  ``Receiver.NameUse.preserves_iff, ``Receiver.NameUse.skipped_error, ``Receiver.Defined.saved_iff,
+                 ``Receiver.Defined.forced_call, ``Receiver.Defined.immediate_return,
                  ``Receiver.send_skipped, ``Receiver.validated, ``LineOf.preserves,
                  ``Allocation.shared_value, ``Allocation.duplicated_value,
                  ``Allocation.mutation_lost, ``Allocation.append_argument, ``Allocation.identity,
