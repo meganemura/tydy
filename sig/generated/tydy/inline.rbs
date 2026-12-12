@@ -25,8 +25,8 @@ module Tydy
 
     @rename: Rename
 
-    # Nodes an argument may be, so that a parameter read twice, or not at
-    # all, or in another order, reads the same value.
+    # Candidate expressions for inline substitution. A constant path also
+    # needs its root checked by Source.simple_node?.
     PLAIN: Array[Class]
 
     # A body that needs no parentheses where a call stood.

@@ -16,8 +16,8 @@ module Tydy
 
     @rename: Rename
 
-    # An argument or receiver that reads the same value whenever it runs,
-    # and does nothing else.
+    # Candidate expressions for argument edits. A constant path also
+    # needs its root checked by Source.simple_node?.
     PLAIN: Array[Class]
 
     attr_reader target: Target

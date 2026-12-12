@@ -217,6 +217,15 @@ A constant path can start with a method call. In a copy of the shop, `CounterLab
 
 Keep the local when both reads must share one call to `provider`. An inline or extraction must also preserve the order of other calls relative to `provider`.
 
+The same rule applies to arguments. In a copy of the shop, `Ticket#run` calls `pair(left::NAME, right::NAME)`. Each parent appends to a log before returning the class `Tea`. Running `tydy reorder 'Ticket#pair' b,a --write --checker steep` refuses to reverse those events. The three planned edits remain unapplied.
+
+```jsonl
+{"blocker":{"path":"lib/ticket.rb","line":18,"reason":"2 arguments run code, and their order may matter","fix":"set them to local variables first"}}
+{"result":{"method":"::Ticket#pair","edits":3,"blockers":1,"verdict":"refused"}}
+```
+
+Evaluate both paths in the original order into separate locals before retrying. If `right` raises, the call to `left` must still have happened.
+
 In a copy of the shop fixture where `Report#loose` reads `@missing.label` instead of `thing.label`, `tydy refs 'Line#label' --members --checker steep` reports this blocker.
 
 ```json

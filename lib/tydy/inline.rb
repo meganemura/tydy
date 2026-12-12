@@ -19,8 +19,8 @@ module Tydy
     # @rbs @owner_of_def: String
 
 
-    # Nodes an argument may be, so that a parameter read twice, or not at
-    # all, or in another order, reads the same value.
+    # Candidate expressions for inline substitution. A constant path also
+    # needs its root checked by Source.simple_node?.
     PLAIN = [Prism::LocalVariableReadNode, Prism::InstanceVariableReadNode, Prism::SelfNode, Prism::NilNode,
       Prism::TrueNode, Prism::FalseNode, Prism::IntegerNode, Prism::FloatNode, Prism::SymbolNode, Prism::StringNode,
       Prism::ConstantReadNode, Prism::ConstantPathNode].freeze #: Array[Class]
@@ -176,11 +176,11 @@ module Tydy
         next refuse(edit.path, line, "&. skips the call when the receiver is nil") if call.safe_navigation?
         args = call.arguments&.arguments || []
         next refuse(edit.path, line, "the call passes #{args.size} arguments to #{@params.size} parameters") if args.size != @params.size
-        loose = args.find { |a| PLAIN.none? { a.is_a?(_1) } }
+        loose = args.find { |a| !Source.simple_node?(a, PLAIN) }
         next refuse(edit.path, line, "argument #{args.index(loose).to_i + 1} is not a variable or a literal", "set it to a local variable first") if loose
         if receiver && !receiver.is_a?(Prism::SelfNode)
           next refuse(edit.path, line, "the body reads self, and the call has another receiver") unless @self_free
-          next refuse(edit.path, line, "the receiver is not a variable or a constant, so it may do something") if PLAIN.none? { receiver.is_a?(_1) }
+          next refuse(edit.path, line, "removing the receiver may skip code that runs to compute it", "set it to a local variable first") unless Source.simple_node?(receiver, PLAIN)
         end
         if @constants && owner_at(edit.path, call) != @owner_of_def
           next refuse(edit.path, line, "the body names a constant, which the call's class may resolve to another")

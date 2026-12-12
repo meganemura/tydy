@@ -147,13 +147,7 @@ module Tydy
     # must neither be repeated nor crossed by another expression.
     # @rbs node: Prism::Node
     def simple_node?(node) #: bool
-      return INERT.any? { node.is_a?(_1) } unless node.is_a?(Prism::ConstantPathNode)
-      path = node
-      while (parent = path.parent)
-        return parent.is_a?(Prism::ConstantReadNode) unless parent.is_a?(Prism::ConstantPathNode)
-        path = parent
-      end
-      true
+      Source.simple_node?(node, INERT)
     end
 
     # A literal, a constant, self, or a local that nothing sets after the

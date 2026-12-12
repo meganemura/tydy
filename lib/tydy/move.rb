@@ -411,8 +411,8 @@ module Tydy
         line = call.location.start_line
         next refuse(found.path, line, "&. skips the call when the receiver is nil") if call.safe_navigation?
         receiver = call.receiver
-        if receiver && PLAIN.none? { receiver.is_a?(_1) }
-          next refuse(found.path, line, "the receiver goes away, and it is not a variable or a constant, so it may do something", "set it to a local variable first")
+        if receiver && !Source.simple_node?(receiver, PLAIN)
+          next refuse(found.path, line, "removing the receiver may skip code that runs to compute it", "set it to a local variable first")
         end
         args = call.arguments&.arguments || []
         if args.any? { _1.is_a?(Prism::SplatNode) }
@@ -420,7 +420,7 @@ module Tydy
         end
         arg = args[@index]
         next refuse(found.path, line, "the call passes no argument for #{@param}") unless arg && !arg.is_a?(Prism::KeywordHashNode)
-        loose = args.first(@index).find { |a| PLAIN.none? { a.is_a?(_1) } }
+        loose = args.first(@index).find { |a| !Source.simple_node?(a, PLAIN) }
         next refuse(found.path, line, "an argument before #{@param} would run after it", "set it to a local variable first") if loose
         rest = args.reject.with_index { |_, i| i == @index }.map(&:slice)
         block = call.block

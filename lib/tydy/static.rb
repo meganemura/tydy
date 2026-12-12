@@ -81,8 +81,8 @@ module Tydy
         line = call.location.start_line
         next refuse(found.path, line, "&. skips the call when the receiver is nil") if call.safe_navigation?
         receiver = call.receiver
-        if receiver && PLAIN.none? { receiver.is_a?(_1) }
-          next refuse(found.path, line, "the receiver goes away, and it is not a variable or a constant, so it may do something", "set it to a local variable first")
+        if receiver && !Source.simple_node?(receiver, PLAIN)
+          next refuse(found.path, line, "removing the receiver may skip code that runs to compute it", "set it to a local variable first")
         end
         from = receiver ? receiver.location.start_offset : found.from
         edit(found.path, from, found.from, "#{owner}.", "call")

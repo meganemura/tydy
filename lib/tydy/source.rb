@@ -26,6 +26,21 @@ module Tydy
     # A node with the class or module body it is written in.
     Visit = Data.define(:node, :owner, :singleton, :scopes)
 
+    # A path like factory::Product::NAME runs factory. Classifying only the
+    # outer node would allow argument edits to skip, repeat or move that call.
+    # @rbs node: Prism::Node
+    # @rbs forms: Array[Class]
+    def self.simple_node?(node, forms) #: bool
+      return false unless forms.any? { node.is_a?(_1) }
+      return true unless node.is_a?(Prism::ConstantPathNode)
+      path = node
+      while (parent = path.parent)
+        return parent.is_a?(Prism::ConstantReadNode) unless parent.is_a?(Prism::ConstantPathNode)
+        path = parent
+      end
+      true
+    end
+
     attr_reader :root #: String
 
     # @rbs root: String

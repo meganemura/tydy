@@ -40,6 +40,12 @@ module Tydy
       def members: () -> [ :node, :owner, :singleton, :scopes ]
     end
 
+    # A path like factory::Product::NAME runs factory. Classifying only the
+    # outer node would allow argument edits to skip, repeat or move that call.
+    # @rbs node: Prism::Node
+    # @rbs forms: Array[Class]
+    def self.simple_node?: (Prism::Node node, Array[Class] forms) -> bool
+
     attr_reader root: String
 
     # @rbs root: String

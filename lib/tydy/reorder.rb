@@ -75,7 +75,7 @@ module Tydy
     # @rbs line: Integer
     # @rbs args: Array[Prism::Node]
     def independent?(path, line, args) #: bool
-      busy = args.reject { |arg| PLAIN.any? { arg.is_a?(_1) } }
+      busy = args.reject { |arg| Source.simple_node?(arg, PLAIN) }
       return true if busy.empty?
       if busy.size > 1
         return !!refuse(path, line, "#{busy.size} arguments run code, and their order may matter", "set them to local variables first")

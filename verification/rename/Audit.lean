@@ -5,6 +5,7 @@ import Shop
 import ForwardShop
 import EffectShop
 import RaiseShop
+import ArgumentOrder
 import SplitShop
 import GuardShop
 import Catalog
@@ -26,6 +27,9 @@ run_cmd do
                  ``Rename.Shop.preserves, ``Rename.Forward.preserves, ``Rename.ForwardShop.preserves,
                  ``Rename.Effects.preserves, ``Rename.Effects.first_raises, ``Rename.EffectShop.preserves,
                  ``Rename.RaiseShop.sample, ``Rename.RaiseShop.preserves,
+                 ``ArgumentOrder.swap_iff, ``ArgumentOrder.swap_fixed, ``ArgumentOrder.drop_fixed,
+                 ``ArgumentOrder.reorder, ``ArgumentOrder.reorder_and_drop_exception,
+                 ``ArgumentOrder.inline_twice,
                  ``SplitLocal.validated, ``SplitLocal.branch_success, ``SplitLocal.branch_error,
                  ``SplitLocal.eval_pair, ``SplitLocal.eval_error, ``SplitLocal.perform_success,
                  ``SplitLocal.perform_error, ``SplitShop.preserves, ``GuardShop.preserves,
@@ -41,7 +45,7 @@ run_cmd do
                  ``ConstantMove.validated, ``ConstantMove.one_read_iff] do
     let some (.thmInfo _) := env.find? claim | throwError "Missing theorem {claim}"
   let modules := #[`Rename, `Coverage, `Returns, `Main, `Shop, `Forward, `ForwardShop,
-                  `Effects, `EffectShop, `RaiseShop, `SplitLocal, `SplitShop, `GuardShop, `Catalog,
+                  `Effects, `EffectShop, `RaiseShop, `ArgumentOrder, `SplitLocal, `SplitShop, `GuardShop, `Catalog,
                   `InlineLocal, `PriceTag, `Receiver, `LineOf, `Allocation, `ConstantParent, `LiteralSharing, `ConstantMove]
   for mod in env.header.moduleNames, data in env.header.moduleData do
     unless modules.contains mod do continue

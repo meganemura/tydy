@@ -13,8 +13,8 @@ module Tydy
     # @rbs @def_path: String
     # @rbs @hierarchy: Hierarchy
 
-    # An argument or receiver that reads the same value whenever it runs,
-    # and does nothing else.
+    # Candidate expressions for argument edits. A constant path also
+    # needs its root checked by Source.simple_node?.
     PLAIN = [Prism::LocalVariableReadNode, Prism::InstanceVariableReadNode, Prism::SelfNode, Prism::NilNode,
       Prism::TrueNode, Prism::FalseNode, Prism::IntegerNode, Prism::FloatNode, Prism::SymbolNode, Prism::StringNode,
       Prism::ConstantReadNode, Prism::ConstantPathNode].freeze #: Array[Class]

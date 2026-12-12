@@ -10,23 +10,25 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [Moving a string constant](rename/ConstantMove.lean)
-now preserves its descriptor and shared reads in the post-load model.
-The planner checks the proposed Ruby. Four unsafe moves were refused.
-The load order remains an assumption.
+**What changed.** [The argument model](rename/ArgumentOrder.lean) shows
+when exchanging two arguments preserves the bindings, effects and
+exception seen by any continuation. Four checked writes involving
+computed constant parents now refuse without editing files.
 
-**Next action.** Follow the evaluation of argument expressions across
-reorder, drop and inline. A constant path can call a method to compute
-its parent. Observe a state change and an exception from that call.
+**Next action.** Test the distinction between a pure read and a stable
+value. With `name = "tea"` and `change = -> { name = "jam" }`, reordering
+`pair(name, change.call)` can change the first parameter's value. The
+callee of `change.call` writes outside the subtree of the call itself.
 
-**Exit test.** Reproduce swapped effects, a changed prefix before an
-exception, a missing exception and a repeated parent via real CLI
-edits. Compare CRuby logs and results. Check what the Lean model must
-preserve, refuse unsafe edits without writes and retain safe controls.
+**Exit test.** Prove when a local read may cross an arbitrary state
+transition, including an exception. Reproduce the change on CRuby and
+reject the actual unsafe reorder without writes. Keep positive controls
+for literals and independent locals. Check whether a call moving past a
+local in other planners needs the same restriction.
 
-**Then decide.** Use the failures to identify which expression checks
-can be shared and which depend on argument order or multiplicity.
-Revisit loading assumptions separately.
+**Then decide.** An inline can also substitute a mutable string argument
+twice in `a.equal?(a)`. Check whether the existing allocation model and
+single-use rule for local inlining transfer to method substitution.
 
 ## Route to stronger guarantees
 

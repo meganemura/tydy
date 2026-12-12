@@ -405,3 +405,22 @@ An immediate risk spans several commands. Reordering arguments such as
 an exception. Dropping an argument even removed the exception. Prioritize
 the shared rule for evaluating these expressions before extending the
 constant model to more kinds of loading.
+
+## Twenty-fourth review • 2026-12-13
+
+At `5ff3bb7`, `pair(left::NAME, right::NAME)` exposed four checked
+edits that changed evaluation. Reordering reversed the calls. When
+`right` raised, the reorder lost the first event and dropping the unused
+argument suppressed the exception. Inlining a body that used only
+the first argument twice also repeated its parent and skipped the
+second. Inspecting the root of a constant path now guards the shared
+candidate test for argument and receiver edits. All four cases refused,
+and a static lookup and a literal crossing a raising call still passed.
+
+[The argument theorem](ArgumentOrder.lean) normalizes the names of both
+parameters after the swap. It characterizes preservation under arbitrary
+continuations by comparing the arguments and final state or the exception
+and state. Even if a read cannot change state, another argument can alter
+what it reads. A closure capturing a local changed a checked reorder's
+result from tea to jam. Test that distinction next. The planner currently
+looks for writes directly in the argument, missing the closure body.

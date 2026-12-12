@@ -20,6 +20,7 @@ bundle exec ruby verification/rename/hierarchies.rb
 bundle exec ruby verification/rename/coverage.rb
 bundle exec ruby verification/rename/forward.rb
 bundle exec ruby verification/rename/effects.rb
+bundle exec ruby verification/rename/argument_order.rb
 bundle exec ruby verification/rename/split_local.rb
 bundle exec ruby verification/rename/split_local.rb --guard
 bundle exec ruby verification/rename/catalog.rb
@@ -67,6 +68,8 @@ bundle exec ruby verification/rename/literal_sharing.rb
 - `effects.rb` checks the order in which two arguments append symbols to
   a log. It checks both successful calls and exceptions that prevent
   method entry.
+- `argument_order.rb` checks edits that move, remove or repeat computed
+  constant parents. The observable effects include exception prefixes.
 - `split_local.rb` compares reads before and after a local split. The
   `--guard` variant checks both paths of an early return and a predicate
   that raises.
@@ -720,6 +723,37 @@ refuses the append case, an identity comparison and a single block
 read evaluated twice, leaving Ruby and RBS unchanged. An immediate
 `text.upcase` and a frozen-literal identity comparison are the positive
 controls. The latter checks CRuby's behavior on this input.
+
+## Preserving argument evaluation in a call edit
+
+Consider `pair(left::NAME, right::NAME)`. Both parents log a call and
+return the class `Tea`, whose `NAME` is `"tea"`. The second parent can
+also raise after logging. The signature accepts both arguments as strings.
+
+| Edit | Original outcome and log | Changed outcome and log |
+| --- | --- | --- |
+| Reorder both arguments and parameters | tea, left right | tea, right left |
+| Reorder when right raises | ArgumentError, left right | ArgumentError, right |
+| Drop the unused second parameter when right raises | ArgumentError, left right | tea, left |
+| Inline the body `a + a` | teatea, left right | teatea, left left |
+
+[ArgumentOrder.lean](ArgumentOrder.lean) uses `Receiver.step` to stop at
+the first exception, preserving its state. The `swap_iff` theorem asks
+when a swap preserves *every* continuation, including a method with
+effects of its own. It suffices and is necessary to compare the two
+argument values in their original parameter order and the resulting
+state, or the exception and its state. A successful, effect-free argument
+whose value is independent of state can cross an arbitrary computation.
+It can also be dropped if unused. A read that leaves state unchanged but
+returns a different value after the other computation lacks this guarantee.
+
+[argument_order.rb](argument_order.rb) runs these programs and proposed
+mutations on CRuby. It checks that the actual CLI refuses all four writes,
+leaving the Ruby and RBS files intact. It also checks two successful edits,
+swapping a literal past a raising argument and dropping a static constant.
+The proof models the parent effects explicitly and assumes an inert
+constant lookup in this fixture. It does not derive effects from Ruby
+source or establish that every expression the planner accepts is stable.
 
 ## When the parent of a constant path runs code
 
