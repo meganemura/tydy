@@ -10,14 +10,14 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**Why the order changed.** The edit validator caught a changed table that
-left an observed call untouched. A real rewrite could still miss an occupied
-name in a Ruby file outside the Steepfile. The planner now checks direct
-definitions there for known receivers. This leaves a more fundamental
-question than adding modules. How does the validator know it has every
-receiver path? See the [rename experiments](rename/PLAN.md).
+**What changed.** Removing a whole Ruby subclass from the signatures
+made the planner lose a possible receiver. The original bill changed from
+100 to 0 with a successful write. The planner now stops at the first
+visible named superclass edge missing from the RBS descendants. This
+source check does not establish completeness. Computed parents, nesting,
+aliases and generated classes remain risks.
 
-**Next action.** Check coverage for a closed, single-inheritance fixture.
+**Next action.** Verify the evidence even when the planner succeeds.
 Enumerate possible receivers independently of the submitted paths. Start
 with an inventory from the original Ruby classes and literal call sites.
 Compare it with RBS and the evidence supplied to the validator. Treat an

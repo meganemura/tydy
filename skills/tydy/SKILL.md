@@ -44,6 +44,12 @@ If Ruby and RBS both declare an empty `SaleItem < Item` and only `extension.rb` 
 {"blocker":{"path":"extension.rb","line":2,"reason":"::SaleItem#price_total already exists in Ruby","fix":"choose another name"}}
 ```
 
+If only `extension.rb` declares `class SaleItem < Item` with that method, the same command stops at the missing subclass. Include the file in the Steepfile and describe the inheritance and methods in RBS before retrying. An empty subclass can have descendants that intercept the call too.
+
+```json
+{"blocker":{"path":"extension.rb","line":1,"reason":"::SaleItem may inherit from ::Item but is missing from its RBS descendants","fix":"declare the subclass and its superclass in RBS and check the file"}}
+```
+
 If `Sticker#text` returns `__method__.to_s`, running `tydy rename 'Sticker#text' caption --checker steep` reports the following.
 Check whether callers need the original name before editing by hand. The same applies to `__callee__`.
 

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- A Ruby subclass missing from the relevant RBS hierarchy now blocks a rename when its named parent can receive the method, even outside the Steepfile.
 - `rename` also checks direct Ruby definitions of the destination on known receivers, including classes reopened outside the Steepfile.
 - `rename` refuses a destination already available on a subclass inheriting the old method, and a definition that reads its own name through `__method__` or `__callee__`.
 - `inline-call METHOD FILE:LINE` changes one call to the method a public wrapper forwards to, preserving the wrapper for other clients.

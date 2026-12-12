@@ -341,7 +341,11 @@ module Tydy
       @source.ruby_paths.each do |path|
         @source.each_visit(path) do |v|
           n = v.node
-          member_definitions(path, n.superclass, qualify(v, n.constant_path.slice)) if n.is_a?(Prism::ClassNode)
+          if n.is_a?(Prism::ClassNode)
+            owner = qualify(v, n.constant_path.slice)
+            check_subclass(path, v, owner, n.superclass)
+            member_definitions(path, n.superclass, owner)
+          end
           member_definitions(path, n.value, qualify(v, n.name.to_s)) if n.is_a?(Prism::ConstantWriteNode)
         end
       end
@@ -350,6 +354,33 @@ module Tydy
         @source.each_visit(path) { ruby_node(path, _1, checked) }
       end
       forwarded
+    end
+
+    # The first missing edge is enough to lose an entire branch of possible
+    # receivers. Even an empty subclass may have a child that intercepts a call.
+    # Consider enclosing namespaces as well as top-level constants.
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs owner: String
+    # @rbs parent: Prism::Node?
+    def check_subclass(path, v, owner, parent) #: void
+      return unless parent.is_a?(Prism::ConstantReadNode) || parent.is_a?(Prism::ConstantPathNode)
+      name = parent.full_name
+      scope = v.owner == "::Object" || name.start_with?("::") ? "" : v.owner
+      loop do
+        candidate = scope + "::" + name.delete_prefix("::")
+        if @receivers.include?(candidate) && !@hierarchy.under?(owner, candidate)
+          refuse(path, parent.location.start_line,
+            "#{owner} may inherit from #{candidate} but is missing from its RBS descendants",
+            "declare the subclass and its superclass in RBS and check the file")
+          return
+        end
+        break if scope.empty?
+        scope = scope.rpartition("::").first
+      end
+    rescue Prism::ConstantPathNode::DynamicPartsInConstantPathError, Prism::ConstantPathNode::MissingNodesInConstantPathError
+      # A computed parent cannot be matched to a named RBS class here.
+      return
     end
 
     # ActionMailer::Base passes a class-level call to the instance method of

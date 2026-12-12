@@ -144,6 +144,40 @@ class RenameTest < Minitest::Test
     files.each { |path, text| assert_equal text, file(path) }
   end
 
+  def test_a_ruby_only_subclass_can_intercept_a_call_typed_as_its_parent
+    tydy()
+    extension = "class SaleItem < Item\n  def price_total = 0\nend\n"
+    File.write(File.join(@copy, "extension.rb"), extension)
+    status, lines, = tydy("rename", "Item#total", "price_total", "--write")
+    assert_equal 1, status, lines.inspect
+    assert_equal "refused", lines.last.dig("result", "verdict")
+    assert_equal [{ "path" => "extension.rb", "line" => 1,
+                    "reason" => "::SaleItem may inherit from ::Item but is missing from its RBS descendants",
+                    "fix" => "declare the subclass and its superclass in RBS and check the file" }], kind(lines, "blocker")
+    assert_equal original("lib/shop.rb"), file("lib/shop.rb")
+    assert_equal original("sig/shop.rbs"), file("sig/shop.rbs")
+    assert_equal extension, file("extension.rb")
+  end
+
+  def test_a_missing_intermediate_class_blocks_a_nested_receiver
+    tydy()
+    extension = <<~RUBY
+      module Offers
+        class SaleItem < ::Item
+        end
+        class Special < SaleItem
+          def price_total = 0
+        end
+      end
+    RUBY
+    File.write(File.join(@copy, "extension.rb"), extension)
+    status, lines, = tydy("rename", "Item#total", "price_total", "--write")
+    assert_equal 1, status, lines.inspect
+    assert_equal ["::Offers::SaleItem may inherit from ::Item but is missing from its RBS descendants"],
+      kind(lines, "blocker").map { _1["reason"] }
+    assert_equal original("lib/shop.rb"), file("lib/shop.rb")
+  end
+
   def test_a_different_receiver_or_method_kind_does_not_intercept_the_new_name
     tydy()
     extension = "class Item\n  def self.price_total = 0\nend\nclass Box\n  def price_total = 0\nend\n"

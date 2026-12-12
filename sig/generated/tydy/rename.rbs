@@ -194,6 +194,15 @@ module Tydy
     # Definitions, members, and literals in Ruby files.
     def plan_ruby: () -> void
 
+    # The first missing edge is enough to lose an entire branch of possible
+    # receivers. Even an empty subclass may have a child that intercepts a call.
+    # Consider enclosing namespaces as well as top-level constants.
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs owner: String
+    # @rbs parent: Prism::Node?
+    def check_subclass: (String path, Source::Visit v, String owner, Prism::Node? parent) -> void
+
     # ActionMailer::Base passes a class-level call to the instance method of
     # that name from its own method_missing, in a gem the project does not
     # hold. The sign left in the project is an RBS that declares the

@@ -80,3 +80,18 @@ unchanged.
 The guard uses the descendants known to RBS. A missing class could still
 remove a receiver from consideration. The next experiment therefore moves
 from checking one path to checking coverage of an independent inventory.
+
+## Fifth review • 2026-12-12
+
+With no Gift declaration in RBS, a separate file outside the Steepfile
+can define Gift inheriting Item and overriding only price_total. The
+call in Cart#bill received an Item in its signature. Renaming Item#total
+to price_total returned proven and turned 100 into 0 on a Gift. After the
+guard, the write was refused and the same CRuby execution still returned
+100. Two regressions failed before the fix and passed afterwards. The
+second has an empty intermediate subclass and a nested descendant.
+
+The guard considers candidate names in enclosing namespaces. It may
+refuse an unrelated shadowed constant and cannot resolve computed
+superclasses. It contributes no proof that all receivers were found.
+The next test must remove one path while leaving the program untouched.
