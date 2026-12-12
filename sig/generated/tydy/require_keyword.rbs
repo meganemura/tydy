@@ -1,0 +1,30 @@
+# Generated from lib/tydy/require_keyword.rb with RBS::Inline
+
+module Tydy
+  # Make a keyword mandatory by supplying its former default only where
+  # it was omitted. Even a known keyword cannot rule out a later **hash.
+  class RequireKeyword < Plan
+    @param: Symbol
+
+    # @rbs rename: Rename
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs param: String
+    def initialize: (Rename rename, Source source, Hierarchy hierarchy, param: String) -> void
+
+    # @rbs after: Calls
+    def differences: (Calls after) -> Array[[ String, Integer, Integer ]]
+
+    private
+
+    def plan: () -> void
+
+    # Move the parameter itself so a nullable type stays nullable.
+    # @rbs fn: RBS::Types::Function
+    def required: (RBS::Types::Function fn) -> RBS::Types::Function?
+
+    # @rbs found: Rename::Edit
+    # @rbs value: String
+    def supply: (Rename::Edit found, String value) -> void
+  end
+end

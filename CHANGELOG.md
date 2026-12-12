@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `tydy require-keyword METHOD PARAM` makes a keyword required and supplies its literal default at calls that omitted it.
 - `tydy inline-param METHOD PARAM` moves a literal shared by every call into a local variable and removes the required positional parameter.
 - `tydy data-keywords FILE:LINE` labels positional arguments in a single Data constructor call when the Ruby and RBS member orders agree.
 - `tydy extract-type FILE:LINE:COLUMN NAME` names one type in a handwritten method signature and lists matching types in the same class or module.

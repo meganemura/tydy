@@ -154,6 +154,18 @@ module Tydy
       unless @rename.edits.count { _1.why == "signature" } == 1
         return refuse(@def_path, line, "expected one signature for #{target}", "declare the method once in RBS")
       end
+      # A lookup such as method(__method__) can inspect the parameter
+      # list without spelling the method name anywhere in the project.
+      @source.ruby_paths.each do |path|
+        @source.each_visit(path) do |visit|
+          lookup = visit.node
+          next unless lookup.is_a?(Prism::CallNode) && %i[method public_method instance_method public_instance_method].include?(lookup.name)
+          key = lookup.arguments&.arguments&.first
+          next unless key
+          next if key.is_a?(Prism::SymbolNode) || key.is_a?(Prism::StringNode)
+          return refuse(path, lookup.location.start_line, "a dynamic method lookup can observe the parameters", "use a literal method name or call the method directly")
+        end
+      end
       @source.each_visit(@def_path) do |visit|
         next unless visit.scopes.include?(definition)
         node = visit.node

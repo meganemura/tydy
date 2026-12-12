@@ -13,6 +13,7 @@ Your job is to choose the step, read what blocks it, fix the types, and run it a
 | What you see | Step |
 | --- | --- |
 | A name that says how, not what, or that hides a library method (`open`, `format`) | `tydy rename METHOD NEW` |
+| Callers should always specify a keyword with a literal default | `tydy require-keyword METHOD PARAM` |
 | Every caller passes the same literal for a required positional parameter | `tydy inline-param METHOD PARAM` |
 | A call such as `Size.new(w, h)` whose arguments are easy to mix up | `tydy data-keywords FILE:LINE` |
 | A repeated type in a handwritten signature | `tydy extract-type FILE:LINE:COLUMN NAME` |
@@ -56,6 +57,20 @@ METHOD is `Owner#name` or `Owner.name`, as RBS names it.
 3. Fix the types, not the code: most blockers are an `untyped` receiver, and the fix says where the type was lost.
 4. Run the plan again until it has no blocker, then add `--write`.
 5. Exit 3 means the checker saw a different program after the write; tydy put the files back. Read the `difference` lines.
+
+Make a keyword mandatory. Existing arguments keep their order. A required keyword can still accept nil.
+
+```sh
+tydy require-keyword Invoice#payable tax --write
+```
+
+```json
+{"edit":{"path":"lib/pricing.rb","line":26,"kind":"def","text":"tax:"}}
+{"edit":{"path":"lib/pricing.rb","line":31,"kind":"call","text":", tax: nil"}}
+{"edit":{"path":"lib/pricing.rb","line":25,"kind":"signature","text":"  #: (Integer, tax: Integer?) -> Integer\n"}}
+{"edit":{"path":"sig/pricing.rbs","line":12,"kind":"signature","text":"  def payable: (::Integer, tax: ::Integer?) -> ::Integer\n"}}
+{"result":{"method":"::Invoice#payable","edits":4,"blockers":0,"verdict":"written","proof":"checked","command":"tydy require-keyword Invoice#payable tax"}}
+```
 
 Move a literal passed by every caller into the method as a local variable. A change to a receiver type in the body puts the files back.
 

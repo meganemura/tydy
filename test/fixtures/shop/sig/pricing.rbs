@@ -7,3 +7,13 @@ class Fee
   def charge: (Integer, Symbol) -> [Integer, Symbol]
   def fee: () -> [Integer, Symbol]
 end
+
+class Invoice
+  def payable: (Integer, ?tax: Integer?) -> Integer
+  def amounts: () -> Array[Integer]
+end
+
+class Estimate
+  def payable: (Integer, ?tax: Integer?) -> Integer
+  def amount: () -> Integer
+end

@@ -19,3 +19,25 @@ class Fee
     charge(1, :usd)
   end
 end
+
+class Invoice
+  # @rbs tax: Integer?
+  #: (Integer, ?tax: Integer?) -> Integer
+  def payable(yen, tax: nil)
+    yen + (tax || 0)
+  end
+
+  def amounts
+    [payable(100), payable(200, tax: 20)]
+  end
+end
+
+class Estimate
+  def payable(yen, tax: nil)
+    yen
+  end
+
+  def amount
+    payable(30)
+  end
+end

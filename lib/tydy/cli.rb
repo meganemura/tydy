@@ -25,6 +25,7 @@ module Tydy
         tydy move METHOD PARAM [options]    move the method to the class of PARAM, which becomes self
         tydy delete METHOD [options]        remove a method that nothing calls, with its signature
         tydy private METHOD [options]       make a method private when every call is on self
+        tydy require-keyword METHOD PARAM [options] make a keyword required and supply its default at calls
         tydy inline-param METHOD PARAM [options] move a literal every call passes into the body
         tydy drop METHOD PARAM [options]    remove a parameter the body never reads, from every call too
         tydy keyword METHOD PARAM [options] turn the last positional parameter into a keyword
@@ -85,6 +86,7 @@ module Tydy
       when "move" then move(args, options)
       when "delete" then change(args, options, "delete", []) { |r, s, h, _| Delete.new(r, s, h) }
       when "private" then change(args, options, "private", []) { |r, s, h, _| Privatize.new(r, s, h) }
+      when "require-keyword" then change(args, options, "require-keyword", %w[PARAM]) { |r, s, h, a| RequireKeyword.new(r, s, h, param: a.fetch(0)) }
       when "inline-param" then change(args, options, "inline-param", %w[PARAM]) { |r, s, h, a| InlineParam.new(r, s, h, param: a.fetch(0)) }
       when "drop" then change(args, options, "drop", %w[PARAM]) { |r, s, h, a| Drop.new(r, s, h, param: a.fetch(0)) }
       when "add" then change(args, options, "add", %w[NAME DEFAULT]) { |r, s, h, a| Add.new(r, s, h, name: a.fetch(0), default: a.fetch(1), type: options[:type]) }
@@ -371,7 +373,12 @@ module Tydy
       before = plan.write
       begin
         after_calls = calls ? SteepCalls.new(root).calls : Calls.check(root, command: options[:checker])
-        differences = (plan.is_a?(UseMethod) || plan.is_a?(InlineParam)) ? plan.differences(after_calls) : unchanged(before_calls, after_calls, target, plan.removed)
+        differences = case plan
+        when UseMethod, InlineParam, RequireKeyword
+          plan.differences(after_calls)
+        else
+          unchanged(before_calls, after_calls, target, plan.removed)
+        end
       rescue StandardError
         before.each { |file, text| File.binwrite(File.join(root, file), text) }
         raise
