@@ -255,10 +255,12 @@ module Tydy
     def defined_name(path_node, context) #: RBS::TypeName?
       case path_node
       when Prism::ConstantReadNode
+        # A bare class or module definition binds in the current namespace.
+        # Looking it up as a read could pick a namesake in an outer scope.
         outer = innermost(context)
+        return if context && !outer
         candidate = RBS::TypeName.new(name: path_node.name, namespace: outer ? outer.to_namespace : RBS::Namespace.root)
-        return candidate if @env.class_decls.key?(candidate)
-        resolve(path_node, context)
+        @env.normalize_module_name?(candidate) || nil
       else
         resolve(path_node, context)
       end

@@ -189,6 +189,15 @@ In a copy of the shop fixture where `Report#loose` reads `@missing.label` instea
 
 Check the values assigned to the variable before declaring its type. If the evidence still cannot establish a safe change, report the unresolved site and its consequence. Do not apply the proposed edits piecemeal.
 
+In a copy of the shop fixture, suppose `lib/sample.rb` defines `class Cart` inside `module Sample` and returns `5` on line 4. If only the top-level `Cart` has a signature, `tydy extract-constant lib/sample.rb:4 5 EXTRA --checker steep` stops before editing.
+
+```json
+{"blocker":{"path":"lib/sample.rb","line":4,"reason":"the RBS does not know the class the literal is in","fix":"declare the class"}}
+{"result":{"constant":"EXTRA","at":"lib/sample.rb:4","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
+Declare `Sample` and `Sample::Cart` in RBS before retrying. A move to `Cart` also skips this nested class when looking for the top-level destination.
+
 ## Verify and record one step
 
 Inspect the diff, including new, moved or removed files. `proven` covers an ordinary method or class/module rename under the reported assumptions. `checked` means the command's comparison passed after writing. It covers all other writes, including `--members`. Exercise behavior the types cannot see, especially dispatch by name, evaluation order and loading.
