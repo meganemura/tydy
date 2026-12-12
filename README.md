@@ -1,6 +1,6 @@
 # tydy
 
-tydy uses RBS to refactor Ruby code and its signatures together. If it cannot verify a change, it explains why and leaves the files untouched.
+Lean 4 proofs show when a method rename preserves dispatch in a model of Ruby. tydy refactors Ruby code and RBS signatures together.
 
 In TypeScript, a rename goes through the type checker, which knows what every call reaches.
 tydy does that for Ruby with RBS: the type checker (scarp or Steep) says which declaration each call reached, and tydy rewrites the calls that reached the method, its overrides, and its signatures.

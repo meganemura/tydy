@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Align the gem and README introductions with the GitHub description.
+
 - `extract` and `encapsulate` follow direct local copies of immutable method names. Reassigning the original variable after the copy leaves the saved name intact.
 - Before adding a private method, `extract` and `encapsulate` follow simple local assignments of symbols and frozen strings used in reflection. A conditional overwrite keeps the previous name in consideration. An unresolved local on an affected receiver has its own blocker.
 - `extract` and `encapsulate` check literal names in reflective sends and method lookups. A public-only lookup can still raise the same exception class while reporting a private method in place of a missing one.
