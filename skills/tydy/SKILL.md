@@ -59,6 +59,18 @@ METHOD is `Owner#name` or `Owner.name`, as RBS names it.
 4. Run the plan again until it has no blocker, then add `--write`.
 5. Exit 3 means the checker saw a different program after the write; tydy put the files back. Read the `difference` lines.
 
+For the controllers fixture, pulling up a public action would expose it on sibling controllers. Leave the route on its current controller and move only the shared work into a private helper.
+
+```sh
+tydy pull-up OrdersController#create --write
+```
+
+```json
+{"blocker":{"path":"lib/orders.rb","line":8,"reason":"moving create to ::StoreController could expose it as a Rails action on other controllers","fix":"keep the action on ::OrdersController and share its implementation through a private helper"}}
+{"result":{"method":"::OrdersController#create","to":"::StoreController#create","blockers":1,"verdict":"refused"}}
+```
+
+
 Extract two guards from a method returning `Integer?`. The flag lets the caller return nil or zero immediately and keep going only when neither guard matched.
 
 ```sh

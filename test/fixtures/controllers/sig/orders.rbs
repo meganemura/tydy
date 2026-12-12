@@ -1,0 +1,12 @@
+class ApplicationController
+end
+
+class StoreController < ApplicationController
+end
+
+class OrdersController < StoreController
+  def create: () -> Integer
+end
+
+class ReturnsController < StoreController
+end

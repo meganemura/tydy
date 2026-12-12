@@ -41,7 +41,7 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 | Extract a module | IntelliJ (extract superclass, extract interface), ReSharper (extract interface, extract superclass) | `extract-module` (public methods, into a module the class includes) | checked |
 | Inline a local variable | all | `inline-local` | checked |
 | Extract a local variable | all | `extract-local` | checked |
-| Pull up a method | IntelliJ, ReSharper, Rope | `pull-up` (a public method) | checked |
+| Pull up a method | IntelliJ, ReSharper, Rope | `pull-up` (a public method outside Rails controller hierarchies) | checked |
 | Push down a method | IntelliJ, ReSharper | `push-down` (a public method, to one subclass) | checked |
 | Make a method static | IntelliJ (make static), ReSharper (make static), rust-analyzer (convert to associated function) | `static` (a public method that reads nothing of its object) | checked |
 | Write `&:name` out as a block | Ruby only (RubyMine's "convert to block") | `block`, when every method the call reaches yields one value | checked |

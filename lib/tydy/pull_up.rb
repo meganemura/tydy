@@ -42,7 +42,7 @@ module Tydy
     # move: a framework that looks methods up by name, such as Rails
     # routing to a controller's public methods, sees one more there.
     def assumptions #: Array[Rename::Assumption]
-      return @rename.assumptions if @to.empty?
+      return @rename.assumptions if @to.empty? || !@blockers.empty?
       @rename.assumptions + [Rename::Assumption.new(path: "", line: 0, reason: "every subclass of #{@to} answers #{target.name} after the move, which a framework that looks methods up by name sees")]
     end
 
@@ -85,6 +85,14 @@ module Tydy
       parent = decl.is_a?(RBS::AST::Declarations::Class) ? decl.super_class : nil
       return refuse("", 0, "#{target.owner} has no superclass in the RBS") unless parent
       @to = parent.name.to_s
+      # Making an action private would also take it away from its
+      # original route. The routes of siblings may live outside the
+      # checked project, so even a parent with no known siblings is unsafe.
+      if %w[::ApplicationController ::ActionController::Base ::ActionController::API].any? { |base| @to == base || @hierarchy.under?(@to, base) }
+        return refuse(@def_path, @def&.location&.start_line || 0,
+                      "moving #{target.name} to #{@to} could expose it as a Rails action on other controllers",
+                      "keep the action on #{target.owner} and share its implementation through a private helper")
+      end
       return refuse("", 0, "#{@to} is not a class the project declares") if @hierarchy.own_files_of(@to).empty?
       return refuse("", 0, "#{@to}##{@name} already exists") if @hierarchy.answers?(@to, :instance, @name)
       members = members_of(target.owner)
