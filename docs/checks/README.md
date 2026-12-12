@@ -40,6 +40,8 @@ A private method is called without a receiver or with `self.`, so a call on anot
 Before `extract` or `encapsulate` adds a private method, tydy checks whether other code could detect it. For example, a new private `title` method can change `defined?(title)` or `respond_to?(:title, true)`. The one-argument form `respond_to?(:title)` ignores private methods.
 tydy follows simple local assignments of symbols and frozen strings used in reflective calls. If it cannot resolve the name on an affected receiver, it blocks the edit.
 
+With `&.`, Ruby evaluates the receiver and skips the arguments when it is nil. `extract-local` and `inline-local` refuse to move a call or constant lookup across that guard if the edit could change whether it runs. Moving the receiver expression itself can still pass the usual checks.
+
 When inlining, tydy preserves shorthand keys. Substituting `label` for `name` in `show(name:)` produces `show(name: label)`. The `inline` command refuses a substitution if a block could capture the caller's local or if a bare method call would become a local variable read.
 
 ---
