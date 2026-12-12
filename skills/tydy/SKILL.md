@@ -52,6 +52,7 @@ Start with the row that matches the goal. Open just that group's guide for prere
 | An assignment adds no clarity and its value can safely move to its reads | `tydy inline-local FILE:LINE` |
 | Whole statements form a new private operation | `tydy extract FILE:FIRST-LAST NEW` |
 | A statement matches a private one-argument helper in this class and file | `tydy use-method METHOD FILE:LINE` |
+| One caller can bypass a forwarding method that other clients still need | `tydy inline-call METHOD FILE:LINE` |
 | One expression can replace every call and the method can disappear | `tydy inline METHOD` |
 
 ### [Change arguments and signatures](references/parameters.md)

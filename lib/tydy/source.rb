@@ -92,6 +92,19 @@ module Tydy
       index[offset] || []
     end
 
+    # A message's offset distinguishes the inner and outer calls of a chain,
+    # even when they start at the same receiver.
+    # @rbs path: String
+    # @rbs offset: Integer
+    def call_at(path, offset) #: Prism::CallNode?
+      found = nil #: Prism::CallNode?
+      each_visit(path) do |visit|
+        node = visit.node
+        found = node if node.is_a?(Prism::CallNode) && node.message_loc&.start_offset == offset
+      end
+      found
+    end
+
     def project_files #: Array[String]
       out, status = Open3.capture2("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", chdir: root, err: File::NULL)
       return out.split("\0") if status.success?

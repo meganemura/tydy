@@ -75,6 +75,12 @@ module Tydy
     # @rbs offset: Integer
     def visits_at: (String path, Integer offset) -> Array[Visit]
 
+    # A message's offset distinguishes the inner and outer calls of a chain,
+    # even when they start at the same receiver.
+    # @rbs path: String
+    # @rbs offset: Integer
+    def call_at: (String path, Integer offset) -> Prism::CallNode?
+
     def project_files: () -> Array[String]
 
     private

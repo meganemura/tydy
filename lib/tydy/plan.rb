@@ -123,12 +123,7 @@ module Tydy
 
     # @rbs found: Rename::Edit
     def call_at(found) #: Prism::CallNode?
-      hit = nil #: Prism::CallNode?
-      @source.each_visit(found.path) do |visit|
-        node = visit.node
-        hit = node if node.is_a?(Prism::CallNode) && node.message_loc&.start_offset == found.from
-      end
-      hit
+      @source.call_at(found.path, found.from)
     end
 
     # Moving a value between the caller and the method can change when

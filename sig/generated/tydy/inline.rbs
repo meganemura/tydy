@@ -53,6 +53,10 @@ module Tydy
     # Writes the edits, and gives back each file's text before them.
     def write: () -> Hash[String, String]
 
+    # Both forms of inline need one expression, with no rescue or ensure.
+    # @rbs definition: Prism::DefNode
+    def self.expression: (Prism::DefNode definition) -> Prism::Node?
+
     private
 
     # @rbs path: String

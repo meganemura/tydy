@@ -1,0 +1,11 @@
+class ParcelSize
+  def old_area: (Integer, Integer) -> Integer
+  def area: (Integer, Integer) -> Integer
+  def front: (Integer, Integer) -> Integer
+  def side: (Integer, Integer) -> Integer
+end
+
+class EnvelopeSize
+  def old_area: (Integer, Integer) -> Integer
+  def front: (Integer, Integer) -> Integer
+end

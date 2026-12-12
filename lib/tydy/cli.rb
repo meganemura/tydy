@@ -23,6 +23,7 @@ module Tydy
         tydy rename METHOD NEW [options]    plan the rename; with --write, write it and check it
         tydy extract FILE:FIRST-LAST NEW    move those lines into a new private method; runs Steep
         tydy inline METHOD [options]        put the body in place of every call, and remove the method
+        tydy inline-call METHOD FILE:LINE   bypass a forwarding method at one call and keep the method
         tydy use-method METHOD FILE:LINE    replace a matching statement with a call of a private helper
         tydy move METHOD PARAM [options]    move the method to the class of PARAM, which becomes self
         tydy delete METHOD [options]        remove a method that nothing calls, with its signature
@@ -93,6 +94,7 @@ module Tydy
       when "rename" then rename(args, options)
       when "extract" then extract(args, options)
       when "inline" then inline(args, options)
+      when "inline-call" then change(args, options, command, ["FILE:LINE"]) { |r, s, h, a| InlineCall.new(r, s, h, at: a.fetch(0)) }
       when "use-method" then change(args, options, command, ["FILE:LINE"]) { |r, s, h, a| UseMethod.new(r, s, h, at: a.fetch(0)) }
       when "move" then move(args, options)
       when "delete" then change(args, options, "delete", []) { |r, s, h, _| Delete.new(r, s, h) }
@@ -448,7 +450,7 @@ module Tydy
       begin
         after_calls = calls ? SteepCalls.new(root).calls : Calls.check(root, command: options[:checker])
         differences = case plan
-        when UseMethod, InlineParam, RequireKeyword, OmitDefault
+        when InlineCall, UseMethod, InlineParam, RequireKeyword, OmitDefault
           plan.differences(after_calls)
         else
           unchanged(before_calls, after_calls, target, plan.removed)

@@ -81,6 +81,21 @@ tydy use-method 'Quote#line_total' lib/quote.rb:5 --write
 
 Here `row.price * row.qty` becomes `line_total(row)`. The reads must resolve to the same declarations as in the helper. Two occurrences of `rows.next` advance the iterator twice, so replacing them with one argument would change evaluation.
 
+## inline-call
+
+Select one call in another instance method of the same class. The wrapper and its destination must be public. Both calls must use implicit self, with no block. The wrapper forwards each required positional parameter once in order.
+
+```sh
+tydy inline-call 'ParcelSize#old_area' lib/parcel_size.rb:6 --write
+```
+
+```jsonl
+{"edit":{"path":"lib/parcel_size.rb","line":6,"kind":"call","text":"area"}}
+{"result":{"method":"::ParcelSize#old_area","edits":1,"blockers":0,"verdict":"written","proof":"checked","command":"tydy inline-call ParcelSize#old_area lib/parcel_size.rb:6"}}
+```
+
+Here `front` calls `area(w, h)` directly. The old method, its signature and the call in `side` stay available. The checker must resolve the new call to the wrapper's destination with the original result type. Keep the wrapper call if subclasses, runtime changes to method lookup or code that inspects the stack make that frame significant.
+
 ## inline
 
 Use this when the abstraction can disappear everywhere. Start with a single expression, required positional parameters, simple arguments and no overrides. A body that reads its original `self` cannot simply run on a different object.

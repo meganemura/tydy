@@ -86,6 +86,13 @@ module Tydy
       before
     end
 
+    # Both forms of inline need one expression, with no rescue or ensure.
+    # @rbs definition: Prism::DefNode
+    def self.expression(definition) #: Prism::Node?
+      body = definition.body
+      body.body.first if body.is_a?(Prism::StatementsNode) && body.body.size == 1
+    end
+
     private
 
     # @rbs path: String
@@ -128,10 +135,8 @@ module Tydy
         @params = params.requireds.map { _1.is_a?(Prism::RequiredParameterNode) ? _1.name.to_s : "" }
         return refuse(@def_path, line, "a parameter destructures its argument") if @params.include?("")
       end
-      body = definition.body
-      statements = body.is_a?(Prism::StatementsNode) ? body.body : [] #: Array[Prism::Node]
-      return refuse(@def_path, line, "the body is not one expression", "extract the rest first, or inline by hand") unless statements.size == 1
-      expression = statements.fetch(0)
+      expression = Inline.expression(definition)
+      return refuse(@def_path, line, "the body is not one expression", "extract the rest first, or inline by hand") unless expression
       @body = expression
       walk(expression, line)
     end
@@ -215,12 +220,7 @@ module Tydy
 
     # @rbs edit: Rename::Edit
     def call_at(edit) #: Prism::CallNode?
-      found = nil #: Prism::CallNode?
-      @source.each_visit(edit.path) do |visit|
-        node = visit.node
-        found = node if node.is_a?(Prism::CallNode) && node.message_loc&.start_offset == edit.from
-      end
-      found
+      @source.call_at(edit.path, edit.from)
     end
 
     # @rbs path: String

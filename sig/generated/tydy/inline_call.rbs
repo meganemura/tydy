@@ -1,0 +1,69 @@
+# Generated from lib/tydy/inline_call.rb with RBS::Inline
+
+module Tydy
+  # Bypass one forwarding call. Only the message changes, so even arguments
+  # that raise or have side effects stay in their original evaluation order.
+  class InlineCall < Plan
+    @to: Target
+
+    @column: Integer
+
+    @line: Integer
+
+    @path: String
+
+    # @rbs rename: Rename
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs at: String
+    def initialize: (Rename rename, Source source, Hierarchy hierarchy, at: String) -> void
+
+    # @rbs after: Calls
+    def differences: (Calls after) -> Array[[ String, Integer, Integer ]]
+
+    private
+
+    # @rbs reason: String
+    # @rbs fix: String
+    def stop: (String reason, String fix) -> nil
+
+    def plan: () -> void
+
+    # @rbs definition: Prism::DefNode
+    def required: (Prism::DefNode definition) -> Array[Symbol]?
+
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    # @rbs method: Target
+    def checked: (String path, Prism::CallNode node, Target method) -> Calls::Call?
+
+    # A resolved call can still be one branch of an overloaded signature
+    # or a declaration supplied by a mixin.
+    # @rbs arity: Integer
+    def public_methods?: (Integer arity) -> bool
+
+    # RBS cannot see a second Ruby definition, a singleton override, or a
+    # change of self inside an instance_eval block. Check the source too.
+    # @rbs site: Prism::CallNode
+    # @rbs arity: Integer
+    def stable?: (Prism::CallNode site, Integer arity) -> bool?
+
+    STACK: Array[Symbol]
+
+    LOOKUP: Array[Symbol]
+
+    REFLECTION: Array[Symbol]
+
+    MUTATORS: Array[Symbol]
+
+    # @rbs path: String
+    # @rbs visit: Source::Visit
+    def hazard: (String path, Source::Visit visit) -> String?
+
+    # Only one message and declaration change. Calls in its arguments
+    # shift by the difference in the lengths of the two names.
+    # @rbs checked: Calls
+    # @rbs before: bool
+    def keys: (Calls checked, bool before) -> Hash[String, Integer]
+  end
+end
