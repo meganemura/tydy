@@ -10,25 +10,24 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** The [forwarding certificate](rename/ForwardShop.lean)
-now proves the argument and result equal every input integer at a single
-direct site. The validator catches a change that returns the right value
-on the only sample input. A second CRuby call confirms the difference.
-This example still uses pure expressions, so it cannot see effect order.
+**What changed.** The [effects certificate](rename/EffectShop.lean)
+proves equal argument values, return value and final log for any initial
+log in the two-argument fixture. The order and number of appends matter
+even if all integer values agree. Both expressions still always finish.
 
-**Next action.** Extract two labelled argument evaluations in a closed
-fixture. Use distinct labels with identical integer values. Model
-left-to-right evaluation and its trace separately from the returned value.
-Require a trace-preserving rename, with an independent CRuby comparison.
+**Next action.** Model a raise after an append. In a left-to-right call
+the first exceptional argument terminates the evaluation. Compare the
+exception, accumulated trace and whether the callee ran. Use ordinary
+arrays and explicit exception classes in a closed fixture.
 
-**Exit test.** A real rename must pass. Swapping the argument expressions
-must change the trace even when both the argument values and the return
-value agree. Dropping or repeating an evaluation must also fail. Refuse
-effects whose observations cannot be reconstructed.
+**Exit test.** A real rename must preserve the exception and earlier
+appends. Moving an effect across the raise or changing the exception
+class must fail. CRuby should independently confirm that no later
+effect or method entry occurs. Keep the successful path as a control.
 
-**Then decide.** If traces separate these changes, model an exception in
-the first argument and the resulting absence of later effects. Keep the
-existing literal and forwarding certificates as controls.
+**Then decide.** Test whether changing a never evaluated expression
+should pass under the stated observations. Consider a second kind of
+rewrite once the checker can distinguish unreachable effects safely.
 
 ## Route to stronger guarantees
 

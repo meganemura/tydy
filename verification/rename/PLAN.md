@@ -163,3 +163,17 @@ The checker rejected that change, a constant body and a wrong variable.
 The extractor also rejected thirteen unsupported inputs. A return theorem
 alone cannot distinguish reordering two evaluations of the same value.
 Make their effects visible next.
+
+## Eleventh review • 2026-12-12
+
+In a two-argument rename both expressions produced 7 and the method
+returned 7. Four edits changed the observed sequence of appends without
+changing any of those integers. The validator rejected all four. CRuby
+observed the changed log for each. Eleven other unsupported inputs were
+refused before a certificate could be made.
+
+The theorem relates a static summary to stateful evaluation for every
+initial log. It assumes ordinary array appends. It currently evaluates
+both arguments and enters the body. An exception in the first argument
+would invalidate this premise, so short-circuit evaluation comes next.
+The shared declaration audit checked 388 declarations in nine modules.

@@ -1,0 +1,26 @@
+import Lean.Util.CollectAxioms
+import Lean.Elab.Command
+import Main
+import Shop
+import ForwardShop
+import EffectShop
+
+open Lean
+
+-- Check private definitions as well as the concrete certificate theorems.
+-- An unfinished proof introduces sorryAx even when it is never used.
+run_cmd do
+  let env ← getEnv
+  let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
+  for claim in #[``Rename.checkCoverage_preserves_body, ``Rename.checkReturns_preserves,
+                 ``Rename.Shop.preserves, ``Rename.Forward.preserves, ``Rename.ForwardShop.preserves,
+                 ``Rename.Effects.preserves, ``Rename.EffectShop.preserves] do
+    let some (.thmInfo _) := env.find? claim | throwError "Missing theorem {claim}"
+  let modules := #[`Rename, `Coverage, `Returns, `Main, `Shop, `Forward, `ForwardShop, `Effects, `EffectShop]
+  for mod in env.header.moduleNames, data in env.header.moduleData do
+    unless modules.contains mod do continue
+    for decl in data.constNames do
+      let unexpected := (← collectAxioms decl).filter fun a => !allowed.contains a
+      unless unexpected.isEmpty do
+        logError m!"{mod}: {decl} depends on forbidden axioms {unexpected}"
+    logInfo m!"{mod}: audited {data.constNames.size} declarations"

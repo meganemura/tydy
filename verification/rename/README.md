@@ -11,13 +11,18 @@ Use Lean 4 via the version in `lean-toolchain`, Ruby 3.3 or later and the gem's
 existing development bundle. From the root of the repository run
 
 ```sh
-(cd verification/rename && lake build && ruby protocol.rb && ruby generated.rb)
+(cd verification/rename && lake build && lake env lean Audit.lean && ruby protocol.rb && ruby generated.rb)
 bundle exec ruby verification/rename/shop.rb
 bundle exec ruby verification/rename/hierarchies.rb
 bundle exec ruby verification/rename/coverage.rb
 bundle exec ruby verification/rename/forward.rb
+bundle exec ruby verification/rename/effects.rb
 ```
 
+- `Audit.lean` checks the named theorems and walks declarations in the
+  model, CLI and certificate modules. Only Lean's standard `propext`,
+  `Classical.choice` and `Quot.sound` axioms are permitted. Review the
+  statements and extraction assumptions separately.
 - `protocol.rb` checks inherited calls, accidental shadowing, stale names,
   missing methods and recovery from malformed input. In both modes it also
   tests reordered, missing and duplicate entries and an occupied destination.
@@ -47,6 +52,9 @@ bundle exec ruby verification/rename/forward.rb
 - `forward.rb` checks a second fixture that forwards one integer. It
   reconstructs a Lean proof from the rename and challenges it with three
   mutations that must fail.
+- `effects.rb` checks the order in which two arguments append symbols to
+  a log. The integer arguments and the result stay equal in all four
+  mutations.
 
 The generated cart takes an `Item`. Its one call can reach different methods
 when the cart receives a `Gift` or a `BoxedGift`. In particular, a subclass
@@ -287,3 +295,42 @@ Only ordinary required positional parameters are supported. The fixture
 requires matching RBS parameter names. Blocks, default arguments,
 additional expressions and effects are outside the proof. The extracted
 bindings and the Ruby-to-Lean translation remain trusted.
+
+## Observing argument order
+
+The cart now calls the following method. The body returns its first argument.
+
+```ruby
+item.total((log << :left; 7), (log << :right; 7))
+```
+
+Swapping the expressions still sends 7 and 7 and returns 7. Starting with
+`[:start]`, CRuby instead records `[:start, :right, :left]`. The validator
+also rejects skipping an append, using the first expression twice and
+inserting a second append in the last expression.
+
+[Effects.lean](Effects.lean) evaluates each expression by appending labels
+to a log and yielding an integer. The second expression receives the log
+left by the first. A separate static summary collects values and labels
+from syntax. `eval_eq` and `run_eq` connect the two computations.
+[EffectShop.lean](EffectShop.lean) proves that the rename preserves both
+arguments, the result and the final log for every initial log. Its `sample`
+also fixes the expected order for the original call.
+
+[The extractor](effects.rb) shares the direct site, signature and replay
+checks with the forwarding experiment. Prism must see an ordinary two-argument
+call, zero or more appends of literal symbols to the log parameter, and a
+final integer in each argument. Only a direct read of the first parameter
+is allowed in the callee. CRuby checks arguments at method entry with
+TracePoint, then checks the returned integer and log independently. The
+model assumes an ordinary mutable Array with the standard `<<` method.
+Arbitrary effects, exceptions and alternative evaluation rules are outside
+its scope.
+
+From the repository root, reconstruct and replay the proof.
+
+```sh
+bundle exec ruby verification/rename/effects.rb --certificate > /tmp/EffectShop.lean
+diff -u verification/rename/EffectShop.lean /tmp/EffectShop.lean
+(cd verification/rename && lake build && lake env lean -DwarningAsError=true EffectShop.lean)
+```

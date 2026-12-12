@@ -1,10 +1,6 @@
 # frozen_string_literal: true
 
-require "open3"
-require "stringio"
-require "tmpdir"
-require_relative "../../lib/tydy"
-require_relative "certificate"
+require_relative "direct_shop"
 
 # One direct site with distinct variable names in the caller and callee.
 SOURCE = <<~RUBY.freeze #: String
@@ -29,65 +25,21 @@ SIGNATURE = <<~RBS.freeze #: String
   end
 RBS
 
-#: (bool condition) -> void
-def require_shape(condition)
-  raise ArgumentError, "unsupported forwarding fixture" unless condition
-end
-
-# Restrict both sides to one declaration per class and fixed positional
-# parameters. There is no default expression or implicit block in the model.
-#: (Prism::ClassNode klass, Symbol name, Integer arity) -> untyped
-def definition(klass, name, arity)
-  require_shape(klass.body.is_a?(Prism::StatementsNode) && klass.body.body.size == 1)
-  method = klass.body.body.first
-  require_shape(method.is_a?(Prism::DefNode) && method.receiver.nil? && method.name == name)
-  require_shape(method.body.is_a?(Prism::StatementsNode) && method.body.body.size == 1)
-  params = method.parameters
-  require_shape(params.is_a?(Prism::ParametersNode) && params.requireds.size == arity &&
-                params.compact_child_nodes.size == arity && params.requireds.all? { _1.is_a?(Prism::RequiredParameterNode) })
-  names = params.requireds.map(&:name)
-  require_shape(names.uniq == names)
-  [names, method.body.body.first]
-end
-
 #: (Symbol formal, Prism::Node expr) -> String
 def binding_lean(formal, expr)
   value = case expr
           when Prism::IntegerNode then ".literal (#{expr.value})"
           when Prism::LocalVariableReadNode
-            require_shape(expr.depth.zero?)
+            DirectShop.require_shape(expr.depth.zero?)
             ".read #{Certificate.name(expr.name.to_s)}"
-          else raise ArgumentError, "unsupported forwarding fixture"
+          else raise ArgumentError, "unsupported shop fixture"
           end
   "⟨#{Certificate.name(formal.to_s)}, #{value}⟩"
 end
 
 #: (String source, String signature, Symbol target) -> Hash[Symbol, String]
 def extract(source, signature, target)
-  parsed = Prism.parse(source)
-  require_shape(parsed.success?)
-  classes = parsed.value.statements.body
-  require_shape(classes.all? { _1.is_a?(Prism::ClassNode) && _1.constant_path.is_a?(Prism::ConstantReadNode) && !_1.superclass })
-  require_shape(classes.map(&:name) == %i[Item Cart])
-  params, body = definition(classes.first, target, 1)
-  caller_params, call = definition(classes.last, :bill, 2)
-  require_shape(call.is_a?(Prism::CallNode) && call.receiver.is_a?(Prism::LocalVariableReadNode) &&
-                call.receiver.depth.zero? && call.receiver.name == caller_params.first && call.name == target &&
-                call.call_operator == "." && !call.safe_navigation? && !call.block && call.arguments&.arguments&.size == 1)
-
-  # Match the whole function type. Optional, rest and keyword parameters,
-  # blocks, additional overloads and a stale return type all fail here.
-  expected = ["(Integer #{params.first}) -> Integer",
-              "(Item #{caller_params.first}, Integer #{caller_params.last}) -> Integer"]
-  decls = RBS::Parser.parse_signature(signature).last
-  require_shape(decls.all? { _1.is_a?(RBS::AST::Declarations::Class) && !_1.super_class && _1.type_params.empty? })
-  require_shape(decls.map { _1.name.to_s } == %w[Item Cart])
-  decls.each_with_index do |klass, i|
-    member = klass.members.first
-    require_shape(klass.members.size == 1 && member.is_a?(RBS::AST::Members::MethodDefinition) &&
-                  member.kind == :instance && member.name == [target, :bill][i] && !member.visibility &&
-                  !member.overloading? && member.overloads.size == 1 && member.overloads.first.method_type.to_s == expected[i])
-  end
+  params, body, caller_params, call = DirectShop.extract(source, signature, target, 1, "Integer")
   { name: call.name.to_s, argument: binding_lean(caller_params.last, call.arguments.arguments.first),
     body: binding_lean(params.first, body) }
 end
@@ -103,14 +55,7 @@ def render(original, rewritten)
     namespace Rename.ForwardShop
     open Forward
 
-    def batch : Batch where
-      oldName := "total"
-      newName := "price_total"
-      family := ["Item"]
-      inventory := [⟨"Cart#bill", ["Item"]⟩]
-      rbs := [⟨"Cart#bill", ["Item"]⟩]
-      paths := [⟨"Cart#bill", #{old}, #{new_name}, [⟨"Item", [#{old}], [#{new_name}]⟩]⟩]
-
+    #{DirectShop.batch(old, new_name)}
     def original : Program :=
       ⟨"Cart#bill", ("Item", #{old}), #{original.fetch(:argument)}, #{original.fetch(:body)}⟩
     def rewritten : Program :=
@@ -135,18 +80,7 @@ def bills(source)
   [100, 7].map { shop::Cart.new.bill(shop::Item.new, _1) }
 end
 
-rewritten, signature = Dir.mktmpdir("tydy-forward") do |dir|
-  Dir.mkdir("#{dir}/lib")
-  Dir.mkdir("#{dir}/sig")
-  File.write("#{dir}/lib/shop.rb", SOURCE)
-  File.write("#{dir}/sig/shop.rbs", SIGNATURE)
-  File.write("#{dir}/Steepfile", File.read(File.join(__dir__, "../../test/fixtures/shop/Steepfile")))
-  out = StringIO.new
-  args = ["rename", "Item#total", "price_total", "--write", "--root", dir, "--checker", "steep"]
-  status = Tydy::CLI.new(out, $stderr).run(args)
-  abort out.string unless status.zero? && JSON.parse(out.string.lines.last).dig("result", "verdict") == "written"
-  [File.read("#{dir}/lib/shop.rb"), File.read("#{dir}/sig/shop.rbs")]
-end
+rewritten, signature = DirectShop.rename(SOURCE, SIGNATURE)
 original = extract(SOURCE, SIGNATURE, :total)
 certificate = render(original, extract(rewritten, signature, :price_total))
 if ARGV == ["--certificate"]
@@ -175,25 +109,13 @@ invalid.each do |source, sig|
   extract(source, sig, :price_total)
   abort "accepted unsupported input:\n#{source}\n#{sig}"
 rescue ArgumentError => error
-  raise unless error.message == "unsupported forwarding fixture"
+  raise unless error.message == "unsupported shop fixture"
 end
 
-# Replay both the genuine proof and the mutated proofs. A setup failure
-# must never count as a rejected rename.
-#: (String proof, bool accepted) -> void
-def replay(proof, accepted)
-  out, err, status = Open3.capture3("lake", "env", "lean", "-DwarningAsError=true", "--stdin",
-                                    stdin_data: proof, chdir: __dir__)
-  return if accepted && status.success?
-  return if !accepted && !status.success? && out.include?("check batch original rewritten = true\nis false")
-
-  abort "unexpected Lean result:\n#{out}#{err}"
-end
-
-replay(certificate, true)
+DirectShop.replay(certificate, true)
 mutant = rewritten.sub("price_total(price)", "price_total(100)")
 [mutant, rewritten.sub("    amount", "    100"), rewritten.sub("price_total(price)", "price_total(item)")].each do |source|
-  replay(render(original, extract(source, signature, :price_total)), false)
+  DirectShop.replay(render(original, extract(source, signature, :price_total)), false)
 end
 abort "unexpected original bills" unless bills(SOURCE) == [100, 7]
 abort "unexpected rewritten bills" unless bills(rewritten) == [100, 7]
