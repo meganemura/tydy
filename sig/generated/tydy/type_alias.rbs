@@ -16,6 +16,9 @@ module Tydy
 
     @source: Source
 
+    # @rbs @expected: RBS::Types::t?
+    attr_reader candidates: Array[[ Integer, Integer ]]
+
     attr_reader edits: Array[Rename::Edit]
 
     attr_reader blockers: Array[Rename::Blocker]
@@ -23,7 +26,8 @@ module Tydy
     # @rbs calls: Calls
     # @rbs source: Source
     # @rbs name: String
-    def initialize: (Calls calls, Source source, name: String) -> void
+    # @rbs at: String?
+    def initialize: (Calls calls, Source source, name: String, ?at: String?) -> void
 
     def ok?: () -> bool
 
@@ -36,6 +40,14 @@ module Tydy
 
     private
 
+    # A call can now report the alias instead of its definition. Expand
+    # just that name in the type tree, leaving unrelated aliases alone.
+    # @rbs text: String?
+    def normalized: (String? text) -> String?
+
+    # @rbs type: RBS::Types::t
+    def expand: (RBS::Types::t type) -> RBS::Types::t
+
     # @rbs calls: Calls
     def keys: (Calls calls) -> Hash[String, Integer]
 
@@ -44,6 +56,15 @@ module Tydy
     # @rbs reason: String
     # @rbs fix: String
     def refuse: (String path, Integer line, String reason, String fix) -> nil
+
+    # Use a location in the resolved tree, so an Item in the replacement
+    # keeps its namespace even if the new declaration changes the nesting.
+    # @rbs at: String
+    def extract: (String at) -> void
+
+    # @rbs part: untyped
+    # @rbs selected: untyped
+    def similar: (untyped part, untyped selected) -> void
 
     def inline: () -> void
 

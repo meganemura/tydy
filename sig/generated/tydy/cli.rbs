@@ -54,7 +54,8 @@ module Tydy
 
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]
-    def inline_type: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
+    # @rbs command: String
+    def inline_type: (Array[String] args, Hash[Symbol, untyped] options, String command) -> Integer
 
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]

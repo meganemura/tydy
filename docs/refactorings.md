@@ -13,6 +13,7 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 | Rename a method, its overrides, and its signatures | all | `rename` | proven |
 | Rename a Data member and its keyword arguments | TS (rename property) | `rename --members` | checked |
 | Find references | all | `refs` | |
+| Extract a type alias | TypeScript, rust-analyzer | `extract-type` (one type in a method signature) | checked |
 | Inline a type alias | rust-analyzer | `inline-type` (a local, nonrecursive alias without type parameters) | checked |
 | List missing cases | Go (gopls Fill switch) | `fill-case` (symbol literals left to the fallback) | |
 | Extract method | all | `extract` (a `return` in the middle of the method too, through a value that is not nil) | checked |

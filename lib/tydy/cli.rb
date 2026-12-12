@@ -42,6 +42,7 @@ module Tydy
         tydy delete-class NAME [options]  remove a class or a module that nothing names, and a file that holds nothing else
         tydy inline-constant CONSTANT [options] put a constant's literal value in place of every reference, and remove it
         tydy inline-type TYPE              expand a non-generic RBS alias in a project and remove it
+        tydy extract-type FILE:LINE:COLUMN NAME    name one type in a handwritten RBS method signature
         tydy extract-constant FILE:LINE TEXT NAME [options] name a literal as a constant of its class
         tydy move-constant CONSTANT CLASS [options] move a constant that holds a literal into another class
         tydy block FILE:LINE NAME [options] write &:NAME on that line out as { _1.NAME }, when the method yields one value
@@ -91,8 +92,8 @@ module Tydy
       when "annotate" then annotate(args, options)
       when "block" then block(args, options)
       when "inline-constant" then inline_constant(args, options)
-      when "inline-type" then inline_type(args, options)
       when "move-constant" then move_constant(args, options)
+      when "inline-type", "extract-type" then inline_type(args, options, command)
       when "extract-constant" then extract_constant(args, options)
       when "constant" then constant(args, options)
       when "class" then rename_class(args, options)
@@ -209,15 +210,19 @@ module Tydy
 
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]
-    def inline_type(args, options) #: Integer
-      raise ArgumentError, "inline-type takes TYPE" unless args.size == 1
-      raise ArgumentError, "inline-type needs Steep's resolved signatures, omit --calls" if options[:calls]
+    # @rbs command: String
+    def inline_type(args, options, command) #: Integer
+      extract = command == "extract-type"
+      expected = extract ? "FILE:LINE:COLUMN and NAME" : "TYPE"
+      raise ArgumentError, "#{command} takes #{expected}" unless args.size == (extract ? 2 : 1)
+      raise ArgumentError, "#{command} needs Steep’s resolved signatures, omit --calls" if options[:calls]
       root = options[:root].to_s
       calls = SteepCalls.check(root)
-      plan = TypeAlias.new(calls, Source.new(root, calls.ruby_paths), name: args.fetch(0))
+      plan = TypeAlias.new(calls, Source.new(root, calls.ruby_paths), name: args.fetch(-1), at: extract ? args.fetch(0) : nil)
+      plan.candidates.each { |l, col| line(candidate: { path: args.fetch(0).sub(/:\d+:\d+\z/, ""), line: l, column: col }) }
       plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
       plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }) }
-      result = { type: args.fetch(0), edits: plan.edits.size, blockers: plan.blockers.size } #: Hash[Symbol, untyped]
+      result = { type: args.fetch(-1), edits: plan.edits.size, blockers: plan.blockers.size } #: Hash[Symbol, untyped]
       unless plan.ok? && options[:write]
         line(result: result.merge(verdict: plan.ok? ? "possible" : "refused"))
         return plan.ok? ? 0 : 1
@@ -229,7 +234,7 @@ module Tydy
         differences = plan.differences(after)
         if differences.empty?
           keep = true
-          line(result: result.merge(verdict: "written", proof: "checked", command: "tydy inline-type #{args.fetch(0)}"))
+          line(result: result.merge(verdict: "written", proof: "checked", command: (["tydy", command, *args].map { quoted(_1) }.join(" "))))
           0
         else
           put_back_report(result, differences, calls, after)

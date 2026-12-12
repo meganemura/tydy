@@ -12,16 +12,20 @@ module Tydy
     # @rbs @replacement: String
     # @rbs @before: Calls
 
+    # @rbs @expected: RBS::Types::t?
+    attr_reader :candidates #: Array[[Integer, Integer]]
     attr_reader :edits #: Array[Rename::Edit]
     attr_reader :blockers #: Array[Rename::Blocker]
 
     # @rbs calls: Calls
     # @rbs source: Source
     # @rbs name: String
-    def initialize(calls, source, name:) #: void
+    # @rbs at: String?
+    def initialize(calls, source, name:, at: nil) #: void
       @source = source
       @before = calls
       @env = Hierarchy.load(calls, source.root).env
+      @candidates = []
       @edits = []
       @blockers = []
       @files = {}
@@ -36,7 +40,7 @@ module Tydy
         refuse("", 0, "not all signatures belong to one environment", "check the project in one Steep target")
         return
       end
-      inline
+      at ? extract(at) : inline
     end
 
     def ok? #: bool
@@ -66,15 +70,39 @@ module Tydy
       b = keys(after)
       changes = (a.keys | b.keys).filter_map { |k| [k, a[k].to_i, b[k].to_i] unless a[k] == b[k] } #: Array[[String, Integer, Integer]]
       env = after.env
-      changes << ["removed #{@name}", 1, 0] unless env && !env.type_alias_decls.key?(@name)
+      if @expected
+        changes << ["definition of #{@name}", 1, 0] unless env && env.type_alias_decls[@name]&.decl&.type == @expected
+      else
+        changes << ["removed #{@name}", 1, 0] unless env && !env.type_alias_decls.key?(@name)
+      end
       changes
     end
 
     private
 
+    # A call can now report the alias instead of its definition. Expand
+    # just that name in the type tree, leaving unrelated aliases alone.
+    # @rbs text: String?
+    def normalized(text) #: String?
+      return unless text
+      type = RBS::Parser.parse_type(text, require_eof: true)
+      type ? expand(type).to_s : text
+    rescue RBS::ParsingError
+      text
+    end
+
+    # @rbs type: RBS::Types::t
+    def expand(type) #: RBS::Types::t
+      if type.is_a?(RBS::Types::Alias) && type.name == @name && type.args.empty?
+        @expected || @env.type_alias_decls.fetch(@name).decl.type
+      else
+        type.map_type { expand(_1) }
+      end
+    end
+
     # @rbs calls: Calls
     def keys(calls) #: Hash[String, Integer]
-      list = calls.each_call.map { |c| [c.path, c.line, c.column, c.name, c.kind, c.receiver_type, c.data["return_type"], c.decls.sort].to_s }
+      list = calls.each_call.map { |c| [c.path, c.line, c.column, c.name, c.kind, normalized(c.receiver_type), normalized(c.data["return_type"]), c.decls.sort].to_s }
       list += calls.diagnostics.map { |path, d| [path, d].to_s }
       list += calls.untyped_paths
       list.map { _1.gsub(/\b([A-Z][A-Za-z_]*)\(\d+\)/, '\1(_)') }.tally
@@ -87,6 +115,78 @@ module Tydy
     def refuse(path, line, reason, fix) #: nil
       blockers << Rename::Blocker.new(path: path, line: line, reason: reason, fix: fix)
       nil
+    end
+
+    # Use a location in the resolved tree, so an Item in the replacement
+    # keeps its namespace even if the new declaration changes the nesting.
+    # @rbs at: String
+    def extract(at) #: void
+      match = at.match(/\A(.+):(\d+):(\d+)\z/) or raise ArgumentError, "expected FILE:LINE:COLUMN"
+      path = match[1].to_s
+      line = match[2].to_i
+      column = match[3].to_i
+      src = @files[path]
+      unless src && line > 0 && column > 0 && column <= src.buffer.content.lines[line - 1].to_s.chomp.size
+        return refuse(path, line, "the position is outside the checked signatures", "select the first character of a type, counting from 1")
+      end
+      return refuse(path, line, "a generator owns this file", "edit its original type comments instead") if generated?(path)
+      locator = RBS::Locator.new(buffer: src.buffer, dirs: src.directives, decls: src.declarations)
+      parts = locator.find(line: line, column: column - 1)
+      owner = nil #: (RBS::AST::Declarations::Class | RBS::AST::Declarations::Module)?
+      type = nil #: RBS::Types::t?
+      parts.each do |part|
+        case part
+        when RBS::AST::Declarations::Class, RBS::AST::Declarations::Module
+          owner ||= part
+        when RBS::Types::ClassInstance, RBS::Types::Tuple, RBS::Types::Record, RBS::Types::Union, RBS::Types::Optional
+          type = part if part.location&.start_loc == [line, column - 1]
+        end
+      end
+      unless owner && type && (loc = type.location) && parts.any? { _1.is_a?(RBS::AST::Members::MethodDefinition) }
+        return refuse(path, line, "no closed type starts here", "select the start of a class, tuple, record or union type in a method signature")
+      end
+      unless @name.namespace.path.empty? && !@env.type_alias_decls.keys.any? { _1.name == @name.name } &&
+          @files.values.none? { _1.buffer.content.match?(/\b#{Regexp.escape(@name.name.to_s)}\b/) }
+        return refuse(path, line, "#{@name.name} may shadow an existing name", "choose a new, unqualified lowercase name")
+      end
+      return unless closed?(type, [])
+      owner_name = owner.name.to_s
+      @name = RBS::TypeName.parse("#{owner_name}::#{@name.name}")
+      @expected = type
+      place = owner.location
+      unless place && place.start_line < line && place.source.lines.first.to_s.match?(/\A(?:class|module)\s+[:\w]+\s*$/)
+        return refuse(path, line, "the header is not a plain class or module", "choose a simple class or module declaration")
+      end
+      content = src.buffer.content
+      first = content.lines.take(place.start_line).join
+      indent = first.lines.last.to_s[/\A[ \t]*/].to_s + "  "
+      newline = first.end_with?("\r\n") ? "\r\n" : "\n"
+      declaration = "#{indent}type #{@name.name} = #{type}#{newline}"
+      begin
+        RBS::Parser.parse_signature(declaration)
+      rescue RBS::ParsingError
+        return refuse(path, line, "#{@name.name} cannot name this type", "choose a lowercase alias that is not a keyword")
+      end
+      if loc.start_line != loc.end_line || src.directives.any?
+        return refuse(path, line, "the type spans lines or the file contains directives", "choose a one-line type in a signature without imports")
+      end
+      @replacement = @name.name.to_s
+      replace(path, loc, 0, "signature")
+      edits << Rename::Edit.new(path: path, from: first.bytesize, to: first.bytesize, text: declaration, why: "definition")
+      owner.members.each do |member|
+        next unless member.is_a?(RBS::AST::Members::MethodDefinition)
+        member.overloads.each { |o| o.method_type.each_type { |part| similar(part, type) } }
+      end
+    end
+
+    # @rbs part: untyped
+    # @rbs selected: untyped
+    def similar(part, selected) #: void
+      loc = part.location
+      if loc && part == selected && loc.start_pos != selected.location.start_pos
+        @candidates << [loc.start_line, loc.start_column + 1]
+      end
+      part.each_type { |child| similar(child, selected) }
     end
 
     def inline #: void
@@ -131,7 +231,8 @@ module Tydy
         return !!refuse("", 0, "cannot expand #{type}", "use a resolved type without parameters") unless decl && type.args.empty?
         return closed?(decl.type, chain + [type.name])
       end
-      if type.is_a?(RBS::Types::Variable) || (type.respond_to?(:name) && type.name.is_a?(RBS::TypeName) && !type.name.absolute?)
+      if type.is_a?(RBS::Types::Bases::Self) || type.is_a?(RBS::Types::Bases::Instance) || type.is_a?(RBS::Types::Bases::Class) ||
+          type.is_a?(RBS::Types::Variable) || (type.respond_to?(:name) && type.name.is_a?(RBS::TypeName) && !type.name.absolute?)
         return !!refuse("", 0, "the type #{type} depends on its scope", "qualify its names and bind its type variables")
       end
       type.each_type { |child| return false unless closed?(child, chain) }

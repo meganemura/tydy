@@ -13,6 +13,7 @@ Your job is to choose the step, read what blocks it, fix the types, and run it a
 | What you see | Step |
 | --- | --- |
 | A name that says how, not what, or that hides a library method (`open`, `format`) | `tydy rename METHOD NEW` |
+| A repeated type in a handwritten signature | `tydy extract-type FILE:LINE:COLUMN NAME` |
 | A handwritten RBS alias whose definition is clearer at each use | `tydy inline-type TYPE` |
 | A `case` on a finite set of symbols | `tydy fill-case FILE:LINE` |
 | Lines in a long method that do one thing | `tydy extract FILE:FIRST-LAST NEW` |
@@ -53,6 +54,21 @@ METHOD is `Owner#name` or `Owner.name`, as RBS names it.
 3. Fix the types, not the code: most blockers are an `untyped` receiver, and the fix says where the type was lost.
 4. Run the plan again until it has no blocker, then add `--write`.
 5. Exit 3 means the checker saw a different program after the write; tydy put the files back. Read the `difference` lines.
+
+Select the first character of a type in a handwritten RBS method signature. Lines and columns start at 1. Other occurrences in that class or module are suggestions only.
+
+```sh
+tydy extract-type sig/shop.rbs:144:15 labels --write
+```
+
+```json
+{"candidate":{"path":"sig/shop.rbs","line":145,"column":14}}
+{"candidate":{"path":"sig/shop.rbs","line":145,"column":38}}
+{"candidate":{"path":"sig/shop.rbs","line":146,"column":25}}
+{"edit":{"path":"sig/shop.rbs","line":144,"kind":"signature","text":"labels"}}
+{"edit":{"path":"sig/shop.rbs","line":144,"kind":"definition","text":"  type labels = ::Array[::String]\n"}}
+{"result":{"type":"labels","edits":2,"blockers":0,"verdict":"written","proof":"checked","command":"tydy extract-type sig/shop.rbs:144:15 labels"}}
+```
 
 Expand a project-local alias in handwritten signatures and type comments. Keep the alias if another project uses it. The checker runs again after the edit.
 

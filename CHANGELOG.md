@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `tydy extract-type FILE:LINE:COLUMN NAME` names one type in a handwritten method signature and lists matching types in the same class or module.
 - `tydy inline-type TYPE` expands a project-local RBS alias using resolved names and removes the declaration.
 - `tydy fill-case FILE:LINE` lists the symbols that no `when` names, using the type Steep sees at the case. It leaves the fallback intact.
 - `tydy move-constant CONSTANT CLASS` moves a constant that holds a literal into another class, with its RBS and every reference. It is checked like a constant, and names each file that must load the new one.
