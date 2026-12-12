@@ -183,6 +183,13 @@ class ShapeTest < Minitest::Test
     assert_includes file("lib/shop.rb"), "rounded = (subtotal * (100 + tax) / 100).round(-1)"
   end
 
+def test_puts_no_parentheses_around_a_whole_argument
+  status, lines, = tydy("inline-local", "lib/shop.rb:307", "--write")
+
+  assert_equal 0, status, lines.inspect
+  assert_includes file("lib/shop.rb"), "    format(\"%d kg\", weights.sum + 1)\n"
+end
+
   def test_refuses_to_inline_a_value_that_runs_code_where_it_is_read_more_than_once
     status, lines, = tydy("inline-local", "lib/shop.rb:94")
 

@@ -75,6 +75,15 @@ module Tydy
     # @rbs value: Prism::Node
     def replace: (Prism::Node read, Prism::Node value) -> void
 
+    # A whole argument, or a keyword's value, of a call with parentheses:
+    # the commas and the parentheses already end it.
+    # @rbs read: Prism::Node
+    def own_argument?: (Prism::Node read) -> bool
+
+    # `a and b`, `a or b`, and `not a` cannot stand as an argument.
+    # @rbs value: Prism::Node
+    def keyword_operator?: (Prism::Node value) -> bool
+
     # A value that binds tighter than anything it can be put in.
     # @rbs value: Prism::Node
     def bare?: (Prism::Node value) -> bool

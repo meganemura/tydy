@@ -194,8 +194,32 @@ module Tydy
     # @rbs value: Prism::Node
     def replace(read, value) #: void
       text = value.slice
-      text = "(#{text})" unless bare?(value)
+      text = "(#{text})" unless bare?(value) || (own_argument?(read) && !keyword_operator?(value))
       edit(read.location.start_offset, read.location.end_offset, text, "read")
+    end
+
+    # A whole argument, or a keyword's value, of a call with parentheses:
+    # the commas and the parentheses already end it.
+    # @rbs read: Prism::Node
+    def own_argument?(read) #: bool
+      found = @source.tree(@path).value.breadth_first_search do |node|
+        next false unless node.is_a?(Prism::CallNode) && node.closing_loc
+        Array(node.arguments&.arguments).any? do |arg|
+          same = ->(n) { n.location.start_offset == read.location.start_offset && n.location.end_offset == read.location.end_offset }
+          same.(arg) || (arg.is_a?(Prism::KeywordHashNode) && arg.elements.any? { _1.is_a?(Prism::AssocNode) && same.(_1.value) })
+        end
+      end
+      !found.nil?
+    end
+
+    # `a and b`, `a or b`, and `not a` cannot stand as an argument.
+    # @rbs value: Prism::Node
+    def keyword_operator?(value) #: bool
+      case value
+      when Prism::AndNode, Prism::OrNode then value.operator_loc.slice.match?(/\A[a-z]/)
+      when Prism::CallNode then value.name == :! && value.message_loc&.slice == "not"
+      else false
+      end
     end
 
     # A value that binds tighter than anything it can be put in.

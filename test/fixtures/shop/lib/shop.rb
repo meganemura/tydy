@@ -301,3 +301,10 @@ class Basket
 
   private def hollow?(names) = names.empty?
 end
+
+class Scale
+  def load_of(weights)
+    total = weights.sum + 1
+    format("%d kg", total)
+  end
+end

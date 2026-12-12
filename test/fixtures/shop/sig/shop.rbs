@@ -145,3 +145,7 @@ class Basket
   def mark: (Array[String] names) -> Array[String]
   private def hollow?: (Array[String] names) -> bool
 end
+
+class Scale
+  def load_of: (Array[Integer] weights) -> String
+end
