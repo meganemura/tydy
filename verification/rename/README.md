@@ -451,12 +451,12 @@ Steep to extract `"run_#{format}"` into `handler` at line 57, then inline
 it again. Both writes report `proof: checked`. The original Ruby and RBS
 bytes must be recovered. The separate Lean check covers each direction.
 
-From this directory, save both pairs and proofs to a new directory.
+From this directory, save the source pairs and proofs to a new directory.
 Verify them against those exact bytes. To regenerate a proof, run
 `issue` with the same four input paths.
 
 ```sh
-lake build CliSelector
+lake build CliConstructor
 d=$(mktemp -d)/driver
 bundle exec ruby selector_roundtrip.rb "$d"
 bundle exec ruby cli_selector.rb verify "$d/Before.rb" "$d/Before.rbs" "$d/After.rb" "$d/After.rbs" "$d/Extract.lean"
@@ -465,8 +465,9 @@ bundle exec ruby cli_selector.rb issue "$d/Before.rb" "$d/Before.rbs" "$d/After.
 cmp "$d/Extract.lean" "$d/Rebuilt.lean"
 ```
 
-[cli_selector.rb](cli_selector.rb) recognizes just this change with a
-fresh ASCII local. One side must be the pinned driver and both signatures
+[cli_selector.rb](cli_selector.rb) recognizes this change and the constructor
+argument below, each with one fresh ASCII local. One side must be the
+pinned driver and both signatures
 must match the pinned RBS file. All other bytes must stay intact. Prism
 checks the binding and single read. The regenerated proof includes the
 source digests. Verification compares the entire proof before passing
@@ -492,6 +493,42 @@ For contrast, the experiment renames the driver's `run_diff` to
 `proof: proven` and that explicit assumption. Lean checks the resulting
 Ruby and RBS inventory separately. The `diff` candidate is missing
 while `markdown` still has one. The product verdict is unchanged.
+
+## Replay moving an argument ahead of a constant lookup
+
+The same run extracts `TypeName.parse(type_name).absolute!` at line 50
+into `absolute_name` at line 49 and inlines it again. Both edits report
+`proof: checked` and the original bytes are restored. With the directory
+from the previous section, run
+
+```sh
+bundle exec ruby cli_selector.rb verify "$d/Before.rb" "$d/Before.rbs" "$d/Constructor.rb" "$d/Constructor.rbs" "$d/ConstructorExtract.lean"
+bundle exec ruby cli_selector.rb verify "$d/Constructor.rb" "$d/Constructor.rbs" "$d/Before.rb" "$d/Before.rbs" "$d/ConstructorInline.lean"
+```
+
+Ruby originally looks up `RBS::Diff` before it computes the type name.
+Extraction reverses that order. [CliConstructor.lean](CliConstructor.lean)
+models both calls inside the argument, the fresh binding, the five
+keyword values and the call to `new`. Assume looking up the receiver
+always succeeds without effects. Then the two forms agree for **every
+constructor** exactly when a successful type name computation leaves
+the receiver value unchanged. Necessity follows by choosing a
+constructor that returns the receiver itself. If the computation
+raises, the same exception and state are observed in both forms.
+
+Replay checks the pinned source and signature bytes, the exact edit
+and the local binding as above. It rejects an old selector proof and
+substituting `type_name` or `after_path` for the computed argument.
+The `rbs_diff_constructor` response lists the two additional lookup
+assumptions. They remain hypotheses of the proof. The local visibility
+restrictions still apply. The equality ends at the constructor result.
+
+Independent CRuby controls confirm a stable receiver and a raising
+argument. Replacing a test constant during argument evaluation changes
+which class receives `new`. With an autoload and a raising argument,
+both versions raise, but only the original loads the file. These
+controls use isolated classes. They do not assert that the installed
+RBS gem changes the constant or autoloads it here.
 
 ## JSON Lines
 

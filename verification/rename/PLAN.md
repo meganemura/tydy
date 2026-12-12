@@ -787,3 +787,25 @@ A second extraction in the same real driver also round-trips.
 Moving `TypeName.parse(type_name).absolute!` to its own assignment
 at line 49 puts a method call ahead of the `RBS::Diff` constant lookup.
 Make the assumption on that lookup explicit in the next proof.
+
+## Forty-fifth review • 2026-12-13
+
+Moving `TypeName.parse(type_name).absolute!` before `RBS::Diff.new`
+changes evaluation order. Under pure, total receiver lookup,
+[the criterion](CliConstructor.lean) characterizes agreement for
+every constructor. The lookup must yield the same class after a
+successful computation. A raising computation needs no such equality.
+
+Both real writes reported `proof: checked` and restored the original
+bytes. Independent replay includes the lookup conditions in the proof
+and JSON output. Two wrong argument reads and a selector proof from
+the other extraction failed. The previous selector proofs regenerated
+byte for byte. In CRuby controls an actual constant replacement changed
+the selected class. A raising argument skipped an autoload only after
+extraction. Neither observation is a claim about RBS at runtime.
+
+The installed `exe/rbs` requires `rbs` before `rbs/cli`. A fresh
+process found `RBS::Diff` defined and `RBS::CLI::Diff` waiting on
+autoload. Check the two owners, their load events and the qualified
+reference separately next. Keep any fact about startup distinct from
+stability throughout a call.

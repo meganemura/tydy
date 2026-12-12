@@ -35,7 +35,12 @@ end
 def prove(dir, files, name)
   proof = dir.join("#{name}.lean")
   proof.binwrite(invoke("issue", files, 0))
-  invoke("verify", [*files, proof], 0)
+  result = JSON.parse(invoke("verify", [*files, proof], 0))
+  if name.start_with?("Constructor")
+    require_shape(result["scope"] == "rbs_diff_constructor" && result.fetch("assumptions").size == 2)
+  else
+    require_shape(result["scope"] == "rbs_diff_selector")
+  end
   proof
 end
 
@@ -60,6 +65,77 @@ def check_files(dir, before, after)
   tampered.binwrite(sig.binread + "\n")
   invoke("verify", [*before, code, tampered, extract], 2)
   tampered.delete
+end
+
+#: (Pathname dir, Array[Pathname] before, Array[Pathname] after) -> void
+def check_constructor(dir, before, after)
+  extract = prove(dir, before + after, "ConstructorExtract")
+  prove(dir, after + before, "ConstructorInline")
+  invoke("verify", [*before, *after, dir.join("Extract.lean")], 1)
+  code, sig = after
+  tampered = dir.join("tampered")
+  %w[type_name after_path].each do |name|
+    tampered.binwrite(code.binread.sub("type_name: absolute_name", "type_name: #{name}"))
+    invoke("verify", [*before, tampered, sig, extract], 2)
+  end
+  tampered.delete
+end
+
+# Small independent CRuby controls. No code from the supplied files runs.
+module ConstructorProbe
+  EVENTS = []
+
+  class Original
+    def self.new(type_name:)
+      [self, type_name]
+    end
+  end
+
+  class Changed < Original
+  end
+
+  def self.compute(action)
+    EVENTS << :compute
+    case action
+    when :raise then raise ArgumentError
+    when :replace
+      remove_const(:Diff)
+      const_set(:Diff, Changed)
+    end
+    :parsed
+  end
+
+  def self.observe(extracted, action, path = nil)
+    EVENTS.clear
+    path ? autoload(:Diff, path) : const_set(:Diff, Original)
+    if extracted
+      absolute_name = compute(action)
+      ConstructorProbe::Diff.new(type_name: absolute_name)
+    else
+      ConstructorProbe::Diff.new(type_name: compute(action))
+    end
+  rescue ArgumentError
+    :raised
+  ensure
+    remove_const(:Diff) if const_defined?(:Diff, false)
+  end
+end
+
+def check_lookup
+  probe = ConstructorProbe
+  both = [false, true]
+  require_shape(both.map { probe.observe(_1, :same) } == [[probe::Original, :parsed]] * 2)
+  require_shape(both.map { probe.observe(_1, :raise) } == [:raised, :raised])
+  require_shape(both.map { probe.observe(_1, :replace).first } == [probe::Original, probe::Changed])
+  Dir.mktmpdir("autoload") do |dir|
+    traces = both.map do |saved|
+      path = File.join(dir, "diff_#{saved}.rb")
+      File.write(path, "ConstructorProbe::EVENTS << :autoload\nConstructorProbe::Diff = ConstructorProbe::Original\n")
+      require_shape(probe.observe(saved, :raise, path) == :raised)
+      probe::EVENTS.dup
+    end
+    require_shape(traces == [[:autoload, :compute], [:compute]])
+  end
 end
 
 # A dynamic assumption is observable in the normal rename. Compare the
@@ -109,10 +185,16 @@ Dir.mktmpdir("selector") do |tmp|
   apply_edit(root, ["inline-local", SITE], "written", "checked")
   require_shape(pair.map(&:binread) == before.map(&:binread))
   check_files(dir, before, after)
+  apply_edit(root, ["extract-local", "#{DRIVER}:50", CliSelector::COMPUTE, "absolute_name"], "written", "checked")
+  constructor = snapshot.call("Constructor")
+  apply_edit(root, ["inline-local", "#{DRIVER}:49"], "written", "checked")
+  require_shape(pair.map(&:binread) == before.map(&:binread))
+  check_constructor(dir, before, constructor)
+  check_lookup
   contrast_rename(root, pair, inputs)
   unless ARGV.empty?
     Dir.mkdir(ARGV.first)
     FileUtils.cp(dir.children, ARGV.first)
   end
 end
-puts "Replayed extraction and inlining. Rejected seven stale or unsupported inputs. Strict rename blocked. Normal rename lost the diff handler."
+puts "Replayed both round trips. Rejected ten stale or unsupported inputs. Observed class replacement and autoload. Strict rename blocked. Normal rename lost the diff handler."

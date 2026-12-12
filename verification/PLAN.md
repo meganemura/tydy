@@ -10,25 +10,24 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [Selector replay](rename/cli_selector.rb) verified
-both directions of a real extraction and caught stale evidence. A
-normal rename had an explicit dynamic assumption. The separate check
-found no candidate for one of the two formats after the write.
+**What changed.** [The constructor proof](rename/CliConstructor.lean)
+identifies the exact stability condition for moving an argument ahead
+of a pure receiver lookup. Both directions of the real edit passed.
+Source comparison alone cannot discharge the two lookup assumptions.
 
-**Next action.** Reuse the same source comparison and replay for
-`TypeName.parse(type_name).absolute!` at line 50 of the RBS diff
-driver. Extract it into a fresh local and inline it again. Account for
-the changed order of computing the type name and reading `RBS::Diff`.
+**Next action.** Establish what can be checked about the initial
+`RBS::Diff` binding. Reconstruct the relevant startup events of the
+pinned `exe/rbs` and compare them with the two owners of `Diff` in a
+fresh CRuby process. Distinguish the payload class from the CLI driver.
 
-**Exit test.** Under a stable, pure constant lookup, show preservation
-for all results, exceptions and state transitions of the moved
-expression. Exhibit a concrete observation that differs when lookup
-can change or have effects. Reject a wrong argument or stale proof.
-Require both real writes and an exact round trip.
+**Exit test.** Confirm the eager payload definition and the separate
+driver autoload, including their defining files. Detect a missing
+load, a wrong owner or an unqualified reference. State exactly when
+a loaded slot supplies an effect-free read in the model.
 
-**Then decide.** Identify which assumptions can be checked from source
-and which must remain visible conditions on replay. Track the separate
-Steep diagnostic failure in the review log.
+**Then decide.** Assess whether the remaining stability condition can
+be checked from the called code. A successful startup observation
+cannot establish the absence of later redefinition.
 
 ## Route to stronger guarantees
 
