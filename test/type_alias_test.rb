@@ -124,6 +124,42 @@ class TypeAliasTest < Minitest::Test
     assert_includes kind(lines, "blocker").first.fetch("reason"), "generator"
   end
 
+  def test_multiline_alias_keeps_other_lines_and_hash_literals
+    text = <<~'RBS'.gsub("\n", "\r\n")
+      # 🍵
+      class Market
+        type entry =
+          "# tea" | String
+          | Integer
+        # Stock on hand
+        def pick: () -> entry?
+      end
+    RBS
+    prepare(text)
+    status, lines, = tydy("inline-type", "Market::entry", "--write")
+    assert_equal 0, status, lines.inspect
+    expected = text.lines.values_at(0, 1, 5, 6, 7).join.sub("entry?", '("# tea" | ::String | ::Integer)?')
+    assert_equal expected, file("sig/catalog.rbs")
+  end
+
+  def test_inline_stops_at_embedded_comments_and_shared_edges
+    declarations = [
+      "type entry = String # note\n  | Integer",
+      "type entry = String\n  # note\n  | Integer",
+      "type entry = String\n  | Integer # note",
+      "type saved = Integer type entry = String\n  | Integer",
+      "type entry = String\n  | Integer type saved = Integer"
+    ]
+    declarations.each do |declaration|
+      input = "class Market\n  #{declaration}\n  def pick: () -> entry?\nend\n"
+      prepare(input)
+      status, lines, = tydy("inline-type", "Market::entry", "--write")
+      assert_equal 1, status, lines.inspect
+      assert_match(/comment|shares a line/, kind(lines, "blocker").first.fetch("reason"))
+      assert_equal input, file("sig/catalog.rbs")
+    end
+  end
+
   private
 
   def prepare(rbs)

@@ -1665,3 +1665,36 @@ Class edits and alias expansion now share selector collection.
 Detached comments stay untouched. When candidates on a line disagree on whether a name denotes the alias, the planner asks for separate lines.
 The comparison uses Steep 2.1.0 to observe the selected argument.
 It projects one resolved type per argument.
+
+## Seventy-third review • 2026-12-13
+
+`inline-type` removed the complete eight-line declaration for
+`RBS::InlineParser::Diagnostic::t` and expanded its thirteen
+members in both `Result#diagnostics` and `Parser#diagnostics`.
+A token check keeps an embedded comment from disappearing. A hash
+mark within a literal is safe. The Ruby examples also exercise
+both shared line boundaries, CRLF, non-ASCII text and a comment
+belonging to a following method.
+
+[The replay](inline_parser.rb) checks the union at each Array
+element and replays the earlier `module_context` case. Omitting
+`ClassModuleAliasDeclarationMissingTypeName` at the first reader
+left the observed Steep diagnostics unchanged. Parsing
+`Choice = object() #: class-alias` produces exactly that diagnostic.
+Lean verifies that its class name is accepted by the actual reader
+and missing in the mutant. This is a concrete observation of branch
+membership. It assumes the meanings of the branch names are stable.
+
+[The byte theorem](SignatureBytes.lean) handles any finite series
+of nonoverlapping replacements. It checks the complete two outputs
+against the original files and the supplied edit spans. Changing a
+neighboring method result fails that comparison. The spans come from
+the pinned signature independently of the CLI's plan. Neither the
+RBS parser nor the source location extractor is verified in Lean.
+
+Next, `extract-type sig/inline_parser.rbs:113:56 body_node` targets
+the second argument of `visit_class_or_module_body`. It stops at
+the superclass header, then an independent guard rejects imports.
+A preliminary copy without these restrictions completed the round
+trip, with both branch names fully qualified in the final union.
+Check insertion and use-site alignment before widening the editor.

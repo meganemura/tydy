@@ -10,24 +10,25 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** The [import comparison](rename/inline_imports.rb)
-covers handwritten signatures and independently regenerated Ruby
-annotations. The [RBS 4.3.0 parser replay](rename/inline_parser.rb)
-checks all six uses of a two-member union after `inline-type` removes
-the alias, including results inside Array and optional wrappers.
+**What changed.** The [parser replay](rename/inline_parser.rb) now
+checks two unions at eight sites, including an eight-line declaration.
+The [byte proof](rename/SignatureBytes.lean) accounts for both entire
+files and every intervening span. A lost diagnostic branch makes one
+reader inaccurate even when Steep reports the same diagnostics.
 
-**Next action.** Try expanding `RBS::InlineParser::Diagnostic::t`
-in the same private copy. Its declaration spans eight lines.
-Identify the entire standalone declaration and preserve comments
-and neighboring declarations.
+**Next action.** Try the inverse change on the same file.
+At `sig/inline_parser.rbs:113:56`, extract the union
+`Prism::ClassNode | Prism::ModuleNode` as `body_node` inside
+`Parser < Prism::Visitor` and inline it again.
 
-**Exit test.** Compare both Array elements against the same thirteen
-branches. Check a lost branch and a changed surrounding declaration.
-Distinguish literal hash marks from comments, refuse shared lines
-and preserve non-ASCII text and line endings.
+**Exit test.** Check the constructor of the enclosing declaration,
+the exact position of the selected parameter, both member names and
+all untouched bytes at each step. Reject a shared header and a
+name collision. Account for qualification and parentheses after the
+round trip.
 
-**Then decide.** Use the evidence from these two aliases to decide
-which remaining obstacles merit broadening the verifier.
+**Then decide.** Compare the evidence available for newly introduced
+aliases against the evidence required when removing one.
 
 ## Route to stronger guarantees
 

@@ -666,6 +666,23 @@ Run `tydy inline-type Lib::tea --write`. The wildcard stays in place. A direct `
 {"result":{"type":"Lib::tea","edits":3,"blockers":0,"verdict":"written","proof":"checked","command":"tydy inline-type Lib::tea"}}
 ```
 
+The alias can span several lines. Start another fresh copy with the same `lib/items.rb` and `sig/consumer.rbs`, and put this declaration in `sig/items.rbs`.
+
+```rbs
+module Lib
+  type tea = String
+           | Integer
+end
+```
+
+Run `tydy inline-type Lib::tea --write`. The definition edit removes both lines. Embedded comments and declarations sharing either edge of the span require a manual edit first.
+
+```jsonl
+{"edit":{"path":"sig/consumer.rbs","line":3,"kind":"signature","text":"(::String | ::Integer)"}}
+{"edit":{"path":"sig/items.rbs","line":2,"kind":"definition","text":""}}
+{"result":{"type":"Lib::tea","edits":2,"blockers":0,"verdict":"written","proof":"checked","command":"tydy inline-type Lib::tea"}}
+```
+
 Steep also accepts explicit type arguments after a call. In a fresh shop copy put the following code in `lib/items.rb`.
 
 ```ruby

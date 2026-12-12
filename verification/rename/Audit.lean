@@ -89,7 +89,7 @@ run_cmd do
                  ``BlockLocal.check_iff, ``BlockLocal.changed,
                  ``EarlySymbol.order, ``EarlySymbol.preserves,
                  ``DiagnosticRange.distinct, ``DiagnosticRange.location_iff, ``DiagnosticRange.unchanged,
-                 ``SignatureBytes.encode, ``SignatureBytes.split, ``SignatureBytes.splice, ``SignatureBytes.move,
+                 ``SignatureBytes.encode, ``SignatureBytes.split, ``SignatureBytes.splice, ``SignatureBytes.move, ``SignatureBytes.write_exact,
                  ``InlineComment.check_iff, ``InlineComment.protects,
                  ``ReaderMetadata.selected_others, ``ReaderMetadata.unchanged, ``ReaderMetadata.pending_iff,
                  ``ConstantMetadata.unchanged, ``ConstantMetadata.transferred, ``ConstantMetadata.removed,

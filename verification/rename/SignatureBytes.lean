@@ -39,4 +39,37 @@ theorem move (a middle cut b content : String) :
   rw [splice]
   simpa [String.append_assoc, split] using splice a "" (middle ++ b) content
 
+/-- The gap belongs to the unedited text preceding each edit. -/
+structure Edit where
+  gap : String
+  original : String
+  replacement : String
+
+def render (select : Edit → String) (tail : String) : List Edit → String
+  | [] => tail
+  | e :: es => e.gap ++ select e ++ render select tail es
+
+/-- Offsets refer to the original file. Replacing from right to
+    left keeps earlier byte positions valid. -/
+def write : List Edit → Nat → List UInt8 → List UInt8
+  | [], _, input => input
+  | e :: es, pos, input =>
+    let start := pos + (bytes e.gap).length
+    let stop := start + (bytes e.original).length
+    replace (write es stop input) start stop e.replacement
+
+theorem write_exact (edits : List Edit) (head tail : String) :
+    write edits (bytes head).length (bytes (head ++ render Edit.original tail edits)) =
+      bytes (head ++ render Edit.replacement tail edits) := by
+  induction edits generalizing head with
+  | nil => rfl
+  | cons e es ih =>
+    have next := ih (head ++ e.gap ++ e.original)
+    have one := splice (head ++ e.gap) e.original (render Edit.replacement tail es) e.replacement
+    dsimp only at one
+    rw [split, String.append_assoc, split] at one
+    simp only [write, render, encode, List.length_append, List.append_assoc, Nat.add_assoc] at next one ⊢
+    rw [next]
+    exact one
+
 end SignatureBytes

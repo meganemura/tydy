@@ -395,9 +395,15 @@ module Tydy
         return refuse(path, loc.start_line, "a gem may publish #{@name}", "keep aliases in public signatures")
       end
       text = @source.text(path)
-      line = text.lines[loc.start_line - 1].to_s
-      unless decl.type_params.empty? && line.strip == loc.source.b && !generated?(path) && decl.comment.nil? && decl.annotations.empty?
+      lines = text.lines
+      span = lines[(loc.start_line - 1)...loc.end_line].to_a.join
+      unless decl.type_params.empty? && span.strip == loc.source.b && !generated?(path) && decl.comment.nil? && decl.annotations.empty?
         return refuse(path, loc.start_line, "the alias is generated, documented, generic or shares a line", "choose a standalone, handwritten type without parameters or attached comments")
+      end
+      # RBS attaches leading documentation to the declaration. Comments
+      # between union members are separate tokens inside its source range.
+      if RBS::Parser.lex(loc.source).value.any? { _1.type == :tCOMMENT || _1.type == :tLINECOMMENT }
+        return refuse(path, loc.start_line, "the alias contains a comment", "move the comment before expanding the alias")
       end
       return unless closed?(decl.type, [@name])
       @replacement = "(#{decl.type})"
@@ -410,8 +416,8 @@ module Tydy
       end
       return unless ok?
       return refuse(path, loc.start_line, "#{@name} has no uses", "choose an alias with references") if edits.empty?
-      start = text.lines.take(loc.start_line - 1).sum(&:bytesize)
-      edits << Rename::Edit.new(path: path, from: start, to: start + line.bytesize, text: "", why: "definition")
+      start = lines.take(loc.start_line - 1).sum(&:bytesize)
+      edits << Rename::Edit.new(path: path, from: start, to: start + span.bytesize, text: "", why: "definition")
     end
 
     # Follow through containers too: Array[tree] can refer back to tree.

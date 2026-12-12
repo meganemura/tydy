@@ -1459,6 +1459,26 @@ before and after expansion. Dropping `ModuleDecl` at just
 `current_module!` fails the Lean check and adds a
 `Ruby::MethodBodyTypeMismatch` diagnostic.
 
+A second copy exercises `RBS::InlineParser::Diagnostic::t`.
+Its declaration spans eight lines and has thirteen branches.
+Both `Result#diagnostics` and `Parser#diagnostics` return an Array
+of these values. Removing only the last branch from the first
+reader leaves the observed Steep diagnostics unchanged. Parsing
+`Choice = object() #: class-alias` produces an actual
+`ClassModuleAliasDeclarationMissingTypeName` diagnostic.
+The proof checks that this branch is present at the reader and
+absent from the mutant. The parser inspects the text without
+executing it.
+
+[SignatureBytes.write_exact](SignatureBytes.lean) proves that
+a list of nonoverlapping replacements made in reverse order
+preserves the bytes between the edited spans. Both replays
+supply the complete original and edited files. The reference
+spans come from known declaration lines and unique spellings
+in the pinned file. Changing the neighboring `type_fingerprint`
+result fails the exact comparison even though the observed
+union positions still agree.
+
 ```sh
 bundle exec ruby inline_parser.rb --emit > /tmp/TydyParser.lean
 lake env lean -DwarningAsError=true /tmp/TydyParser.lean
