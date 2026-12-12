@@ -130,6 +130,11 @@ module Tydy
     # A removed alias must not remain in a direct import, even if a
     # later clause overrides that name. Wildcards can stay in place.
     # @rbs path: String
+    # @rbs directive: RBS::AST::Directives::Use
+    # @rbs first: Integer
+    def survives?: (String path, RBS::AST::Directives::Use directive, Integer first) -> bool
+
+    # @rbs path: String
     # @rbs groups: Array[[Prism::Location, String]]
     def inline_imports: (String path, Array[[ Prism::Location, String ]] groups) -> RBS::Environment::UseMap?
 

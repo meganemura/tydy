@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `inline-type` can expand aliases in handwritten signatures with wildcard imports and imported namespaces. A direct import of the alias still blocks deletion, even if another import shadows it.
+
 - Class renames update references in Steep explicit type arguments. Class deletion refuses when an explicit argument outside the class still names it.
 - `inline-type` expands aliases in Steep's explicit `# $` type arguments and checks that the full list remains readable. `rename-type` flags these references before removing a name.
 - `inline-type` follows inline imports in leading rbs-inline method and return annotations. Direct imports of the deleted alias and ambiguous Steep assertions still require manual changes.

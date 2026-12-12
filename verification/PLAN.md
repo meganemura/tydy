@@ -10,19 +10,24 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** The [class type arguments replay](rename/class_type_arguments.rb)
-uses the same checked argument positions as alias expansion. A
-nested argument follows a class rename and a second argument
-keeps its root binding. Deletion refuses the remaining reference.
+**What changed.** The [import comparison](rename/inline_imports.rb)
+covers handwritten signatures and independently regenerated Ruby
+annotations. The [RBS 4.3.0 parser replay](rename/inline_parser.rb)
+checks all six uses of a two-member union after `inline-type` removes
+the alias, including results inside Array and optional wrappers.
 
-**Next action.** Compare alias expansion in handwritten
-signatures with `use` directives. Resolve each reference before
-rewriting it and leave no direct import of the removed alias.
+**Next action.** Try expanding `RBS::InlineParser::Diagnostic::t`
+in the same private copy. Its declaration spans eight lines.
+Identify the entire standalone declaration and preserve comments
+and neighboring declarations.
 
-**Exit test.** Compare independently resolved signatures before
-and after the edit. Cover a wildcard, an explicit import and an
-overlapping alias. Preserve unrelated signatures and refuse edits
-that would leave a dangling import.
+**Exit test.** Compare both Array elements against the same thirteen
+branches. Check a lost branch and a changed surrounding declaration.
+Distinguish literal hash marks from comments, refuse shared lines
+and preserve non-ASCII text and line endings.
+
+**Then decide.** Use the evidence from these two aliases to decide
+which remaining obstacles merit broadening the verifier.
 
 ## Route to stronger guarantees
 

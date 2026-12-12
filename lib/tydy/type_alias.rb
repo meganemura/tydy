@@ -443,8 +443,17 @@ module Tydy
     # @rbs src: RBS::Source::RBS
     def references(path, src) #: void
       return unless src.buffer.content.include?(@name.name.to_s)
-      if src.directives.any?
-        return refuse(path, 1, "a use directive can rename #{@name}", "spell the imported types out first")
+      # References below already carry the targets selected by RBS.
+      # Directives are separate from that tree, including shadowed uses.
+      src.directives.each do |directive|
+        case directive
+        when RBS::AST::Directives::Use
+          return unless survives?(path, directive, 1)
+        when RBS::AST::Directives::ResolveTypeNames
+          unless directive.value
+            return refuse(path, 1, "type name resolution is disabled", "enable name resolution before expanding the alias")
+          end
+        end
       end
       locator = RBS::Locator.new(buffer: src.buffer, dirs: src.directives, decls: src.declarations)
       # Locator does not descend into the type parameters of a type
@@ -480,6 +489,20 @@ module Tydy
     # A removed alias must not remain in a direct import, even if a
     # later clause overrides that name. Wildcards can stay in place.
     # @rbs path: String
+    # @rbs directive: RBS::AST::Directives::Use
+    # @rbs first: Integer
+    def survives?(path, directive, first) #: bool
+      directive.clauses.each do |clause|
+        next unless clause.is_a?(RBS::AST::Directives::Use::SingleClause)
+        if @env.normalize_type_name(clause.type_name.absolute!) == @name
+          line = first + (clause.location&.start_line || 1) - 1
+          return !!refuse(path, line, "the use directive names #{@name}", "remove or change that import first")
+        end
+      end
+      true
+    end
+
+    # @rbs path: String
     # @rbs groups: Array[[Prism::Location, String]]
     def inline_imports(path, groups) #: RBS::Environment::UseMap?
       uses = [] #: Array[RBS::AST::Directives::Use]
@@ -493,11 +516,7 @@ module Tydy
         unless directive
           return refuse(path, loc.start_line, "cannot read the inline use directive", "put one valid use directive in each annotation")
         end
-        directive.clauses.each do |clause|
-          if clause.is_a?(RBS::AST::Directives::Use::SingleClause) && @env.normalize_type_name(clause.type_name.absolute!) == @name
-            return refuse(path, loc.start_line, "the use directive names #{@name}", "remove or change that import first")
-          end
-        end
+        return unless survives?(path, directive, loc.start_line)
         uses << directive
       end
       TypeImports.map(uses, TypeImports.table(@env).compute_children)

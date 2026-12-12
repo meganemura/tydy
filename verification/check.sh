@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
   ruby protocol.rb
   ruby generated.rb
 )
-for example in shop defined_method defined_operand defined_constant defined_reader reflection reflection_survey cli_dispatch cli_diff selector_roundtrip cli_startup safe_navigation modifier index_receiver block_local early_symbol diagnostic_range signature_bytes inline_comment reader_metadata constant_metadata delete_class constant_header import_sites rename_sites parameter_sites declaration_owner alias_capture type_variable inline_bound constructor_bound continuation inline_imports type_arguments class_type_arguments dispatch local_dispatch hierarchies coverage forward effects argument_order argument_read inline_binding inline_send inline_keyword split_local; do
+for example in shop defined_method defined_operand defined_constant defined_reader reflection reflection_survey cli_dispatch cli_diff selector_roundtrip cli_startup safe_navigation modifier index_receiver block_local early_symbol diagnostic_range signature_bytes inline_comment reader_metadata constant_metadata delete_class constant_header import_sites rename_sites parameter_sites declaration_owner alias_capture type_variable inline_bound constructor_bound continuation inline_imports inline_parser type_arguments class_type_arguments dispatch local_dispatch hierarchies coverage forward effects argument_order argument_read inline_binding inline_send inline_keyword split_local; do
   echo "Checking $example"
   ruby -S bundle exec ruby "verification/rename/$example.rb"
 done

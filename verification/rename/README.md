@@ -44,6 +44,7 @@ bundle exec ruby verification/rename/declaration_owner.rb
 bundle exec ruby verification/rename/alias_capture.rb
 bundle exec ruby verification/rename/continuation.rb
 bundle exec ruby verification/rename/inline_imports.rb
+bundle exec ruby verification/rename/inline_parser.rb
 bundle exec ruby verification/rename/type_arguments.rb
 bundle exec ruby verification/rename/constructor_bound.rb
 bundle exec ruby verification/rename/inline_bound.rb
@@ -1406,13 +1407,18 @@ method, an independently regenerated method and another alias.
 It exercises a wildcard, an imported namespace, both orders of
 two overlapping imports and an absolute name. Restoring a stale
 Ruby annotation redirects it to the root alias for Integer or
-an earlier import for Symbol. A sixth edit leaves a direct import
-dangling even though a later clause wins. It must be refused.
+an earlier import for Symbol. The replay repeats all six cases
+using the same imports in the handwritten signature. Ten writes
+succeed and two deletions stop at a direct import, even though
+another clause shadows it. Both the handwritten and regenerated
+sites can agree on the same wrong name after a stale edit. The
+check compares each site with its original binding too.
 
 [InlineImports.lean](InlineImports.lean) combines the existing
 checks for reference sites and alias expansion. With an equivalent
 replacement and unchanged meanings for other names, every observed
-site keeps its meaning. Every explicit import still has a target.
+site keeps its meaning. Sites initially bound to the same name
+remain in agreement. Every observed explicit import still has a target.
 The destination type can already exist. RBS and rbs-inline supply
 the effective names in the snapshots. The proof assumes the site
 list and the relevant declarations are complete.
@@ -1427,6 +1433,35 @@ Run from this directory after building the project.
 ```sh
 bundle exec ruby inline_imports.rb --emit > /tmp/TydyInlineImports.lean
 lake env lean -DwarningAsError=true /tmp/TydyInlineImports.lean
+```
+
+### Expanding a union in RBS itself
+
+[inline_parser.rb](inline_parser.rb) copies RBS 4.3.0's signatures
+and `lib/rbs/inline_parser.rb` into a temporary project. It checks
+the two source hashes, runs `inline-type RBS::InlineParser::Parser::module_context`
+and compares the complete edited signature with the expected bytes.
+The installed gem stays untouched. This experiment treats the copy as a
+private project. The normal public gem guard still applies.
+
+`RBS::DefinitionBuilder` supplies six positions across an Array
+element, an optional result, a direct result and three parameters.
+[AliasUnion.lean](AliasUnion.lean) proves that replacing the alias
+with its union keeps acceptance at every supplied position, for
+any fixed interpretation of its members. The Ruby extractor is
+responsible for matching positions and resolving the imported
+namespace. The proof covers the union at those positions, with
+the same wrappers and other declarations assumed.
+
+Steep reports 381 calls and the same nine pre-existing
+`Ruby::MethodDefinitionMissing` diagnostics in this partial project
+before and after expansion. Dropping `ModuleDecl` at just
+`current_module!` fails the Lean check and adds a
+`Ruby::MethodBodyTypeMismatch` diagnostic.
+
+```sh
+bundle exec ruby inline_parser.rb --emit > /tmp/TydyParser.lean
+lake env lean -DwarningAsError=true /tmp/TydyParser.lean
 ```
 
 ### Explicit Steep type arguments

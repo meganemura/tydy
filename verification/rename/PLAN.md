@@ -1617,3 +1617,35 @@ the argument that did not change. Next, compare the meaning of
 alias references in handwritten signatures with imports and
 require a regenerated or independently resolved control for every
 widened case.
+
+## Seventy-second review • 2026-12-13
+
+The import check used to reject a file containing an unrelated
+`use` directive. Handwritten references now follow the names in
+the resolved RBS tree. Every explicit import is checked separately,
+including one hidden by a later clause or spelled through a module
+alias. A direct reference to the deleted alias still stops the
+command. Files that disable name resolution are outside this change.
+
+[The paired replay](inline_imports.rb) passes ten real writes and
+two refusals. Restoring both consumers can make them agree again
+while silently changing the alias to Integer or Symbol. The
+[agreement theorem](InlineImports.lean) derives agreement from
+the stronger check of each site's relation to the original.
+
+[The real parser](inline_parser.rb) had one such unrelated import.
+In an isolated copy of RBS 4.3.0, the command removed
+`RBS::InlineParser::Parser::module_context` and replaced six references.
+Rebuilding the signatures found ClassDecl and ModuleDecl at each of
+the six positions. The [union proof](AliasUnion.lean) allows any
+fixed predicate on the branch names, holding the surrounding type
+constructors fixed. Removing ModuleDecl at one return position fails
+the proof check and adds a Steep method body mismatch. The partial
+project includes only one Ruby file. Its nine existing missing-method
+diagnostics and 381 calls were unchanged by the actual command.
+
+The second union in the same signature, `Diagnostic::t`, has
+thirteen branches spread across eight lines. The command refuses
+it as if another declaration shared the line. Next test whether
+the exact declaration span can be deleted with its line endings
+while preserving every other declaration and attached comment.

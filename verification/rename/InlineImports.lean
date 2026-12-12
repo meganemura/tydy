@@ -38,4 +38,18 @@ theorem preserves (removed replacement : String) (a b : Snapshot)
     obtain ⟨old, prev, rfl⟩ := (atSite _ _).mp found
     exact ⟨old, prev, law old⟩
 
+def agree (s : Snapshot) (left right : String) : Prop :=
+  ∀ name, (left, name) ∈ s.sites ↔ (right, name) ∈ s.sites
+
+/-- A handwritten and a generated site agreeing before a checked
+    expansion still agree, even when distinct names merge. -/
+theorem agreement (removed replacement : String) (a b : Snapshot)
+    (ok : checkExpansion removed replacement a b = true)
+    (left right : String) (same : agree a left right) : agree b left right := by
+  have h := (Bool.and_eq_true_iff.mp ok).1
+  obtain ⟨_, _, _, sites⟩ := renamed_sites _ _ _ h
+  intro name
+  rw [sites, sites]
+  exact exists_congr fun original => and_congr (same original) Iff.rfl
+
 end InlineImports

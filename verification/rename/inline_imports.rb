@@ -39,7 +39,7 @@ module InlineImports
                                    "--output=#{tmp}", "lib", chdir: dir.to_s)
       raise out unless status.success?
       root = Pathname(tmp)
-      root.join("aliases.rbs").write(dir.join("sig/items.rbs").read.split("class Kept").first)
+      root.join("aliases.rbs").write(dir.join("sig/items.rbs").read)
       env = environment(root)
       generated = value(env)
       raise [generated, expected].inspect unless generated == expected
@@ -50,7 +50,9 @@ module InlineImports
       raise unless aliases.fetch("::Lib::other").decl.type.to_s == "::Symbol"
       local = aliases["::Lib::tea"]
       raise if local && local.decl.type.to_s != "::String"
-      _, directives, = RBS::Parser.parse_signature(root.join("items.rbs").read)
+      directives = [dir.join("sig/consumer.rbs"), root.join("items.rbs")].flat_map do |file|
+        RBS::Parser.parse_signature(file.read)[1]
+      end
       imports = directives.flat_map(&:clauses).filter_map do |clause|
         clause.type_name.absolute!.to_s if clause.is_a?(RBS::AST::Directives::Use::SingleClause)
       end
@@ -60,11 +62,15 @@ module InlineImports
     end
   end
 
-  def experiment(dir, header, written, resolved, i)
+  def experiment(dir, header, written, resolved, i, imported)
     %w[lib sig].each { dir.join(_1).mkdir }
     dir.join("Steepfile").write("target :lib do\n  signature 'sig'\n  check 'lib'\nend\n")
     code = "# rbs_inline: enabled\n#{header}\nclass Kept\n  # @rbs return: #{written}?\n  def value = nil\nend\n"
-    source = "type tea = Integer\nmodule Lib\n  type tea = String\n  type other = Symbol\n  type menu = tea\nend\nclass Kept\n  def value: () -> #{resolved}?\nend\n"
+    source = "type tea = Integer\nmodule Lib\n  type tea = String\n  type other = Symbol\n  type menu = tea\nend\n"
+    use = imported ? header.gsub("# @rbs ", "") + "\n" : ""
+    hand = "#{use}class Kept\n  def value: () -> #{imported ? written : resolved}?\nend\n"
+    consumer = dir.join("sig/consumer.rbs")
+    consumer.write(hand)
     ruby = dir.join("lib/items.rb")
     sig = dir.join("sig/items.rbs")
     ruby.write(code)
@@ -73,30 +79,45 @@ module InlineImports
     out = StringIO.new
     status = Tydy::CLI.new(out, $stderr).run(%W[inline-type Lib::tea --write --root #{dir}])
     verdict = JSON.parse(out.string.lines.last).dig("result", "verdict")
-    expected = source.sub("  type tea = String\n", "").sub("menu = tea", "menu = (::String)").sub("::Lib::tea?", "(::String)?")
+    expand = resolved == "::Lib::tea"
+    new_hand = expand ? hand.sub("-> #{imported ? written : resolved}?", "-> (::String)?") : hand
+    expected = source.sub("  type tea = String\n", "").sub("menu = tea", "menu = (::String)")
     proof = +"namespace Case#{i}\ndef original : Snapshot := #{before}\n"
     if header.include?("use Lib::tea")
-      raise out.string unless status == 1 && verdict == "refused" && ruby.read == code && sig.read == source
+      raise out.string unless status == 1 && verdict == "refused" && ruby.read == code && sig.read == source && consumer.read == hand
       sig.write(expected)
       proof << "example : ok original #{snapshot(dir, resolved)} = false := by decide\n"
     else
       raise out.string unless status.zero? && verdict == "written" && sig.read == expected
-      expand = resolved == "::Lib::tea"
+      raise unless consumer.read == new_hand
       updated = expand ? code.sub("return: #{written}?", "return: (::String)?") : code
       raise unless ruby.read == updated
       after = snapshot(dir, expand ? "::String" : resolved)
       proof << <<~LEAN
         def actual : Snapshot := #{after}
+        theorem valid : ok original actual = true := by decide
+        example : agree actual "hand" "generated" :=
+          agreement "::Lib::tea" "::String" original actual valid "hand" "generated"
+            (by intro name; simp [original])
         example (site value : String) :
             (∃ n, (site,n) ∈ original.sites ∧ old n = value) ↔
             (∃ n, (site,n) ∈ actual.sites ∧ current n = value) :=
           (preserves "::Lib::tea" "::String" original actual old current
-            (by decide) (by intro n h; simp [old, h]) (by decide)).2.2.2 site value
+            (by decide) (by intro n h; simp [old, h]) valid).2.2.2 site value
       LEAN
       if expand && written == "tea"
         ruby.write(code)
         bad = snapshot(dir, header == WILD ? "::tea" : "::Lib::other")
         proof << "example : ok original #{bad} = false := by decide\n"
+        if imported
+          consumer.write(hand)
+          both = snapshot(dir, header == WILD ? "::tea" : "::Lib::other")
+          proof << <<~LEAN
+            def bothStale : Snapshot := #{both}
+            example : agree bothStale "hand" "generated" := by intro name; simp [bothStale]
+            example : ok original bothStale = false := by decide
+          LEAN
+        end
       end
     end
     proof << "end Case#{i}\n"
@@ -111,7 +132,9 @@ module InlineImports
       def old (n : String) := if n = "::Lib::tea" then "::String" else current n
       def ok := checkExpansion "::Lib::tea" "::String"
     LEAN
-    CASES.each_with_index { |args, i| proof << Dir.mktmpdir { |d| experiment(Pathname(d), *args, i) } }
+    CASES.product([false, true]).each_with_index do |(args, imported), i|
+      proof << Dir.mktmpdir { |d| experiment(Pathname(d), *args, i, imported) }
+    end
     DirectShop.replay(proof, true)
     proof
   end
@@ -119,4 +142,4 @@ end
 
 abort "usage: inline_imports.rb [--emit]" unless [[], ["--emit"]].include?(ARGV)
 proof = InlineImports.run
-puts ARGV.empty? ? "Verified five expansions. Refused a dangling import and rejected two stale annotations." : proof
+puts ARGV.empty? ? "Verified ten expansions. Refused two dangling imports and rejected six stale edits." : proof

@@ -648,6 +648,24 @@ Run `tydy inline-type Lib::tea --write`. The annotation becomes `# @rbs return: 
 
 Remove any direct `# @rbs use Lib::tea` before deleting the alias. If an inline import could affect a trailing `#:` assertion or `# @type var`, qualify the type in that comment first. Steep may resolve those names independently.
 
+For a handwritten import, start a fresh copy with the same first six lines in `sig/items.rbs`. Put `class Kept`, `  def value = nil` and `end` on separate lines in `lib/items.rb`. Add `sig/consumer.rbs`.
+
+```rbs
+use Lib::*
+class Kept
+  def value: () -> tea?
+end
+```
+
+Run `tydy inline-type Lib::tea --write`. The wildcard stays in place. A direct `use Lib::tea` would need to be removed or changed first, even if a later import supplied another meaning for `tea`.
+
+```jsonl
+{"edit":{"path":"sig/consumer.rbs","line":3,"kind":"signature","text":"(::String)"}}
+{"edit":{"path":"sig/items.rbs","line":5,"kind":"signature","text":"(::String)"}}
+{"edit":{"path":"sig/items.rbs","line":3,"kind":"definition","text":""}}
+{"result":{"type":"Lib::tea","edits":3,"blockers":0,"verdict":"written","proof":"checked","command":"tydy inline-type Lib::tea"}}
+```
+
 Steep also accepts explicit type arguments after a call. In a fresh shop copy put the following code in `lib/items.rb`.
 
 ```ruby
