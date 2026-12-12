@@ -47,6 +47,7 @@ run_cmd do
                  ``Receiver.Defined.introduced_iff, ``Receiver.Defined.probes_iff,
                  ``Receiver.Reflection.preserved_iff, ``Receiver.Reflection.dispatch_iff,
                  ``LocalDispatch.origins_iff, ``LocalDispatch.unknown_iff, ``LocalDispatch.changed_iff, ``LocalDispatch.preserved_iff,
+                 ``LocalDispatch.project_eq, ``LocalDispatch.copy_preserves,
                  ``Receiver.send_skipped, ``Receiver.validated, ``LineOf.preserves,
                  ``Allocation.shared_value, ``Allocation.duplicated_value,
                  ``Allocation.mutation_lost, ``Allocation.append_argument, ``Allocation.identity,

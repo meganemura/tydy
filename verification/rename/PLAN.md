@@ -694,3 +694,17 @@ The planner can establish simple immutable assignments. Copying the
 local still causes an unresolved-name refusal, even if a later write
 only changes the original variable. Trace the saved value at the copy
 site next. Keep mutation outside the immutable assignment model.
+
+## Fortieth review • 2026-12-13
+
+A copied symbol keeps the value at the copy site. The planner now
+traces the source from that position. [The proof](LocalDispatch.lean)
+compares this backward trace with forward execution of an arbitrary
+sequence of direct copies and immutable writes. A later overwrite can
+change the source without changing the saved value.
+
+Across both commands, eight edits preserved behavior, ten changed
+lookups and six remained unresolved. TracePoint supplied 136 local
+values per version. Mutable strings and conditional copies are still
+unresolved in the planner. Before adding more syntax, measure where
+the current analysis applies in real code.

@@ -310,6 +310,7 @@ module Tydy
       body = scope.body
       return unless body.is_a?(Prism::StatementsNode)
       at = body.body.index { _1.location.start_offset == visit.node.location.start_offset } or return
+      wanted = key.name
       names = [] #: Array[String]
       body.body.take(at).reverse_each do |statement|
         guarded = false
@@ -324,8 +325,15 @@ module Tydy
         end
         return unless statement.is_a?(Prism::LocalVariableWriteNode)
         value = statement.value
+        if value.is_a?(Prism::LocalVariableReadNode)
+          # A copy reads the source at this assignment. Writes to the
+          # source after the copy cannot change the saved symbol.
+          return if guarded || !value.depth.zero?
+          wanted = value.name if statement.name == wanted
+          next
+        end
         return unless value.is_a?(Prism::SymbolNode) || (value.is_a?(Prism::StringNode) && value.frozen?)
-        next unless statement.name == key.name
+        next unless statement.name == wanted
         names << value.unescaped
         return names unless guarded
       end

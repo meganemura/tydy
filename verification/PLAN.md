@@ -10,23 +10,26 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The local dispatch proof](rename/LocalDispatch.lean)
-covers conditional writes and distinguishes preserved, changed and
-unresolved lookups. Both commands keep the earlier name reachable
-when the latest assignment can be skipped.
+**What changed.** [The copy proof](rename/LocalDispatch.lean)
+connects forward execution to the backward search for the value of
+a local. Both commands distinguish a saved target from a later write
+to the source variable. Mutable strings and conditional copies remain
+outside the supported fragment.
 
-**Next action.** Follow a copied symbol through a later reassignment.
-Saving `key` in `saved`, changing `key` and calling `send(saved)` still
-produces an unresolved-name refusal. The original value matters even
-when the final value of `key` is statically known.
+**Next action.** Measure the scope of these reflection checks on
+tydy and the installed RBS and Steep gems. Preliminary inspection
+found only symbol arguments in the sampled tydy sources but several
+dynamic names in RBS. Use the pinned public gems as read-only inputs.
 
-**Exit test.** Distinguish a saved target from an unrelated saved name
-under both commands. Verify the local values at the send with CRuby
-and connect the proof to the actual assignment positions. Keep
-unsupported aliases and writes explicit, including mutable strings.
+**Exit test.** Report the exact corpus and counts by operation,
+argument form and available evidence. Include unresolved calls and
+standard reflection assumptions. Distinguish a recognized name from
+a proved behavior. Verify the measurements against representative
+source positions and guard the experiment against version drift.
 
-**Then decide.** Measure how often the current checks have sufficient
-evidence on real repository examples before expanding the fragment.
+**Then decide.** Choose a real example with a measurable gain.
+Avoid broadening the model without evidence that a useful new case
+would become checkable.
 
 ## Route to stronger guarantees
 

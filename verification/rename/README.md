@@ -298,14 +298,22 @@ values reachable. An uncovered path leaves the result unknown.
 `preserved_iff` connects the resulting decision to dispatch on every
 path with a known target under the same fresh method assumptions.
 
+A direct copy changes which variable to trace from that assignment
+backwards. `project_eq` equates the backward trace with executing
+assignments, conditional writes and copies in source order.
+`copy_preserves` connects an accepted trace to dispatch. For example,
+after `saved = key`, a later assignment to `key` cannot affect a lookup
+through `saved`.
+
 [local_dispatch.rb](local_dispatch.rb) runs both commands and reads
-the local through TracePoint just before the send. For each version
-it compares 56 observations with the assignment history extracted by
+the locals through TracePoint just before the send. For each version
+it compares 136 observations with the assignment history extracted by
 Prism. Each fixture has at most one guard. Repeated correlated guards
 in a real program can make the independent choice model conservative.
 
 The planner handles consecutive assignments of symbols or frozen string
-literals in the same method and simple one-sided guards. It distinguishes
+literals, direct copies in the same method and simple one-sided guards
+on literal writes. It distinguishes
 a possible match from a local it cannot resolve. The latter blocks direct
 self lookups in affected instance methods, including known descendants.
 The check does not establish the receiver of arbitrary calls, analyze

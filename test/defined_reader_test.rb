@@ -49,6 +49,30 @@ class DefinedReaderTest < Minitest::Test
     end
   end
 
+  def test_copying_the_target_before_changing_the_source
+    check("key = :title\n    saved = key\n    key = :label\n    send(saved)",
+          "send may observe the new private method title", extract: true)
+  end
+
+  def test_the_saved_symbol_is_not_the_final_source_value
+    check("key = :label\n    saved = key\n    key = :title\n    send(saved)", nil)
+  end
+
+  def test_an_earlier_guard_can_change_a_copied_symbol
+    check("key = :label\n    key = :title if flag\n    saved = key\n    send(saved)",
+          "send may observe the new private method title", param: %w[flag bool])
+  end
+
+  def test_a_conditional_copy_stays_unresolved
+    check("key = :label\n    saved = :title\n    saved = key if flag\n    send(saved)",
+          "send reads saved, whose method name is unknown", param: %w[flag bool])
+  end
+
+  def test_a_copied_mutable_string_stays_unresolved
+    check("key = 'label'\n    saved = key\n    send(saved)",
+          "send reads saved, whose method name is unknown", extract: true)
+  end
+
   def test_the_name_can_come_from_a_local_assignment
     check("key = :title\n    send(key)", "send may observe the new private method title", extract: true)
   end

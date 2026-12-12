@@ -270,6 +270,15 @@ An unconditional `name = :label` before the send can clear the blocker. A condit
 {"result":{"method":"::Ticket#title","from":"lib/ticket.rb:4-4","signature":"() -> void","parameters":[],"returns":[],"blockers":1,"verdict":"refused"}}
 ```
 
+When a name is copied, check the value at the copy. In a shop copy, `Ticket#run` assigns `key = :title`, `saved = key`, then `key = :label` before `send(saved) rescue nil`. Running `tydy extract lib/ticket.rb:4 title --write --checker steep` still finds a send of `title`.
+
+```jsonl
+{"blocker":{"path":"lib/ticket.rb","line":10,"reason":"send may observe the new private method title","fix":"choose another method name"}}
+{"result":{"method":"::Ticket#title","from":"lib/ticket.rb:4-4","signature":"() -> void","parameters":[],"returns":[],"blockers":1,"verdict":"refused"}}
+```
+
+With `:label` saved first, the same extraction can proceed even if `key` later holds `:title`. A conditional copy or a mutable string still needs a manual check.
+
 | Signal | What to try |
 | --- | --- |
 | Untyped receiver | Follow the first untyped link. Correct the parameter or instance variable contract, or try `annotate` on a producer returning `untyped`. |

@@ -92,4 +92,63 @@ theorem preserved_iff (history : List (Write String)) (own inherited : Methods)
     constructor <;> rintro ⟨bits, bad⟩ <;>
       obtain ⟨x, hx, ne⟩ := h bits <;> simp_all
 
+/-- A copy reads its source immediately. The guard is its outcome for
+    this execution, independent of which variable is queried later. -/
+inductive Statement (α : Type) where
+  | set (dst : String) (value : α)
+  | guarded (dst : String) (value : α) (taken : Bool)
+  | copy (dst src : String)
+
+abbrev Env (α : Type) := String → Option α
+
+def execute (env : Env α) : Statement α → Env α
+  | .set dst v => bind env dst (some v)
+  | .guarded dst v taken => if taken then bind env dst (some v) else env
+  | .copy dst src => bind env dst (env src)
+
+/-- Read the source at the position of a copy. A later write to that
+    source has already been passed when tracing the destination. -/
+def project : List (Statement α) → String → List (Write α) × List Bool
+  | [], _ => ([], [])
+  | .set dst v :: rest, key =>
+    if key = dst then ([.set v], []) else project rest key
+  | .guarded dst v taken :: rest, key =>
+    let earlier := project rest key
+    if key = dst then (.guarded v :: earlier.1, taken :: earlier.2) else earlier
+  | .copy dst src :: rest, key => project rest (if key = dst then src else key)
+
+theorem project_eq (program : List (Statement α)) (key : String) :
+    let trace := project program.reverse key
+    read trace.1 trace.2 = program.foldl execute (fun _ => none) key := by
+  suffices h : ∀ (rev : List (Statement α)) (k : String),
+      read (project rev k).1 (project rev k).2 = rev.reverse.foldl execute (fun _ => none) k by
+    simpa using h program.reverse key
+  intro rev key
+  induction rev generalizing key with
+  | nil => rfl
+  | cons last rest ih =>
+    simp only [List.reverse_cons, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    cases last with
+    | set dst v =>
+      by_cases h : key = dst
+      · simp [execute, project, Receiver.bind, read, h]
+      · simp [execute, project, Receiver.bind, h, ih key]
+    | guarded dst v taken =>
+      by_cases h : key = dst
+      · subst key
+        cases taken <;> simp [execute, project, Receiver.bind, read, ih dst]
+      · cases taken <;> simp [execute, project, Receiver.bind, h, ih key]
+    | copy dst src =>
+      by_cases h : key = dst <;> simp [execute, project, Receiver.bind, h, ih key, ih src]
+
+theorem copy_preserves (program : List (Statement String)) (key : String)
+    (own inherited : Methods) (name : String) (op : Access) (publicOnly : Bool)
+    (fresh : own name = .absent) (free : inherited name = .absent)
+    (ok : check (project program.reverse key).1 name = .preserved) :
+    ∃ target, program.foldl execute (fun _ => none) key = some target ∧
+      dispatch op publicOnly (lookup own inherited target true) =
+      dispatch op publicOnly (lookup (bind own name .privateMethod) inherited target true) := by
+  rw [← project_eq program key]
+  exact (preserved_iff _ own inherited name op publicOnly fresh free).mp ok _
+
 end LocalDispatch
