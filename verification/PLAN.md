@@ -10,26 +10,26 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The copy proof](rename/LocalDispatch.lean)
-connects forward execution to the backward search for the value of
-a local. Both commands distinguish a saved target from a later write
-to the source variable. Mutable strings and conditional copies remain
-outside the supported fragment.
+**What changed.** [The survey](rename/README.md#reflection-in-the-repository-and-installed-gems)
+found 58 private lookup candidates. Literal names covered 37.
+Tracing local assignments added no resolved sites in the three trees.
+RBS has a finite dispatch at `lib/rbs/cli.rb:151` where the command
+selects a method whose name starts with `run_`.
 
-**Next action.** Measure the scope of these reflection checks on
-tydy and the installed RBS and Steep gems. Preliminary inspection
-found only symbol arguments in the sampled tydy sources but several
-dynamic names in RBS. Use the pinned public gems as read-only inputs.
+**Next action.** Connect all 16 RBS 4.3.0 CLI command names to the
+actual Ruby definitions and `sig/cli.rbs` contracts. Compare a fixed
+pair of positional arguments with every reachable signature. Check
+the argument order and the origin of each value separately from the
+name and arity. Keep the gem read-only.
 
-**Exit test.** Report the exact corpus and counts by operation,
-argument form and available evidence. Include unresolved calls and
-standard reflection assumptions. Distinguish a recognized name from
-a proved behavior. Verify the measurements against representative
-source positions and guard the experiment against version drift.
+**Exit test.** Replay the evidence in Lean. Adding `:prototype_file`
+should pass a name and arity check but fail the signature contract.
+Also change argument preparation or order and require a rejection.
+State the assumptions about argument parsing, namespace resolution,
+runtime dispatch and mutation. Do not execute the commands.
 
-**Then decide.** Choose a real example with a measurable gain.
-Avoid broadening the model without evidence that a useful new case
-would become checkable.
+**Then decide.** Check which other finite dispatch sites admit a
+similar contract and where receiver information is still missing.
 
 ## Route to stronger guarantees
 

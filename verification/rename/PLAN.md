@@ -708,3 +708,20 @@ lookups and six remained unresolved. TracePoint supplied 136 local
 values per version. Mutable strings and conditional copies are still
 unresolved in the planner. Before adding more syntax, measure where
 the current analysis applies in real code.
+
+## Forty-first review • 2026-12-13
+
+[The read-only survey](reflection_survey.rb) scanned 385 Ruby files
+in tydy at `57aed99`, RBS 4.3.0 and Steep 2.1.0. It found 96 calls
+with a first argument. All 38 calls to `respond_to?` used the default
+visibility. Among 58 remaining candidates, 37 had a literal name,
+13 had unresolved locals and eight computed a name another way.
+No calls gained evidence from the local-copy fragment in this sample.
+A resolved name alone says nothing about the receiver or whether the
+standard reflection method runs.
+
+At `lib/rbs/cli.rb:151` a finite command list selects one of 16
+`run_` methods. The same class has a two-argument `run_prototype_file`
+with a different contract. Check the prepared argument values against
+each selected signature next. This can expose a change that preserves
+both the existence of a method and its positional arity.

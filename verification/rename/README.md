@@ -320,6 +320,39 @@ The check does not establish the receiver of arbitrary calls, analyze
 mutable strings or follow names through other expressions. Absence of
 a blocker is not a proof for such code.
 
+## Reflection in the repository and installed gems
+
+From the repository root run
+`bundle exec ruby verification/rename/reflection_survey.rb`. Add
+`--sites` for the individual file, line, column, argument form, flag
+and evidence behind each summary. The script parses the Ruby sources
+in tydy's `lib` and `test` and each gem's `lib` tree without loading the
+surveyed applications. It checks the installed gem versions and selected
+source positions. The following counts use tydy at `57aed99`.
+
+| Corpus | Files | No first argument, excluded | Calls with a first argument | Default `respond_to?` | Explicit `respond_to?` flag | Private lookup candidates | Candidates with literal names |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| tydy | 132 | 4 | 33 | 27 | 0 | 6 | 6 |
+| RBS 4.3.0 | 111 | 0 | 53 | 3 | 0 | 50 | 31 |
+| Steep 2.1.0 | 142 | 19 | 10 | 8 | 0 | 2 | 0 |
+| Total | 385 | 23 | 96 | 38 | 0 | 58 | 37 |
+
+The survey matches the nine operation names in
+`Tydy::Source::PRIVATE_PROBES`. A zero-argument call like `plan.method`
+has no name to inspect. Candidate counts further exclude
+`respond_to?` when its second argument is missing, false or nil.
+These are syntax counts. The receiver and the implementation of the
+reflection operation may differ from the model. Steep's
+`lib/steep/rake_task.rb:42` uses a custom `respond_to_missing?`.
+
+Of the 58 candidates, 13 used unresolved locals, four used interpolation
+and four used the result of another call. No local name in this sample
+was resolved by the limited assignment model. The name in
+`lib/rbs/cli.rb:961` can be assigned in callbacks. A different case at
+`lib/rbs/cli.rb:151` combines a fixed prefix with a command selected by
+a finite list. This offers a way to check real dispatch targets and
+their signatures with explicit assumptions.
+
 ## JSON Lines
 
 From this directory run `.lake/build/bin/rename-check`. Send one object per
