@@ -48,6 +48,22 @@ class RenameTypeParamTest < Minitest::Test
     assert_equal rbs.sub("[T, U < Array[T]] (T, U, Array[T], :T) -> T", "[Element, U < Array[Element]] (Element, U, Array[Element], :T) -> Element"), file(SIG)
   end
 
+  def test_rewrites_type_variables_at_the_root_of_both_bounds
+    rbs = <<~RBS
+      class ParcelWrap[Outer]
+        def wrap: [T, U < T, V > T] (T, U, V) -> T
+                | [T] (T) -> T
+      end
+    RBS
+    write(SIG, rbs)
+    write(RUBY_PATH, "")
+
+    status, lines, = tydy("rename-type-param", AT, "Item", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_equal rbs.sub("[T, U < T, V > T] (T, U, V) -> T", "[Item, U < Item, V > Item] (Item, U, V) -> Item"), file(SIG)
+  end
+
   def test_rejects_capture_but_allows_a_qualified_class
     rbs = "class Result\nend\nclass ParcelWrap\n  def wrap: [T] (T, Result) -> T\nend\n"
     write(SIG, rbs)
