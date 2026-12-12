@@ -10,29 +10,27 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** Removing a whole Ruby subclass from the signatures
-made the planner lose a possible receiver. The original bill changed from
-100 to 0 with a successful write. The planner now stops at the first
-visible named superclass edge missing from the RBS descendants. This
-source check does not establish completeness. Computed parents, nesting,
-aliases and generated classes remain risks.
+**What changed.** A successful coverage check now implies that every
+supplied site and receiver has a validated path with the original
+declaration. An omitted path or a duplicate in its place fails validation.
+The source and RBS extractors refuse reopenings that could lose entries.
+Completeness of the original inventory is still an assumption.
 
-**Next action.** Verify the evidence even when the planner succeeds.
-Enumerate possible receivers independently of the submitted paths. Start
-with an inventory from the original Ruby classes and literal call sites.
-Compare it with RBS and the evidence supplied to the validator. Treat an
-unknown subclass as insufficient evidence.
+**Next action.** Change a literal return value while preserving the method
+tables and every call path. Test whether the coverage check notices. For
+the same small shop, extract integer method bodies from the actual before
+and after sources. Define what a call returns by looking up the selected
+body in each program. Prove that validation preserves that result for
+every required path. Keep CRuby executions as an independent comparison.
 
-**Exit test.** Introduce a Ruby-only subclass, omit a path, and duplicate a
-different path to keep counts equal. Each missing receiver must prevent a
-certificate. Prove in Lean that every member of the supplied inventory has
-a validated path and inherits the declaration-origin guarantee. State the
-remaining assumption that the inventory itself is complete.
+**Exit test.** The actual rename must pass. A rewrite from 100 to 0 must
+fail even with the same selected owner. A missing body, a second statement,
+a side effect, a raise or a computed return must prevent a certificate
+unless its semantics is checked. Document the remaining source assumptions.
 
-**Then decide.** If a path can still be omitted, improve extraction before
-adding language features. If coverage holds, test a small return-value
-semantics on the same fixtures. Keep mixins and additional refactorings
-behind that decision.
+**Then decide.** If extraction loses evidence, close that gap first.
+Once pure literal returns work, test argument forwarding and evaluation
+order before adding inheritance features or other refactorings.
 
 ## Route to stronger guarantees
 

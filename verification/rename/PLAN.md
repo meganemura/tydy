@@ -95,3 +95,16 @@ The guard considers candidate names in enclosing namespaces. It may
 refuse an unrelated shadowed constant and cannot resolve computed
 superclasses. It contributes no proof that all receivers were found.
 The next test must remove one path while leaving the program untouched.
+
+## Sixth review • 2026-12-12
+
+The shop's two Cart methods and two possible receivers gave four paths
+after a real write. All four passed in reverse order. An omitted path
+and a duplicate substituted for it both failed. A Ruby-only subclass
+produced six paths against four RBS entries and failed the RBS check.
+The extractor now rejects duplicate class and method declarations before
+building maps. This applies to the fixture, not to all user code.
+
+Lean connects every supplied entry to a path preserving the declaration.
+No method body has appeared in that theorem yet. Before adding mixins,
+change the return value while keeping all the dispatch evidence fixed.

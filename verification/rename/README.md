@@ -14,6 +14,7 @@ existing development bundle. From the root of the repository run
 (cd verification/rename && lake build && ruby protocol.rb && ruby generated.rb)
 bundle exec ruby verification/rename/shop.rb
 bundle exec ruby verification/rename/hierarchies.rb
+bundle exec ruby verification/rename/coverage.rb
 ```
 
 - `protocol.rb` checks inherited calls, accidental shadowing, stale names,
@@ -38,6 +39,9 @@ bundle exec ruby verification/rename/hierarchies.rb
   classes. The four fresh renames must preserve all twelve observed calls
   and update both Ruby and RBS. The twelve collisions must be refused,
   leaving every file byte for byte unchanged.
+- `coverage.rb` runs a real rename and checks two literal cart calls with
+  two concrete receivers each. It also loads a Ruby-only subclass, removes
+  paths, swaps in duplicates and corrupts the evidence for a single site.
 
 The generated cart takes an `Item`. Its one call can reach different methods
 when the cart receives a `Gift` or a `BoxedGift`. In particular, a subclass
@@ -78,7 +82,7 @@ A check covers one receiver path of ordinary public instance methods under
 single inheritance. The family, the unchanged class path, the captured names
 and the method tables are inputs. Lean does not verify their extraction,
 the JSON adapter, or the Ruby implementation. The default check tests
-dispatch alone. Neither mode compares Ruby method bodies or covers
+dispatch alone. These checks do not compare Ruby method bodies or cover
 unobserved call sites. Mixins, dynamic dispatch through `method_missing`,
 reflection, and the contents of signatures fall outside this model.
 
@@ -117,3 +121,44 @@ class's definitions differ from the expected family rename. Order is
 irrelevant, but duplicates count. The missed override above now reports
 `["owner","table_edits"]`. A rejection can signal a violated precondition
 even when this particular call still works.
+
+## Checking coverage
+
+Use `.lake/build/bin/rename-check --coverage` for a batch of calls that
+should all change spelling. One request describes one intended rename.
+The Ruby inventory and the RBS inventory must contain exactly the same
+pairs of original call site and receiver, with matching ancestry. The
+receiver is the first owner. The checker derives the evidence's owners
+from the frames, so copying a different receiver's path cannot fill a gap.
+
+```json
+{"id":"cart","oldName":"total","newName":"price_total","family":["Item"],"inventory":[{"site":"Cart#bill","owners":["Gift","Item"]}],"rbs":[{"site":"Cart#bill","owners":["Gift","Item"]}],"paths":[{"site":"Cart#bill","sentBefore":"total","sentAfter":"price_total","chain":[{"owner":"Gift","before":[],"after":[]},{"owner":"Item","before":["total"],"after":["price_total"]}]}]}
+```
+
+- `inventory` reports empty evidence requirements or duplicate site and
+  receiver pairs. `rbs_coverage` and `path_coverage` report insufficient or
+  conflicting evidence, including an ancestry mismatch.
+- `tables` reports conflicting definitions for the same class across paths.
+  `spelling` reports a send outside the requested rename. `edits` reports
+  that at least one path failed the edit validator.
+
+[Coverage.lean](Coverage.lean) proves `checkCoverage_preserves_body`. For
+each supplied inventory entry an accepted batch contains a matching RBS
+entry and a checked path with the same site and owner sequence. That path
+preserves the original declaration under the batch's rename.
+
+In the closed fixture each Cart method has exactly one literal
+`item.total` and takes an Item. Its method name identifies the site only
+under this restriction. Prism enumerates original class declarations and
+sends. The RBS parser reads the declared classes and Cart parameters.
+Both extractors reject reopened classes and repeated method names before
+building their parent maps.
+Otherwise a second Cart declaration could silently erase the first one's sites.
+TracePoint and Ruby reflection supply the paths independently. Adding
+`BonusGift < Gift` only in Ruby produces six observations and four RBS
+entries. Even perfect dispatch on all six paths cannot repair that gap.
+
+The theorem assumes the supplied inventory, family and tables faithfully
+describe the program. An omission shared by every input can escape this
+check. The fixture is deliberately closed and does not discover arbitrary
+Ruby call sites, dynamic class loading or future subclasses.
