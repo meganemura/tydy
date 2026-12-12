@@ -57,7 +57,8 @@ module Tydy
     # @rbs from: Integer
     # @rbs to: Integer
     # @rbs why: String
-    def cut: (String path, Integer from, Integer to, ?String why) -> void
+    # @rbs signature: bool
+    def cut: (String path, Integer from, Integer to, ?String why, ?signature: bool) -> void
 
     # A file left with nothing but comments goes, with each require of it.
     # A file named after the class that keeps other code refuses, because

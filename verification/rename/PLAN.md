@@ -1110,3 +1110,33 @@ the moved Ruby assignment. Steep saw the changed annotation and
 rolled back. Scarp accepted the write, and running rbs-inline again
 generated a type referring to `Jam::Exception`. The next inline-RBS
 check must regenerate the signature before comparing resolved types.
+
+## Fifty-eighth review • 2026-12-13
+
+A checked deletion transferred `%a{gone}` and its comment to
+`Kept`. A Japanese prefix instead made the planner mistake the
+deleted class's own declaration for an external reference. The
+constant and class planners now share the conversion from an RBS
+environment declaration and its attached metadata to a contiguous
+byte range. The reference scan parses binary strings and already
+reports byte positions.
+
+Two openings of the class could both remove the same intervening
+blank line. Deleting it twice took the first byte from `## Keep`.
+[The proof](DeleteClass.lean) explains the extra cut and shows why
+merging the intervals keeps the surviving suffix. Four actual
+edits retained every remaining class's metadata and exact bytes.
+A reference from another class, a shared line and an unattached
+comment inside the metadata all blocked the deletion.
+
+A related insertion problem is visible with `class Tea %a{ticket}`
+followed by a method. A new constant inserted after the first line
+takes the annotation from that method. Check where a class or
+module header ends and how RBS attaches metadata on each side.
+
+A separate lookup risk remains after deletion. With `use Lib::*`
+and two declarations `Lib::Gone` and `::Gone`, deleting the former
+left the written return type of `Kept#value` as `Gone?`. RBS
+resolved it to `::Gone?` instead of `::Lib::Gone?`. Returning nil
+kept both versions type correct. Compare resolved names in a
+separate experiment after the header work.

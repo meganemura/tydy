@@ -114,6 +114,39 @@ module Tydy
       !!refuse("", 0, "#{@new} is a constant already", "choose another name")
     end
 
+    # Byte positions of the first owned comment or annotation, the
+    # declaration itself, and its exclusive end in an environment file.
+    # @rbs path: String
+    # @rbs decl: RBS::AST::Declarations::Class | RBS::AST::Declarations::Module | RBS::AST::Declarations::Constant | RBS::AST::Ruby::Declarations::Base
+    # @rbs location: RBS::Location
+    def signature_span(path, decl, location) #: [Integer, Integer, Integer]?
+      text = @source.text(path)
+      at = @source.offset(path, location.start_line, location.start_column)
+      from = at
+      # Only cut metadata attached to this declaration by the RBS parser.
+      # A move needs the original spelling and order, including delimiters.
+      parts = case decl
+              when RBS::AST::Declarations::Class, RBS::AST::Declarations::Module, RBS::AST::Declarations::Constant
+                [decl.comment, *decl.annotations].compact
+              when RBS::AST::Ruby::Declarations::ConstantDecl
+                [decl.comment].compact
+              else
+                [] #: Array[RBS::AST::Comment | RBS::AST::Annotation]
+              end
+      parts.reverse_each do |part|
+        loc = part.location
+        last = loc && @source.offset(path, loc.end_line, loc.end_column)
+        unless loc && last && last <= from && text.byteslice(last, from - last).to_s.strip.empty?
+          @edits.clear
+          return refuse(path, location.start_line, "the RBS metadata for #{@old} has no separate, contiguous range",
+            "place its comment and annotations directly above the declaration")
+        end
+        from = @source.offset(path, loc.start_line, loc.start_column)
+      end
+      to = @source.offset(path, location.end_line, location.end_column)
+      [from, at, to]
+    end
+
     # @rbs entry: untyped
     def signature(entry) #: void
       decl = entry.decl

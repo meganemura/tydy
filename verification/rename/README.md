@@ -35,6 +35,7 @@ bundle exec ruby verification/rename/diagnostic_range.rb
 bundle exec ruby verification/rename/signature_bytes.rb
 bundle exec ruby verification/rename/reader_metadata.rb
 bundle exec ruby verification/rename/constant_metadata.rb
+bundle exec ruby verification/rename/delete_class.rb
 bundle exec ruby verification/rename/dispatch.rb
 bundle exec ruby verification/rename/local_dispatch.rb
 bundle exec ruby verification/rename/hierarchies.rb
@@ -986,6 +987,37 @@ also stays in place.
 lake build ConstantMetadata
 bundle exec ruby constant_metadata.rb --emit > /tmp/TydyConstMetadata.lean
 lake env lean -DwarningAsError=true /tmp/TydyConstMetadata.lean
+```
+
+## Deleting a class from a shared file
+
+[delete_class.rb](delete_class.rb) removes `Gone` next to `Kept`.
+The experiment compares the Ruby file to the expected remaining
+class. Separately it checks the entire signature file and the RBS
+parser's association of documentation and annotations with each
+class. Three layouts use ASCII, Japanese and supplementary text.
+A fourth case reopens the class around a blank line. The old editor
+removed that shared separator twice and silently changed `## Keep`
+to `# Keep`. Both versions parsed and type checked.
+
+[DeleteClass.lean](DeleteClass.lean) checks that all openings of the
+selected name are gone and that each other name keeps its entries
+in order. For two cuts starting at the top of a file with a shared
+separator, applying both original intervals consumes a prefix of
+the surviving bytes. Taking their union keeps the suffix intact.
+The proof assumes the supplied cuts. The planner is responsible
+for finding the relevant declarations and their references.
+
+The planner uses RBS locations from the project environment for
+the declarations it removes. In these UTF-8 buffers a position
+counts characters. The class reference scan separately parses
+binary strings, whose positions already count bytes. Do not apply
+the character conversion twice.
+
+```sh
+lake build DeleteClass
+bundle exec ruby delete_class.rb --emit > /tmp/TydyDelete.lean
+lake env lean -DwarningAsError=true /tmp/TydyDelete.lean
 ```
 
 ## JSON Lines

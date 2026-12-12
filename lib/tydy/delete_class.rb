@@ -91,6 +91,7 @@ module Tydy
         end
       end
       decls = own_decls
+      return unless blockers.empty?
       found.each do |e|
         next if inside?(e, decls)
         case e.why
@@ -102,7 +103,7 @@ module Tydy
       end
       return unless blockers.empty?
       @bodies.each { |path, node| cut(path, node.location.start_offset, node.location.end_offset) }
-      decls.each { |path, from, to| cut(path, from, to) }
+      decls.each { |path, from, to| cut(path, from, to, signature: true) }
       emptied
     end
 
@@ -113,7 +114,9 @@ module Tydy
       found = [] #: Array[[String, Integer, Integer]]
       entry.each_decl do |decl|
         loc = decl.location or next
-        found << [relative(loc.buffer.name.to_s), loc.start_pos, loc.end_pos]
+        path = relative(loc.buffer.name.to_s)
+        span = signature_span(path, decl, loc) or return []
+        found << [path, span[0], span[2]]
       end
       found
     end
@@ -137,7 +140,8 @@ module Tydy
     # @rbs from: Integer
     # @rbs to: Integer
     # @rbs why: String
-    def cut(path, from, to, why = "def") #: void
+    # @rbs signature: bool
+    def cut(path, from, to, why = "def", signature: false) #: void
       text = File.binread(File.join(@source.root, path))
       start = (text.byteslice(0, from).to_s.rindex("\n") || -1) + 1
       stop = text.index("\n", to)
@@ -145,13 +149,21 @@ module Tydy
       unless text.byteslice(start, from - start).to_s.strip.empty? && text.byteslice(to, stop - to).to_s.strip.empty?
         return refuse(path, text.byteslice(0, from).to_s.count("\n") + 1, "#{@old} shares its lines with other code", "put it on lines of its own")
       end
-      while start.positive?
+      while !signature && start.positive?
         above = (text.byteslice(0, start - 1).to_s.rindex("\n") || -1) + 1
         break unless text.byteslice(above, start - above).to_s.strip.start_with?("#") && !text.byteslice(above, start - above).to_s.match?(/\A\s*#\s*(frozen_string_literal|rbs_inline|encoding):/)
         start = above
       end
       start -= 1 if start >= 2 && text.byteslice(start - 2, 2) == "\n\n"
       stop += 1 if start.zero? && text.byteslice(stop, 1) == "\n"
+      # Reopenings can both claim the same blank separator. Deleting
+      # it twice would cut the first byte of the surviving declaration.
+      @edits.delete_if do |edit|
+        next false unless edit.path == path && edit.from < stop && start < edit.to
+        start = edit.from if edit.from < start
+        stop = edit.to if edit.to > stop
+        true
+      end
       @edits << Rename::Edit.new(path: path, from: start, to: stop, text: "", why: why)
     end
 

@@ -134,22 +134,8 @@ module Tydy
     # @rbs location: RBS::Location
     def remove_signature(path, decl, location) #: String?
       text = @source.text(path)
-      at = @source.offset(path, location.start_line, location.start_column)
-      from = at
-      # Only cut metadata attached to this declaration by the RBS parser.
-      # A move needs the original spelling and order, including delimiters.
-      annotations = decl.is_a?(RBS::AST::Declarations::Constant) ? decl.annotations : [] #: Array[RBS::AST::Annotation]
-      [decl.comment, *annotations].compact.reverse_each do |part|
-        loc = part.location
-        last = loc && @source.offset(path, loc.end_line, loc.end_column)
-        unless loc && last && last <= from && text.byteslice(last, from - last).to_s.strip.empty?
-          @edits.clear
-          return refuse(path, location.start_line, "the RBS metadata for #{@old} has no separate, contiguous range",
-            "place its comment and annotations directly above the declaration")
-        end
-        from = @source.offset(path, loc.start_line, loc.start_column)
-      end
-      to = @source.offset(path, location.end_line, location.end_column)
+      span = signature_span(path, decl, location) or return
+      from, at, to = span
       first = start_of_line(text, from)
       last = text.index("\n", to) || text.bytesize
       tail = text.byteslice(to, last - to).to_s.strip

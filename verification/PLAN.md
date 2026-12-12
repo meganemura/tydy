@@ -10,22 +10,23 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The constant metadata check](rename/ConstantMetadata.lean)
-now verifies removal and transfer of ordered comments and annotations
-in actual CLI outputs.
+**What changed.** [The class removal check](rename/DeleteClass.lean)
+now covers repeated openings, annotation ownership and the bytes
+that survive two overlapping deletions.
 
-**Next action.** Apply the same ownership check to `delete-class` in
-a shared signature. Share the conversion of RBS member locations
-and contiguous metadata ranges with the constant operations.
+**Next action.** Find a safe place for a new RBS constant in
+`extract-constant` and `move-constant`. Account for type parameters,
+superclasses and module self types when finding the header end.
 
-**Exit test.** Keep a surviving class free of the deleted class's
-documentation and annotations. Test ASCII, Japanese and supplementary
-prefixes. Distinguish a class's own declaration from an external
-reference and refuse shared code lines. Compare RBS ASTs as well as
-bytes. Keep the Ruby and RBS edits separate in the evidence.
+**Exit test.** Measure RBS metadata before and after each insertion.
+An annotation beside the class header must stay on its original
+member. Exercise multiline headers and multibyte text. Preserve
+the moved constant's own ordered metadata and refuse cases with
+no safe insertion point.
 
-**Then decide.** Check other class edits for raw character positions
-passed to byte operations and verify the handling of qualified names.
+**Then decide.** Check whether deleting a class selected through
+`use Lib::*` can silently retarget a surviving method's return type.
+Resolve the RBS names before and after the edit.
 
 ## Route to stronger guarantees
 

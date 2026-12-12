@@ -68,6 +68,13 @@ module Tydy
     # so no reference can resolve to another constant after the rename.
     def free?: () -> bool
 
+    # Byte positions of the first owned comment or annotation, the
+    # declaration itself, and its exclusive end in an environment file.
+    # @rbs path: String
+    # @rbs decl: RBS::AST::Declarations::Class | RBS::AST::Declarations::Module | RBS::AST::Declarations::Constant | RBS::AST::Ruby::Declarations::Base
+    # @rbs location: RBS::Location
+    def signature_span: (String path, RBS::AST::Declarations::Class | RBS::AST::Declarations::Module | RBS::AST::Declarations::Constant | RBS::AST::Ruby::Declarations::Base decl, RBS::Location location) -> [ Integer, Integer, Integer ]?
+
     # @rbs entry: untyped
     def signature: (untyped entry) -> void
 

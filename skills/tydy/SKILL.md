@@ -444,6 +444,13 @@ Put documentation before the annotations it describes. In a fresh shop copy add 
 {"result":{"constant":"::Tea::NUM","edits":0,"blockers":1,"verdict":"refused"}}
 ```
 
+The same check applies when deleting a class. In a fresh shop copy define empty classes `Gone` and `Kept` in `lib/items.rb`. In `sig/items.rbs` declare both classes with `%a{gone}` on line 1 and `# separate` on line 2 before `class Gone` on line 3. Running `tydy delete-class Gone --write --checker steep` refuses to take the unattached comment.
+
+```jsonl
+{"blocker":{"path":"sig/items.rbs","line":3,"reason":"the RBS metadata for ::Gone has no separate, contiguous range","fix":"place its comment and annotations directly above the declaration"}}
+{"result":{"class":"::Gone","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
 In a copy of the shop, add `class TeaHolder` with `BASE = "Tea"` and a matching `BASE: String` declaration. Add an empty `TeaShelf` class to Ruby and RBS. Only `lib/tea_shelf.rb` begins with `# frozen_string_literal: true`. Running `tydy move-constant TeaHolder::BASE TeaShelf --write --checker steep` would turn a mutable string into a frozen one.
 
 ```jsonl
