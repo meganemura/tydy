@@ -10,24 +10,25 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The safe navigation check](rename/SafeNavigation.lean)
-distinguishes the once-evaluated receiver from a skipped argument.
-The next indexed receiver trial exposed a statement-boundary issue.
-An extraction inside a modifier can escape the condition entirely.
+**What changed.** [Modifier checks](rename/Modifier.lean) now
+distinguish a postfix guard from an ordinary block whose body can
+contain its own temporary. This protects the boundary needed for
+the resolver receiver.
 
-**Next action.** Keep the bodies of postfix `if`, `unless`, `while` and
-`until` under their guards when identifying the containing statement.
-Refuse extraction across a skipped or repeated path. Include a
-safe-navigation receiver inside the modifier.
+**Next action.** Verify a real extraction of `cache` at line 33 of
+the RBS 4.3.0 type name resolver. Consider a narrow allowance for
+the direct receiver of an indexed `||=` that is the entire statement
+or the right side of a simple local assignment.
 
-**Exit test.** Check zero, one and repeated evaluations against CRuby,
-including a raising expression. Require refusals without changes.
-Keep safe extractions in an ordinary multiline body and in a
-once-evaluated modifier predicate. Exercise the inverse where supported.
+**Exit test.** Check the extracted and restored source and the
+order of receiver, key, read and conditional write on a cache hit,
+a miss and an exception. Refuse to move the key or short-circuited
+value. Retain protection against earlier calls, skipped arguments,
+postfix guards and loops.
 
-**Then decide.** Return to `cache[context] ||= {}` in the RBS resolver.
-Require the indexed receiver itself to run first and once before
-relaxing the evaluation-order check for that case.
+**Then decide.** Measure where the narrow exception applies in real
+sources. Keep any wider allowance contingent on checking evaluation
+order for those contexts too.
 
 ## Route to stronger guarantees
 

@@ -64,6 +64,18 @@ module Tydy
           hits << [node, statement, scope]
         end
         inner = node.is_a?(Prism::DefNode) || node.is_a?(Prism::BlockNode) || node.is_a?(Prism::LambdaNode) ? node : scope
+        # In a modifier the body starts before its predicate. Inserting
+        # before that line would escape the guard or the loop. Keep the
+        # enclosing statement so first_to_run? sees the control flow.
+        case node
+        when Prism::IfNode, Prism::UnlessNode, Prism::WhileNode, Prism::UntilNode
+          guarded = node.statements
+          if guarded && guarded.location.start_offset < node.predicate.location.start_offset
+            guarded.body.each { walk.call(_1, statement, inner) }
+            walk.call(node.predicate, statement, inner)
+            next
+          end
+        end
         body = node.is_a?(Prism::ParenthesesNode) ? node.body : nil
         if body.is_a?(Prism::StatementsNode)
           # Parentheses group an expression; they do not start statements.

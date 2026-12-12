@@ -892,3 +892,24 @@ an existing statement-boundary bug. In `probe.upcase if str`, extracting
 `probe` moved the call outside the condition. The write reported
 `proof: checked` and changed nil to an exception. Correct modifier
 boundaries first, then revisit the receiver exception.
+
+## Fiftieth review • 2026-12-13
+
+With a false entry guard, extracting `probe` from `probe&.upcase`
+under each of four modifiers previously wrote a change from a nil
+result to an exception. The planner now keeps the outer statement
+when traversing the body. All four body extractions and two repeated
+predicate extractions were refused. The four ordinary multiline
+bodies and two once-evaluated predicates still round-trip.
+
+[The counting proof](Modifier.lean) covers every finite number of
+successful tests in a loop with an independent counter. Hoisting
+preserves the count exactly for a single iteration in that example.
+The 24 CRuby scenarios distinguish even that case by guard order.
+The proof assumes normal predicate and body control with explicit
+exceptions. It does not model all Ruby control transfers.
+
+The real resolver now provides a narrow positive case. At line 33
+the receiver of `inner = cache[context] ||= {}` must run before
+the key, the read and any conditional write. Preserve the surrounding
+statement guard when considering just this receiver.

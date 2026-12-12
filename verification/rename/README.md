@@ -27,6 +27,7 @@ bundle exec ruby verification/rename/cli_diff.rb
 bundle exec ruby verification/rename/selector_roundtrip.rb
 bundle exec ruby verification/rename/cli_startup.rb
 bundle exec ruby verification/rename/safe_navigation.rb
+bundle exec ruby verification/rename/modifier.rb
 bundle exec ruby verification/rename/dispatch.rb
 bundle exec ruby verification/rename/local_dispatch.rb
 bundle exec ruby verification/rename/hierarchies.rb
@@ -696,6 +697,31 @@ cases. The refused versions use the changes that the previous guard
 allowed. These tests link the abstract evaluation orders to concrete
 examples. The Lean proof does not cover the Prism traversal or
 reflection on locals and source positions.
+
+## Keeping a temporary inside a guard
+
+In `probe&.upcase if allowed`, the receiver runs first **inside the
+body**. Placing `chosen = probe` before the line would run it before
+the predicate. The same issue arises with `unless` and with the
+repeated bodies of `while` and `until`. The planner retains the outer
+statement when a body's source range starts before the predicate.
+
+[Modifier.lean](Modifier.lean) models an ordinary loop with a bound
+on predicate checks. Exhaustion has its own outcome. Introducing
+a temporary inside the body preserves every such run for an
+unobservable local. A branch predicate can be saved once. An
+exception from an expression in a skipped body distinguishes an
+incorrect extraction. A separate counting example proves that for
+any number of successful guard tests, moving the body computation
+outside yields equal counts exactly when there is one iteration.
+
+[modifier.rb](modifier.rb) exercises all four modifiers. It compares
+zero, one and three available guard successes, each with a normal
+and a raising receiver. Even one iteration can expose the reversed
+order. Four multiline bodies and two branch predicates round-trip.
+The loop predicates and all four hoisted body computations are
+refused without edits. The model leaves out nonlocal exits, post-test
+`begin ... end while` and observations of local names or source lines.
 
 ## JSON Lines
 

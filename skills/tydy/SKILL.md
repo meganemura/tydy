@@ -208,6 +208,15 @@ With `chosen = probe` on line 3 and `str&.include?(chosen)` on the next line, in
 
 The receiver runs before the nil test. In `lookup(str)&.include?("Tea")`, extracting `lookup(str)` can still be safe.
 
+Check any modifier on the same line. In another shop copy, `lib/tea_label.rb` line 3 reads `probe&.upcase if allowed`. The receiver runs only when `allowed` succeeds. Running `tydy extract-local lib/tea_label.rb:3 probe chosen --write --checker steep` leaves it under that condition.
+
+```jsonl
+{"blocker":{"path":"lib/tea_label.rb","line":3,"reason":"other code runs before the expression in its statement, or may skip or repeat it","fix":"extract the code that runs first, or extract by hand"}}
+{"result":{"local":"chosen","at":"lib/tea_label.rb:3","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
+Put the body on its own line inside a multiline `if`, `unless`, `while` or `until` to give the assignment a place inside the guard. A loop can also repeat its predicate.
+
 Constants have a separate classification. In a shop copy, `Ticket#run` returns `defined?("tea")` in a file with frozen string literals. Running `tydy extract-constant lib/ticket.rb:10 '"tea"' LABEL --write --checker steep` keeps the result `"expression"`.
 
 ```jsonl

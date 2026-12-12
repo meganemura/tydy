@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `extract-local` keeps expressions inside postfix `if`, `unless`, `while` and `until`. An assignment before the line could run even when the condition skips the body, or run only once for a loop.
 - `extract-local` and `inline-local` preserve calls and constant lookups that a nil receiver can skip under `&.`. Moving the receiver itself remains possible.
 - Report the location of Steep errors in Ruby type assertions without crashing.
 - Align the gem and README introductions with the GitHub description.
