@@ -497,4 +497,19 @@ class ShapeTest < Minitest::Test
     assert_equal ["the RBS declares ::Poster.headline and no def in the project makes it, so a library may pass it to the instance method"], kind(lines, "blocker").map { _1["reason"] }
   end
 
+  def test_makes_a_method_that_reads_nothing_of_its_object_a_class_method
+    status, lines, = tydy("static", "Tally#weigh", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file("lib/shop.rb"), "\#{Tally.weigh(@cart.sum, \"kg\")}"
+    assert_includes file("lib/shop.rb"), "  def self.weigh(amount, unit)\n"
+    assert_includes file("sig/shop.rbs"), "  def self.weigh: (Integer amount, String unit) -> String\n"
+  end
+
+  def test_refuses_to_make_static_a_method_that_reads_its_object
+    status, lines, = tydy("static", "Shelf#caption")
+
+    assert_equal 1, status
+    assert_equal ["the body reads its object (@cart)"], kind(lines, "blocker").map { _1["reason"] }
+  end
 end

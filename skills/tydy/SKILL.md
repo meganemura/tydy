@@ -32,6 +32,7 @@ Your job is to choose the step, read what blocks it, fix the types, and run it a
 | An expression a reader has to work out (`items.sum(&:price) * (100 + tax) / 100`) | `tydy extract-local FILE:LINE TEXT NAME` |
 | A method every subclass needs, written in one of them | `tydy pull-up METHOD` |
 | A method only one subclass's instances are called with | `tydy push-down METHOD SUBCLASS` |
+| A public method that reads nothing of its object | `tydy static METHOD` |
 | An instance variable read in many methods, before its value is computed instead | `tydy encapsulate CLASS @NAME` |
 | A rename refused at `&:name` | `tydy block FILE:LINE NAME`, then the rename again |
 | A signature that returns `untyped` where the code knows the type | `tydy annotate METHOD` |
@@ -133,6 +134,19 @@ tydy extract-constant lib/shop.rb:307 1 EXTRA --write
 {"edit":{"path":"sig/shop.rbs","line":150,"kind":"signature","text":"  EXTRA: Integer\n"}}
 {"edit":{"path":"lib/shop.rb","line":307,"kind":"reference","text":"EXTRA"}}
 {"result":{"constant":"::Scale::EXTRA","at":"lib/shop.rb:307","edits":3,"blockers":0,"verdict":"written","proof":"checked","command":"tydy extract-constant lib/shop.rb:307 1 EXTRA"}}
+```
+
+A method that reads nothing of its object:
+
+```sh
+tydy static Tally#weigh --write
+```
+
+```json
+{"edit":{"path":"lib/shop.rb","line":145,"kind":"def","text":"self."}}
+{"edit":{"path":"lib/shop.rb","line":138,"kind":"call","text":"Tally."}}
+{"edit":{"path":"sig/shop.rbs","line":74,"kind":"signature","text":"self."}}
+{"result":{"method":"::Tally#weigh","to":"::Tally.weigh","blockers":0,"verdict":"written","proof":"checked","command":"tydy static Tally#weigh"}}
 ```
 
 In a project that writes signatures with rbs-inline, run rbs-inline after it.

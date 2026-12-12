@@ -46,7 +46,7 @@ module Tydy
       list = calls.each_call.map do |c|
         next "#{c.kind} call" unless c.kind == "typed"
         decls = c.decls.map { before && _1 == @from ? @to : @same.fetch(_1, _1) }.uniq.sort
-        name = before && c.decls == [@from] ? @to.split("#").last.to_s : c.name
+        name = before && c.decls == [@from] ? @to.split(/[#.]/).last.to_s : c.name
         ["call", name, decls].to_s
       end
       list += calls.diagnostics.map { |_, d| "diagnostic #{[d["code"], d["message"].to_s.gsub(/\b([A-Z][A-Za-z_]*)\(\d+\)/, '\1(_)')]}" }

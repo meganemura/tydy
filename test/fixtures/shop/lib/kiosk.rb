@@ -31,10 +31,10 @@ end
 # A class-level call runs the instance method of that name, as in
 # ActionMailer.
 class Notice
+  # The real one sends the call to `new`; this one keeps the fixture free
+  # of a send, which every rename would list.
   def self.method_missing(name, *args)
-    return super unless public_method_defined?(name)
-
-    new.public_send(name, *args)
+    super
   end
 
   def self.respond_to_missing?(name, include_private = false)

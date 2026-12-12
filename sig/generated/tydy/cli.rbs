@@ -108,7 +108,8 @@ module Tydy
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]
     # @rbs down: bool
-    def pull_up: (Array[String] args, Hash[Symbol, untyped] options, ?down: bool) -> Integer
+    # @rbs static: bool
+    def pull_up: (Array[String] args, Hash[Symbol, untyped] options, ?down: bool, ?static: bool) -> Integer
 
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]

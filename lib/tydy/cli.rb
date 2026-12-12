@@ -34,6 +34,7 @@ module Tydy
         tydy extract-local FILE:LINE TEXT NAME [options] name an expression on that line, before its statement
         tydy pull-up METHOD [options] move a public method to the superclass, with its signature
         tydy push-down METHOD SUBCLASS [options] move a public method to the one subclass every call's receiver is typed as
+        tydy static METHOD [options]        make an instance method that reads nothing of its object a method of its class
         tydy encapsulate CLASS @NAME [options] read an instance variable through a private reader in the class's methods
         tydy class OLD NEW [--move-file] [options] rename a class or a module, its RBS types, and with --move-file its files
         tydy inline-constant CONSTANT [options] put a constant's literal value in place of every reference, and remove it
@@ -91,6 +92,7 @@ module Tydy
       when "pull-up" then pull_up(args, options)
       when "encapsulate" then encapsulate(args, options)
       when "push-down" then pull_up(args, options, down: true)
+      when "static" then pull_up(args, options, static: true)
       else
         @err.puts USAGE
         2
@@ -381,9 +383,10 @@ module Tydy
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]
     # @rbs down: bool
-    def pull_up(args, options, down: false) #: Integer
-      command = down ? "push-down" : "pull-up"
-      raise ArgumentError, down ? "push-down takes METHOD and SUBCLASS" : "pull-up takes METHOD" unless args.size == (down ? 2 : 1)
+    # @rbs static: bool
+    def pull_up(args, options, down: false, static: false) #: Integer
+      command = down ? "push-down" : (static ? "static" : "pull-up")
+      raise ArgumentError, down ? "push-down takes METHOD and SUBCLASS" : "#{command} takes METHOD" unless args.size == (down ? 2 : 1)
       target = Target.parse(args.fetch(0))
       before_calls = load_calls(options)
       root = options[:root].to_s
@@ -391,7 +394,13 @@ module Tydy
       hierarchy = Hierarchy.load(before_calls, root)
       rename = Rename.new(target, placeholder(target, command.tr("-", "_")), calls: before_calls, hierarchy: hierarchy,
                           source: source, strict: options[:strict] == true)
-      plan = down ? PushDown.new(rename, before_calls, source, hierarchy, subclass: args.fetch(1)) : PullUp.new(rename, before_calls, source, hierarchy)
+      plan = if down
+        PushDown.new(rename, before_calls, source, hierarchy, subclass: args.fetch(1))
+      elsif static
+        Static.new(rename, before_calls, source, hierarchy)
+      else
+        PullUp.new(rename, before_calls, source, hierarchy)
+      end
       plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
       plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
       plan.assumptions.each { line(assumption: { path: _1.path, line: _1.line, reason: _1.reason }) }
@@ -407,7 +416,7 @@ module Tydy
       raise ArgumentError, "--write runs the checker again after the write, so it does not take --calls" if options[:calls]
       before = plan.write
       after_calls = Calls.check(root, command: options[:checker])
-      moved = Moved.new(before_calls, after_calls, target.to_s, plan.moved, same: plan.equivalents)
+      moved = Moved.new(before_calls, after_calls, target.to_s, plan.moved, same: plan.is_a?(PullUp) ? plan.equivalents : {})
       if moved.same?
         line(result: result.merge(verdict: "written", proof: "checked", command: ["tydy", command, *args].join(" ")))
         0
