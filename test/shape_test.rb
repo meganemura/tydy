@@ -95,6 +95,22 @@ class ShapeTest < Minitest::Test
     assert_equal ["unit is already a local, a parameter, or a call in ::Tally#weigh"], kind(lines, "blocker").map { _1["reason"] }
   end
 
+  def test_puts_the_parameters_in_a_new_order_at_the_def_every_call_and_the_signature
+    status, lines, = tydy("reorder", "Tally#weigh", "unit,amount", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file("lib/shop.rb"), "def weigh(unit, amount)"
+    assert_includes file("lib/shop.rb"), "weigh(\"kg\", @cart.sum)"
+    assert_includes file("sig/shop.rbs"), "  def weigh: (::String unit, ::Integer amount) -> ::String"
+  end
+
+  def test_refuses_an_order_that_leaves_a_parameter_out
+    status, lines, = tydy("reorder", "Tally#weigh", "unit")
+
+    assert_equal 1, status
+    assert_equal ["unit is not an order of amount,unit"], kind(lines, "blocker").map { _1["reason"] }
+  end
+
   def test_writes_the_return_type_steep_infers_where_the_signature_says_untyped
     status, lines, = tydy("annotate", "Tally#heavy?", "--write")
 

@@ -1,0 +1,48 @@
+# Generated from lib/tydy/reorder.rb with RBS::Inline
+
+module Tydy
+  # The required positional parameters of a method put in a new order: the
+  # def, every call's arguments, and the signature. Ruby fills the required
+  # parameters first from the left, so the arguments after them stay where
+  # they are, and a parameter after a splat is refused. Arguments run in the
+  # order they are written, so a call whose arguments might see each other's
+  # effects refuses it.
+  class Reorder < Plan
+    @order: Array[String]
+
+    @permutation: Array[Integer]
+
+    # @rbs rename: Rename
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs order: Array[String]
+    def initialize: (Rename rename, Source source, Hierarchy hierarchy, order: Array[String]) -> void
+
+    private
+
+    def plan: () -> void
+
+    # @rbs path: String
+    # @rbs nodes: Array[Prism::Node]
+    def permute: (String path, Array[Prism::Node] nodes) -> void
+
+    # @rbs found: Rename::Edit
+    def reorder_call: (Rename::Edit found) -> void
+
+    # Plain arguments read the same in any order. One argument that is not
+    # plain may run first or last only when nothing it does can change what
+    # the others read: they are not instance variables, and it sets no local.
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs args: Array[Prism::Node]
+    def independent?: (String path, Integer line, Array[Prism::Node] args) -> bool
+
+    # @rbs node: Prism::Node
+    def sets_local?: (Prism::Node node) -> bool
+
+    def bare_super?: () -> bool
+
+    # @rbs fn: RBS::Types::Function
+    def reordered: (RBS::Types::Function fn) -> RBS::Types::Function?
+  end
+end

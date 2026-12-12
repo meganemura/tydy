@@ -26,6 +26,7 @@ module Tydy
         tydy drop METHOD PARAM [options]    remove a parameter the body never reads, from every call too
         tydy keyword METHOD PARAM [options] turn the last positional parameter into a keyword
         tydy param METHOD OLD NEW [options] rename a parameter; a keyword is renamed at every call too
+        tydy reorder METHOD A,B,... [options] put the required positional parameters in a new order
         tydy annotate METHOD [options]      write the return type Steep infers where the signature says untyped
 
       METHOD is Owner#name or Owner.name, as RBS names it (Room#score, Room.find).
@@ -62,6 +63,7 @@ module Tydy
       when "delete" then change(args, options, "delete", []) { |r, s, h, _| Delete.new(r, s, h) }
       when "private" then change(args, options, "private", []) { |r, s, h, _| Privatize.new(r, s, h) }
       when "drop" then change(args, options, "drop", %w[PARAM]) { |r, s, h, a| Drop.new(r, s, h, param: a.fetch(0)) }
+      when "reorder" then change(args, options, "reorder", %w[ORDER]) { |r, s, h, a| Reorder.new(r, s, h, order: a.fetch(0).split(",")) }
       when "keyword" then change(args, options, "keyword", %w[PARAM]) { |r, s, h, a| Keyword.new(r, s, h, param: a.fetch(0)) }
       when "param" then change(args, options, "param", %w[OLD NEW]) { |r, s, h, a| Param.new(r, s, h, from: a.fetch(0), to: a.fetch(1)) }
       when "annotate" then annotate(args, options)
