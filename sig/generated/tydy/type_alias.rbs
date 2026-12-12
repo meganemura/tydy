@@ -149,13 +149,19 @@ module Tydy
     # @rbs path: String
     # @rbs loc: Prism::Location
     # @rbs code: String
-    def application: (String path, Prism::Location loc, String code) -> void
+    # @rbs offsets: Array[Integer]
+    def application: (String path, Prism::Location loc, String code, Array[Integer] offsets) -> void
+
+    # @rbs path: String
+    # @rbs offset: Integer
+    def comment_context: (String path, Integer offset) -> RBS::Resolver::context
 
     # @rbs path: String
     # @rbs type: RBS::Types::Alias
     # @rbs base: Integer
     # @rbs imports: RBS::Environment::UseMap?
+    # @rbs context: RBS::Resolver::context
     # @rbs bare: bool
-    def comment_type: (String path, RBS::Types::Alias type, Integer base, RBS::Environment::UseMap? imports, ?bool bare) -> void
+    def comment_type: (String path, RBS::Types::Alias type, Integer base, RBS::Environment::UseMap? imports, RBS::Resolver::context context, ?bool bare) -> void
   end
 end

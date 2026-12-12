@@ -2421,3 +2421,10 @@ the same positional proof and keeps the unrelated root class
 binding. A stale edit changes the first argument from
 `Array[::Lib::Old]` to `Array[::Old]` while the call still returns
 nil. A delete of the local class is also refused.
+
+[type_argument_context.rb](type_argument_context.rb) verifies a
+call whose explicit type comment follows the closing `end` of
+the module. Expanding the alias follows the call's lexical
+namespace. The original comment would resolve to a different
+alias after deletion. Lean checks the observed argument with the
+same positional proof and rejects the stale observation.

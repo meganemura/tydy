@@ -1649,3 +1649,19 @@ thirteen branches spread across eight lines. The command refuses
 it as if another declaration shared the line. Next test whether
 the exact declaration span can be deleted with its line endings
 while preserving every other declaration and attached comment.
+
+### Binding an explicit type argument at its selector
+
+Steep attaches `# $ tea` on the line of `pick()` even if the
+comment follows the closing `end` of the namespace. Looking up
+the type at the comment would see the root alias. In the
+[replay](type_argument_context.rb), the original checked
+argument is `::Lib::tea` and leaving the comment unchanged
+after expansion resolves it to `::tea`. Tydy uses the selector
+location instead and writes `::String`. The existing positional
+proof verifies this observed edit and rejects the stale one.
+
+Class edits and alias expansion now share selector collection.
+Detached comments stay untouched. When candidates on a line disagree on whether a name denotes the alias, the planner asks for separate lines.
+The comparison uses Steep 2.1.0 to observe the selected argument.
+It projects one resolved type per argument.

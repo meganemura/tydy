@@ -704,6 +704,17 @@ Run `tydy inline-type Lib::tea --write`. Steep reads both arguments from `# $ ::
 
 If tydy cannot parse the entire argument list, spell out each argument on the call's line. Expand references in type comments before using `rename-type`.
 
+Steep associates the comment with the line of the call's selector.
+A comment after a closing `end` can still belong to a call inside
+the closed namespace. If the line also contains a call from another
+namespace and the calls disagree on the alias, move each call to its own line. For example, a line
+ending in `pick(); end; end; end; sink() # $ tea` can report:
+
+```jsonl
+{"blocker":{"path":"lib/items.rb","line":5,"reason":"more than one namespace can bind the explicit type arguments","fix":"move the checked call to a separate line"}}
+{"result":{"type":"Lib::tea","edits":1,"blockers":1,"verdict":"refused"}}
+```
+
 In a copy of the shop, add `class TeaHolder` with `BASE = "Tea"` and a matching `BASE: String` declaration. Add an empty `TeaShelf` class to Ruby and RBS. Only `lib/tea_shelf.rb` begins with `# frozen_string_literal: true`. Running `tydy move-constant TeaHolder::BASE TeaShelf --write --checker steep` would turn a mutable string into a frozen one.
 
 ```jsonl

@@ -8,6 +8,13 @@ module Tydy
     # @rbs text: String
     def self?.payload: (String text) -> String?
 
+    # Steep matches a type application's comment to the line where
+    # the call's selector starts. The comment can be outside the call's
+    # lexical namespace when a scope closes on the same line.
+    # @rbs source: Source
+    # @rbs path: String
+    def self?.selectors: (Source source, String path) -> Hash[Integer, Array[Integer]]
+
     # Keep every location relative to the complete payload. Reject an
     # unconsumed suffix even if Steep would accept the shorter list.
     # @rbs code: String

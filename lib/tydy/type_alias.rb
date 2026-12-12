@@ -532,10 +532,13 @@ module Tydy
       imports = inline_imports(path, uses) unless uses.empty?
       return if !uses.empty? && !imports
       enabled = comments.any? { _1.last.chomp == "# rbs_inline: enabled" }
+      selectors = nil #: Hash[Integer, Array[Integer]]?
       comments.each do |loc, text|
         next unless text.match?(/\b#{Regexp.escape(@name.name.to_s)}\b/)
         if (args = TypeArguments.payload(text))
-          application(path, loc, args)
+          index = selectors ||= TypeArguments.selectors(@source, path)
+          offsets = index[loc.start_line]
+          application(path, loc, args, offsets) if offsets
           next
         end
         next unless text.match?(/\A#\s*(?::|@rbs|@type|\[)/)
@@ -558,7 +561,8 @@ module Tydy
           if imports && !inline && references.any? { _1.name.name == @name.name && !_1.name.absolute? }
             refuse(path, loc.start_line, "a use directive may redirect the alias", "qualify it in the type comment")
           else
-            references.sort_by { _1.location&.start_pos || 0 }.each { comment_type(path, _1, base, imports) }
+            context = comment_context(path, base)
+            references.sort_by { _1.location&.start_pos || 0 }.each { comment_type(path, _1, base, imports, context) }
           end
         rescue RBS::ParsingError
           refuse(path, loc.start_line, "cannot parse the type comment", "write the type on one line")
@@ -572,17 +576,26 @@ module Tydy
     # @rbs path: String
     # @rbs loc: Prism::Location
     # @rbs code: String
-    def application(path, loc, code) #: void
+    # @rbs offsets: Array[Integer]
+    def application(path, loc, code, offsets) #: void
       args = TypeArguments.parse(code)
-      if !args || !@before.ruby_paths.include?(path) || loc.start_line_slice.byteslice(0, loc.start_column).to_s.strip.empty?
+      if !args || !@before.ruby_paths.include?(path)
         return refuse(path, loc.start_line, "cannot read the explicit type arguments", "write a complete # $ list after a checked call")
       end
+      contexts = offsets.map { comment_context(path, _1) }.uniq
+      resolver = RBS::Resolver::TypeNameResolver.build(@env)
       base = loc.end_offset - code.bytesize
       start = edits.size
       args.each do |arg|
         uses = [] #: Array[RBS::Types::Alias]
         collect_aliases(arg, uses)
-        uses.sort_by { _1.location&.start_pos || 0 }.each { comment_type(path, _1, base, nil, _1.equal?(arg)) }
+        uses.sort_by { _1.location&.start_pos || 0 }.each do |use|
+          next unless use.name.name == @name.name
+          if contexts.map { resolver.resolve(use.name, context: _1) == @name }.uniq.size > 1
+            return refuse(path, loc.start_line, "more than one namespace can bind the explicit type arguments", "move the checked call to a separate line")
+          end
+          comment_type(path, use, base, nil, contexts.first, use.equal?(arg))
+        end
       end
       return if start == edits.size
       updated = code.b
@@ -593,16 +606,11 @@ module Tydy
     end
 
     # @rbs path: String
-    # @rbs type: RBS::Types::Alias
-    # @rbs base: Integer
-    # @rbs imports: RBS::Environment::UseMap?
-    # @rbs bare: bool
-    def comment_type(path, type, base, imports, bare = false) #: void
-      return unless type.name.name == @name.name
-      location = type.location or return refuse(path, 0, "the alias has no source range", "use a handwritten type")
+    # @rbs offset: Integer
+    def comment_context(path, offset) #: RBS::Resolver::context
       context = nil #: RBS::Resolver::context
       node = @source.tree(path).value #: Prism::Node
-      while (inner = node.compact_child_nodes.find { _1.location.start_offset <= base && base < _1.location.end_offset })
+      while (inner = node.compact_child_nodes.find { _1.location.start_offset <= offset && offset < _1.location.end_offset })
         node = inner
         if node.is_a?(Prism::ClassNode) || node.is_a?(Prism::ModuleNode)
           outer = context ? context[1].to_s : ""
@@ -610,6 +618,18 @@ module Tydy
           context = [context, RBS::TypeName.parse(owner.start_with?("::") ? owner : "#{outer}::#{owner}")]
         end
       end
+      context
+    end
+
+    # @rbs path: String
+    # @rbs type: RBS::Types::Alias
+    # @rbs base: Integer
+    # @rbs imports: RBS::Environment::UseMap?
+    # @rbs context: RBS::Resolver::context
+    # @rbs bare: bool
+    def comment_type(path, type, base, imports, context, bare = false) #: void
+      return unless type.name.name == @name.name
+      location = type.location or return refuse(path, 0, "the alias has no source range", "use a handwritten type")
       target = imports&.resolve?(type.name) || type.name
       resolved = RBS::Resolver::TypeNameResolver.build(@env).resolve(target, context: context)
       unless resolved && type.args.empty?

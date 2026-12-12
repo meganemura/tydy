@@ -510,18 +510,12 @@ module Tydy
       end
       return if annotations.empty?
 
-      selectors = {} #: Hash[Integer, Array[Prism::Location]]
-      @source.each_visit(path) do |visit|
-        node = visit.node
-        if node.is_a?(Prism::CallNode) && (!node.receiver || node.call_operator_loc) && (selector = node.message_loc)
-          (selectors[selector.start_line] ||= []) << selector
-        end
-      end
+      selectors = TypeArguments.selectors(@source, path)
       annotations.each do |location, code|
         line = location.start_line
         calls = selectors[line]
         next unless calls
-        contexts = calls.map { nesting_at(path, _1.start_offset) }.uniq
+        contexts = calls.map { nesting_at(path, _1) }.uniq
         types = TypeArguments.parse(code)
         if !types || contexts.length != 1 || !(nesting = contexts.first)
           refuse(path, line, "the explicit type arguments cannot be resolved", "write one complete type application per selector line")

@@ -13,6 +13,22 @@ module Tydy
       text[/\A#\s*\$\s*(.*)\z/, 1]
     end
 
+    # Steep matches a type application's comment to the line where
+    # the call's selector starts. The comment can be outside the call's
+    # lexical namespace when a scope closes on the same line.
+    # @rbs source: Source
+    # @rbs path: String
+    def selectors(source, path) #: Hash[Integer, Array[Integer]]
+      offsets = {} #: Hash[Integer, Array[Integer]]
+      source.each_visit(path) do |visit|
+        node = visit.node
+        if node.is_a?(Prism::CallNode) && (!node.receiver || node.call_operator_loc) && (selector = node.message_loc)
+          (offsets[selector.start_line] ||= []) << selector.start_offset
+        end
+      end
+      offsets
+    end
+
     # Keep every location relative to the complete payload. Reject an
     # unconsumed suffix even if Steep would accept the shorter list.
     # @rbs code: String
