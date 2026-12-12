@@ -1,0 +1,196 @@
+# frozen_string_literal: true
+# rbs_inline: enabled
+
+module Tydy
+  # A constant whose value is a literal, moved into another class: the
+  # assignment with the comments above it goes to the top of that class's
+  # body, the declaration to that class's RBS, and every reference becomes
+  # the new path. References are found the way a constant's rename finds
+  # them. A literal reads nothing, so it means the same in any class body;
+  # a value that runs code or reads a constant could mean another thing
+  # there, and refuses.
+  class MoveConstant < InlineConstant
+    # @rbs @to: RBS::TypeName
+    # @rbs @contexts: Hash[Prism::Node, RBS::Resolver::context]
+
+    # @rbs calls: Calls
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs old: String
+    # @rbs to: String
+    def initialize(calls, source, hierarchy, old:, to:) #: void
+      @to = RBS::TypeName.parse(to.start_with?("::") ? to : "::#{to}")
+      contexts = {} #: Hash[Prism::Node, RBS::Resolver::context]
+      @contexts = contexts.compare_by_identity
+      super(calls, source, hierarchy, old: old)
+    end
+
+    # The constant after the move, as RBS names it.
+    def moved #: String
+      "#{@to}::#{name}"
+    end
+
+    # Ruby sets the constant when the file loads, and the checker does not
+    # see which files load which, so a file that reads it from another file
+    # now must load that one.
+    def assumptions #: Array[Rename::Assumption]
+      home = @edits.find { _1.why == "def" && !_1.text.empty? }&.path or return []
+      @references.map(&:first).uniq.reject { _1 == home }.map do |file|
+        Rename::Assumption.new(path: file, line: 0, reason: "#{file} loads #{home}, where #{moved} is set now")
+      end
+    end
+
+    private
+
+    def plan #: void
+      return refuse("", 0, "#{@old} is a class or a module", "move a constant that holds a value") if @env.class_decls.key?(@old)
+      entry = @env.constant_decls[@old] or return refuse("", 0, "#{@old} has no constant declaration in the RBS")
+      location = entry.decl.location or return refuse("", 0, "the declaration of #{@old} has no place in a file")
+      sig = relative(location.buffer.name.to_s)
+      return refuse(sig, location.start_line, "#{@old} is declared by a library, which tydy does not change") unless own?(sig)
+      return refuse("", 0, "#{@old} is in #{@to} already") if @old.namespace == @to.to_namespace
+      @read.each { ruby(_1) }
+      @edits.each { refuse(_1.path, line_at(_1.path, _1.from), "#{name} is named by a literal there, which a move cannot carry") }
+      @edits.clear
+      unread
+      return unless blockers.empty?
+      return refuse("", 0, "#{@old} is set #{@assignments.size} times in the project's Ruby") unless @assignments.size == 1
+      path, assignment = @assignments.fetch(0)
+      value = assignment.value
+      unless SAME.any? { value.is_a?(_1) } || (value.is_a?(Prism::StringNode) && !value.heredoc?)
+        return refuse(path, value.location.start_line, "#{value.slice} is not a literal, so it may mean another thing in #{@to}", "move by hand")
+      end
+      return unless destination_free?
+      body = destination or return
+      remove_statement(path, assignment)
+      moved_text = @edits.last&.then { File.binread(File.join(@source.root, _1.path)).byteslice(_1.from, _1.to - _1.from).to_s } or return
+      header_gap(path)
+      type = entry.decl.type.to_s.gsub(/(?<![\w:])::(?=[A-Z]\w*\b(?!::))/, "")
+      insert(body, moved_text, type)
+      @references.each { |file, node| reference_edit(file, node) }
+      remove_lines(sig, location.start_pos, location.end_pos, "signature")
+      declare(type)
+    end
+
+    # A body that started with the assignment keeps no blank line at its
+    # top.
+    # @rbs path: String
+    def header_gap(path) #: void
+      cut = @edits.last or return
+      text = @source.text(path)
+      before = text.byteslice(0, cut.from).to_s.lines.last.to_s
+      return unless before.match?(/\A\s*(class|module)\b/) && text.byteslice(cut.to, 1) == "\n"
+      @edits[-1] = Rename::Edit.new(path: cut.path, from: cut.from, to: cut.to + 1, text: cut.text, why: cut.why)
+    end
+
+    # @rbs path: String
+    def own?(path) #: bool
+      @own_sig.any? { File.expand_path(_1, @source.root) == File.expand_path(path, @source.root) }
+    end
+
+    # Keeps the nesting each reference sits in, so its new path can be
+    # written the way Ruby resolves it there.
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    # @rbs context: RBS::Resolver::context
+    def reference(path, node, context) #: void
+      @contexts[node] = context
+      super
+    end
+
+    def destination_free? #: bool
+      taken = @env.constant_decls.key?(RBS::TypeName.new(name: name.to_sym, namespace: @to.to_namespace)) ||
+        @env.class_decls.key?(RBS::TypeName.new(name: name.to_sym, namespace: @to.to_namespace))
+      return true unless taken
+      !!refuse("", 0, "#{moved} exists already")
+    end
+
+    # The first body that opens the class in a file the checker read, the
+    # file named after the class first, which is the one a require or an
+    # autoloader loads.
+    def destination #: [String, Prism::ClassNode | Prism::ModuleNode]?
+      return refuse("", 0, "#{@to} is not a class or a module in the RBS") unless @env.class_decls.key?(@to)
+      base = @to.name.to_s.gsub(/([A-Z]+)([A-Z][a-z])/, "\1_\2").gsub(/([a-z\d])([A-Z])/, "\1_\2").downcase
+      @read.sort_by { File.basename(_1, ".rb") == base ? 0 : 1 }.each do |path|
+        found = nil #: (Prism::ClassNode | Prism::ModuleNode)?
+        find = ->(node, context) do
+          next if found
+          if node.is_a?(Prism::ClassNode) || node.is_a?(Prism::ModuleNode)
+            inner = defined_name(node.constant_path, context)
+            next found = node if inner == @to
+            node.body && find.call(node.body, [context, inner])
+            next
+          end
+          node.compact_child_nodes.each { find.call(_1, context) }
+        end
+        find.call(@source.tree(path).value, nil)
+        return [path, found] if found
+      end
+      refuse("", 0, "#{@to} has no body in a file the type checker read")
+    end
+
+    # The assignment, with its comments, on the lines after the header of
+    # the class body, with a `#:` type when that file is rbs-inline's.
+    # @rbs body: [String, Prism::ClassNode | Prism::ModuleNode]
+    # @rbs moved_text: String
+    # @rbs type: String
+    def insert(body, moved_text, type) #: void
+      path, klass = body
+      text = @source.text(path)
+      header = klass.is_a?(Prism::ClassNode) && klass.superclass ? klass.superclass : klass.constant_path
+      stop = text.index("\n", header.location.end_offset) or return refuse(path, klass.location.start_line, "#{@to} has no body on lines of its own")
+      rest = text.byteslice(header.location.end_offset, stop - header.location.end_offset).to_s.strip
+      return refuse(path, klass.location.start_line, "#{@to}'s header shares its line with other code") unless rest.empty? || rest.start_with?("#")
+      line_start = (text.byteslice(0, klass.location.start_offset).to_s.rindex("\n") || -1) + 1
+      indent = text.byteslice(line_start, klass.location.start_offset - line_start).to_s[/\A[ \t]*/].to_s + "  "
+      lines = moved_text.lines.reject { _1.strip.empty? }
+      if lines.any? { _1.include?("\"\"\"") || _1.rstrip.end_with?("\\") }
+        return refuse(path, klass.location.start_line, "the assignment does not move as lines")
+      end
+      out = lines.map { indent + _1.lstrip }
+      last = out.last.to_s.chomp
+      last += " #: #{type}" if text.include?("rbs_inline: enabled") && !last.include?("#:")
+      out[-1] = last + "\n"
+      blank = text.byteslice(stop + 1, 1) == "\n" ? "" : "\n"
+      @edits << Rename::Edit.new(path: path, from: stop + 1, to: stop + 1, text: out.join + blank, why: "def")
+    end
+
+    # @rbs file: String
+    # @rbs node: Prism::Node
+    def reference_edit(file, node) #: void
+      @edits << Rename::Edit.new(path: file, from: node.location.start_offset, to: node.location.end_offset, text: written(@contexts[node]), why: "reference")
+    end
+
+    # The path of the moved constant as written at a reference: the short
+    # one when Ruby resolves it there to the class, the absolute one when
+    # another constant of that name is nearer.
+    # @rbs context: RBS::Resolver::context
+    def written(context) #: String
+      parts = @to.namespace.path + [@to.name]
+      first = @resolver.resolve(parts.first.to_s.to_sym, context: context)&.name
+      owner = first
+      parts.drop(1).each { owner = owner && @resolver.resolve_child(owner, _1)&.name }
+      short = parts.join("::")
+      "#{owner == @to ? short : "::#{short}"}::#{name}"
+    rescue RBS::BaseError
+      "::#{parts&.join('::')}::#{name}"
+    end
+
+    # `NAME: Type` on the line after the header of the class's declaration
+    # in the project's RBS.
+    # @rbs type: String
+    def declare(type) #: void
+      entry = @env.class_decls[@to] or return
+      decl = entry.each_decl.find { own?(_1.location&.buffer&.name.to_s) }
+      location = decl&.location #: untyped
+      return refuse("", 0, "#{@to} is declared by a library, which tydy does not change") unless location
+      path = relative(location.buffer.name.to_s)
+      text = File.binread(File.join(@source.root, path))
+      name_end = location[:name]&.end_pos or return refuse(path, location.start_line, "the declaration of #{@to} has no name in its text")
+      stop = text.index("\n", name_end) or return refuse(path, location.start_line, "the declaration of #{@to} has no body")
+      line_start = (text.byteslice(0, location.start_pos).to_s.rindex("\n") || -1) + 1
+      indent = text.byteslice(line_start, location.start_pos - line_start).to_s[/\A[ \t]*/].to_s + "  "
+      @edits << Rename::Edit.new(path: path, from: stop + 1, to: stop + 1, text: "#{indent}#{name}: #{type}\n", why: "signature")
+    end
+  end
+end

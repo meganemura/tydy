@@ -43,6 +43,7 @@ module Tydy
         tydy inline-constant CONSTANT [options] put a constant's literal value in place of every reference, and remove it
         tydy inline-type TYPE              expand a non-generic RBS alias in a project and remove it
         tydy extract-constant FILE:LINE TEXT NAME [options] name a literal as a constant of its class
+        tydy move-constant CONSTANT CLASS [options] move a constant that holds a literal into another class
         tydy block FILE:LINE NAME [options] write &:NAME on that line out as { _1.NAME }, when the method yields one value
         tydy annotate METHOD [options]      write the return type Steep infers where the signature says untyped
 
@@ -91,6 +92,7 @@ module Tydy
       when "block" then block(args, options)
       when "inline-constant" then inline_constant(args, options)
       when "inline-type" then inline_type(args, options)
+      when "move-constant" then move_constant(args, options)
       when "extract-constant" then extract_constant(args, options)
       when "constant" then constant(args, options)
       when "class" then rename_class(args, options)
@@ -420,6 +422,20 @@ module Tydy
       plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
       result = { constant: plan.target, edits: plan.edits.size, blockers: plan.blockers.size } #: Hash[Symbol, untyped]
       written(plan, result, before_calls, options, ["tydy", "inline-constant", *args].join(" "))
+    end
+
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def move_constant(args, options) #: Integer
+      raise ArgumentError, "move-constant takes CONSTANT and CLASS" unless args.size == 2
+      root = options[:root].to_s
+      before_calls = load_calls(options)
+      plan = MoveConstant.new(before_calls, Source.new(root, before_calls.ruby_paths), Hierarchy.load(before_calls, root), old: args.fetch(0), to: args.fetch(1))
+      plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
+      plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
+      plan.assumptions.each { line(assumption: { path: _1.path, line: _1.line, reason: _1.reason }) }
+      result = { constant: plan.target, to: plan.moved, edits: plan.edits.size, blockers: plan.blockers.size } #: Hash[Symbol, untyped]
+      written(plan, result, before_calls, options, ["tydy", "move-constant", *args].join(" "))
     end
 
     # @rbs args: Array[String]

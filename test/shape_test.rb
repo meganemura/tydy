@@ -535,4 +535,20 @@ class ShapeTest < Minitest::Test
     assert_equal 1, status
     assert_equal ["the RBS names ::Ledger::Entry", "the code names ::Ledger::Entry"], kind(lines, "blocker").map { _1["reason"] }
   end
+  def test_moves_a_constant_into_another_class
+    status, lines, = tydy("move-constant", "Envelope::STAMP", "Parcel", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file("lib/shop.rb"), "class Parcel\n  STAMP = \"first class\"\n\n  def initialize(grams)\n"
+    assert_includes file("lib/shop.rb"), "class Envelope < Parcel\n  def weight\n"
+    assert_includes file("lib/shop.rb"), "    Parcel::STAMP\n"
+    assert_includes file("sig/shop.rbs"), "class Parcel\n  STAMP: String\n"
+  end
+
+  def test_refuses_to_move_a_constant_a_literal_names
+    status, lines, = tydy("move-constant", "Rate::REDUCED", "Tally")
+
+    assert_equal 1, status
+    assert_equal ["const_get(:REDUCED) names REDUCED by a literal"], kind(lines, "blocker").map { _1["reason"] }
+  end
 end

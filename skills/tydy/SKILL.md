@@ -32,6 +32,7 @@ Your job is to choose the step, read what blocks it, fix the types, and run it a
 | A class or a module nothing names | `tydy delete-class NAME` |
 | A constant that names a literal no reader needs a name for | `tydy inline-constant CONSTANT` |
 | A number or a string whose meaning a reader has to guess (`weights.sum + 1`) | `tydy extract-constant FILE:LINE TEXT NAME` |
+| A constant that belongs to another class | `tydy move-constant CONSTANT CLASS` |
 | A local that only names a value once, read on the next line | `tydy inline-local FILE:LINE` |
 | An expression a reader has to work out (`items.sum(&:price) * (100 + tax) / 100`) | `tydy extract-local FILE:LINE TEXT NAME` |
 | A method every subclass needs, written in one of them | `tydy pull-up METHOD` |
@@ -198,6 +199,23 @@ tydy delete-class Sticker --write
 {"remove":{"path":"sig/sticker.rbs"}}
 {"result":{"class":"::Sticker","edits":1,"removes":2,"blockers":0,"verdict":"written","proof":"checked","command":"tydy delete-class Sticker"}}
 ```
+
+A constant that belongs to another class:
+
+```sh
+tydy move-constant Envelope::STAMP Parcel --write
+```
+
+```json
+{"edit":{"path":"lib/shop.rb","line":205,"kind":"def","text":""}}
+{"edit":{"path":"lib/shop.rb","line":187,"kind":"def","text":"  STAMP = \"first class\"\n\n"}}
+{"edit":{"path":"lib/shop.rb","line":217,"kind":"reference","text":"Parcel::STAMP"}}
+{"edit":{"path":"sig/shop.rbs","line":101,"kind":"signature","text":""}}
+{"edit":{"path":"sig/shop.rbs","line":93,"kind":"signature","text":"  STAMP: String\n"}}
+{"result":{"constant":"::Envelope::STAMP","to":"::Parcel::STAMP","edits":5,"blockers":0,"verdict":"written","proof":"checked","command":"tydy move-constant Envelope::STAMP Parcel"}}
+```
+
+An `assumption` names each file that reads the constant from another file now: that file must load the one where the constant is set.
 
 In a project that writes signatures with rbs-inline, run rbs-inline after it.
 

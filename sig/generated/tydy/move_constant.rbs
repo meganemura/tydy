@@ -1,0 +1,79 @@
+# Generated from lib/tydy/move_constant.rb with RBS::Inline
+
+module Tydy
+  # A constant whose value is a literal, moved into another class: the
+  # assignment with the comments above it goes to the top of that class's
+  # body, the declaration to that class's RBS, and every reference becomes
+  # the new path. References are found the way a constant's rename finds
+  # them. A literal reads nothing, so it means the same in any class body;
+  # a value that runs code or reads a constant could mean another thing
+  # there, and refuses.
+  class MoveConstant < InlineConstant
+    @to: RBS::TypeName
+
+    @contexts: Hash[Prism::Node, RBS::Resolver::context]
+
+    # @rbs calls: Calls
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs old: String
+    # @rbs to: String
+    def initialize: (Calls calls, Source source, Hierarchy hierarchy, old: String, to: String) -> void
+
+    # The constant after the move, as RBS names it.
+    def moved: () -> String
+
+    # Ruby sets the constant when the file loads, and the checker does not
+    # see which files load which, so a file that reads it from another file
+    # now must load that one.
+    def assumptions: () -> Array[Rename::Assumption]
+
+    private
+
+    def plan: () -> void
+
+    # A body that started with the assignment keeps no blank line at its
+    # top.
+    # @rbs path: String
+    def header_gap: (String path) -> void
+
+    # @rbs path: String
+    def own?: (String path) -> bool
+
+    # Keeps the nesting each reference sits in, so its new path can be
+    # written the way Ruby resolves it there.
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    # @rbs context: RBS::Resolver::context
+    def reference: (String path, Prism::Node node, RBS::Resolver::context context) -> void
+
+    def destination_free?: () -> bool
+
+    # The first body that opens the class in a file the checker read, the
+    # file named after the class first, which is the one a require or an
+    # autoloader loads.
+    def destination: () -> [ String, Prism::ClassNode | Prism::ModuleNode ]?
+
+    # The assignment, with its comments, on the lines after the header of
+    # the class body, with a `#:` type when that file is rbs-inline's.
+    # @rbs body: [String, Prism::ClassNode | Prism::ModuleNode]
+    # @rbs moved_text: String
+    # @rbs type: String
+    def insert: ([ String, Prism::ClassNode | Prism::ModuleNode ] body, String moved_text, String type) -> void
+
+    # @rbs file: String
+    # @rbs node: Prism::Node
+    def reference_edit: (String file, Prism::Node node) -> void
+
+    # The path of the moved constant as written at a reference: the short
+    # one when Ruby resolves it there to the class, the absolute one when
+    # another constant of that name is nearer.
+    # @rbs context: RBS::Resolver::context
+    def written: (RBS::Resolver::context context) -> String
+
+    # `NAME: Type` on the line after the header of the class's declaration
+    # in the project's RBS.
+    # @rbs type: String
+    def declare: (String type) -> void
+  end
+end

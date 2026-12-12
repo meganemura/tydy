@@ -103,6 +103,10 @@ module Tydy
 
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]
+    def move_constant: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
+
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
     def extract_constant: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
 
     # @rbs args: Array[String]
