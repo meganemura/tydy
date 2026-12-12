@@ -124,15 +124,52 @@ module Tydy
     def write_out(node) #: void
       arg = node.block or return
       close = node.closing_loc
-      return refuse("the call has no parentheses, so a brace block would go to its last argument", "add parentheses first") unless close && node.opening_loc
-      block = " { _1.#{@name} }"
-      args = node.arguments&.arguments || []
-      if args.empty?
-        opening = node.opening_loc or return
-        @edits << Rename::Edit.new(path: @path, from: opening.start_offset, to: close.end_offset, text: block, why: "block")
+      opening = node.opening_loc
+      return refuse("the call has no parentheses, so a brace block would go to its last argument", "add parentheses first") unless close && opening
+      last = node.arguments&.arguments&.last&.location
+      first = last ? last.end_offset : opening.start_offset
+      limit = last ? arg.location.end_offset : close.end_offset
+      first_line = last ? last.end_line : opening.start_line
+      last_line = last ? arg.location.end_line : close.end_line
+      comments = @source.tree(@path).comments.map(&:location)
+      if comments.any? { arg.location.start_offset <= _1.start_offset && _1.start_offset < arg.location.end_offset }
+        return refuse("the symbol argument contains a comment", "put the comment outside the symbol argument")
+      end
+
+      selector_line = node.message_loc&.start_line || node.location.start_line
+      detached = selector_line != close.end_line && comments.any? do |loc|
+        loc.start_line == close.end_line && loc.start_offset >= close.end_offset && TypeArguments.payload(loc.slice)
+      end
+      if detached
+        if TypeArguments.selectors(@source, @path).key?(close.end_line)
+          return refuse("an explicit type argument on the closing line may belong to another call", "put that call and its type argument on a separate line")
+        end
+        # The new selector must not inherit a comment from the closing line.
+        indent = close.start_line_slice[/\A[ \t]*/].to_s
+        text = @source.text(@path)
+        newline = text.index("\n", close.end_offset) || text.rindex("\n", close.start_offset)
+        ending = newline && newline.positive? && text.getbyte(newline - 1) == 13 ? "\r\n" : "\n"
+        block = " {#{ending}#{indent}  _1.#{@name}#{ending}#{indent}}"
       else
-        @edits << Rename::Edit.new(path: @path, from: args.fetch(-1).location.end_offset, to: arg.location.end_offset, text: "", why: "block")
+        block = " { _1.#{@name} }"
+      end
+
+      # Preserve comments in the removed bytes. Joining the first and last
+      # lines of the replacement can also turn a detached trailing # $
+      # into a type argument on the selector's line.
+      keep_parentheses = detached || comments.any? do |loc|
+        (first <= loc.start_offset && loc.start_offset < limit) ||
+          (first_line < last_line && loc.start_line == last_line && loc.start_offset >= limit)
+      end
+      if keep_parentheses
+        line_breaks = arg.location.slice.gsub(/[^\r\n]/, "")
+        @edits << Rename::Edit.new(path: @path, from: arg.location.start_offset, to: arg.location.end_offset, text: line_breaks, why: "block")
         @edits << Rename::Edit.new(path: @path, from: close.end_offset, to: close.end_offset, text: block, why: "block")
+      elsif last
+        @edits << Rename::Edit.new(path: @path, from: first, to: limit, text: "", why: "block")
+        @edits << Rename::Edit.new(path: @path, from: close.end_offset, to: close.end_offset, text: block, why: "block")
+      else
+        @edits << Rename::Edit.new(path: @path, from: first, to: limit, text: block, why: "block")
       end
     end
   end

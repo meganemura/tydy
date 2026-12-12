@@ -732,6 +732,19 @@ ending in `pick(); end; end; end; sink() # $ tea` can report:
 {"result":{"type":"Lib::tea","edits":1,"blockers":1,"verdict":"refused"}}
 ```
 
+With a parenthesized call, `tydy block FILE:LINE NAME` can keep
+a comment before the symbol argument. A comment inside the
+symbol argument needs its own line outside that argument. A
+trailing type comment shared with a separate call also needs a
+separate line. These two inputs produce the following refusals.
+
+```jsonl
+{"blocker":{"path":"lib/items.rb","line":3,"reason":"the symbol argument contains a comment","fix":"put the comment outside the symbol argument"}}
+{"result":{"block":"size","at":"lib/items.rb:3","edits":0,"blockers":1,"verdict":"refused"}}
+{"blocker":{"path":"lib/items.rb","line":4,"reason":"an explicit type argument on the closing line may belong to another call","fix":"put that call and its type argument on a separate line"}}
+{"result":{"block":"size","at":"lib/items.rb:4","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
 In a copy of the shop, add `class TeaHolder` with `BASE = "Tea"` and a matching `BASE: String` declaration. Add an empty `TeaShelf` class to Ruby and RBS. Only `lib/tea_shelf.rb` begins with `# frozen_string_literal: true`. Running `tydy move-constant TeaHolder::BASE TeaShelf --write --checker steep` would turn a mutable string into a frozen one.
 
 ```jsonl

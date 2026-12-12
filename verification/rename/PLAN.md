@@ -1698,3 +1698,20 @@ the superclass header, then an independent guard rejects imports.
 A preliminary copy without these restrictions completed the round
 trip, with both branch names fully qualified in the final union.
 Check insertion and use-site alignment before widening the editor.
+
+### Explicit type arguments in symbol-to-block edits
+
+A comment on the line of `names.map(` stays attached to `map`.
+Collapsing its argument list previously erased it. A comment
+after a closing parenthesis on a later line can have no target.
+Collapsing that call can make Steep attach the comment for the
+first time. [The replay](block_type_arguments.rb) observes both
+cases, checks their argument lists in Lean, and compares the
+results in CRuby. Tydy keeps the parentheses in these cases and
+puts the new method call on its own line when needed.
+
+A comment inside the symbol argument or a closing-line comment
+that another selector may read still stops the edit. The current
+evidence checks the attachment and a concrete Array example.
+Keep it separate from the runtime premise that the chosen method
+yields exactly one value to the block.

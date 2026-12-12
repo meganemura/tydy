@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `block` preserves comments inside the call and keeps explicit Steep type arguments on the correct selector line when expanding a symbol proc.
 - `inline-type` can remove a standalone type alias spanning several lines. An embedded comment or anything sharing the declaration's first or last line still blocks deletion.
 
 - `inline-type` resolves Steep type arguments in the call’s namespace when the comment follows a closing `end`. It refuses when calls on the annotation line disagree on the alias.

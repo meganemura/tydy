@@ -2448,3 +2448,11 @@ the module. Expanding the alias follows the call's lexical
 namespace. The original comment would resolve to a different
 alias after deletion. Lean checks the observed argument with the
 same positional proof and rejects the stale observation.
+
+[block_type_arguments.rb](block_type_arguments.rb) compares the
+type argument lists observed by Steep around two symbol-to-block
+edits. The attached type argument stays attached and the detached
+comment remains detached. The previous collapsed layout loses
+the first observation and introduces the second. CRuby executes
+the before and after Ruby code on the same array. Lean checks
+the observed argument lists and rejects both layout changes.
