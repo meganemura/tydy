@@ -62,14 +62,25 @@ Dir.mktmpdir("tydy-shop") do |dir|
   # Miss one override. The call still succeeds because it finds Item's method.
   mutant = source.sub("class Gift < Item\n  def price_total", "class Gift < Item\n  def total")
   requests.concat(cases(before, observe(mutant, path), "mutant"))
-  input = requests.map { JSON.generate(_1) + "\n" }.join
-  result, error, process = Open3.capture3(File.join(__dir__, ".lake/build/bin/rename-check"), stdin_data: input)
-  abort error unless process.success?
-  expected = requests.map do |r|
-    failed = r[:id] == "mutant/Gift" ? ["owner"] : []
-    { "id" => r[:id], "ok" => failed.empty?, "failed" => failed }
-  end
-  abort "unexpected verdicts:\n#{result}" unless result.lines.map { JSON.parse(_1) } == expected
 
-  puts result
+  # An extra public definition changes no observed call. Dispatch alone
+  # therefore accepts the edit even though the table is wrong.
+  extra = source + "\nclass Gift\n  def discount\n    0\n  end\nend\n"
+  requests.concat(cases(before, observe(extra, path), "extra"))
+  input = requests.map { JSON.generate(_1) + "\n" }.join
+  bin = File.join(__dir__, ".lake/build/bin/rename-check")
+  [[], ["--edits"]].each do |args|
+    result, error, process = Open3.capture3(bin, *args, stdin_data: input)
+    abort error unless process.success?
+    expected = requests.map do |r|
+      failed = []
+      failed << "owner" if r[:id] == "mutant/Gift"
+      failed << "table_edits" if !args.empty? && %w[mutant/Gift extra/Gift].include?(r[:id])
+      { "id" => r[:id], "ok" => failed.empty?, "failed" => failed }
+    end
+    abort "unexpected verdicts:\n#{result}" unless result.lines.map { JSON.parse(_1) } == expected
+
+    puts args.empty? ? "Dispatch" : "Dispatch and edits"
+    puts result
+  end
 end

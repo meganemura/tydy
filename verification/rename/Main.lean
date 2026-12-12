@@ -29,7 +29,7 @@ private def readCase (j : Json) : Except String Case := do
 private def errorJson (id : Json) (message : String) : Json :=
   Json.mkObj [("id", id), ("error", toJson message)]
 
-private def runLine (line : String) : Json :=
+private def runLine (edits : Bool) (line : String) : Json :=
   match Json.parse line with
   | .error e => errorJson .null e
   | .ok j =>
@@ -38,14 +38,20 @@ private def runLine (line : String) : Json :=
     | .ok id =>
       match readCase j with
       | .error e => errorJson (.str id) e
-      | .ok c => Json.mkObj [("id", .str id), ("ok", toJson (checkSpec c)),
-                            ("failed", toJson (failed c))]
+      | .ok c =>
+        let failures := if edits then editFailures c else failed c
+        Json.mkObj [("id", .str id), ("ok", toJson failures.isEmpty),
+                   ("failed", toJson failures)]
 
-def main : IO Unit := do
+def main (args : List String) : IO UInt32 := do
+  unless args.isEmpty || args == ["--edits"] do
+    IO.eprintln "Usage: rename-check [--edits]"
+    return 2
   let stdin ← IO.getStdin
   let stdout ← IO.getStdout
   repeat
     let line ← stdin.getLine
     if line.isEmpty then break
-    stdout.putStrLn (runLine line).compress
+    stdout.putStrLn (runLine (!args.isEmpty) line).compress
     stdout.flush
+  return 0

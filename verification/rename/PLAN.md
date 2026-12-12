@@ -1,4 +1,6 @@
-# Rename verification plan
+# Rename experiments
+
+See [the Lean adoption plan](../PLAN.md) for the current decision.
 
 For each receiver and call site, ask which class supplies the method before
 and after the edit. A successful invocation can still reach the wrong method.
@@ -54,18 +56,14 @@ A direct counterexample to a stronger claim was a method returning
 the body had the same origin. The planner now refuses direct reads of
 `__method__` and `__callee__` in edited definitions.
 
-**Next experiment.** Deliberately omit a conflicting method from RBS.
-Compare declarations with Ruby definitions and refuse when the observed
-path cannot establish freshness. Then check whether each actual edit
-satisfies the theorem's premises, including unedited calls. Keep dynamic
-name observations and generated methods explicit as limits.
+## Third review • 2026-12-12
 
-## Later decisions
+The original dispatch check allowed an unrelated method named tax to vanish
+while total became price_total. The edit validator reports table_edits.
+It checks the supplied path, so the next test changed the input to that path.
 
-- Test an included module and a prepended module separately. Record Ruby's
-  actual lookup order before extending the model. Model `super` only after
-  specifying where the next lookup starts.
-- If longer hierarchies and modules make enumeration too expensive, try
-  generated tests with shrinking. Preserve small reproducers as fixtures.
-- Evaluate another refactoring only after specifying what it should preserve.
-  Moving a method can deliberately change the owner.
+Omitting Gift#price_total from RBS while defining it in checked Ruby led
+to a rollback when Steep's undeclared-method diagnostic changed. Moving
+that definition into a separate Ruby file outside the Steepfile hid the
+diagnostic. The same rename then returned proven and changed the bill.
+This makes source coverage the immediate priority.

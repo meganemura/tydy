@@ -17,7 +17,8 @@ bundle exec ruby verification/rename/hierarchies.rb
 ```
 
 - `protocol.rb` checks inherited calls, accidental shadowing, stale names,
-  missing methods and recovery from malformed input.
+  missing methods and recovery from malformed input. In both modes it also
+  tests reordered, missing and duplicate entries and an occupied destination.
 - `generated.rb` creates real Ruby classes whose methods return their owner's
   name. It compares the checker with CRuby for all 2,048 combinations of
   before and after method tables on two classes, two sent names on each
@@ -27,7 +28,9 @@ bundle exec ruby verification/rename/hierarchies.rb
   and reads the class paths and method tables from Ruby. The fixture fixes
   the intended family independently of the rename plan. The calls on
   `Item`, `Gift` and the unrelated `Box` all pass. Reverting just the override
-  in memory makes only the gift fail, with `["owner"]`.
+  in memory makes only the gift fail the dispatch check, with `["owner"]`.
+  Adding an unrelated `Gift#discount` keeps every call working. Only the
+  stronger `--edits` check catches this second mutation.
 - `hierarchies.rb` generates Ruby and RBS for `Item`, `Gift < Item` and
   `BoxedGift < Gift`. Each descendant either inherits or overrides `total`.
   The script runs the real rename through Steep on all four combinations
@@ -65,22 +68,27 @@ spelling exactly when the original call names the target and reaches its family.
   the expected spelling, lookup still reaches the original owner. Exactly
   one original declaration maps to that slot. Its abstract `BodyId` is the
   pair of the original owner and original method name.
+- `checkEdits_iff` proves that the opt-in check accepts exactly when `Spec`
+  holds, the destination is fresh on that path and the edited method tables
+  are permutations of the expected tables. `checkEdits_preserves_body`
+  uses those facts to prove that an accepted call preserves the owner and
+  has a unique original declaration.
 
 A check covers one receiver path of ordinary public instance methods under
 single inheritance. The family, the unchanged class path, the captured names
 and the method tables are inputs. Lean does not verify their extraction,
-the JSON adapter, or the Ruby implementation. A passing case alone cannot
-establish freshness, detect a change of body or an overwrite in the same class,
-or cover other call sites. Mixins, dynamic dispatch through `method_missing`,
+the JSON adapter, or the Ruby implementation. The default check tests
+dispatch alone. Neither mode compares Ruby method bodies or covers
+unobserved call sites. Mixins, dynamic dispatch through `method_missing`,
 reflection, and the contents of signatures fall outside this model.
 
 For example, `Gift#total` could return Ruby's `__method__`. Its body would
 still have the same original ID after a rename, yet its result would change.
 The planner now refuses direct reads of `__method__` and `__callee__` in
 renamed definitions. Indirect observations are still possible.
-The last two theorems assume exact edits to method tables and a fresh name.
-The JSON checker tests `Spec` for an observed call. It cannot certify those
-assumptions for the entire program.
+Even with `--edits`, an omitted class or method can hide a violation.
+The guarantee applies only to the supplied path and tables after parsing.
+Use unique JSON keys. A duplicate key can hide an earlier value.
 
 ## JSON Lines
 
@@ -101,3 +109,11 @@ means the spelling is wrong, and `owner` means dispatch changed class or the
 method disappeared. A success returns `ok: true` and an empty `failed` array.
 Malformed requests return `error` and the string ID when available, or a
 null ID. The checker then continues with the next line.
+
+To check the edit assumptions, run `.lake/build/bin/rename-check --edits`
+with the same input. In this mode `fresh` means the destination name was
+already present somewhere on the original chain. `table_edits` means some
+class's definitions differ from the expected family rename. Order is
+irrelevant, but duplicates count. The missed override above now reports
+`["owner","table_edits"]`. A rejection can signal a violated precondition
+even when this particular call still works.

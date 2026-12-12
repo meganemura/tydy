@@ -10,21 +10,21 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**Do first.** Check whether the inputs to the dispatch theorem are true for
-a supplied call. A matching owner on one run can hide an occupied destination
-or an unrelated change to the method table. Extend the development checker
-with a separate, opt-in validation of freshness, exact table edits and
-the spelling at the call site. Treat method enumeration order as irrelevant.
+**What changed.** The new validator rejects the loss of an unrelated method
+even when the observed call still reaches its original owner. But a conflicting
+definition omitted from both RBS and the checked Ruby files changed a shop bill
+from 100 to 0 after a successful rename. Checking the supplied path cannot
+guarantee that the inputs include every definition.
 
-**Exit test.** Prove acceptance implies preservation of declaration origin.
-Pass an actual shop rename. Reject a corrupted table even when the old
-dispatch check passes. Run the refusal and dispatch regressions unchanged.
+**Do next.** Check for literal destination definitions in project Ruby files
+outside the type check, including descendants. Keep the unrelated-owner and
+opposite-kind cases available. Defer modules and new refactorings.
 
-**Decision after the test.** If the stronger validator can distinguish
-a bad edit, next vary the evidence it receives. Start with a Ruby method
-omitted from RBS. If even a correct edit fails, repair the representation
-of method tables before testing extraction. Defer modules while the
-single-inheritance evidence is incomplete.
+**Exit test.** Reproduce the change with a reopened class, require a refusal
+before writing and byte-identical project files. Recheck the original positive
+examples. If this works, prioritize missing receiver paths and the evidence
+needed to identify them. If legitimate renames are refused, refine the
+receiver test before increasing coverage.
 
 ## Route to stronger guarantees
 

@@ -86,16 +86,16 @@ theorem checkSpec_iff (c : Case) : checkSpec c = true ↔ Spec c := by
 theorem exact_rename {chain : List Frame} {oldName newName owner : String} {family : List String}
     (hit : Reaches Frame.before oldName chain owner) (target : owner ∈ family)
     (fresh : ∀ f ∈ chain, newName ∉ f.before)
-    (edits : ∀ f ∈ chain, f.after = f.before.map (renamed oldName newName family f.owner)) :
+    (edits : ∀ f ∈ chain, f.after.Perm (f.before.map (renamed oldName newName family f.owner))) :
     Reaches Frame.after newName chain owner := by
   induction hit with
   | @here f fs present =>
     apply Reaches.here
-    rw [edits f (by simp)]
+    rw [(edits f (by simp)).mem_iff]
     exact List.mem_map.mpr ⟨oldName, present, if_pos ⟨rfl, target⟩⟩
   | @inherited f fs owner miss _ ih =>
     apply Reaches.inherited
-    · rw [edits f (by simp)]
+    · rw [(edits f (by simp)).mem_iff]
       intro h
       obtain ⟨n, hn, eq⟩ := List.mem_map.mp h
       unfold renamed at eq
@@ -111,16 +111,16 @@ theorem exact_rename {chain : List Frame} {oldName newName owner : String} {fami
 private theorem untouched {chain : List Frame} {oldName newName owner name : String}
     {family : List String} (hit : Reaches Frame.before name chain owner)
     (other : ¬(name = oldName ∧ owner ∈ family)) (distinct : name ≠ newName)
-    (edits : ∀ f ∈ chain, f.after = f.before.map (renamed oldName newName family f.owner)) :
+    (edits : ∀ f ∈ chain, f.after.Perm (f.before.map (renamed oldName newName family f.owner))) :
     Reaches Frame.after name chain owner := by
   induction hit with
   | @here f fs present =>
     apply Reaches.here
-    rw [edits f (by simp)]
+    rw [(edits f (by simp)).mem_iff]
     exact List.mem_map.mpr ⟨name, present, if_neg other⟩
   | @inherited f fs owner miss _ ih =>
     apply Reaches.inherited
-    · rw [edits f (by simp)]
+    · rw [(edits f (by simp)).mem_iff]
       intro h
       obtain ⟨n, hn, eq⟩ := List.mem_map.mp h
       unfold renamed at eq
@@ -154,7 +154,7 @@ theorem preserves_body (c : Case) (owner : String)
     (hit : Reaches Frame.before c.sentBefore c.chain owner)
     (send : c.sentAfter = expected c owner)
     (fresh : ∀ f ∈ c.chain, c.newName ∉ f.before)
-    (edits : ∀ f ∈ c.chain, f.after = f.before.map (renamed c.oldName c.newName c.family f.owner)) :
+    (edits : ∀ f ∈ c.chain, f.after.Perm (f.before.map (renamed c.oldName c.newName c.family f.owner))) :
     Reaches Frame.after c.sentAfter c.chain owner ∧
       ∀ id, Origin c owner id ↔ id = (owner, c.sentBefore) := by
   have distinct {id : BodyId} (d : Declared c.chain id) : id.2 ≠ c.newName := by
@@ -180,5 +180,31 @@ theorem preserves_body (c : Case) (owner : String)
     · intro eq
       rw [eq]
       exact ⟨declared hit, rfl, send.symm⟩
+
+/-- Check the hypotheses on the entire supplied path. Ruby can enumerate
+    method names in different orders before and after a valid rename. -/
+def editFailures (c : Case) : List String :=
+  let fresh := c.chain.all fun f => decide (c.newName ∉ f.before)
+  let exactTables := c.chain.all fun f =>
+    decide (f.after.Perm (f.before.map (renamed c.oldName c.newName c.family f.owner)))
+  failed c ++ (if fresh then [] else ["fresh"]) ++
+    (if exactTables then [] else ["table_edits"])
+
+def checkEdits (c : Case) : Bool := (editFailures c).isEmpty
+
+theorem checkEdits_iff (c : Case) :
+    checkEdits c = true ↔ Spec c ∧
+      (∀ f ∈ c.chain, c.newName ∉ f.before) ∧
+      (∀ f ∈ c.chain, f.after.Perm (f.before.map (renamed c.oldName c.newName c.family f.owner))) := by
+  rw [← checkSpec_iff]
+  simp [checkEdits, editFailures, checkSpec]
+
+/-- Successful edit validation supplies all hypotheses of preserves_body. -/
+theorem checkEdits_preserves_body (c : Case) (ok : checkEdits c = true) :
+    ∃ owner, Reaches Frame.before c.sentBefore c.chain owner ∧
+      Reaches Frame.after c.sentAfter c.chain owner ∧
+      ∀ id, Origin c owner id ↔ id = (owner, c.sentBefore) := by
+  obtain ⟨⟨owner, hit, send, _⟩, fresh, edits⟩ := (checkEdits_iff c).mp ok
+  exact ⟨owner, hit, preserves_body c owner hit send fresh edits⟩
 
 end Rename
