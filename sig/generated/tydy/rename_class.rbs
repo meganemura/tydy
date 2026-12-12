@@ -80,8 +80,16 @@ module Tydy
 
     # @rbs path: String
     # @rbs uses: Array[RBS::AST::Directives::Use]
+    # @rbs resolver: RBS::Resolver::TypeNameResolver
     # @rbs first_line: Integer?
-    def imports_allow_edit?: (String path, Array[RBS::AST::Directives::Use] uses, ?Integer? first_line) -> bool
+    # @rbs base: Integer
+    def imports_allow_edit?: (String path, Array[RBS::AST::Directives::Use] uses, RBS::Resolver::TypeNameResolver resolver, ?Integer? first_line, ?Integer base) -> bool
+
+    # Resolve the owner of a direct import. Its leaf may itself be a
+    # declaration alias that keeps its name when the underlying class moves.
+    # @rbs clause: RBS::AST::Directives::Use::clause
+    # @rbs resolver: RBS::Resolver::TypeNameResolver
+    def import_target: (RBS::AST::Directives::Use::clause clause, RBS::Resolver::TypeNameResolver resolver) -> RBS::Namespace
 
     # @rbs uses: Array[RBS::AST::Directives::Use]
     # @rbs table: RBS::Environment::UseMap::Table

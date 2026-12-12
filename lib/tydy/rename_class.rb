@@ -151,7 +151,7 @@ module Tydy
         decls.each { declaration(path, _1, nil, resolver) }
         return
       end
-      return unless imports_allow_edit?(path, uses)
+      return unless imports_allow_edit?(path, uses, resolver)
       table = TypeImports.table(@env)
       _, resolved = @env.resolve_signature(resolver, table.compute_children, directives, decls)
       if destination = rename_destination
@@ -169,22 +169,48 @@ module Tydy
 
     # @rbs path: String
     # @rbs uses: Array[RBS::AST::Directives::Use]
+    # @rbs resolver: RBS::Resolver::TypeNameResolver
     # @rbs first_line: Integer?
-    def imports_allow_edit?(path, uses, first_line = nil) #: bool
+    # @rbs base: Integer
+    def imports_allow_edit?(path, uses, resolver, first_line = nil, base = 0) #: bool
       uses.each do |directive|
         directive.clauses.each do |clause|
-          target = case clause
-                   when RBS::AST::Directives::Use::SingleClause then clause.type_name.to_namespace
-                   when RBS::AST::Directives::Use::WildcardClause then clause.namespace
-                   end
-          if target && target.path.first(@old.to_namespace.path.size) == @old.to_namespace.path
-            line = (first_line || 1) + (clause.location&.start_line || 1) - 1
-            refuse(path, line, "an RBS use directive names #{@old}", "remove or change the import first")
-            return false
+          target = import_target(clause, resolver)
+          next unless target.path.first(@old.to_namespace.path.size) == @old.to_namespace.path
+          if clause.is_a?(RBS::AST::Directives::Use::SingleClause) &&
+              target == @old.to_namespace && (destination = rename_destination) &&
+              clause.new_name != destination.name && (span = clause.location&.[](:type_name)) &&
+              span.start_line == span.end_line
+            # The imported key must remain the same, even if a later
+            # wildcard or alias would otherwise win under the new name.
+            replacement = destination.to_s
+            replacement += " as #{clause.type_name.name}" unless clause.new_name
+            edit_text(path, base + span.start_pos, base + span.end_pos, replacement, first_line ? "comment" : "signature")
+            next
           end
+          line = (first_line || 1) + (clause.location&.start_line || 1) - 1
+          refuse(path, line, "an RBS use directive names #{@old}", "remove or change the import first")
+          return false
         end
       end
       true
+    end
+
+    # Resolve the owner of a direct import. Its leaf may itself be a
+    # declaration alias that keeps its name when the underlying class moves.
+    # @rbs clause: RBS::AST::Directives::Use::clause
+    # @rbs resolver: RBS::Resolver::TypeNameResolver
+    def import_target(clause, resolver) #: RBS::Namespace
+      if clause.is_a?(RBS::AST::Directives::Use::WildcardClause)
+        return clause.namespace.absolute!
+      end
+
+      name = clause.type_name.absolute!
+      namespace = name.namespace
+      if !namespace.empty? && (owner = resolver.resolve_namespace(namespace.to_type_name, context: nil))
+        namespace = owner.to_namespace
+      end
+      RBS::TypeName.new(namespace: namespace, name: name.name).to_namespace
     end
 
     # @rbs uses: Array[RBS::AST::Directives::Use]
@@ -448,8 +474,11 @@ module Tydy
         groups = @source.comment_groups(path)
         use_groups, annotations = groups.partition { TypeImports.inline_source(_1.last) }
         uses = use_groups.filter_map do |location, body|
+          source = TypeImports.inline_source(body)
+          next unless source
           directive = inline_import(path, location.start_line, body)
-          directive if directive && imports_allow_edit?(path, [directive], location.start_line)
+          base = location.start_offset + body.bytesize - source.bytesize
+          directive if directive && imports_allow_edit?(path, [directive], resolver, location.start_line, base)
         end
         imports = TypeImports.map(uses, TypeImports.table(@env).compute_children) unless uses.empty?
         annotations.each do |location, annotation|

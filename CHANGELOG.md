@@ -12,7 +12,7 @@
 - `class` and `delete-class` scan parsed inline comments for type-name references. Renaming preserves Ruby strings, heredocs and RBS literal types that contain text matching a class name.
 - `class` and `delete-class` check the namespace of qualified RBS class and module aliases, constants, type aliases and interfaces. Renaming an owner updates the declaration even if its target stays the same.
 - `class` and `delete-class` follow RBS type parameter bounds and defaults even without imports. They also check module self types and their arguments inside the module’s scope.
-- `tydy class` preserves RBS type references when a wildcard loses the old name or starts shadowing an existing alias with the new name. Update explicit imports of the renamed class first.
+- `tydy class` preserves RBS type references when a wildcard loses the old name or starts shadowing an existing alias with the new name. It updates direct imports of the renamed class while keeping their local names.
 - `extract-constant` uses root-qualified built-in types in both the RBS declaration and the Ruby inline annotation so nested classes cannot shadow a literal's type.
 - `delete-class` checks RBS imports before deleting a class. A wildcard can hide a different class with the same name. Even an unused explicit import must be updated before deletion.
 - `move-constant` also resolves a trailing Ruby `#:` type annotation before moving it, so rbs-inline can regenerate the same type in its new class. The move preserves the bindings of imported names and reads continuation lines in the same annotation.

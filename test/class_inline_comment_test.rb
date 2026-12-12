@@ -141,10 +141,11 @@ class ClassInlineCommentTest < Minitest::Test
     end
   end
 
-  def test_rename_refuses_an_explicit_inline_import_of_the_target
+  def test_regeneration_keeps_an_explicit_alias_of_the_target
     before = <<~RUBY
       # rbs_inline: enabled
-      # @rbs use Lib::Old as Item
+      # @rbs use Lib as L,
+      #   Lib::Old as Item
 
       module Lib
         class Old
@@ -162,10 +163,11 @@ class ClassInlineCommentTest < Minitest::Test
 
     status, lines, = tydy("class", "Lib::Old", "New", "--write")
 
-    refute_equal 0, status
-    assert_includes lines.join("\n"), "use directive names ::Lib::Old"
-    assert_equal before, file("lib/items.rb")
-    assert_equal "() -> ::Lib::Old?", method_type(:value)
+    assert_equal 0, status, lines.inspect
+    assert_equal before.sub("Lib::Old as Item", "::Lib::New as Item").sub("class Old", "class New"), file("lib/items.rb")
+    assert_equal "() -> ::Lib::New?", method_type(:value)
+    generate
+    assert_equal "() -> ::Lib::New?", method_type(:value)
   end
 
   private

@@ -93,7 +93,7 @@ run_cmd do
                  ``ConstantMetadata.unchanged, ``ConstantMetadata.transferred, ``ConstantMetadata.removed,
                  ``DeleteClass.duplicate, ``DeleteClass.merged, ``DeleteClass.remaining,
                  ``ImportSites.check_iff, ``ImportSites.unreferenced,
-                 ``ImportSites.renamed_sites, ``ImportSites.no_capture,
+                 ``ImportSites.renamed_sites, ``ImportSites.no_capture, ``ImportSites.selected_retarget,
                  ``ParameterSites.check_iff,
                  ``DeclarationOwner.resolved, ``DeclarationOwner.rename_at, ``DeclarationOwner.checked,
                  ``AliasCapture.capture_iff, ``AliasCapture.qualified,

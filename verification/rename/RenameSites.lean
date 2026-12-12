@@ -46,4 +46,27 @@ theorem no_capture (a b : Snapshot) (old dest : String) (fresh : dest ∉ a.know
   · intro mem
     exact ⟨old, mem, by simp⟩
 
+/-- The last direct import for a spelling determines its target. -/
+def selected (imports : List (String × String)) (key : String) : Option String :=
+  match imports with
+  | [] => none
+  | (spelling, target) :: rest =>
+    (selected rest key).or (if spelling = key then some target else none)
+
+def retarget (f : String → String) (imports : List (String × String)) :=
+  imports.map fun (key, target) => (key, f target)
+
+/-- Retargeting each direct import preserves which clause wins for every
+    spelling, even when earlier clauses with the same key are shadowed. -/
+theorem selected_retarget (f : String → String) (imports : List (String × String)) (key : String) :
+    selected (retarget f imports) key = (selected imports key).map f := by
+  induction imports with
+  | nil => rfl
+  | cons pair rest ih =>
+    obtain ⟨spelling, target⟩ := pair
+    simp only [retarget, List.map_cons, selected]
+    change ((selected (retarget f rest) key).or _) = _
+    rw [ih]
+    cases selected rest key <;> by_cases h : spelling = key <;> simp [h, Option.or]
+
 end ImportSites

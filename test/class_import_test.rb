@@ -15,25 +15,27 @@ class ClassImportTest < Minitest::Test
     File.write(File.join(@copy, "Steepfile"), original("Steepfile"))
   end
 
-  def check(header, name, replacement, bound: false)
+  def check(header, name, replacement, bound: false, after_header: header, aliased: false)
     body = "class Kept\n  def value = nil\n  def stable = nil\nend\n"
     type = bound ? "[X < #{name}] () -> X?" : "() -> #{name}?"
     consumer = "# 🍵\n#{header}\nclass Kept\n  def value: #{type}\n  def stable: () -> ::Gone?\nend\n"
-    File.write(File.join(@copy, "lib/items.rb"), ITEMS + body)
-    File.write(File.join(@copy, "sig/items.rbs"), ITEMS)
+    items = aliased ? ITEMS + "module Store = Lib\n" : ITEMS
+    ruby = items.sub("module Store = Lib", "Store = Lib") + body
+    File.write(File.join(@copy, "lib/items.rb"), ruby)
+    File.write(File.join(@copy, "sig/items.rbs"), items)
     File.write(File.join(@copy, "sig/consumer.rbs"), consumer)
     status, rows, = tydy("class", "Lib::Gone", "New", "--write")
     if replacement
       assert_equal 0, status, rows.inspect
-      expected = ITEMS.sub("class Gone", "class New")
-      assert_equal expected + body, file("lib/items.rb")
+      expected = items.sub("class Gone", "class New")
+      assert_equal ruby.sub("class Gone", "class New"), file("lib/items.rb")
       assert_equal expected, file("sig/items.rbs")
-      assert_equal consumer.sub(type, type.sub(name, replacement)), file("sig/consumer.rbs")
+      assert_equal consumer.sub(header, after_header).sub(type, type.sub(name, replacement)), file("sig/consumer.rbs")
     else
       assert_equal 1, status, rows.inspect
       assert_equal "an RBS use directive names ::Lib::Gone", kind(rows, "blocker").first.fetch("reason")
-      assert_equal ITEMS + body, file("lib/items.rb")
-      assert_equal ITEMS, file("sig/items.rbs")
+      assert_equal ruby, file("lib/items.rb")
+      assert_equal items, file("sig/items.rbs")
       assert_equal consumer, file("sig/consumer.rbs")
     end
   end
@@ -54,6 +56,11 @@ class ClassImportTest < Minitest::Test
     check("use Lib as L", "L::Gone", "::Lib::New")
     check("use Lib as L", "L::Gone", "::Lib::New", bound: true)
     check("use Lib::Other as New\nuse Lib::*", "New", "::Lib::Other", bound: true)
-    check("use Lib::Gone as Saved", "Saved", nil)
+    check("use Lib::Gone as Saved", "Saved", "::Lib::New", after_header: "use ::Lib::New as Saved")
+    check("use Lib::Gone", "Gone", "::Lib::New", after_header: "use ::Lib::New as Gone")
+    check("use Lib::Gone, Lib::Other as Gone", "Gone", "Gone", after_header: "use ::Lib::New as Gone, Lib::Other as Gone")
+    check("use Lib::Gone::*", "::Gone", nil)
+    check("use Lib::Gone as New", "New", nil)
+    check("use Store::Gone as Saved", "Saved", "::Lib::New", after_header: "use ::Lib::New as Saved", aliased: true)
   end
 end

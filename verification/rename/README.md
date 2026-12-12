@@ -1234,7 +1234,13 @@ after regenerating RBS from the edited Ruby. Lean checks that the
 regenerated references have their intended targets and match the
 edited signatures. Restoring the old Ruby annotations changes the
 wildcard target and leaves a dangling namespace-qualified type.
-An explicit import of the renamed declaration blocks the edit.
+A direct import of the renamed class keeps its local spelling.
+For an unaliased import, the move from `use Lib::Gone` to
+`use ::Lib::New as Gone` preserves that spelling. The experiment
+compares direct import keys and resolved sites, including a clause
+that is shadowed by a later import. [RenameSites.lean](RenameSites.lean)
+proves that retargeting while preserving the keys and order keeps
+the same last clause for each spelling.
 
 ## When a new class name hides an existing alias
 

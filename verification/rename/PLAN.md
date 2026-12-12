@@ -1546,3 +1546,19 @@ return nil. The command reported a checked write, yet observing
 `Steep::AST::Node::TypeApplication#types` revealed a change from
 `::Lib::tea` to `::tea`. The former denoted String and the latter
 Integer. Check argument positions and resolved types next.
+
+### Retargeting direct class imports
+
+The class rename keeps the short name of a direct import, including
+when that name was implicit. It updates a target written through
+a namespace alias. The [replay](rename_sites.rb) compares the
+edited and regenerated signatures and checks the target selected
+by every direct import key in three handwritten examples. A later
+clause can shadow the retargeted import, so keeping its position is
+as important as keeping its key.
+
+Wildcard imports of a renamed namespace and a direct import using
+the new name as its local alias remain refused. Their lookup can
+interact with other clauses that export the same name. A next
+experiment should check the full effective map in those cases,
+including nested type and namespace references.
