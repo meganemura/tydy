@@ -11,6 +11,7 @@ module Tydy
     # @rbs @from: String
     # @rbs @to: String
     # @rbs @same: Hash[String, String]
+    # @rbs @added: Hash[String, Integer]
 
     attr_reader :differences #: Array[[String, Integer, Integer]]
 
@@ -19,16 +20,18 @@ module Tydy
     # @rbs from: String
     # @rbs to: String
     # @rbs same: Hash[String, String]
-    def initialize(before, after, from, to, same: {}) #: void
+    # @rbs added: Hash[String, Integer]
+    def initialize(before, after, from, to, same: {}, added: {}) #: void
       @from = from
       @to = to
       @same = same
+      @added = added
       a = keys(before, true)
       b = keys(after, false)
       @differences = (a.keys | b.keys).filter_map do |k|
         x = a[k].to_i
         y = b[k].to_i
-        next if x == y
+        next if x == y || y - x == added.fetch(k, 0)
         next if y < x && (k.end_with?(" call") || k.start_with?("diagnostic "))
         [k, x, y]
       end

@@ -1,0 +1,20 @@
+module Bazaar
+  RATE: Integer
+
+  class Stall
+    LIMIT: Integer
+
+    def initialize: (Integer price) -> void
+
+    attr_reader price: Integer
+
+    # The price with levy.
+    def gross: () -> Integer
+
+    def levy: () -> Integer
+
+    def capped: () -> Integer
+
+    def shown: () -> String
+  end
+end

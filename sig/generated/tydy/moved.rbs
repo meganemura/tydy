@@ -13,6 +13,8 @@ module Tydy
 
     @same: Hash[String, String]
 
+    @added: Hash[String, Integer]
+
     attr_reader differences: Array[[ String, Integer, Integer ]]
 
     # @rbs before: Calls
@@ -20,7 +22,8 @@ module Tydy
     # @rbs from: String
     # @rbs to: String
     # @rbs same: Hash[String, String]
-    def initialize: (Calls before, Calls after, String from, String to, ?same: Hash[String, String]) -> void
+    # @rbs added: Hash[String, Integer]
+    def initialize: (Calls before, Calls after, String from, String to, ?same: Hash[String, String], ?added: Hash[String, Integer]) -> void
 
     def same?: () -> bool
 

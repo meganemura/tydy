@@ -37,6 +37,7 @@ Your job is to choose the step, read what blocks it, fix the types, and run it a
 | A constant that names a literal no reader needs a name for | `tydy inline-constant CONSTANT` |
 | A number or a string whose meaning a reader has to guess (`weights.sum + 1`) | `tydy extract-constant FILE:LINE TEXT NAME` |
 | A constant that belongs to another class | `tydy move-constant CONSTANT CLASS` |
+| Methods that belong together in a module | `tydy extract-module CLASS NAME METHODS` |
 | A local that only names a value once, read on the next line | `tydy inline-local FILE:LINE` |
 | An expression a reader has to work out (`items.sum(&:price) * (100 + tax) / 100`) | `tydy extract-local FILE:LINE TEXT NAME` |
 | A method every subclass needs, written in one of them | `tydy pull-up METHOD` |
@@ -294,6 +295,27 @@ tydy move-constant Envelope::STAMP Parcel --write
 An `assumption` names each file that reads the constant from another file now: that file must load the one where the constant is set.
 
 In a project that writes signatures with rbs-inline, run rbs-inline after it.
+
+Methods that belong together in a module:
+
+```sh
+tydy extract-module Bazaar::Stall Charges gross,levy --write
+```
+
+```json
+{"edit":{"path":"lib/stall.rb","line":14,"kind":"def","text":""}}
+{"edit":{"path":"lib/stall.rb","line":17,"kind":"def","text":""}}
+{"edit":{"path":"lib/stall.rb","line":7,"kind":"include","text":"    include Charges\n\n"}}
+{"edit":{"path":"lib/stall.rb","line":3,"kind":"require","text":"require_relative \"charges\"\n\n"}}
+{"edit":{"path":"sig/stall.rbs","line":10,"kind":"signature","text":""}}
+{"edit":{"path":"sig/stall.rbs","line":13,"kind":"signature","text":""}}
+{"edit":{"path":"sig/stall.rbs","line":5,"kind":"include","text":"    include ::Bazaar::Charges\n\n"}}
+{"create":{"path":"lib/charges.rb"}}
+{"create":{"path":"sig/charges.rbs"}}
+{"result":{"module":"Bazaar::Charges","methods":2,"edits":7,"blockers":0,"verdict":"written","proof":"checked","command":"tydy extract-module Bazaar::Stall Charges gross,levy"}}
+```
+
+A `create` line names each new file. The module's RBS takes an interface of what the bodies call on self (here `price`) as its self type. A body that reads an instance variable refuses: read it through a method of the class, and run again.
 
 A class in a file of its name:
 

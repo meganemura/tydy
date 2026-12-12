@@ -134,6 +134,12 @@ module Tydy
     # @rbs options: Hash[Symbol, untyped]
     def encapsulate: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
 
+    # Moved methods are checked like a pull-up: every call reaches what it
+    # reached, with each moved method now declared in the module.
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def extract_module: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
+
     # A class's rename is checked like a constant's, and a put back also
     # moves the files back.
     # @rbs args: Array[String]

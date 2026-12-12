@@ -7,6 +7,7 @@
 - `tydy inline-param METHOD PARAM` moves a literal shared by every call into a local variable and removes the required positional parameter.
 - `tydy data-keywords FILE:LINE` labels positional arguments in a single Data constructor call when the Ruby and RBS member orders agree.
 - `tydy extract-type FILE:LINE:COLUMN NAME` names one type in a handwritten method signature and lists matching types in the same class or module.
+- `tydy extract-module CLASS NAME METHODS` moves public methods to a new module that the class includes, in a file beside the class's file, with an RBS whose self type is an interface of what the bodies call on self. It is checked like a pull-up.
 - `tydy inline-type TYPE` expands a project-local RBS alias using resolved names and removes the declaration.
 - `tydy fill-case FILE:LINE` lists the symbols that no `when` names, using the type Steep sees at the case. It leaves the fallback intact.
 - `tydy move-constant CONSTANT CLASS` moves a constant that holds a literal into another class, with its RBS and every reference. It is checked like a constant, and names each file that must load the new one.

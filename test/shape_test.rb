@@ -79,6 +79,7 @@ class ShapeTest < Minitest::Test
     assert_equal 1, status
     assert_equal ["amount is not the last positional parameter"], kind(lines, "blocker").map { _1["reason"] }
   end
+
   def test_renames_a_positional_parameter_in_the_def_the_body_and_the_signature
     status, lines, = tydy("param", "Tally#weigh", "amount", "quantity", "--write")
 
@@ -461,6 +462,7 @@ class ShapeTest < Minitest::Test
     assert_equal 1, status
     assert_equal ["const_get(:REDUCED) names REDUCED by a literal"], kind(lines, "blocker").map { _1["reason"] }
   end
+
   def test_renames_a_def_in_the_block_of_class_methods_as_a_method_of_class_methods
     status, lines, = tydy("rename", "Opening::ClassMethods#open_to", "admit", "--write")
 
@@ -512,6 +514,7 @@ class ShapeTest < Minitest::Test
     assert_equal 1, status
     assert_equal ["the body reads its object (@cart)"], kind(lines, "blocker").map { _1["reason"] }
   end
+
   def test_deletes_a_class_nothing_names_with_its_file_and_require
     status, lines, = tydy("delete-class", "Sticker", "--write")
 
@@ -535,6 +538,7 @@ class ShapeTest < Minitest::Test
     assert_equal 1, status
     assert_equal ["the RBS names ::Ledger::Entry", "the code names ::Ledger::Entry"], kind(lines, "blocker").map { _1["reason"] }
   end
+
   def test_moves_a_constant_into_another_class
     status, lines, = tydy("move-constant", "Envelope::STAMP", "Parcel", "--write")
 
@@ -550,5 +554,27 @@ class ShapeTest < Minitest::Test
 
     assert_equal 1, status
     assert_equal ["const_get(:REDUCED) names REDUCED by a literal"], kind(lines, "blocker").map { _1["reason"] }
+  end
+
+  def test_extracts_methods_into_a_module_the_class_includes
+    status, lines, = tydy("extract-module", "Bazaar::Stall", "Charges", "gross,levy", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file("lib/stall.rb"), "require_relative \"charges\"\n\nmodule Bazaar\n"
+    assert_includes file("lib/stall.rb"), "  class Stall\n    include Charges\n\n    LIMIT = 3\n"
+    refute_includes file("lib/stall.rb"), "def gross"
+    assert_equal "# frozen_string_literal: true\n\nmodule Bazaar\n  module Charges\n    # The price with levy.\n    def gross = price + levy\n\n" \
+                 "    def levy = price * RATE / 100\n  end\nend\n", file("lib/charges.rb")
+    assert_equal "module Bazaar\n  interface _ChargesSelf\n    def price: () -> ::Integer\n  end\n\n  module Charges : _ChargesSelf\n" \
+                 "    # The price with levy.\n    def gross: () -> ::Integer\n\n    def levy: () -> ::Integer\n  end\nend\n", file("sig/charges.rbs")
+    assert_includes file("sig/stall.rbs"), "  class Stall\n    include ::Bazaar::Charges\n\n    LIMIT: Integer\n"
+  end
+
+  def test_refuses_to_extract_a_method_that_reads_the_class_nesting_or_its_ivars
+    status, lines, = tydy("extract-module", "Bazaar::Stall", "Charges", "capped,shown")
+
+    assert_equal 1, status
+    assert_equal ["LIMIT names Bazaar::Stall::LIMIT from Bazaar::Stall, and another from the module",
+                  "shown reads @price, which the module's signature does not declare"], kind(lines, "blocker").map { _1["reason"] }
   end
 end

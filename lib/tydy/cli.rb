@@ -47,6 +47,7 @@ module Tydy
         tydy extract-type FILE:LINE:COLUMN NAME    name one type in a handwritten RBS method signature
         tydy extract-constant FILE:LINE TEXT NAME [options] name a literal as a constant of its class
         tydy move-constant CONSTANT CLASS [options] move a constant that holds a literal into another class
+        tydy extract-module CLASS NAME METHODS [options] move public methods to a new module NAME that CLASS includes
         tydy block FILE:LINE NAME [options] write &:NAME on that line out as { _1.NAME }, when the method yields one value
         tydy data-keywords FILE:LINE       label positional arguments at a Data constructor call
         tydy annotate METHOD [options]      write the return type Steep infers where the signature says untyped
@@ -104,6 +105,7 @@ module Tydy
       when "constant" then constant(args, options)
       when "class" then rename_class(args, options)
       when "delete-class" then delete_class(args, options)
+      when "extract-module" then extract_module(args, options)
       when "inline-local" then inline_local(args, options)
       when "extract-local" then extract_local(args, options)
       when "pull-up" then pull_up(args, options)
@@ -575,6 +577,50 @@ module Tydy
       plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
       result = { reader: plan.reader, edits: plan.edits.size, blockers: plan.blockers.size } #: Hash[Symbol, untyped]
       written(plan, result, before_calls, options, ["tydy", "encapsulate", *args].join(" "))
+    end
+
+    # Moved methods are checked like a pull-up: every call reaches what it
+    # reached, with each moved method now declared in the module.
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def extract_module(args, options) #: Integer
+      raise ArgumentError, "extract-module takes CLASS, NAME, and METHODS" unless args.size == 3
+      root = options[:root].to_s
+      before_calls = load_calls(options)
+      source = Source.new(root, before_calls.ruby_paths)
+      hierarchy = Hierarchy.load(before_calls, root)
+      owner = "::" + args.fetch(0).delete_prefix("::")
+      renames = args.fetch(2).split(",").map do |m|
+        target = Target.parse("#{owner}##{m}")
+        Rename.new(target, placeholder(target, "extract_module"), calls: before_calls, hierarchy: hierarchy, source: source,
+                   strict: options[:strict] == true)
+      end
+      plan = ExtractModule.new(renames, before_calls, source, hierarchy, name: args.fetch(1))
+      plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
+      plan.created.each_key { line(create: { path: _1 }) }
+      plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
+      result = { module: plan.name.delete_prefix("::"), methods: renames.size, edits: plan.edits.size, blockers: plan.blockers.size } #: Hash[Symbol, untyped]
+      unless plan.ok?
+        line(result: result.merge(verdict: "refused"))
+        return 1
+      end
+      unless options[:write]
+        line(result: result.merge(verdict: "possible"))
+        return 0
+      end
+      raise ArgumentError, "--write runs the checker again after the write, so it does not take --calls" if options[:calls]
+      before = plan.write
+      after_calls = Calls.check(root, command: options[:checker])
+      first = renames.fetch(0).target.to_s
+      moved = Moved.new(before_calls, after_calls, first, first, same: plan.equivalents, added: plan.added)
+      if moved.same?
+        line(result: result.merge(verdict: "written", proof: "checked", command: ["tydy", "extract-module", *args].join(" ")))
+        0
+      else
+        plan.put_back(before)
+        put_back_report(result, moved.differences, before_calls, after_calls)
+        3
+      end
     end
 
     # A class's rename is checked like a constant's, and a put back also

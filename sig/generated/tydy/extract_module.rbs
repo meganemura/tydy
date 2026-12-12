@@ -1,0 +1,188 @@
+# Generated from lib/tydy/extract_module.rb with RBS::Inline
+
+module Tydy
+  # Public methods moved from a class to a new module that the class
+  # includes, in a file of its own beside the class's file, with their
+  # comments and their signatures. The module's RBS takes the class as its
+  # self type, so a call in a body still reaches what it reached. Calls stay
+  # as they are: an instance of the class answers each name through the
+  # module. The body runs with the same self, so only what it names by place
+  # can change: a constant it resolves through the class's nesting, an
+  # instance variable, which the module's RBS would have to declare again,
+  # and a super. Those refuse it. A private call the module's self type
+  # does not allow is a diagnostic in the check after the write, which puts
+  # the files back.
+  class ExtractModule
+    @interface: Array[String]
+
+    @needs: Array[String]
+
+    @namespace: Array[String]
+
+    @path: String
+
+    @body: Prism::ClassNode?
+
+    @members: Array[RBS::AST::Members::MethodDefinition]
+
+    @defs: Array[[ Rename, Prism::DefNode ]]
+
+    @checked: Array[String]
+
+    @hierarchy: Hierarchy
+
+    @source: Source
+
+    @renames: Array[Rename]
+
+    attr_reader owner: String
+
+    attr_reader name: String
+
+    attr_reader edits: Array[Rename::Edit]
+
+    attr_reader blockers: Array[Rename::Blocker]
+
+    attr_reader created: Hash[String, String]
+
+    # @rbs renames: Array[Rename]
+    # @rbs calls: Calls
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs name: String
+    def initialize: (Array[Rename] renames, Calls calls, Source source, Hierarchy hierarchy, name: String) -> void
+
+    def ok?: () -> bool
+
+    # What the check after the write reads as the same method: each moved
+    # method in the module is the class's method it was.
+    def equivalents: () -> Hash[String, String]
+
+    # The calls the write adds: the include, and the require of the new
+    # file where the project does not autoload it.
+    def added: () -> Hash[String, Integer]
+
+    # Writes the edits and the new files, and gives back each changed
+    # file's text before them; a new file has none.
+    def write: () -> Hash[String, String?]
+
+    # @rbs before: Hash[String, String?]
+    def put_back: (Hash[String, String?] before) -> void
+
+    private
+
+    # @rbs simple: String
+    def plan: (String simple) -> void
+
+    # The module is written nested in the class's namespace, so each part of
+    # it must be a module: a class there would be reopened without its
+    # superclass before its own file says it.
+    def namespace_modules?: () -> bool
+
+    def name_free?: () -> bool
+
+    # @rbs rename: Rename
+    def check_method: (Rename rename) -> void
+
+    # @rbs target: Target
+    def public?: (Target target) -> bool
+
+    # The class body that holds every def among its own statements.
+    def find_body: () -> bool?
+
+    # Each method's one signature line, in one of the class's own files.
+    def find_members: () -> bool?
+
+    # An instance variable, a super, or a constant that the module's nesting
+    # resolves to another constant would change what the body means.
+    # @rbs rename: Rename
+    def body_stays?: (Rename rename) -> void
+
+    # The module's self type is an interface of what the bodies call on
+    # self and the class keeps, with the class's types: RBS refuses the
+    # class itself, which includes the module.
+    def self_interface: () -> bool?
+
+    def interface_name: () -> String
+
+    # @rbs parts: Array[String]
+    def context: (Array[String] parts) -> RBS::Resolver::context
+
+    # The defs leave the class with their comments, the class includes the
+    # module, and the new file holds the module.
+    def plan_ruby: () -> void
+
+    # rbs-inline reads the type comments above a def in the nesting they
+    # are written in, and a name such as `Model` would not resolve in the
+    # module, so each type the comments give is written as the RBS resolved
+    # it. Nil when a comment names a parameter the signature does not have.
+    # @rbs piece: String
+    # @rbs definition: Prism::DefNode
+    # @rbs head: Integer
+    # @rbs member: RBS::AST::Members::MethodDefinition
+    def absolute: (String piece, Prism::DefNode definition, Integer head, RBS::AST::Members::MethodDefinition member) -> String?
+
+    # `include Pricing` right under the class's header.
+    # @rbs text: String
+    # @rbs body: Prism::ClassNode
+    def plan_include: (String text, Prism::ClassNode body) -> void
+
+    # A project that is not Rails loads the new file from the class's file;
+    # Rails autoloads it by its name.
+    # @rbs text: String
+    # @rbs file: String
+    def plan_require: (String text, String file) -> void
+
+    # The members leave the class's signature, which includes the module,
+    # and a new signature file beside it declares the module with the class
+    # as its self type.
+    def plan_signatures: () -> void
+
+    # @rbs path: String
+    def class_decl: (String path) -> RBS::AST::Declarations::Class?
+
+    # @rbs owner: String
+    # @rbs node: Prism::ClassNode
+    def qualified: (String owner, Prism::ClassNode node) -> String
+
+    # @rbs name: String
+    def underscore: (String name) -> String
+
+    # @rbs name: String
+    def short: (String name) -> String
+
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs reason: String
+    # @rbs fix: String?
+    def refuse: (String path, Integer line, String reason, ?String? fix) -> nil
+
+    # @rbs edit: Rename::Edit
+    def line_of: (Rename::Edit edit) -> Integer
+
+    # @rbs path: String
+    # @rbs from: Integer
+    # @rbs to: Integer
+    # @rbs text: String
+    # @rbs why: String
+    def edit: (String path, Integer from, Integer to, String text, String why) -> void
+
+    # @rbs text: String
+    # @rbs from: Integer
+    # @rbs to: Integer
+    def comment_line?: (String text, Integer from, Integer to) -> bool
+
+    # @rbs text: String
+    # @rbs from: Integer
+    # @rbs to: Integer
+    def reindent: (String text, Integer from, Integer to) -> String
+
+    # @rbs text: String
+    # @rbs offset: Integer
+    def line_start: (String text, Integer offset) -> Integer
+
+    # @rbs text: String
+    # @rbs offset: Integer
+    def line_end: (String text, Integer offset) -> Integer
+  end
+end
