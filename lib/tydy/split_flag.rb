@@ -293,13 +293,16 @@ module Tydy
       expected = @calls.files.map do |file|
         calls = Array(file["calls"]) #: Array[Hash[String, untyped]]
         file.merge("calls" => calls.map do |data|
-          name = @selected[data.object_id]
+          name = @selected.fetch(data.object_id, nil)
           name ? data.merge("method_name" => name, "method_decls" => ["#{@target.owner}##{name}"]) : data
         end)
       end
       actual = after.files.map do |file|
-        next file unless file["path"] == path
-        file.merge("calls" => Array(file["calls"]).reject { |data| inner.any? { _1.data.equal?(data) } })
+        if file["path"] == path
+          file.merge("calls" => Array(file["calls"]).reject { |data| inner.any? { _1.data.equal?(data) } })
+        else
+          file
+        end
       end
       Calls.new({ "files" => expected }).differences(Calls.new({ "files" => actual }), @shifts).empty?
     end

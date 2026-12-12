@@ -5,6 +5,14 @@ require "test_helper"
 class ExtractTest < Minitest::Test
   include FixtureProject
 
+  def test_a_single_line_selects_the_same_cut_as_an_explicit_one_line_range
+    status, lines, = tydy("extract", "lib/shop.rb:71", "tax_amount")
+    assert_equal 0, status, lines.inspect
+    assert_equal "lib/shop.rb:71-71", lines.last.dig("result", "from")
+    assert_equal ["taxed"], lines.last.dig("result", "returns")
+    assert_equal lines, tydy("extract", "lib/shop.rb:71-71", "tax_amount")[1]
+  end
+
   def test_moves_the_lines_into_a_private_method_typed_where_the_cut_starts
     status, lines, = tydy("extract", "lib/shop.rb:71-72", "tax_rounded", "--write")
     result = kind(lines, "result").first

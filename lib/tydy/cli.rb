@@ -1098,7 +1098,7 @@ module Tydy
       match = args.fetch(0).match(/\A(.+):(\d+)(?:-(\d+))?\z/) or raise ArgumentError, "the lines are FILE:FIRST-LAST, not #{args[0]}"
       path = match[1].to_s
       first = match[2].to_i
-      lines = first..(match[3] ? match[3].to_i : first)
+      lines = first..(match.captures.last&.to_i || first)
       root = options[:root].to_s
       steep = SteepCalls.new(root)
       before_calls = steep.calls

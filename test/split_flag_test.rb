@@ -13,6 +13,30 @@ class SplitFlagTest < Minitest::Test
     tydy(fixture: "flags")
   end
 
+  def test_another_file_keeps_the_call_with_a_variable_flag
+    path = "lib/order.rb"
+    code = <<~RUBY
+      class Order
+        def rates(price, amount, fast)
+          [price.quote(amount, true), price.quote(amount, fast)]
+        end
+      end
+    RUBY
+    File.write(File.join(@copy, path), code)
+    File.write(File.join(@copy, "sig/order.rbs"), <<~RBS)
+      class Order
+        def rates: (Price, Integer, bool) -> Array[Integer]
+      end
+    RBS
+    status, lines, = tydy(*ARGS)
+    assert_equal 0, status, lines.inspect
+    selected = kind(lines, "candidate").select { _1["path"] == path }
+    assert_equal [["price.quote(amount, true)", "price.express(amount)"]], selected.map { _1.values_at("from", "to") }
+    skipped = kind(lines, "excluded").select { _1["path"] == path }
+    assert_equal [[3, 33]], skipped.map { _1.values_at("line", "column") }
+    assert_equal code, file(path)
+  end
+
   def test_selects_only_typed_literals_and_keeps_the_original_method
     status, lines, = tydy(*ARGS)
     assert_equal 0, status, lines.inspect
