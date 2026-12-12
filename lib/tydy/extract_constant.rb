@@ -52,7 +52,7 @@ module Tydy
       found = literal or return
       node, klass, owner = found
       @owner = owner
-      if node.is_a?(Prism::StringNode) && !frozen?
+      if node.is_a?(Prism::StringNode) && !node.frozen?
         return refuse(@path, 1, "#{@path} does not freeze its string literals, so each read of the literal is another string",
           "add # frozen_string_literal: true to it")
       end
@@ -108,10 +108,6 @@ module Tydy
       when Prism::StringNode, Prism::SymbolNode then !node.opening_loc.nil? && !node.closing_loc.then { _1&.slice == ":" }
       else true
       end
-    end
-
-    def frozen? #: bool
-      @source.text(@path).lines.first(3).any? { _1.match?(/\A#.*frozen_string_literal:\s*true/) }
     end
 
     # `NAME = literal` on the line after the class's header, with a blank

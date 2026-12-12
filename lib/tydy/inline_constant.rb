@@ -50,6 +50,10 @@ module Tydy
       return unless literal?(path, value)
       remove_statement(path, assignment)
       @references.each { |file, node| @edits << Rename::Edit.new(path: file, from: node.location.start_offset, to: node.location.end_offset, text: value.slice, why: "reference") }
+      if value.is_a?(Prism::StringNode) && !strings_preserved?(value)
+        @edits.clear
+        return
+      end
       remove_lines(sig, location.start_pos, location.end_pos, "signature")
     end
 
@@ -80,16 +84,53 @@ module Tydy
       unless value.is_a?(Prism::StringNode) && !value.heredoc?
         return !!refuse(path, value.location.start_line, "#{value.slice} is not a literal that reads the same wherever it is written")
       end
-      files = ([path] + @references.map(&:first)).uniq
-      thawed = files.reject { frozen?(_1) }
-      return true if thawed.empty?
-      !!refuse(thawed.first.to_s, 1, "#{thawed.first} does not freeze its string literals, so the string would be another object there",
+      return true if value.frozen?
+      !!refuse(path, 1, "#{path} does not freeze its string literals, so the string would be another object there",
         "add # frozen_string_literal: true to it")
     end
 
-    # @rbs path: String
-    def frozen?(path) #: bool
-      @source.text(path).lines.first(3).any? { _1.match?(/\A#.*frozen_string_literal:\s*true/) }
+    # Equal ASCII contents can still expose a different encoding. Escapes
+    # can also force the runtime encoding independently of the source file.
+    # @rbs left: Prism::StringNode
+    # @rbs right: Prism::StringNode
+    def same_string?(left, right) #: bool
+      left.frozen? == right.frozen? && left.unescaped.b == right.unescaped.b &&
+        left.unescaped.encoding == right.unescaped.encoding &&
+        left.forced_utf8_encoding? == right.forced_utf8_encoding? &&
+        left.forced_binary_encoding? == right.forced_binary_encoding?
+    end
+
+    # Parse once per receiving file. The offsets must account for removing
+    # the assignment as well as earlier references in the same file.
+    # @rbs value: Prism::StringNode
+    def strings_preserved?(value) #: bool
+      @edits.group_by(&:path).each do |path, edits|
+        next unless edits.any? { _1.why == "reference" }
+        text = @source.text(path).dup
+        offsets = {} #: Hash[Integer, Integer]
+        shift = 0
+        edits.sort_by(&:from).each do |edit|
+          start = edit.from + shift
+          text[start, edit.to - edit.from] = edit.text.b
+          offsets[start] = start + edit.text.bytesize if edit.why == "reference"
+          shift += edit.text.bytesize - (edit.to - edit.from)
+        end
+        parsed = Prism.parse(text, filepath: path)
+        if parsed.success?
+          nodes = [parsed.value] #: Array[Prism::Node]
+          while (node = nodes.pop)
+            if node.is_a?(Prism::StringNode) && offsets[node.location.start_offset] == node.location.end_offset &&
+                same_string?(value, node)
+              offsets.delete(node.location.start_offset)
+            end
+            nodes.concat(node.compact_child_nodes)
+          end
+        end
+        next if offsets.empty?
+        return !!refuse(path, 1, "inlining in #{path} would not preserve the frozen string literal",
+          "keep the constant or match the string freezing and encoding of its source file")
+      end
+      true
     end
 
     # @rbs path: String
@@ -116,8 +157,12 @@ module Tydy
       from = start_of_line(text, from)
       newline = text.index("\n", to - 1)
       to = newline ? newline + 1 : text.bytesize
+      # Leading Ruby comments can control the whole file's encoding and
+      # literal freezing. A top-level assignment must leave them in place.
+      first = why == "def" ? @source.tree(path).value.statements.body.first : nil
       while from.positive?
         above = start_of_line(text, from - 1)
+        break if first && above < first.location.start_offset
         break unless text.byteslice(above, from - above).to_s.strip.start_with?("#")
         from = above
       end

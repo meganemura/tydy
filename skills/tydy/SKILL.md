@@ -190,6 +190,15 @@ A mutable string can be shared by several reads. In a copy of the shop fixture, 
 
 Keep the local to return the mutated string. Even one read inside a block can run several times.
 
+For string constants, a comment mentioning `frozen_string_literal: true` after the class starts does not freeze the literal. Place a real directive before the first Ruby statement. The encoding must also agree across every file receiving the literal.
+
+In a copy of the shop, `Tea::NAME` is the frozen UTF-8 string `"Tea"`. A menu file with `# encoding: binary` reads it twice. Even with freezing enabled in both files, `tydy inline-constant Tea::NAME --write --checker steep` refuses to change its encoding.
+
+```jsonl
+{"blocker":{"path":"lib/menu.rb","line":1,"reason":"inlining in lib/menu.rb would not preserve the frozen string literal","fix":"keep the constant or match the string freezing and encoding of its source file"}}
+{"result":{"constant":"::Tea::NAME","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
 A constant path can start with a method call. In a copy of the shop, `CounterLabel#create` assigns `text = provider::VALUE` on line 11, then evaluates `text + text`. The method `provider` counts its calls and returns the class `Product`. Running `tydy inline-local lib/counter_label.rb:11 --write --checker steep` leaves the assignment intact.
 
 ```jsonl

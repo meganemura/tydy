@@ -10,25 +10,26 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** [The constant path experiment](rename/ConstantParent.lean)
-found real duplication and reordering of computed parents. The local
-planners now refuse those edits. A separate counterexample shows that
-a prose mention of frozen_string_literal can change a constant planner's
-decision even when Ruby still creates mutable strings.
+**What changed.** [The sharing model](rename/LiteralSharing.lean)
+characterizes the two-read difference between a constant and a string
+literal. Real extraction and inlining now refuse misleading directives
+and incompatible replacement sites. A move still evaluates its value
+only once, so requiring a frozen source would be too restrictive.
 
-**Next action.** For inline-constant and extract-constant, determine
-whether the actual literal at each relevant site is frozen using Prism.
-Compare with CRuby. Test late comments, a prose mention, a shebang,
-conflicting directives and a reference in another file.
+**Next action.** Check move-constant on a real cross-file edit. Parse
+the proposed destination assignment. Compare its frozen status, bytes
+and encoding with the original value. Include indentation of multiline
+literals as a potential change to the bytes.
 
-**Exit test.** Reject an edit that would change two calls from sharing
-an object to allocating separate objects or vice versa. Leave both
-files intact. Accept genuinely frozen controls. Relate identity in both
-directions to the allocation model. Rerun static and dynamic checks.
+**Exit test.** Exercise both directions of a change in mutability and a
+different destination encoding. Show a multiline case that changes the
+string. Preserve same-descriptor controls including a mutable string.
+Compare CRuby observations before and after each proposed change and
+ensure refusals preserve all source and signature files.
 
-**Then decide.** Examine a move to another file separately. Identify
-whether the destination of a string literal has the same freezing and
-encoding behavior as the source before assuming it is safe to move.
+**Then decide.** Identify which remaining literal forms or file-level
+assumptions can invalidate a supposedly stable constant. Separate
+load-order assumptions from literal preservation.
 
 ## Route to stronger guarantees
 

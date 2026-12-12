@@ -28,6 +28,7 @@ bundle exec ruby verification/rename/price_tag.rb
 bundle exec ruby verification/rename/line_of.rb
 bundle exec ruby verification/rename/allocation.rb
 bundle exec ruby verification/rename/constant_parent.rb
+bundle exec ruby verification/rename/literal_sharing.rb
 ```
 
 - `Audit.lean` checks the named theorems and walks declarations in the
@@ -752,3 +753,28 @@ CRuby. It checks that the actual inline and extract commands refuse the
 three changed traces and leave the files untouched. Ordinary static paths
 and an immediate receiver remain eligible. The experiment does not cover
 autoloading, missing constants or redefinition of a static path.
+
+## String constants and repeated reads
+
+The [literal sharing experiment](literal_sharing.rb) compares the value
+returned by two invocations of a shop method. Reading a constant shares a
+single object. Evaluating a mutable literal twice creates separate objects.
+The contents can agree even as `first.equal?(second)` changes.
+
+[LiteralSharing.lean](LiteralSharing.lean) describes a string by its
+bytes, encoding and frozen status. The model interns frozen strings by
+that descriptor and assigns fresh locations to mutable strings.
+`inline_iff` and `extract_iff` characterize equality in both directions
+for every starting allocation index. Sharing and repeated evaluation
+agree exactly when the descriptors match and the literal is frozen.
+This is an assumption about interned strings, with separate CRuby checks.
+The theorem does not establish freezing or encoding from source text.
+
+The Ruby experiment exercises the real constant commands. Both a late
+comment and a prose mention of the freezing directive produce mutable
+strings. A real directive following a shebang produces a frozen string.
+Cross-file examples also cover a mutable destination and a destination
+whose encoding is binary. Identical ASCII contents can expose a different
+encoding. The planner checks the parsed destination nodes before writing
+an inline and may conservatively refuse different source encodings even
+if an escape would force the same runtime encoding.

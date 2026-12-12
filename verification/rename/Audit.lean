@@ -12,6 +12,7 @@ import PriceTag
 import LineOf
 import Allocation
 import ConstantParent
+import LiteralSharing
 
 open Lean
 
@@ -34,11 +35,12 @@ run_cmd do
                  ``Allocation.shared_value, ``Allocation.duplicated_value,
                  ``Allocation.mutation_lost, ``Allocation.identity,
                  ``ConstantParent.repeated_iff, ``ConstantParent.duplicate_parent, ``ConstantParent.reorder_parent,
-                 ``ConstantParent.static_controls, ``ConstantParent.immediate] do
+                 ``ConstantParent.static_controls, ``ConstantParent.immediate,
+                 ``LiteralSharing.inline_iff, ``LiteralSharing.extract_iff] do
     let some (.thmInfo _) := env.find? claim | throwError "Missing theorem {claim}"
   let modules := #[`Rename, `Coverage, `Returns, `Main, `Shop, `Forward, `ForwardShop,
                   `Effects, `EffectShop, `RaiseShop, `SplitLocal, `SplitShop, `GuardShop, `Catalog,
-                  `InlineLocal, `PriceTag, `Receiver, `LineOf, `Allocation, `ConstantParent]
+                  `InlineLocal, `PriceTag, `Receiver, `LineOf, `Allocation, `ConstantParent, `LiteralSharing]
   for mod in env.header.moduleNames, data in env.header.moduleData do
     unless modules.contains mod do continue
     for decl in data.constNames do

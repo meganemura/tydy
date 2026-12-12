@@ -361,3 +361,25 @@ literal extraction found another identity problem. A comment mentioning
 frozen_string_literal in prose was interpreted as a real directive by
 the constant planners. Both directions changed the identity of the
 strings returned on successive calls.
+
+## Twenty-second review • 2026-12-13
+
+A late freezing comment or a prose mention of the directive fooled
+both constant planners. Extracting a mutable literal changed the
+identity comparison from false to true. Inlining a mutable constant
+changed it from true to false. [The two-direction model](LiteralSharing.lean)
+requires the same bytes, encoding and frozen descriptor to equate a
+shared object with two reads. It assumes frozen strings are interned.
+
+The planner now reads Prism's literal flags. An inline reparses each
+receiving file after applying its edits in memory, checking every
+replacement. Six observed mismatches were refused without writes.
+Three genuine frozen controls passed. Two additional regressions exposed
+a header lost with a top-level definition and a multibyte replacement
+failing partway through a write. Keeping the source header and applying
+edits as bytes fixes both cases.
+
+A move differs because it still evaluates a literal only once. It must
+preserve mutability even if both source and destination are mutable.
+A destination encoding and indentation of a multiline literal can also
+change what callers observe. Check the proposed assignment itself.

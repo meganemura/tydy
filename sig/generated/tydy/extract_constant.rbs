@@ -49,8 +49,6 @@ module Tydy
     # @rbs node: Prism::Node
     def opened?: (Prism::Node node) -> bool
 
-    def frozen?: () -> bool
-
     # `NAME = literal` on the line after the class's header, with a blank
     # line after it, and its `#:` type in an rbs-inline file.
     # @rbs klass: Prism::ClassNode | Prism::ModuleNode
