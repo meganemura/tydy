@@ -2395,3 +2395,18 @@ arguments stay `String`. `pick_kept` is the selector that is still
 `pick`. The proof does not treat the comment text as Scarp's return
 type. The next check is that difference, and it does not change the
 constant-location exit test in the plan.
+
+## The comment text and Scarp's return type
+
+The [comment replay](../signatures/comment_return.rb) extracts
+`pick(:same) # $ String`. The comment stays `String`. Scarp
+reports `::Symbol` for both `pick` calls. CRuby returns `:same`
+and `[:same, :used, :same]` before and after.
+
+The preservation argument is `Rbs.TypeArgumentComment` in rbs-lean.
+`comment_stored_as_return` rejects storing `String` as the return
+type. `return_stored_as_comment` rejects storing `::Symbol` as the
+comment. The Ruby result in both rejected inventories is still
+`same`. The proof does not compare the comment with Scarp's
+argument type. The next check is that argument type, and it does
+not change the constant-location exit test in the plan.

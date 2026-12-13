@@ -128,6 +128,13 @@ records the extract that replaces `pick` with `saved`, the unchanged
 Ruby result, and the `Rbs.TypeArgumentSpelling` theorems. It does not
 change the next action above.
 
+## Evidence recorded for the comment and the return type
+
+[The comment text and Scarp's return type](notes/experiments.md#the-comment-text-and-scarps-return-type)
+records the comment `String`, the reported return `::Symbol`, and the
+`Rbs.TypeArgumentComment` theorems. It does not change the next action
+above.
+
 ## Route to stronger guarantees
 
 1. Connect the theorem to edits. Validate one call path, then reconstruct

@@ -3332,3 +3332,49 @@ lake build Rbs.TypeArgumentSpelling Rbs.EditTransport
 bundle exec ruby script/type_argument_spelling.rb
 bundle exec ruby test/method/type_argument_spelling.rb
 ```
+
+## The comment text and Scarp's return type
+
+[comment_return.rb](../signatures/comment_return.rb) extracts
+`pick(:same) # $ String` and reads the comment beside Scarp's
+return type.
+
+The comment list is `String` then `Symbol` before the extract
+and after it. Scarp reports `::Symbol` for both `pick` calls,
+with no diagnostics. CRuby returns `:same` and records
+`[:same, :used, :same]` on both sides. The checkout `f0960e1`
+and scarp 0.1.0 agree.
+
+`Rbs.TypeArgumentComment` states the premises.
+
+- `comment_ne_reported` shows `String` is not `::Symbol`.
+- `stored_comment_as_return` and `comment_stored_as_return`
+  reject storing the comment as the return type while the
+  Ruby result stays `same`.
+- `stored_return_as_comment` and `return_stored_as_comment`
+  reject storing the return type as the comment.
+- `measured_kept` is the measured triple.
+
+The proof compares the three strings it is given. It does not
+parse the comment from the file and does not read Scarp's
+JSON. The argument type Scarp prints is outside the proof.
+Method redefinition and asynchronous exceptions are outside
+it. The next mechanical check, in rbs-lean, is that argument
+type beside this comment.
+
+From the tydy root, with `SCARP` set to the scarp binary. The
+checkout `f0960e1` reads this bundle's locked rbs 4.3.0.
+scarp 0.1.0 needs `SCARP_RBS_DIR` pointing at rbs 4.2.0.
+
+```sh
+bundle exec ruby verification/signatures/comment_return.rb
+```
+
+From an rbs-lean checkout, with its observation bundle:
+
+```sh
+export BUNDLE_GEMFILE="$PWD/test/observations/Gemfile" BUNDLE_FROZEN=true
+lake build Rbs.TypeArgumentComment
+bundle exec ruby script/type_argument_comment.rb
+bundle exec ruby test/method/type_argument_comment.rb
+```
