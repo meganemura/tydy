@@ -1,0 +1,5 @@
+command: rename-type
+lean:
+  - RenameSites
+  - AliasUnion
+  - SignatureBytes

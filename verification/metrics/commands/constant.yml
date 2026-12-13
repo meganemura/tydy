@@ -1,0 +1,4 @@
+command: constant
+lean:
+  - ConstantMetadata
+  - ConstantParent

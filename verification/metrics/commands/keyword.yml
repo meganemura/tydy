@@ -1,0 +1,3 @@
+command: keyword
+lean:
+  - ArgumentOrder

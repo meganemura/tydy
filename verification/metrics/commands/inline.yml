@@ -1,0 +1,9 @@
+command: inline
+lean:
+  - Forward
+  - ForwardShop
+  - ArgumentOrder
+  - LiteralSharing
+  - Effects
+  - EffectShop
+  - RaiseShop

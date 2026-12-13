@@ -1,0 +1,3 @@
+command: extract-constant
+lean:
+  - ConstantMetadata

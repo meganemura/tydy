@@ -1,0 +1,9 @@
+command: inline-type
+lean:
+  - Continuation
+  - TypeArguments
+  - InlineBound
+  - InlineImports
+  - AliasUnion
+  - AliasTuple
+  - SignatureBytes

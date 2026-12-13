@@ -32,3 +32,5 @@ sh verification/check.sh locals
 The named replay suites use the existing build and can be run concurrently. Run `build` again after changing a Lean model. Add each recurring Ruby replay to its area's `check.sh`. A new Lean module belongs in the shared Lake project. Update the audit when it introduces a new proof entry point.
 
 See the [current plan](PLAN.md), [experiment guide](notes/experiments.md) and [experiment history](notes/history.md) for assumptions, findings and reproduction details.
+
+[metrics/](metrics/) counts the models and the refactorings they back once a day, and keeps the history on the `metrics` branch.

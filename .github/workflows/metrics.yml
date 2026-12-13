@@ -1,0 +1,89 @@
+name: Metrics
+
+# Once a day, measures how far the Lean models reach and which refactorings
+# they back, appends one line to history.jsonl on the metrics branch, and
+# publishes the chart and the badges to Pages. The numbers live on that
+# branch and on Pages, never in a commit to main, so no change to main has
+# to update them. verification/metrics/README.md has the fields.
+on:
+  schedule:
+    - cron: "23 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: metrics
+  cancel-in-progress: false
+
+# Actions are pinned to a commit. A tag can be moved to another commit.
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    permissions:
+      # Appends to the metrics branch.
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ruby/setup-ruby@95ef2b042f9d7a56d8268cba8559e2842e2ad01b # v1.321.0
+        with:
+          ruby-version: "3.4.8"
+          bundler-cache: true
+      - name: Install the repository's Lean toolchain
+        run: |
+          grep -Fx 'leanprover/lean4:v4.24.0' verification/lean/lean-toolchain
+          cd "$RUNNER_TEMP"
+          curl --fail --location --retry 3 -o lean.tar.zst \
+            https://github.com/leanprover/lean4/releases/download/v4.24.0/lean-4.24.0-linux.tar.zst
+          echo 'b14f5e5159219dd1a1956c3b806813319f5e94ccd5bdfd56f54520609a5bb5ec  lean.tar.zst' | sha256sum -c -
+          tar --zstd -xf lean.tar.zst
+          echo "$RUNNER_TEMP/lean-4.24.0-linux/bin" >> "$GITHUB_PATH"
+      # The counts read the command files, so a command file that names a
+      # model that is gone stops the run here.
+      - run: ruby verification/metrics/measure_test.rb
+      # A failed build is a measurement, not a failed run: it goes into the
+      # line as lean.build, and the counts stay.
+      - name: Build the Lean models and run their replays
+        id: lean
+        run: |
+          if sh verification/check.sh; then echo "result=pass" >> "$GITHUB_OUTPUT"; else echo "result=fail" >> "$GITHUB_OUTPUT"; fi
+      - name: Measure
+        run: |
+          ruby verification/metrics/measure.rb --commit "$GITHUB_SHA" --lean-build "${{ steps.lean.outputs.result }}" \
+            --version "ruby=$(ruby -e 'print RUBY_VERSION')" \
+            --version "lean=$(lean --version | awk '{print $3}' | tr -d ',')" > "$RUNNER_TEMP/line.json"
+          cat "$RUNNER_TEMP/line.json"
+      - name: Append the line to the metrics branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git fetch origin metrics; then
+            git worktree add "$RUNNER_TEMP/metrics" FETCH_HEAD
+          else
+            git worktree add --detach "$RUNNER_TEMP/metrics"
+            git -C "$RUNNER_TEMP/metrics" checkout --orphan metrics
+            git -C "$RUNNER_TEMP/metrics" rm -rfq .
+          fi
+          cat "$RUNNER_TEMP/line.json" >> "$RUNNER_TEMP/metrics/history.jsonl"
+          git -C "$RUNNER_TEMP/metrics" add history.jsonl
+          git -C "$RUNNER_TEMP/metrics" commit -qm "Measure $(date -u +%F) at ${GITHUB_SHA::7}"
+          git -C "$RUNNER_TEMP/metrics" push origin HEAD:metrics
+      - name: Build the site
+        run: ruby verification/metrics/site.rb "$RUNNER_TEMP/metrics/history.jsonl" "$RUNNER_TEMP/site"
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4.0.0
+        with:
+          path: ${{ runner.temp }}/site
+
+  publish:
+    needs: measure
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5

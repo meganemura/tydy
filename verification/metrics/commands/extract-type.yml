@@ -1,0 +1,5 @@
+command: extract-type
+lean:
+  - AliasUnion
+  - AliasTuple
+  - SignatureBytes

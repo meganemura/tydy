@@ -1,5 +1,11 @@
 # tydy
 
+[![refactorings checked in Lean](https://img.shields.io/endpoint?url=https://meganemura.github.io/tydy/badge-commands.json)](https://meganemura.github.io/tydy/)
+[![Lean theorems](https://img.shields.io/endpoint?url=https://meganemura.github.io/tydy/badge-theorems.json)](https://meganemura.github.io/tydy/)
+
+バッジの数字は[毎日測った結果](https://meganemura.github.io/tydy/)です。
+それぞれが何を数えているかは [verification/metrics](verification/metrics/README.md) にあります。
+
 Lean 4 を使い、Ruby のモデル上でメソッド名を変えても呼び出し先が保たれる条件を証明します。
 tydy は Ruby コードと RBS のシグネチャをまとめてリファクタリングします。
 

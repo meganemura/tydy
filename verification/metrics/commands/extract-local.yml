@@ -1,0 +1,7 @@
+command: extract-local
+lean:
+  - BlockLocal
+  - IndexReceiver
+  - SafeNavigation
+  - Modifier
+  - TypeArguments

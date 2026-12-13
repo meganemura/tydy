@@ -1,0 +1,5 @@
+command: split-local
+lean:
+  - SplitLocal
+  - SplitShop
+  - GuardShop

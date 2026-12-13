@@ -1,0 +1,10 @@
+command: inline-local
+lean:
+  - InlineLocal
+  - Catalog
+  - PriceTag
+  - LineOf
+  - Allocation
+  - EarlySymbol
+  - DiagnosticRange
+  - TypeArguments

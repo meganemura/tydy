@@ -1,0 +1,7 @@
+command: delete-class
+lean:
+  - DeleteClass
+  - ParameterSites
+  - DeclarationOwner
+  - TypeArguments
+  - ImportSites

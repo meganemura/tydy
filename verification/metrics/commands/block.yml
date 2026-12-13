@@ -1,0 +1,4 @@
+command: block
+lean:
+  - SymbolProc
+  - TypeArguments

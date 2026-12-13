@@ -1,0 +1,10 @@
+command: class
+proof: proven
+lean:
+  - RenameSites
+  - ParameterSites
+  - DeclarationOwner
+  - InlineComment
+  - TypeArguments
+  - TypeVariable
+  - AliasCapture

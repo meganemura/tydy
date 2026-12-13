@@ -1,0 +1,4 @@
+command: move-constant
+lean:
+  - ConstantMove
+  - ConstantMetadata

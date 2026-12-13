@@ -1,5 +1,10 @@
 # tydy
 
+[![refactorings checked in Lean](https://img.shields.io/endpoint?url=https://meganemura.github.io/tydy/badge-commands.json)](https://meganemura.github.io/tydy/)
+[![Lean theorems](https://img.shields.io/endpoint?url=https://meganemura.github.io/tydy/badge-theorems.json)](https://meganemura.github.io/tydy/)
+
+The badges come from [a daily run](https://meganemura.github.io/tydy/). [verification/metrics](verification/metrics/README.md) says what each one counts.
+
 Lean 4 proofs show when a method rename preserves dispatch in a model of Ruby. tydy refactors Ruby code and RBS signatures together.
 
 In TypeScript, a rename goes through the type checker, which knows what every call reaches.
