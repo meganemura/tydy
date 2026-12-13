@@ -128,9 +128,10 @@ fetch('history.jsonl').then(r => r.text()).then(text => {
   const latest = key => [...rows].reverse().find(row => row[key]);
   const commands = latest('commands')?.commands, lean = latest('lean').lean;
   document.getElementById('tiles').innerHTML =
-    (commands ? tile(`${Math.floor(100 * commands.stages.certified / commands.writes)}%`, `of ${commands.writes} refactorings checked in Lean against a real edit (${commands.stages.certified})`) : '') +
-    (commands ? tile(commands.stages.open, 'refactorings with no Lean model yet') : '') +
-    tile(`${lean.stages.certified} of ${lean.models}`, 'Lean models checked against a real edit') +
+    // Every share is written with its numerator and its denominator.
+    (commands ? tile(`${Math.floor(100 * commands.stages.certified / commands.writes)}%`, `${commands.stages.certified} of ${commands.writes} refactorings that write are checked in Lean against a real edit`) : '') +
+    (commands ? tile(`${Math.floor(100 * commands.stages.open / commands.writes)}%`, `${commands.stages.open} of ${commands.writes} refactorings that write have no Lean model yet`) : '') +
+    tile(`${Math.floor(100 * lean.stages.certified / lean.models)}%`, `${lean.stages.certified} of ${lean.models} Lean models are checked against a real edit`) +
     tile(lean.theorems, `Lean theorems, sorry ${lean.sorry}`);
 
   const commandSeries = [
