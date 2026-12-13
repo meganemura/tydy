@@ -2574,3 +2574,31 @@ The preservation argument is `Rbs.TypeArgumentMismatch` in rbs-lean.
 The proof does not locate the diagnostic. The next check is that
 range, and it does not change the constant-location exit test in
 the plan.
+
+## `rename` dispatch under `include`, `prepend`, and `super`
+
+The [mixin super replay](../rename/mixin_super.rb), run with Scarp 0.1.0,
+tests `tydy rename Base#total price_total` across `include` + `super`
+(`ancestors = [Item, Discount, Base]`) and `prepend` + `super`
+(`ancestors = [Wrapper, Item, Base]`). Both fresh renames return
+`written` / `proven`, rename all three family definitions and the call,
+and preserve CRuby 3.4.8's return value and `TracePoint` `super` trace
+(`105` / `["Item", "Discount", "Base"]` and `220` / `["Wrapper", "Item", "Base"]`).
+
+When `Discount` or `Wrapper` already defines `price_total`, `tydy rename`
+refuses (`::Item#price_total already exists`) with Ruby and RBS unchanged.
+Forced edits demonstrate four dispatch failures in CRuby: omitting `Discount`
+or `Wrapper` from the rename skips the mixin (`110` / `["Item", "Base"]`),
+an `include` collision intercepts `super` (`10` / `["Item", "Discount"]`),
+and a `prepend` collision shadows `Item` entirely (`0` / `["Wrapper"]`).
+
+[MixinSuper](../lean/MixinSuper.lean) models `prepend` / `include` /
+superclass linearization and `super` chain evaluation, proves general
+preservation for any fresh destination along any chain
+(`rename_preserves_chain`, `prepend_before_self`,
+`include_between_self_and_parent`, `prepend_shadow_breaks_dispatch`,
+`include_shadow_breaks_super`, `omitted_mixin_breaks_super`, `preserved`),
+replays both written chains and all four forced counterexamples from Prism
+extraction, and rejects missing or wrong-owner traces (`missing_rejected`,
+`wrong_owner_rejected`). It does not change the constant-location exit test
+in the plan.
