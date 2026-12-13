@@ -45,6 +45,15 @@ module Tydy
     # @rbs key: [Array[Symbol], Symbol, bool]
     def prepend_split: ([ Array[Symbol], Symbol, bool ] key) -> [ String, String ]?
 
+    # `include` on the receiver can make `const_get` and
+    # `const_source_location` select the same module. The supported
+    # fragment still does not check that module's declaration line, so
+    # the edit stays refused. Return the module name when this layout
+    # is the only one, and nil for a dynamic include, a reopening, or
+    # a module that does not define the constant.
+    # @rbs key: [Array[Symbol], Symbol, bool]
+    def include_agreement: ([ Array[Symbol], Symbol, bool ] key) -> String?
+
     private
 
     # Collect statically nested class openings and record every enclosing

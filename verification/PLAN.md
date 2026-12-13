@@ -61,24 +61,29 @@ checked with `scarp`.
 **What changed.** On the ancestor `prepend` layout, `extract-local`
 writes nothing. The blocker is
 `cannot identify the declaration for const_source_location in lib/tray.rb (const_get selects Mixin, const_source_location selects Parent)`.
-`include Mixin` on `Tray` keeps the plain refusal, with no owner
-pair. Scarp checkout `f0960e1` checked the calls. CRuby still
+`include Mixin` on `Tray` stays refused and names `Mixin` for
+both lookups. Scarp checkout `f0960e1` checked the calls. CRuby still
 returns the mixin value for `const_get` and the parent line for
 `const_source_location` on the prepend layout.
 `ancestor_prepend_diverges` and `receiver_include_agrees` are the
 shared orders.
 
-**Next action.** Decide whether `ConstantLocation` should allow
-receiver-only `include`, where the two lookups agree on `Mixin`,
-or keep that layout refused.
+**Next action.** None for this decision. Receiver-only `include`
+stays refused.
 
-**Exit test.** A CLI run and CRuby replay on receiver-only `include`
-either write cleanly with a Lean certificate or record the refusal
-boundary here.
+**Exit test.** Done. The refusal boundary is recorded here.
 
-**Waits.** The prepend refusal names both owners. Include on the
-receiver stays the agreeing case and keeps the plain refusal. An
-include on an ancestor, a reopening, and `autoload` stay outside.
+**Decision.** Keep the write refused. `receiver_include_agrees`
+says `const_get` and `const_source_location` both select `Mixin`.
+The supported fragment does not check that included declaration's
+line, so the edit is outside it. The blocker names the same owner
+twice. A dynamic `include`, an include on an ancestor, a reopening,
+and `autoload` keep the plain refusal.
+
+**Assumptions.** The include is one direct call in the receiver's
+only opening, and the module defines the constant once. The proof
+does not read `ancestors` from Ruby. Method redefinition and
+asynchronous exceptions stay outside.
 
 ## Evidence recorded for two constant lookup orders
 

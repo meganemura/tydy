@@ -3788,6 +3788,22 @@ lake env lean -DwarningAsError=true Audit.lean
 
 The command runs inside `verification/lean`.
 
+## Receiver-only include stays refused
+
+`include Mixin` inside `Tray`, with `MARKER` in `Mixin` and in
+`Parent`, makes both lookups select `Mixin`
+(`receiver_include_agrees`). `extract-local` still writes nothing,
+because the fragment does not check the included declaration's
+line. Scarp checkout `f0960e1` checked the calls.
+
+```jsonl
+{"blocker":{"path":"lib/tray.rb","line":12,"reason":"cannot identify the declaration for const_source_location in lib/tray.rb (const_get selects Mixin, const_source_location selects Mixin)","fix":"keep the source line positions unchanged"}}
+{"result":{"local":"saved","at":"lib/tray.rb:12","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
+A dynamic `include`, a reopening, and `autoload` keep the plain
+refusal. An include on an ancestor stays outside this decision.
+
 ## The prepend refusal names both owners
 
 `extract-local` on `::Tray.const_source_location(:MARKER)`, with

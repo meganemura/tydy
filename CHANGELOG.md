@@ -16,7 +16,7 @@
 
 - `rename` and parameter refactorings such as `require-keyword` no longer treat a typed `try` / `try!` call as runtime method dispatch when every resolved declaration is an ordinary method defined in checked source with no dynamic dispatch or `super`.
 
-- When a module prepended to an ancestor defines the same constant, local extraction refuses `const_source_location` and names both owners (`const_get` selects the module, `const_source_location` selects the ancestor). `include` on the receiver keeps the plain refusal.
+- When a module prepended to an ancestor defines the same constant, local extraction refuses `const_source_location` and names both owners (`const_get` selects the module, `const_source_location` selects the ancestor). A direct `include` of that module on the receiver stays refused and names the same owner for both lookups.
 
 - `encapsulate` no longer refuses spaced multi-character binary operators such as `@codes << code`, `@base ** 2`, and `@base && true` as ambiguous argument calls.
 

@@ -176,6 +176,10 @@ module Tydy
             return "cannot identify the declaration for const_source_location in #{path} " \
               "(const_get selects #{get_owner}, const_source_location selects #{loc_owner})"
           end
+          if (owner = locations.include_agreement(key))
+            return "cannot identify the declaration for const_source_location in #{path} " \
+              "(const_get selects #{owner}, const_source_location selects #{owner})"
+          end
           return "cannot identify the declaration for const_source_location in #{path}"
         end
         @constant_locations[key] = declaration

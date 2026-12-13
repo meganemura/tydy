@@ -151,6 +151,55 @@ module Tydy
       nil
     end
 
+    # `include` on the receiver can make `const_get` and
+    # `const_source_location` select the same module. The supported
+    # fragment still does not check that module's declaration line, so
+    # the edit stays refused. Return the module name when this layout
+    # is the only one, and nil for a dynamic include, a reopening, or
+    # a module that does not define the constant.
+    # @rbs key: [Array[Symbol], Symbol, bool]
+    def include_agreement(key) #: String?
+      return unless @complete
+
+      owner, name, inherit = key
+      return unless inherit
+
+      classes = [] #: Array[[String, Prism::ClassNode, Array[Symbol], Array[Symbol]]]
+      modules = [] #: Array[[String, Prism::ModuleNode, Array[Symbol], Array[Symbol]]]
+      openings = Set.new #: Set[Integer]
+      @roots.each do |path, root|
+        collect_classes(path, root.statements, [], classes, openings, modules)
+      end
+      receiver_openings = classes.select { _3 == owner }
+      return unless receiver_openings.one?
+
+      _, class_node, _, prefix = receiver_openings.fetch(0)
+      body = class_node.body
+      return unless body.is_a?(Prism::StatementsNode)
+      return if body.body.any? { |statement| statement.is_a?(Prism::ConstantWriteNode) && statement.name == name }
+
+      included = body.body.filter_map do |statement|
+        next unless statement.is_a?(Prism::CallNode) && statement.name == :include && !statement.block &&
+          (statement.receiver.nil? || statement.receiver.is_a?(Prism::SelfNode))
+        args = statement.arguments&.arguments
+        next unless args&.one?
+        constant_path_in(args.fetch(0), prefix)
+      end
+      return unless included.one?
+
+      mod_path = included.fetch(0)
+      mod_openings = modules.select { _3 == mod_path }
+      return unless mod_openings.one?
+
+      _, mod_node, _, _ = mod_openings.fetch(0)
+      mod_body = mod_node.body
+      return unless mod_body.is_a?(Prism::StatementsNode)
+      writes = mod_body.body.count { |statement| statement.is_a?(Prism::ConstantWriteNode) && statement.name == name }
+      return unless writes == 1
+
+      mod_path.join("::")
+    end
+
     private
 
     # Collect statically nested class openings and record every enclosing

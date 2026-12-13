@@ -352,10 +352,18 @@ and `position`, the same command writes.
 Adding `class Tray; include Comparable; end` to the end of that file
 makes it refuse, because a module between `Tray` and `Parent` can supply
 the location. An autoload or a `const_set` refuses in the same way.
-`include Mixin` on `Tray` keeps that plain refusal: both lookups select
-`Mixin`. A module prepended to `Parent` that also defines `MARKER`
-refuses and names both owners. `const_get` selects `Mixin` and
-`const_source_location` selects `Parent`. The file is left unchanged.
+`include Mixin` inside `Tray`, when `Mixin` defines `MARKER`, also
+stays refused: both lookups select `Mixin`, and the fragment does not
+check that declaration's line. A module prepended to `Parent` that
+also defines `MARKER` refuses and names the two different owners.
+The file is left unchanged.
+
+```jsonl
+{"blocker":{"path":"lib/tray.rb","line":12,"reason":"cannot identify the declaration for const_source_location in lib/tray.rb (const_get selects Mixin, const_source_location selects Mixin)","fix":"keep the source line positions unchanged"}}
+{"result":{"local":"saved","at":"lib/tray.rb:12","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
+The plain refusal, for an include that is not that direct layout, stays:
 
 ```jsonl
 {"blocker":{"path":"lib/tray.rb","line":7,"reason":"cannot identify the declaration for const_source_location in lib/tray.rb","fix":"keep the source line positions unchanged"}}
