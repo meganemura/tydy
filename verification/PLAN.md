@@ -188,6 +188,13 @@ records the line shift, the unchanged columns and printed return,
 and the `MismatchShift` theorems. It does not change the next
 action above.
 
+## Evidence recorded for a sibling constant
+
+[A sibling constant moves with RATE](notes/experiments.md#a-sibling-constant-moves-with-rate)
+records that `const_source_location(:OTHER)` does not stop
+`move-constant` or `inline-constant`, and the `SiblingLine`
+theorems. It does not change the next action above.
+
 ## Route to stronger guarantees
 
 1. Connect the theorem to edits. Validate one call path, then reconstruct

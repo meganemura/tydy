@@ -2707,3 +2707,21 @@ keeps line 6 after the insertion while the role value stays.
 `columns_stay` is the unchanged column pair. The proof does not
 read the file. It does not change the constant-location exit
 test in the plan.
+
+## A sibling constant moves with RATE
+
+The [sibling replay](../constants/sibling_line.rb) asks
+`Tea.const_source_location(:OTHER)` while `OTHER` sits under
+`RATE`. The query does not name `RATE`, so `move-constant` and
+`inline-constant` both write and Scarp checks them. CRuby reports
+`OTHER` on line 5 before either edit. Moving `RATE` into `Jam`
+reports line 6. Inlining `RATE` reports line 4. `value` stays 7.
+
+[SiblingLine](../lean/SiblingLine.lean) proves a changed line is
+not the same location while the value stays (`changed_line`,
+`move_shifts`, `inline_shifts`). `same_line` is the unedited
+pair. `move_delta` and `inline_delta` are the measured steps.
+The proof does not read the file. The command still writes,
+because the existing refusal only sees a literal that names
+`RATE`. It does not change the constant-location exit test in
+the plan.

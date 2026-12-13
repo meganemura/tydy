@@ -3717,3 +3717,43 @@ lake env lean -DwarningAsError=true Audit.lean
 ```
 
 The command runs inside `verification/lean`.
+
+## A sibling constant moves with RATE
+
+[sibling_line.rb](../constants/sibling_line.rb) declares `OTHER`
+under `RATE` and asks `Tea.const_source_location(:OTHER)`.
+
+`move-constant Tea::RATE Jam` and `inline-constant Tea::RATE`
+both write, and Scarp checks them. The query does not name
+`RATE`, so the literal-name refusal does not apply. CRuby
+reports line 5 before either edit, line 6 after the move, and
+line 4 after the inline. `value` stays 7. The checkout
+`f0960e1` and scarp 0.1.0 agree.
+
+`SiblingLine` states the premises.
+
+- `changed_line` shows a different line is not preservation
+  while the value stays.
+- `move_shifts` is 5 to 6, and `inline_shifts` is 5 to 4.
+- `same_line` is the unedited pair.
+- `move_delta` and `inline_delta` are those steps.
+
+The lines are the ones measured for this file. The proof does
+not read them from the bytes. It does not change the
+constant-location exit test in the plan.
+
+From the tydy root, with `SCARP` set to the scarp binary. The
+checkout `f0960e1` reads this bundle's locked rbs 4.3.0.
+scarp 0.1.0 needs `SCARP_RBS_DIR` pointing at rbs 4.2.0.
+
+```sh
+bundle exec ruby verification/constants/sibling_line.rb
+```
+
+From the tydy root, after `sh verification/check.sh build`:
+
+```sh
+lake env lean -DwarningAsError=true Audit.lean
+```
+
+The command runs inside `verification/lean`.
