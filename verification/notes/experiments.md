@@ -3787,3 +3787,23 @@ lake env lean -DwarningAsError=true Audit.lean
 ```
 
 The command runs inside `verification/lean`.
+
+## Two constant lookup orders
+
+[constant_order.rb](../locals/constant_order.rb) builds both layouts.
+The ancestor list is `Tray`, `Mixin`, `Parent` either way, and
+`const_get(:MARKER)` returns `"from-mixin"`. Prepend on `Parent`
+reports source line 5. Include on `Tray` reports source line 2.
+CRuby 3.4.8.
+
+`ConstantOrder` states the premises. The same chains are
+`Rbs.ConstantOrder` in rbs-lean (`prepend_splits`,
+`conflating_prepend`).
+
+The lists are the defining ancestors in `ancestors` order. The
+proof does not read Ruby's ancestor array. An include on the
+ancestor, a reopening, and `autoload` stay outside.
+
+```sh
+bundle exec ruby verification/locals/constant_order.rb
+```

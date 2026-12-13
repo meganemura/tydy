@@ -58,19 +58,25 @@ checked with `scarp`.
   derived from the source and compared with `Tray.ancestors` in the
   replay, not in the CLI. Prism supplies the declaration offsets.
 
-**Next action.** Model `const_source_location` vs `const_get` under
-mixins (`include` and `prepend`) in `rbs-lean` (`rbslean-3`) so the
-shared model can separate both lookup rules before considering any
-mixin-bearing layout in `tydy`.
+**Next action.** The extractor still refuses a mixin. Name both
+owners in that refusal on the prepend layout: `const_get` selects
+`Mixin` and `const_source_location` selects `Parent`.
 
-**Exit test.** A shared-model Lean specification and CRuby replay that
-distinguish `const_get` from `const_source_location` when a module is
-prepended to an ancestor vs included on the receiver, and reject
-conflating the two lookup orders.
+**Exit test.** A CLI run on the prepend layout writes nothing, and
+the refusal names those two owners. An include on the receiver is
+not that layout.
 
-**Waits.** Mixins stay refused: CRuby's location lookup and
-`const_get` disagree under `prepend`, and the model has no rule for
-either. The shared model needs that rule before a mixin can be allowed.
+**Waits.** Mixins stay refused. `Rbs.ConstantOrder` separates the
+two walks: prepend on the ancestor makes `const_source_location`
+select `Parent` while `const_get` selects `Mixin`, and include on
+the receiver selects `Mixin` for both. The refusal does not name
+those owners yet.
+
+## Evidence recorded for two constant lookup orders
+
+[Two constant lookup orders](notes/experiments.md#two-constant-lookup-orders)
+records the prepend and include layouts, the CRuby lines, and the
+`Rbs.ConstantOrder` theorems. It does not change the next action above.
 
 ## Evidence recorded for index extraction
 
