@@ -54,6 +54,7 @@ import ConstantObserver
 import MixinSuper
 import ByteLineTransport
 import MismatchRange
+import HierarchyMove
 import ReturnExchange
 
 open Lean
@@ -161,11 +162,18 @@ run_cmd do
                  ``ByteLineTransport.line_mismatch_rejected, ``ByteLineTransport.bare_lf_rejected,
                  ``ByteLineTransport.non_lf_no_line_advance,
                  ``MismatchRange.definition_is_not_call, ``MismatchRange.reading_definition_as_call,
-                 ``MismatchRange.distinct_place, ``MismatchRange.role_first] do
+                 ``MismatchRange.distinct_place, ``MismatchRange.role_first,
+                 ``HierarchyMove.preserved, ``HierarchyMove.missing_rejected,
+                 ``HierarchyMove.fabricated_rejected,
+                 ``HierarchyMove.pull_up_preserves_subclass,
+                 ``HierarchyMove.push_down_preserves_subclass,
+                 ``HierarchyMove.pull_up_super_breaks,
+                 ``HierarchyMove.pull_up_missing_helper_breaks_base,
+                 ``HierarchyMove.push_down_breaks_base_caller] do
     let some (.thmInfo _) := env.find? claim | throwError "Missing theorem {claim}"
   let modules := #[`Rename, `Coverage, `Returns, `Main, `Shop, `Forward, `ForwardShop,
                   `Effects, `EffectShop, `RaiseShop, `ArgumentOrder, `SplitLocal, `SplitShop, `GuardShop, `Catalog,
-                  `InlineLocal, `PriceTag, `Receiver, `LocalDispatch, `CliDispatch, `CliDiff, `CliSelector, `CliConstructor, `CliStartup, `CliPrefix, `SafeNavigation, `Modifier, `IndexReceiver, `BlockLocal, `EarlySymbol, `DiagnosticRange, `SignatureBytes, `InlineComment, `ReaderMetadata, `ConstantMetadata, `DeleteClass, `ImportSites, `RenameSites, `ParameterSites, `DeclarationOwner, `AliasCapture, `TypeVariable, `InlineBound, `ConstructorBound, `Continuation, `InlineImports, `AliasUnion, `AliasTuple, `TypeArguments, `SymbolProc, `LineOf, `Allocation, `ConstantParent, `LiteralSharing, `ConstantMove, `ConstantLocation, `ConstantLocationShop, `EnsureCleanup, `ConstantObserver, `ReturnExchange, `MixinSuper, `ByteLineTransport, `MismatchRange]
+                  `InlineLocal, `PriceTag, `Receiver, `LocalDispatch, `CliDispatch, `CliDiff, `CliSelector, `CliConstructor, `CliStartup, `CliPrefix, `SafeNavigation, `Modifier, `IndexReceiver, `BlockLocal, `EarlySymbol, `DiagnosticRange, `SignatureBytes, `InlineComment, `ReaderMetadata, `ConstantMetadata, `DeleteClass, `ImportSites, `RenameSites, `ParameterSites, `DeclarationOwner, `AliasCapture, `TypeVariable, `InlineBound, `ConstructorBound, `Continuation, `InlineImports, `AliasUnion, `AliasTuple, `TypeArguments, `SymbolProc, `LineOf, `Allocation, `ConstantParent, `LiteralSharing, `ConstantMove, `ConstantLocation, `ConstantLocationShop, `EnsureCleanup, `ConstantObserver, `ReturnExchange, `MixinSuper, `ByteLineTransport, `MismatchRange, `HierarchyMove]
   for mod in env.header.moduleNames, data in env.header.moduleData do
     unless modules.contains mod do continue
     for decl in data.constNames do

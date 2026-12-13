@@ -2667,3 +2667,26 @@ does not read them from the bytes. The next check is a line
 inserted above `def pick`, which moves the diagnostic line and
 leaves the printed return, and it does not change the
 constant-location exit test in the plan.
+
+## `pull-up` and `push-down` visibility, override, and `super` guards
+
+The [pull-up and push-down replay](../calls/pull_push_guards.rb), run with
+Scarp 0.1.0, verifies `tydy pull-up` and `tydy push-down` between `Base` and
+`Gift < Base`. Pulling up `Gift#total` (calling `Base#base_fee`) and pushing
+`Base#total` back down to `Gift` when only `Gift` calls it both write cleanly
+and preserve CRuby 3.4.8's `Gift.new.total == 15`.
+
+Three unsafe moves are refused with Ruby and RBS bytes unchanged: pulling up
+a `super`-calling override (`overrides or is overridden`), pulling up a body
+that calls a `Gift`-only private helper `wrap_fee` (`which ::Base does not have`),
+and pushing `Base#total` down when a `Base` caller invokes it
+(`a call on ::Base would lose the method`). Forced bad moves raise
+`NoMethodError` / `NameError` in CRuby (`Gift.new.total` on pulled-up `super`,
+`Base.new.total` on missing `wrap_fee`, and `Base.new.total` after push-down).
+[HierarchyMove](../lean/HierarchyMove.lean) proves the preservation and
+failure properties (`preserved`, `pull_up_preserves_subclass`,
+`push_down_preserves_subclass`, `pull_up_super_breaks`,
+`pull_up_missing_helper_breaks_base`, `push_down_breaks_base_caller`,
+`missing_rejected`, `fabricated_rejected`) and replays every written edit,
+forced counterexample, and fabricated observation from Prism extraction.
+It does not change the constant-location exit test in the plan.
