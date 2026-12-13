@@ -2617,3 +2617,93 @@ cd /path/to/rbs-lean
 lake build Rbs.ConstantLocation
 lake env lean -DwarningAsError=true /tmp/TydyConstantLocationTransport.lean
 ```
+
+## An early exception before an extracted index
+
+[index_exception.rb](../locals/index_exception.rb) runs `extract-local` on
+`offset()` in `Tray#value`. The receiver call runs first.
+
+```ruby
+def value
+  receiver()[offset()]
+end
+```
+
+The command refuses, and the Ruby and RBS bytes stay as they were.
+The reason is that other code runs before the expression in its
+statement. Forcing that edit by hand is a separate source:
+
+```ruby
+def value
+  saved = offset()
+  receiver()[saved]
+end
+```
+
+On CRuby 3.4.8 both raise `RuntimeError` (`"missing receiver"`).
+The original records `[:receiver]`. The forced edit records
+`[:offset, :receiver]`.
+
+The control uses a string literal, which does not run code before
+the operand. The command writes the extraction and Steep 2.1.0
+checks it.
+
+```ruby
+def value
+  "tea"[offset()]
+end
+```
+
+```ruby
+def value
+  saved = offset()
+  "tea"[saved]
+end
+```
+
+Both return `"t"` and record `[:offset]`. The rest of the class is
+shared: `receiver` appends `:receiver` and raises, and `offset`
+appends `:offset` and returns `0...1`.
+
+On these four sources, the rbs-lean replay at `b3efe10` records no
+diagnostics from Steep 2.1.0 or Scarp 0.1.0. Each indexing call
+selects the `String#[]` range clause at line 1417, and the expression
+type is `(::String | nil)`.
+
+`Rbs.IndexException` states the premises.
+
+- `pure_predecessor_preserves` assumes that for every state the
+  predecessor returns one value and the same state. Extraction then
+  preserves the outcome, the exception and the trace.
+- `failing_predecessor_skips_operand` assumes the predecessor raises.
+  The original expression returns that exception and that state, and
+  does not run the operand.
+- `failing_predecessor_changes_error` assumes the operand, from the
+  initial state, raises a different error. Extraction then raises a
+  different exception.
+- On the fixed `receiver` and `offset` helpers, `literal_preserves`
+  is the literal control for every initial trace.
+  `failing_same_outcome` keeps the exception.
+  `failing_events_differ` and `failing_differs` show that the traces
+  still differ. The replay rejects an observation that keeps the
+  exception and drops `:offset`.
+
+The proof does not derive the purity premise from `inert_tree?`.
+Method redefinition and asynchronous exceptions are outside it.
+The next mechanical check, in rbs-lean, is a safe-navigation operand,
+which Ruby can skip when the receiver is nil.
+
+From the tydy root:
+
+```sh
+bundle exec ruby verification/locals/index_exception.rb
+```
+
+From an rbs-lean checkout of `b3efe10`, with its observation bundle:
+
+```sh
+export BUNDLE_GEMFILE="$PWD/test/observations/Gemfile" BUNDLE_FROZEN=true
+lake build Rbs.IndexException Rbs.IndexOverload
+bundle exec ruby script/index_exception.rb
+bundle exec ruby test/method/index_exception.rb
+```

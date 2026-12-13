@@ -59,6 +59,12 @@ observation.
 `const_get` disagree under `prepend`, and the model has no rule for
 either. The shared model needs that rule before a mixin can be allowed.
 
+## Evidence recorded for index extraction
+
+[An early exception before an extracted index](notes/experiments.md#an-early-exception-before-an-extracted-index)
+records the `extract-local` cases, the forced counterexample, and the
+`Rbs.IndexException` theorems. It does not change the next action above.
+
 ## Route to stronger guarantees
 
 1. Connect the theorem to edits. Validate one call path, then reconstruct

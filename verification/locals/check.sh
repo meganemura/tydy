@@ -1,6 +1,7 @@
 #!/bin/sh
 # Run locals replays through verification/check.sh.
 replay locals/defined_operand.rb
+replay locals/index_exception.rb
 replay locals/block_local.rb
 replay locals/line_sensitive_local.rb
 replay locals/local_line_transport.rb

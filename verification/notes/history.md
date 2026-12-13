@@ -2204,3 +2204,23 @@ The Lean certificate takes the order, both inventories, both files and
 CRuby's two observations. The checker selects the declaration itself, so
 the prepend layouts fail whether the extractor names `Mixin`, which the
 ancestry selects, or `Parent`, which CRuby reports.
+
+## An early exception before an extracted index
+
+The [index exception replay](../locals/index_exception.rb) runs
+`extract-local` on `offset()` in `receiver()[offset()]`. The command
+refuses because the receiver runs first, and the files stay unchanged.
+The same command writes `saved = offset()` before `"tea"[saved]` and
+Steep checks that edit. Forcing the refused move by hand still raises
+`RuntimeError` (`"missing receiver"`) and records `[:offset, :receiver]`
+instead of `[:receiver]`. The literal control returns `"t"` with
+`[:offset]` on both sides.
+
+The preservation argument is `Rbs.IndexException` in rbs-lean `b3efe10`.
+`pure_predecessor_preserves` needs a predecessor that returns one value
+and the same state for every state. `failing_predecessor_skips_operand`
+is the original expression when that predecessor raises. The concrete
+theorems keep the exception and change the trace for every initial
+trace. The proof does not derive purity from `inert_tree?`. That check,
+starting with a safe-navigation operand, remains in rbs-lean and does
+not change the constant-location exit test in the plan.
