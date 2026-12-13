@@ -67,18 +67,12 @@ receiver-only `include` (where `Rbs.ConstantOrder` and
 either write cleanly with a Lean certificate or record the refusal
 boundary in `verification/PLAN.md`.
 
-<<<<<<< HEAD
-**Waits.** Mixins stay refused.
-`Rbs.ConstantLocation.ancestor_prepend_diverges` and
-`receiver_include_agrees` separate the two walks. The refusal
-does not name those owners yet.
-=======
 **Waits.** Mixins stay refused. On the ancestor `prepend` layout,
-`ConstantLocation#prepend_split` now names both owners in the refusal
-(`const_get selects Mixin, const_source_location selects Parent`),
-while `include` on the receiver keeps the plain refusal without
-naming a split.
->>>>>>> bcc522f (Name both owners in ancestor prepend const_source_location refusal)
+`ConstantLocation#prepend_split` names both owners in the refusal
+(`const_get selects Mixin, const_source_location selects Parent`).
+`include` on the receiver keeps the plain refusal.
+`Rbs.ConstantLocation.ancestor_prepend_diverges` and
+`receiver_include_agrees` are the shared orders.
 
 ## Evidence recorded for two constant lookup orders
 
