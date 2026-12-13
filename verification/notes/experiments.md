@@ -2712,3 +2712,93 @@ lake build Rbs.IndexException Rbs.IndexOverload
 bundle exec ruby script/index_exception.rb
 bundle exec ruby test/method/index_exception.rb
 ```
+
+## An argument skipped by safe navigation
+
+[safe_skip.rb](../locals/safe_skip.rb) runs `extract-local` on
+`item&.fetch(...)`.
+
+```ruby
+def value(item)
+  item&.fetch(key())
+end
+```
+
+The command refuses, and the Ruby and RBS bytes stay as they were.
+The reason is that `&.` may skip the expression when the receiver
+is nil. Forcing that edit by hand is a separate source:
+
+```ruby
+def value(item)
+  saved = key()
+  item&.fetch(saved)
+end
+```
+
+On CRuby 3.4.8 a nil receiver returns nil. The original records
+`[]`. The forced edit records `[:key]`. With `{ tea: "cup" }` both
+return `"cup"` and record `[:key]`.
+
+The control uses a symbol, which does not run code. The command
+writes the extraction and Scarp checks it.
+
+```ruby
+def value(item)
+  item&.fetch(:tea)
+end
+```
+
+```ruby
+def value(item)
+  saved = :tea
+  item&.fetch(saved)
+end
+```
+
+Both return nil or `"cup"` and record `[]`. `key` appends `:key`
+and returns `:tea`.
+
+Scarp's `check --format=json --calls` reports no diagnostics.
+Each `fetch` is typed as `::Hash#fetch` with result
+`(::String | nil)`. The argument type is `::Symbol` for `key()`
+and for the saved symbol, and `::Hash::_Key` for the literal
+`:tea`. The only `Hash#fetch` clause with one key and no block is
+`(::Hash::_Key key) -> V` at line 1180 of the RBS 4.2.0 core.
+The rbs-lean replay is `script/safe_skip.rb`.
+
+`Rbs.SafeSkip` states the premises.
+
+- `symbol_is_quiet` shows that the symbol argument returns one
+  value and the same state after a nil receiver.
+- `symbol_preserves` follows from `eager_iff`: hoisting that
+  argument preserves the result and the trace for every receiver
+  and every initial trace.
+- `absent_skips` shows the original nil call does not run `key`.
+- `forced_absent` and `absent_events_differ` show the hoist runs
+  `key` and changes the trace while the result stays nil.
+- `present_effect_preserves` shows a present receiver runs `key`
+  once either way.
+- `effect_not_quiet` shows the effectful argument is not quiet
+  on nil.
+
+The proof does not derive `symbol_is_quiet` from
+`safe_symbol_argument?`. Method redefinition and asynchronous
+exceptions are outside it. The next mechanical check, in
+rbs-lean, is an operand of `&&` or `||`.
+
+From the tydy root, with `SCARP` set to the scarp binary. The
+checkout `f0960e1` reads this bundle's locked rbs 4.3.0.
+scarp 0.1.0 needs `SCARP_RBS_DIR` pointing at rbs 4.2.0.
+
+```sh
+bundle exec ruby verification/locals/safe_skip.rb
+```
+
+From an rbs-lean checkout, with its observation bundle:
+
+```sh
+export BUNDLE_GEMFILE="$PWD/test/observations/Gemfile" BUNDLE_FROZEN=true
+lake build Rbs.SafeSkip
+bundle exec ruby script/safe_skip.rb
+bundle exec ruby test/method/safe_skip.rb
+```

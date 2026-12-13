@@ -65,6 +65,12 @@ either. The shared model needs that rule before a mixin can be allowed.
 records the `extract-local` cases, the forced counterexample, and the
 `Rbs.IndexException` theorems. It does not change the next action above.
 
+## Evidence recorded for safe navigation
+
+[An argument skipped by safe navigation](notes/experiments.md#an-argument-skipped-by-safe-navigation)
+records the `extract-local` cases for `&.`, the forced counterexample,
+and the `Rbs.SafeSkip` theorems. It does not change the next action above.
+
 ## Route to stronger guarantees
 
 1. Connect the theorem to edits. Validate one call path, then reconstruct

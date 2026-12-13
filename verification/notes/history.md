@@ -2225,3 +2225,21 @@ theorems keep the exception and change the trace for every initial
 trace. The proof does not derive purity from `inert_tree?`. That check,
 starting with a safe-navigation operand, remains in rbs-lean and does
 not change the constant-location exit test in the plan.
+
+## An argument skipped by safe navigation
+
+The [safe-navigation replay](../locals/safe_skip.rb) runs
+`extract-local` on `item&.fetch(...)`. The command refuses `key()`
+because `&.` may skip it when the receiver is nil, and the files stay
+unchanged. It writes `saved = :tea` before `item&.fetch(saved)`, and
+Scarp checks that edit. Forcing the refused move still returns nil
+and records `[:key]` instead of `[]`. A hash `{ tea: "cup" }` returns
+`"cup"` with `[:key]` on both sides. The symbol returns the same
+value and no events before and after the write.
+
+The preservation argument is `Rbs.SafeSkip` in rbs-lean.
+`symbol_is_quiet` and `symbol_preserves` cover the symbol.
+`absent_skips` and `forced_absent` cover the nil receiver.
+The proof does not derive purity from `safe_symbol_argument?`.
+That check, starting with `&&` and `||`, remains in rbs-lean and
+does not change the constant-location exit test in the plan.
