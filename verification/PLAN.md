@@ -13,7 +13,7 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** The [inherited constant replay](locals/inherited_constant_location.rb)
+**Inheritance chain, already recorded.** The [inherited constant replay](locals/inherited_constant_location.rb)
 now covers any finite class-only inheritance chain (including the
 receiver's own direct declaration, a one-step same-file or cross-file
 superclass, and a two-step chain `Parent -> Middle -> Tray`), all
@@ -58,21 +58,27 @@ checked with `scarp`.
   derived from the source and compared with `Tray.ancestors` in the
   replay, not in the CLI. Prism supplies the declaration offsets.
 
+**What changed.** On the ancestor `prepend` layout, `extract-local`
+writes nothing. The blocker is
+`cannot identify the declaration for const_source_location in lib/tray.rb (const_get selects Mixin, const_source_location selects Parent)`.
+`include Mixin` on `Tray` keeps the plain refusal, with no owner
+pair. Scarp checkout `f0960e1` checked the calls. CRuby still
+returns the mixin value for `const_get` and the parent line for
+`const_source_location` on the prepend layout.
+`ancestor_prepend_diverges` and `receiver_include_agrees` are the
+shared orders.
+
 **Next action.** Decide whether `ConstantLocation` should allow
-receiver-only `include` (where `Rbs.ConstantOrder` and
-`Rbs.ConstantLocation.receiver_include_agrees` prove `const_get` and
-`const_source_location` agree) or keep all mixins refused.
+receiver-only `include`, where the two lookups agree on `Mixin`,
+or keep that layout refused.
 
 **Exit test.** A CLI run and CRuby replay on receiver-only `include`
 either write cleanly with a Lean certificate or record the refusal
-boundary in `verification/PLAN.md`.
+boundary here.
 
-**Waits.** Mixins stay refused. On the ancestor `prepend` layout,
-`ConstantLocation#prepend_split` names both owners in the refusal
-(`const_get selects Mixin, const_source_location selects Parent`).
-`include` on the receiver keeps the plain refusal.
-`Rbs.ConstantLocation.ancestor_prepend_diverges` and
-`receiver_include_agrees` are the shared orders.
+**Waits.** The prepend refusal names both owners. Include on the
+receiver stays the agreeing case and keeps the plain refusal. An
+include on an ancestor, a reopening, and `autoload` stay outside.
 
 ## Evidence recorded for two constant lookup orders
 

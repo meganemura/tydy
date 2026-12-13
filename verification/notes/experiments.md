@@ -3788,6 +3788,29 @@ lake env lean -DwarningAsError=true Audit.lean
 
 The command runs inside `verification/lean`.
 
+## The prepend refusal names both owners
+
+`extract-local` on `::Tray.const_source_location(:MARKER)`, with
+`prepend Mixin` on `Parent` and `MARKER` in both, writes nothing.
+Scarp checkout `f0960e1` checked the calls. The blocker is:
+
+```jsonl
+{"blocker":{"path":"lib/tray.rb","line":12,"reason":"cannot identify the declaration for const_source_location in lib/tray.rb (const_get selects Mixin, const_source_location selects Parent)","fix":"keep the source line positions unchanged"}}
+{"result":{"local":"saved","at":"lib/tray.rb:12","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
+`include Mixin` on `Tray` keeps the plain refusal and writes nothing:
+
+```jsonl
+{"blocker":{"path":"lib/tray.rb","line":12,"reason":"cannot identify the declaration for const_source_location in lib/tray.rb","fix":"keep the source line positions unchanged"}}
+{"result":{"local":"saved","at":"lib/tray.rb:12","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
+`ancestor_prepend_diverges` is the split.
+`receiver_include_agrees` is the include. The proof does not read
+`ancestors` from Ruby. An include on an ancestor, a reopening, and
+`autoload` stay outside.
+
 ## Two constant lookup orders
 
 [constant_order.rb](../locals/constant_order.rb) builds both layouts.
