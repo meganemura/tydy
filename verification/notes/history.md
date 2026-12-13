@@ -2482,3 +2482,33 @@ rbs-lean. `return_follows_comment` is the substitution.
 the mismatch message as the call's return. The next check is that
 message, and it does not change the constant-location exit test in
 the plan.
+
+## `ensure` cleanup order and `Exception#cause`
+
+The [ensure cleanup replay](../calls/ensure_cleanup.rb), run with Scarp 0.1.0,
+exercises `extract-local`, `inline-local`, `extract`, and `inline` around
+`begin ... ensure` across all four `(fail_body, fail_cleanup)` states.
+`extract-local` and `inline-local` inside `ensure`, as well as `extract` of
+the whole `begin ... ensure` block into a private helper, write cleanly and
+keep CRuby 3.4.8's return value, exception class, `Exception#cause`
+(`PrimaryError` when both body and cleanup raise), and cleanup log unchanged.
+
+Moving a setup call from before `begin` into `ensure` with `inline-local`,
+hoisting a second operand before an earlier cleanup call with `extract-local`,
+and inlining a method whose body carries `ensure` are all refused with Ruby
+and RBS bytes unchanged. Forced edits confirm the failures in CRuby: moving
+`prepare` into `ensure` changes the log from `[:prepare, :work, :finish]` to
+`[:work, :prepare, :finish]` when the body raises, and turns `CleanupError`
+with `cause = nil` (`[:prepare]`) into `CleanupError` with
+`cause = PrimaryError` (`[:work, :prepare]`) when both raise; hoisting
+`prepare` before `step` swaps the cleanup order from `[:work, :step, :prepare, :finish]`
+to `[:work, :prepare, :step, :finish]` and adds `:prepare` before `StepError`.
+
+[EnsureCleanup](../lean/EnsureCleanup.lean) formalizes `begin ... ensure`
+evaluation with pending-exception `cause` propagation (`before_raise_skips_ensure`,
+`ensure_replaces_with_cause`, `ensure_preserves_pending`,
+`move_before_into_ensure_changes_cause`, `swap_ensure_order_changes_log`, and
+`preserved`), replays all twelve written states and four forced counterexamples
+via Prism AST extraction, and rejects missing or fabricated observations
+(`missing_rejected`, `fabricated_rejected`). It does not change the
+constant-location exit test in the plan.

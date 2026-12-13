@@ -9,3 +9,4 @@ replay calls/inline_binding.rb
 replay calls/inline_send.rb
 replay calls/inline_keyword.rb
 replay calls/inline_body.rb
+replay calls/ensure_cleanup.rb
