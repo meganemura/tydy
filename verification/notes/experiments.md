@@ -3796,9 +3796,9 @@ The ancestor list is `Tray`, `Mixin`, `Parent` either way, and
 reports source line 5. Include on `Tray` reports source line 2.
 CRuby 3.4.8.
 
-`ConstantOrder` states the premises. The same chains are
-`Rbs.ConstantOrder` in rbs-lean (`prepend_splits`,
-`conflating_prepend`).
+`ConstantOrder` states the premises. The shared model is
+`Rbs.ConstantLocation.ancestor_prepend_diverges` and
+`receiver_include_agrees`.
 
 The lists are the defining ancestors in `ancestors` order. The
 proof does not read Ruby's ancestor array. An include on the

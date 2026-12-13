@@ -66,17 +66,17 @@ owners in that refusal on the prepend layout: `const_get` selects
 the refusal names those two owners. An include on the receiver is
 not that layout.
 
-**Waits.** Mixins stay refused. `Rbs.ConstantOrder` separates the
-two walks: prepend on the ancestor makes `const_source_location`
-select `Parent` while `const_get` selects `Mixin`, and include on
-the receiver selects `Mixin` for both. The refusal does not name
-those owners yet.
+**Waits.** Mixins stay refused.
+`Rbs.ConstantLocation.ancestor_prepend_diverges` and
+`receiver_include_agrees` separate the two walks. The refusal
+does not name those owners yet.
 
 ## Evidence recorded for two constant lookup orders
 
 [Two constant lookup orders](notes/experiments.md#two-constant-lookup-orders)
-records the prepend and include layouts, the CRuby lines, and the
-`Rbs.ConstantOrder` theorems. It does not change the next action above.
+records the prepend and include layouts, the CRuby lines, and
+`ancestor_prepend_diverges` with `receiver_include_agrees`.
+It does not change the next action above.
 
 ## Evidence recorded for index extraction
 
