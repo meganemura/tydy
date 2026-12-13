@@ -22,7 +22,7 @@ module Tydy
       :before_decl, :after_decl, :before_type, :after_type, :assumptions)
     Rejection = Data.define(:path, :line, :reason, :fix)
 
-    SUPPORTED = %w[Style/ArrayFirstLast Style/NumericPredicate].freeze #: Array[String]
+    SUPPORTED = %w[Style/ArrayFirstLast Style/NumericPredicate Performance/Count].freeze #: Array[String]
     NUMERIC_PREDICATES = { :> => "positive?", :< => "negative?", :== => "zero?" }.freeze #: Hash[Symbol, String]
 
     attr_reader :candidates #: Array[Candidate]
@@ -70,6 +70,8 @@ module Tydy
         scan_array_first_last
       when "Style/NumericPredicate"
         scan_numeric_predicate
+      when "Performance/Count"
+        scan_performance_count
       end
       verify_candidates if @checker && !candidates.empty?
     end
@@ -284,6 +286,93 @@ module Tydy
         end
       else
         "(#{text})"
+      end
+    end
+
+    def scan_performance_count #: void
+      altered = core_altered?("Array")
+      target_files.each do |path|
+        text = @source.text(path)
+        @source.each_visit(path) do |visit|
+          node = visit.node
+          next unless node.is_a?(Prism::CallNode) && node.name == :count
+          next if node.arguments || node.block || node.safe_navigation?
+          recv = node.receiver
+          next unless recv.is_a?(Prism::CallNode) && recv.name == :select
+          next if recv.receiver.nil? || recv.arguments || recv.safe_navigation? || recv.block.nil?
+          next if @target_line && node.location.start_line != @target_line && recv.location.start_line != @target_line
+
+          @syntax_count += 1
+          line = recv.location.start_line
+          if altered
+            reject_site(path, line, "Array may be altered (#{altered})", "keep select.count or remove the Array alteration")
+            next
+          end
+          blk = recv.block
+          unless blk.is_a?(Prism::BlockNode)
+            reject_site(path, line, "select uses a & block argument instead of a literal block")
+            next
+          end
+          if has_control_flow?(blk.body)
+            reject_site(path, line, "the select block uses break, next, redo, or return, which changes select.count vs count")
+            next
+          end
+          select_call = call_record(path, recv)
+          count_call = call_record(path, node)
+          unless select_call && select_call.kind == "typed" && count_call && count_call.kind == "typed"
+            reject_site(path, line, "select or count receiver type is unknown or untyped")
+            next
+          end
+          unless select_call.decls == ["::Array#select"] && count_call.decls == ["::Array#count"]
+            reject_site(path, line, "chain resolves to #{select_call.decls.join(', ')} -> #{count_call.decls.join(', ')}, not ::Array#select -> ::Array#count")
+            next
+          end
+          if select_call.receiver_type.to_s.include?("untyped")
+            reject_site(path, line, "receiver element type is untyped (#{select_call.receiver_type})")
+            next
+          end
+
+          select_msg = recv.message_loc
+          next unless select_msg
+          before = text.byteslice(node.location.start_offset, node.location.length).to_s.dup.force_encoding(Encoding::UTF_8)
+          tail = text.byteslice(select_msg.end_offset, blk.location.end_offset - select_msg.end_offset).to_s.dup.force_encoding(Encoding::UTF_8)
+          prefix = text.byteslice(node.location.start_offset, select_msg.start_offset - node.location.start_offset).to_s.dup.force_encoding(Encoding::UTF_8)
+          unless before.valid_encoding? && tail.valid_encoding? && prefix.valid_encoding?
+            reject_site(path, line, "the expression is not valid UTF-8")
+            next
+          end
+          replacement = "count#{tail}"
+          @candidates << Candidate.new(
+            path: path,
+            line: line,
+            from: select_msg.start_offset,
+            to: node.location.end_offset,
+            replacement: replacement,
+            before: before,
+            after: "#{prefix}#{replacement}",
+            before_decl: "::Array#select -> ::Array#count",
+            after_decl: "::Array#count",
+            before_type: count_call.data["return_type"].to_s,
+            after_type: "::Integer",
+            assumptions: [
+              "runtime receiver is an Array whose select/count is not overridden by a subclass",
+              "the predicate block does not mutate the receiver Array"
+            ]
+          )
+        end
+      end
+    end
+
+    # @rbs node: Prism::Node?
+    def has_control_flow?(node) #: bool
+      return false unless node
+      case node
+      when Prism::BreakNode, Prism::RedoNode, Prism::NextNode, Prism::ReturnNode
+        true
+      when Prism::DefNode, Prism::LambdaNode, Prism::ClassNode, Prism::ModuleNode
+        false
+      else
+        node.compact_child_nodes.any? { has_control_flow?(_1) }
       end
     end
 

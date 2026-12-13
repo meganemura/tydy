@@ -123,6 +123,11 @@ module Tydy
     # @rbs text: String
     def receiver_for_method_call: (Prism::Node node, String text) -> String
 
+    def scan_performance_count: () -> void
+
+    # @rbs node: Prism::Node?
+    def has_control_flow?: (Prism::Node? node) -> bool
+
     def verify_candidates: () -> void
 
     # Apply one file's candidates in an isolated temporary copy and verify
