@@ -376,6 +376,12 @@ module Tydy
             "declare the subclass and its superclass in RBS and check the file")
           return
         end
+        # Stop at the first enclosing constant declared in RBS, matching Ruby's
+        # lexical lookup so an inner class shadows an outer one of the same name.
+        type_name = RBS::TypeName.parse(candidate)
+        return if @hierarchy.env.class_decls.key?(type_name) ||
+          @hierarchy.env.class_alias_decls.key?(type_name) ||
+          @hierarchy.env.constant_decls.key?(type_name)
         break if scope.empty?
         scope = scope.rpartition("::").first
       end
