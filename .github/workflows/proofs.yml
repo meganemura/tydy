@@ -1,11 +1,44 @@
 name: Refactoring proofs
+# The replays run tydy's code on the fixtures, so a change to the docs or to
+# the other tests alone leaves them as they were.
 on:
   push:
     branches: [main]
+    paths:
+      - "lib/**"
+      - "exe/**"
+      - "sig/**"
+      - "sig-deps/**"
+      - "Steepfile"
+      - "bin/**"
+      - "verification/**"
+      - "test/fixtures/**"
+      - "Gemfile"
+      - "Gemfile.lock"
+      - "tydy.gemspec"
+      - ".github/workflows/proofs.yml"
   pull_request:
+    paths:
+      - "lib/**"
+      - "exe/**"
+      - "sig/**"
+      - "sig-deps/**"
+      - "Steepfile"
+      - "bin/**"
+      - "verification/**"
+      - "test/fixtures/**"
+      - "Gemfile"
+      - "Gemfile.lock"
+      - "tydy.gemspec"
+      - ".github/workflows/proofs.yml"
 
 permissions:
   contents: read
+
+# A newer push replays every change of an older one, so the older run stops.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   check:

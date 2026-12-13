@@ -1,15 +1,34 @@
 name: CI
 
+# A change to the docs or to verification/ alone does not change what the
+# tests run, and Refactoring proofs checks verification/.
 on:
   push:
     branches:
       - main
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "skills/**"
+      - "verification/**"
   pull_request:
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "skills/**"
+      - "verification/**"
   # release.yml runs the same jobs on the commit it releases.
   workflow_call:
 
 permissions:
   contents: read
+
+# Agents push to main many times an hour. A newer push tests every change of
+# an older one, so the older run stops. In a call from release.yml,
+# github.workflow names the caller, so a release is never stopped here.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.workflow == 'CI' }}
 
 # Actions are pinned to a commit. A tag can be moved to another commit.
 jobs:
