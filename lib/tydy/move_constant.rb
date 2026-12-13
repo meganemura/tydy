@@ -109,6 +109,10 @@ module Tydy
         return refuse(body.first, body.last.location.start_line, "moving #{name} could change the string's contents, encoding or frozen state",
           "keep the constant here or match the file directives and literal indentation")
       end
+      unless preserves_constant_locations?
+        @edits.clear
+        return
+      end
       metadata = remove_signature(sig, entry.decl, location) or return
       declare(type, metadata) if blockers.empty?
     end

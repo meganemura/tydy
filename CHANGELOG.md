@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `move-constant` and `inline-constant` refuse when removing or inserting a constant assignment would move the declaration line of a sibling constant observed by `const_source_location`.
+
 - Local extraction and inlining can keep `::Owner.const_source_location(:NAME)` along any finite single-opening superclass chain whose steps are established earlier in the same file or by a top-level `require_relative`, with no mixins targeting the chain and the selected definition keeping its file and line.
 
 - Local extraction and inlining can keep `::Owner.const_source_location(:NAME, false)` when the unique direct constant definition keeps its file and line.

@@ -54,6 +54,10 @@ module Tydy
         @edits.clear
         return
       end
+      unless preserves_constant_locations?
+        @edits.clear
+        return
+      end
       remove_signature(sig, entry.decl, location)
     end
 
@@ -185,6 +189,97 @@ module Tydy
     # @rbs offset: Integer
     def line_at(path, offset) #: Integer
       File.binread(File.join(@source.root, path)).byteslice(0, offset).to_s.count("\n") + 1
+    end
+
+    # Removing or inserting a constant assignment shifts later lines in that
+    # file. Refuse when a `const_source_location` call in the project can
+    # observe a sibling constant whose declaration line moves.
+    def preserves_constant_locations? #: bool
+      ruby_edits = @edits.select { _1.why == "def" || _1.why == "reference" }.group_by(&:path)
+      shifted = {} #: Hash[String, [Hash[Symbol, Array[Integer]], Hash[Symbol, Array[Integer]]]]
+      ruby_edits.each do |path, edits|
+        text = @source.text(path)
+        next unless edits.any? { _1.text.count("\n") != text.byteslice(_1.from..._1.to).to_s.count("\n") }
+
+        after_text = text.dup
+        edits.sort_by { [-_1.from, -_1.to] }.each { after_text[_1.from..._1.to] = _1.text.b }
+        parsed = Prism.parse(after_text, filepath: path)
+        next unless parsed.success?
+
+        shifted[path] = [constant_write_lines(@source.tree(path).value), constant_write_lines(parsed.value)]
+      end
+      return true if shifted.empty?
+
+      @read.each do |observer_path|
+        next unless @source.text(observer_path).include?("const_source_location")
+
+        blocked = false
+        # @type var walk: ^(Prism::Node) -> void
+        walk = ->(node) do
+          next if blocked
+
+          if node.is_a?(Prism::CallNode) && node.name == :const_source_location &&
+              shifted_const_source_location?(observer_path, node, shifted)
+            blocked = true
+            next
+          end
+          node.compact_child_nodes.each { walk.call(_1) }
+        end
+        walk.call(@source.tree(observer_path).value)
+        return false if blocked
+      end
+      true
+    end
+
+    # @rbs root: Prism::Node
+    def constant_write_lines(root) #: Hash[Symbol, Array[Integer]]
+      lines = {} #: Hash[Symbol, Array[Integer]]
+      # @type var walk: ^(Prism::Node) -> void
+      walk = ->(node) do
+        if node.is_a?(Prism::ConstantWriteNode)
+          (lines[node.name] ||= []) << node.location.start_line
+        end
+        node.compact_child_nodes.each { walk.call(_1) }
+      end
+      walk.call(root)
+      lines
+    end
+
+    # @rbs observer_path: String
+    # @rbs query: Prism::CallNode
+    # @rbs shifted: Hash[String, [Hash[Symbol, Array[Integer]], Hash[Symbol, Array[Integer]]]]
+    def shifted_const_source_location?(observer_path, query, shifted) #: bool
+      first_arg = query.arguments&.arguments&.first
+      target = case first_arg
+               when Prism::SymbolNode, Prism::StringNode
+                 first_arg.unescaped.to_sym
+               end
+      shifted.each_value do |before_lines, after_lines|
+        if target
+          before = before_lines[target]
+          after = after_lines[target]
+          next unless before && before != after
+
+          before_line = before.fetch(0)
+          after_line = after&.first
+          detail = after_line ? "would move to line #{after_line}" : "would move"
+          refuse(observer_path, query.location.start_line,
+            "const_source_location observes #{target} at line #{before_line}, which #{detail}",
+            "keep the source line positions unchanged")
+          return true
+        else
+          moved = before_lines.find { |sym, before| before != after_lines[sym] }
+          next unless moved
+
+          sym, before = moved
+          before_line = before.fetch(0)
+          refuse(observer_path, query.location.start_line,
+            "const_source_location can observe #{sym} at line #{before_line}, whose source line would move",
+            "keep the source line positions unchanged")
+          return true
+        end
+      end
+      false
     end
   end
 end

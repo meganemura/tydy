@@ -1063,6 +1063,13 @@ In a fresh shop copy put both classes in `lib/tea_holder.rb`, with `TeaHolder` f
 
 A method defined earlier in the file can still read the constant after loading. Check the emitted assumption against calls made during initialization.
 
+When a sibling constant below `RATE` is queried via `Tea.const_source_location(:OTHER)`, both `move-constant` and `inline-constant` refuse so the observed line does not shift:
+
+```jsonl
+{"blocker":{"path":"lib/tea.rb","line":10,"reason":"const_source_location observes OTHER at line 5, which would move to line 6","fix":"keep the source line positions unchanged"}}
+{"result":{"constant":"::Tea::RATE","to":"::Jam::RATE","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
 A constant path can start with a method call. In a copy of the shop, `CounterLabel#create` assigns `text = provider::VALUE` on line 11, then evaluates `text + text`. The method `provider` counts its calls and returns the class `Product`. Running `tydy inline-local lib/counter_label.rb:11 --write --checker steep` leaves the assignment intact.
 
 ```jsonl

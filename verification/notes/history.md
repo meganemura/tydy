@@ -2749,3 +2749,17 @@ reading `$!` outside `rescue` observes `after:none` instead of `bang:bad_arg`.
 and `fabricated_rejected`, and replays all 9 written states, 2 forced
 counterexamples, and 2 missing/fabricated rejections. It does not change the
 constant-location exit test in the plan.
+
+## Guarding sibling constant lines under `move-constant` and `inline-constant`
+
+`InlineConstant#preserves_constant_locations?` (inherited by `MoveConstant`)
+now checks whether removing or inserting a constant assignment shifts the line
+of any sibling constant observed by `const_source_location` in the project.
+Re-running [the sibling replay](../constants/sibling_line.rb) with Scarp 0.1.0
+confirms that both `move-constant` and `inline-constant` now refuse when
+`Tea.const_source_location(:OTHER)` observes `OTHER` at line 5 (naming lines
+5 -> 6 and 5 -> 4 in the blocker reason) while leaving Ruby and RBS bytes
+unchanged. Passing controls without the query still write cleanly, and forced
+edits still reproduce the CRuby 3.4.8 line shifts (5 -> 6 and 5 -> 4) matching
+[SiblingLine](../lean/SiblingLine.lean). It does not change the
+constant-location exit test in the plan.

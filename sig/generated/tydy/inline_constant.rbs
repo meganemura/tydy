@@ -9,9 +9,9 @@ module Tydy
   # every file involved freezes its string literals, because a constant's
   # string is one object and each literal makes another.
   class InlineConstant < Constant
-    @assignments: Array[[ String, Prism::ConstantWriteNode ]]
-
     @references: Array[[ String, Prism::Node ]]
+
+    @assignments: Array[[ String, Prism::ConstantWriteNode ]]
 
     SAME: Array[Class]
 
@@ -69,5 +69,18 @@ module Tydy
     # @rbs path: String
     # @rbs offset: Integer
     def line_at: (String path, Integer offset) -> Integer
+
+    # Removing or inserting a constant assignment shifts later lines in that
+    # file. Refuse when a `const_source_location` call in the project can
+    # observe a sibling constant whose declaration line moves.
+    def preserves_constant_locations?: () -> bool
+
+    # @rbs root: Prism::Node
+    def constant_write_lines: (Prism::Node root) -> Hash[Symbol, Array[Integer]]
+
+    # @rbs observer_path: String
+    # @rbs query: Prism::CallNode
+    # @rbs shifted: Hash[String, [Hash[Symbol, Array[Integer]], Hash[Symbol, Array[Integer]]]]
+    def shifted_const_source_location?: (String observer_path, Prism::CallNode query, Hash[String, [ Hash[Symbol, Array[Integer]], Hash[Symbol, Array[Integer]] ]] shifted) -> bool
   end
 end
