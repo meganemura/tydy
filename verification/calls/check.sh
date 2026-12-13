@@ -11,3 +11,4 @@ replay calls/inline_keyword.rb
 replay calls/inline_body.rb
 replay calls/ensure_cleanup.rb
 replay calls/pull_push_guards.rb
+replay calls/rescue_else.rb

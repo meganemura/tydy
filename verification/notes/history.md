@@ -2725,3 +2725,27 @@ The proof does not read the file. The command still writes,
 because the existing refusal only sees a literal that names
 `RATE`. It does not change the constant-location exit test in
 the plan.
+
+## `rescue` / `else` branch selection and `$!` preservation
+
+The [rescue/else replay](../calls/rescue_else.rb), run with Scarp 0.1.0,
+verifies `extract-local`, `inline-local`, and `extract` around
+`begin ... rescue ArgumentError ... else` across three CRuby 3.4.8 execution
+modes: normal exit (running `else` and returning `16`), rescued `ArgumentError`
+(skipping `else` and observing `bang:bad_arg` via `$!`), and unrescued
+`KeyError` (propagating out of `begin`). All three written edits preserve all
+three CRuby traces and return values.
+
+Two unsafe edits are refused with bytes unchanged: `inline-local` of the
+raising setup `sv` across `begin`/`rescue`/`else` and `inline-local` of a
+reassigned variable across `rescue`. Forced bad edits demonstrate both
+divergences in CRuby: moving raising setup inside `begin` causes `setup_boom`
+to be caught by `rescue ArgumentError` instead of propagating unrescued, and
+reading `$!` outside `rescue` observes `after:none` instead of `bang:bad_arg`.
+[RescueElse](../lean/RescueElse.lean) proves `normal_runs_else`,
+`rescued_skips_else_and_binds_error`, `unrescued_propagates`,
+`moving_raising_setup_into_begin_breaks`,
+`inlining_across_rescue_changes_dollar_bang`, `preserved`, `missing_rejected`,
+and `fabricated_rejected`, and replays all 9 written states, 2 forced
+counterexamples, and 2 missing/fabricated rejections. It does not change the
+constant-location exit test in the plan.
