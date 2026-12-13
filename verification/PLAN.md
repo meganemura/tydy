@@ -142,6 +142,13 @@ records the comment `String`, the argument type `::Symbol`, the role
 value `:same`, and the `Rbs.TypeArgumentArgument` theorems. It does not
 change the next action above.
 
+## Evidence recorded for a comment exchange
+
+[A comment exchange that cannot move the printed types](notes/experiments.md#a-comment-exchange-that-cannot-move-the-printed-types)
+records the original, the extract, and the exchanged comments, and the
+`Rbs.TypeArgumentOccurrence` theorems. It does not change the next
+action above.
+
 ## Route to stronger guarantees
 
 1. Connect the theorem to edits. Validate one call path, then reconstruct

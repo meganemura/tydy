@@ -3425,3 +3425,53 @@ lake build Rbs.TypeArgumentArgument
 bundle exec ruby script/type_argument_argument.rb
 bundle exec ruby test/method/type_argument_argument.rb
 ```
+
+## A comment exchange that cannot move the printed types
+
+[comment_exchange.rb](../signatures/comment_exchange.rb) compares
+the original comments, the extract, and the exchanged comments
+on `[T] (Symbol, ?Symbol?) -> Symbol`.
+
+The original and the extract list `String` then `Symbol`. The
+exchange lists `Symbol` then `String`. Each `pick` still has
+one argument `::Symbol` and returns `::Symbol`, with no
+diagnostics. CRuby returns `:same` and records
+`[:same, :used, :same]` on all three. The checkout `f0960e1`
+and scarp 0.1.0 agree.
+
+`Rbs.TypeArgumentOccurrence` states the premises.
+
+- `subst_absent` shows substituting a parameter that does not
+  occur leaves a type unchanged.
+- `arguments_ignore_comment` and `return_ignores_comment` show
+  any comment leaves this signature's arguments and return
+  unchanged.
+- `exchange_keeps_arguments` and `exchange_keeps_return` show
+  two comments therefore agree.
+- `changed_argument` and `changed_return` reject an inventory
+  that keeps the role value `same` and changes either printed
+  type.
+- `printed_kept` is the measured printed types.
+
+The model is these three constructors, not a parser of RBS,
+and it does not derive Scarp's printer. Method redefinition
+and asynchronous exceptions are outside the proof. The next
+mechanical check, in rbs-lean, is `[T] (Symbol) -> T`, where
+the comment does change the printed return.
+
+From the tydy root, with `SCARP` set to the scarp binary. The
+checkout `f0960e1` reads this bundle's locked rbs 4.3.0.
+scarp 0.1.0 needs `SCARP_RBS_DIR` pointing at rbs 4.2.0.
+
+```sh
+bundle exec ruby verification/signatures/comment_exchange.rb
+```
+
+From an rbs-lean checkout, with its observation bundle:
+
+```sh
+export BUNDLE_GEMFILE="$PWD/test/observations/Gemfile" BUNDLE_FROZEN=true
+lake build Rbs.TypeArgumentOccurrence
+bundle exec ruby script/type_argument_occurrence.rb
+bundle exec ruby test/method/type_argument_occurrence.rb
+```

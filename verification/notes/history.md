@@ -2426,3 +2426,20 @@ as the argument type while the role value and the return stay.
 comment. The proof does not derive that `T` is absent from
 either printed type. The next check is the comment exchange,
 and it does not change the constant-location exit test in the plan.
+
+## A comment exchange that cannot move the printed types
+
+The [exchange replay](../signatures/comment_exchange.rb) compares
+the original comments, the extract, and the exchanged comments.
+Scarp prints `::Symbol` for each argument and the return on all
+three, with no diagnostics. CRuby returns `:same` and
+`[:same, :used, :same]` on all three.
+
+The preservation argument is `Rbs.TypeArgumentOccurrence` in
+rbs-lean. `exchange_keeps_arguments` and `exchange_keeps_return`
+are the comment substitution. `changed_argument` and
+`changed_return` reject a printed type that moves while the
+role value stays. The model is not a parser of RBS. The next
+check is `[T] (Symbol) -> T`, where the comment does change
+the printed return, and it does not change the constant-location
+exit test in the plan.
