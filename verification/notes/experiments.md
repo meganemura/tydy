@@ -3690,7 +3690,8 @@ prints `::Symbol` on both layouts. CRuby returns `:same` and
 records `[:same]` for each. The checkout `f0960e1` and scarp
 0.1.0 agree.
 
-`MismatchShift` states the premises.
+`MismatchShift` states the premises. The same lines are
+`Rbs.MismatchShift` in rbs-lean (`stale_string`, `line_moves`).
 
 - `one_step` shows a line plus one is a different line.
 - `line_moves` and `columns_stay` are the measured spans.

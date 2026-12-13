@@ -185,7 +185,8 @@ action above.
 
 [A blank line moves the mismatch](notes/experiments.md#a-blank-line-moves-the-mismatch)
 records the line shift, the unchanged columns and printed return,
-and the `MismatchShift` theorems. It does not change the next
+and the `MismatchShift` theorems. The same lines are
+`Rbs.MismatchShift` in rbs-lean. It does not change the next
 action above.
 
 ## Evidence recorded for a sibling constant
