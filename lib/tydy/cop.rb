@@ -22,7 +22,8 @@ module Tydy
       :before_decl, :after_decl, :before_type, :after_type, :assumptions)
     Rejection = Data.define(:path, :line, :reason, :fix)
 
-    SUPPORTED = %w[Style/ArrayFirstLast].freeze #: Array[String]
+    SUPPORTED = %w[Style/ArrayFirstLast Style/NumericPredicate].freeze #: Array[String]
+    NUMERIC_PREDICATES = { :> => "positive?", :< => "negative?", :== => "zero?" }.freeze #: Hash[Symbol, String]
 
     attr_reader :candidates #: Array[Candidate]
     attr_reader :rejections #: Array[Rejection]
@@ -67,6 +68,8 @@ module Tydy
       case @cop
       when "Style/ArrayFirstLast"
         scan_array_first_last
+      when "Style/NumericPredicate"
+        scan_numeric_predicate
       end
       verify_candidates if @checker && !candidates.empty?
     end
@@ -191,6 +194,99 @@ module Tydy
       end
     end
 
+    def scan_numeric_predicate #: void
+      altered = core_altered?("Integer")
+      target_files.each do |path|
+        text = @source.text(path)
+        @source.each_visit(path) do |visit|
+          node = visit.node
+          next unless node.is_a?(Prism::CallNode) && NUMERIC_PREDICATES.key?(node.name)
+          next if node.receiver.nil? || node.safe_navigation? || node.block
+          next unless node.location.start_line == node.location.end_line
+          next if @target_line && node.location.start_line != @target_line
+          args = Array(node.arguments&.arguments)
+          next unless args.size == 1
+          arg = args.fetch(0)
+          next unless arg.is_a?(Prism::IntegerNode) && arg.slice == "0" && arg.value == 0
+
+          @syntax_count += 1
+          line = node.location.start_line
+          if altered
+            reject_site(path, line, "Integer may be altered (#{altered})", "keep the comparison or remove the Integer alteration")
+            next
+          end
+          call = call_record(path, node)
+          unless call && call.kind == "typed"
+            reject_site(path, line, "the receiver type of #{node.name} is unknown or untyped", "add an Integer type annotation")
+            next
+          end
+          recv_type = call.receiver_type.to_s
+          unless recv_type == "::Integer" || recv_type == "Integer"
+            reject_site(path, line, "receiver type #{recv_type} is not ::Integer")
+            next
+          end
+          expected_decl = "::Integer##{node.name}"
+          unless call.decls == [expected_decl]
+            reject_site(path, line, "#{node.name} resolves to #{call.decls.join(', ')}, not #{expected_decl}")
+            next
+          end
+
+          recv = node.receiver
+          next unless recv
+          before = text.byteslice(node.location.start_offset, node.location.length).to_s.dup.force_encoding(Encoding::UTF_8)
+          recv_text = text.byteslice(recv.location.start_offset, recv.location.length).to_s.dup.force_encoding(Encoding::UTF_8)
+          unless before.valid_encoding? && recv_text.valid_encoding?
+            reject_site(path, line, "the expression is not valid UTF-8")
+            next
+          end
+          predicate = NUMERIC_PREDICATES.fetch(node.name)
+          after = "#{receiver_for_method_call(recv, recv_text)}.#{predicate}"
+          unless Prism.parse(after).success?
+            reject_site(path, line, "rewritten expression #{after} did not parse cleanly")
+            next
+          end
+          @candidates << Candidate.new(
+            path: path,
+            line: line,
+            from: node.location.start_offset,
+            to: node.location.end_offset,
+            replacement: after,
+            before: before,
+            after: after,
+            before_decl: expected_decl,
+            after_decl: "::Integer##{predicate}",
+            before_type: call.data["return_type"].to_s,
+            after_type: "bool",
+            assumptions: [
+              "runtime receiver is an Integer whose #{predicate} is not redefined"
+            ]
+          )
+        end
+      end
+    end
+
+    # Wrap non-atomic receivers (such as `-n` or `a + b`) in parentheses
+    # before appending `.positive?` so operator precedence stays identical.
+    # @rbs node: Prism::Node
+    # @rbs text: String
+    def receiver_for_method_call(node, text) #: String
+      case node
+      when Prism::LocalVariableReadNode, Prism::InstanceVariableReadNode,
+           Prism::ClassVariableReadNode, Prism::GlobalVariableReadNode,
+           Prism::ConstantReadNode, Prism::ConstantPathNode,
+           Prism::SelfNode, Prism::ParenthesesNode
+        text
+      when Prism::CallNode
+        if node.name.to_s.match?(/\A[a-z_][A-Za-z0-9_]*[?!]?\z/) && (node.arguments.nil? || !node.opening_loc.nil?)
+          text
+        else
+          "(#{text})"
+        end
+      else
+        "(#{text})"
+      end
+    end
+
     def verify_candidates #: void
       checker = @checker or return
       verified = [] #: Array[Candidate]
@@ -272,8 +368,13 @@ module Tydy
       b = @calls.normalize_type_vars(before_type)
       a = @calls.normalize_type_vars(after_type)
       return true if a == b
-      return false unless @cop == "Style/ArrayFirstLast"
-      a == "#{b}?" || a == "(#{b} | nil)" || a == "(nil | #{b})"
+      if @cop == "Style/ArrayFirstLast"
+        return a == "#{b}?" || a == "(#{b} | nil)" || a == "(nil | #{b})"
+      end
+      if @cop == "Style/NumericPredicate"
+        return a == "bool" && (b == "bool" || b.start_with?("<% Steep::AST::Types::Logic::"))
+      end
+      false
     end
 
     # @rbs calls: Calls

@@ -73,6 +73,8 @@ module Tydy
 
     SUPPORTED: Array[String]
 
+    NUMERIC_PREDICATES: Hash[Symbol, String]
+
     attr_reader candidates: Array[Candidate]
 
     attr_reader rejections: Array[Rejection]
@@ -112,6 +114,14 @@ module Tydy
     def call_record: (String path, Prism::CallNode node) -> Calls::Call?
 
     def scan_array_first_last: () -> void
+
+    def scan_numeric_predicate: () -> void
+
+    # Wrap non-atomic receivers (such as `-n` or `a + b`) in parentheses
+    # before appending `.positive?` so operator precedence stays identical.
+    # @rbs node: Prism::Node
+    # @rbs text: String
+    def receiver_for_method_call: (Prism::Node node, String text) -> String
 
     def verify_candidates: () -> void
 

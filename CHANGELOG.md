@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Added `Style/NumericPredicate` screening to `tydy cop`, restricting `> 0`, `< 0`, and `== 0` candidates to `::Integer`, parenthesizing non-atomic receivers, excluding nilable/untyped/non-`Integer`/altered `Integer`, and trial-checking `::Integer#positive?`/`negative?`/`zero?` returning `bool`.
+
 - Added read-only `tydy cop COP [FILE:LINE]` command with `Style/ArrayFirstLast` screening, verifying `::Array#[]` resolution, excluding tuples/untyped/subclassed or refined `Array`, and trial-checking replacement diagnostics and return types in an isolated copy.
 
 - `group` refuses before writing when the target method has no RBS signature (inline or `.rbs`) for the grouped parameters, instead of proposing empty `#: ` member annotations that fail on `--write`.
