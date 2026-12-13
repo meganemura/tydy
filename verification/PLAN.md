@@ -104,6 +104,13 @@ records the extract and inline of `pick(:inner)`, the method-name
 pairing that does not cover the roles, and the `Rbs.TypeArgumentRole`
 theorems. It does not change the next action above.
 
+## Evidence recorded for selector places
+
+[Two pick(:same) calls at different places](notes/experiments.md#two-picksame-calls-at-different-places)
+records the extract of one `pick(:same)`, the retained selector's
+bytes, and the `Rbs.TypeArgumentPlace` theorems. It does not change
+the next action above.
+
 ## Route to stronger guarantees
 
 1. Connect the theorem to edits. Validate one call path, then reconstruct

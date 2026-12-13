@@ -2342,3 +2342,20 @@ is a pairing that only names `pick`. `copied_arguments` is
 calls that share the role symbol. The next check is two
 `pick(:same)` calls, identified by the selector's place, and
 it does not change the constant-location exit test in the plan.
+
+## Two pick(:same) calls at different places
+
+The [place replay](../signatures/pick_places.rb) extracts the
+`pick(:same)` that carries `String`. The other call keeps
+`Symbol`. Scarp checks the edit. Both selectors remain. CRuby
+returns `:same` and `[:same, :used, :same]` for the original,
+the extract, and the exchanged comments. Scarp types both
+calls as `::Tray#pick` and does not report the place.
+
+The preservation argument is `Rbs.TypeArgumentPlace` in rbs-lean.
+`one_selector` is one site for both selectors. `exchanged_arguments`
+is the swapped comments. The retained selector's bytes stay
+`pick`, and the moved selector's old place does not transport.
+The proof does not follow a selector whose spelling changes.
+The next check is an extract that changes the selector spelling,
+and it does not change the constant-location exit test in the plan.

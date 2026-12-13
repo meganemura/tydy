@@ -3209,3 +3209,70 @@ lake build Rbs.TypeArgumentRole rbs-check
 bundle exec ruby script/type_argument_role.rb
 bundle exec ruby test/method/type_argument_role.rb
 ```
+
+## Two pick(:same) calls at different places
+
+[pick_places.rb](../signatures/pick_places.rb) extracts the
+`pick(:same)` that carries `String`. The other `pick(:same)`
+carries `Symbol`.
+
+```ruby
+def value
+  use(
+    pick(:same) # $ String
+  )
+  pick(:same) # $ Symbol
+end
+```
+
+`extract-local` writes `saved = pick(:same) # $ String` above
+`use` and leaves `pick(:same) # $ Symbol` in place. Scarp checks
+that edit. The selectors are different places in the file. One
+site does not name both.
+
+CRuby returns `:same` and records `[:same, :used, :same]` before
+the extract, after it, and when the two comments are exchanged.
+The exchange keeps both calls and both results.
+
+Scarp's `check --format=json --calls` reports no diagnostics.
+Both calls are `::Tray#pick` returning `::Symbol`, with one
+argument of type `::Symbol`. The place and the `# $` application
+are not in the call JSON. The rbs-lean replay is
+`script/type_argument_place.rb`. The checkout `f0960e1` and
+scarp 0.1.0 agree.
+
+`Rbs.TypeArgumentPlace` states the premises.
+
+- `duplicate_place` shows one place repeated is not two sites.
+- `one_site_drops` and `one_selector` show a pairing that names
+  only one selector drops the other.
+- `places_preserved` is the extract: 229 goes with `String` and
+  262 goes with `Symbol`.
+- `exchanged_arguments` shows exchanging those arguments is a
+  difference at the first selector.
+- The retained selector's bytes stay `pick`. Offset 229 does
+  not transport, because it is inside the removed span.
+
+The offsets are the ones measured for this file. The proof does
+not read them from Prism and does not resolve the comment to a
+type Scarp selected. A selector the edit rewrites is outside
+the proof. Method redefinition and asynchronous exceptions are
+outside it. The next mechanical check, in rbs-lean, is an
+extract that changes the selector spelling.
+
+From the tydy root, with `SCARP` set to the scarp binary. The
+checkout `f0960e1` reads this bundle's locked rbs 4.3.0.
+scarp 0.1.0 needs `SCARP_RBS_DIR` pointing at rbs 4.2.0.
+
+```sh
+bundle exec ruby verification/signatures/pick_places.rb
+```
+
+From an rbs-lean checkout, with its observation bundle:
+
+```sh
+export BUNDLE_GEMFILE="$PWD/test/observations/Gemfile" BUNDLE_FROZEN=true
+lake build Rbs.TypeArgumentPlace Rbs.EditTransport rbs-check
+bundle exec ruby script/type_argument_place.rb
+bundle exec ruby test/method/type_argument_place.rb
+```
