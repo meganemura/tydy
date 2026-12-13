@@ -2678,11 +2678,13 @@ extraction. The replay also checks refusals for a moved definition or a
 lookup whose definition the editor cannot establish. The source line
 for a multiline assignment comes from the constant name token.
 
-From this repository, generate the optional fixture proof. Then run the
-second command in an rbs-lean checkout that builds `Rbs.ConstantLocation`.
-The checker uses the measured declaration inventory and replacement bytes.
+Generate the optional proof from this checkout. Then build the imported
+module and check the measured declaration inventory and replacement bytes
+in an rbs-lean checkout.
 
 ```sh
 bundle exec ruby verification/rename/constant_location_transport.rb --emit-lean > /tmp/TydyConstantLocationTransport.lean
+cd /path/to/rbs-lean
+lake build Rbs.ConstantLocation
 lake env lean -DwarningAsError=true /tmp/TydyConstantLocationTransport.lean
 ```
