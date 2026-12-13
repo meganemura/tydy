@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # A normal call can survive a rename while defined? silently changes.
-require_relative "direct_shop"
+require_relative "../support/direct_shop"
 
 #: (String source) -> [Array[String], String, String?, String]
 def observe(source)

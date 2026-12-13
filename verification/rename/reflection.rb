@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # The two reflection calls use their second argument for different purposes.
-require_relative "direct_shop"
+require_relative "../support/direct_shop"
 
 #: (String code) -> [String, String]
 def query(code)

@@ -2,7 +2,7 @@
 
 Context for agents that work in this repository.
 
-For work on formal models, proof replay or validation of an actual edit, start with the [research goals](docs/goals.md), the current decision in [verification/PLAN.md](verification/PLAN.md) and the [tydy-lean-verification skill](.agents/skills/tydy-lean-verification/SKILL.md).
+For work on formal models, proof replay or validation of an actual edit, start with the [verification index](verification/README.md), the [research goals](docs/goals.md), the current decision in [verification/PLAN.md](verification/PLAN.md) and the [tydy-lean-verification skill](.agents/skills/tydy-lean-verification/SKILL.md).
 
 ## What this is
 

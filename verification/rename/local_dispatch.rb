@@ -2,7 +2,7 @@
 
 # Compare the local at a send with the reaching assignments, including
 # the path where the name still comes from an unknown method parameter.
-require_relative "direct_shop"
+require_relative "../support/direct_shop"
 
 #: (String code) -> [String, Symbol, Integer]
 def history(code)

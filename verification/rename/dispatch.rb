@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Lookup distinguishes missing and private methods even when both fail.
-require_relative "direct_shop"
+require_relative "../support/direct_shop"
 
 ACCESS = { send: :invoke, __send__: :invoke, public_send: :invoke,
            method: :bound, public_method: :bound, instance_method: :unbound, public_instance_method: :unbound }.freeze

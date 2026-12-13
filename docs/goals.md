@@ -12,4 +12,4 @@ Make it practical to accept a Ruby refactoring because a machine checked that th
 
 Start with one stated property and an independently reproduced edit. Expand the scope when the validator can check new assumptions mechanically. Document which editor verdicts come from the existing type and source checks, which cases replay in Lean, and which proof premises still come from an external extractor.
 
-The [plan](../verification/PLAN.md) holds the current priority and its exit test. The [replay guide](../verification/rename/README.md) describes the supported experiments. The [repository skill](../.agents/skills/tydy-lean-verification/SKILL.md) gives the procedure for reproducing and extending them.
+The [plan](../verification/PLAN.md) holds the current priority and its exit test. The [replay guide](../verification/README.md) describes the supported experiments. The [repository skill](../.agents/skills/tydy-lean-verification/SKILL.md) gives the procedure for reproducing and extending them.

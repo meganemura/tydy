@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "../support/paths"
+
 # Exercise the model against CRuby dispatch. Each generated method returns its
 # defining class's label so the test does not reimplement ancestor lookup.
 require "json"
@@ -27,7 +29,7 @@ end
 sets = (0..NAMES.size).flat_map { |size| NAMES.combination(size).to_a }
 tables = sets.product(sets).to_h { |methods| [methods, snapshot(methods)] }
 cases = tables.keys.product(tables.keys, NAMES, NAMES, FAMILIES)
-bin = File.expand_path(".lake/build/bin/rename-check", __dir__)
+bin = File.join(VerificationPaths::LEAN, ".lake/build/bin/rename-check")
 Open3.popen2(bin) do |stdin, stdout, wait|
   cases.each_with_index do |(before, after, sent, rewritten, family), i|
     chain = OWNERS.each_with_index.map do |owner, j|

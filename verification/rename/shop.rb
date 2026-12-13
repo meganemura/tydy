@@ -1,12 +1,14 @@
 # frozen_string_literal: true
 
+require_relative "../support/paths"
+
 require "fileutils"
 require "json"
 require "open3"
 require "stringio"
 require "tmpdir"
 require_relative "../../lib/tydy"
-require_relative "certificate"
+require_relative "../support/certificate"
 
 # Use the fixture's own calls and Ruby classes, independently of the call
 # declarations and family reported by the checker under test.
@@ -70,7 +72,7 @@ Dir.mktmpdir("tydy-shop") do |dir|
   extra = source + "\nclass Gift\n  def discount\n    0\n  end\nend\n"
   requests.concat(cases(before, observe(extra, path), "extra"))
   input = requests.map { JSON.generate(_1) + "\n" }.join
-  bin = File.join(__dir__, ".lake/build/bin/rename-check")
+  bin = File.join(VerificationPaths::LEAN, ".lake/build/bin/rename-check")
   [[], ["--edits"]].each do |args|
     result, error, process = Open3.capture3(bin, *args, stdin_data: input)
     abort error unless process.success?

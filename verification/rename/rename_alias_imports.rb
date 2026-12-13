@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "direct_shop"
+require_relative "../support/direct_shop"
 
 module RenameAliasImports
   module_function

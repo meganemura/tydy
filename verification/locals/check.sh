@@ -1,0 +1,16 @@
+#!/bin/sh
+# Run locals replays through verification/check.sh.
+replay locals/defined_operand.rb
+replay locals/block_local.rb
+replay locals/line_sensitive_local.rb
+replay locals/local_line_transport.rb
+replay locals/method_location_transport.rb
+replay locals/constant_location_transport.rb
+replay locals/split_local.rb
+replay locals/split_local.rb --guard
+replay locals/catalog.rb
+replay locals/split_files.rb
+replay locals/survey.rb
+replay locals/price_tag.rb
+replay locals/line_of.rb
+replay locals/allocation.rb

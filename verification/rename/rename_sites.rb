@@ -2,7 +2,7 @@
 
 # Compare the intended rename to the actual resolved signatures. Replacing
 # only the class declarations reproduces both forms of silent capture.
-require_relative "import_sites"
+require_relative "../signatures/import_sites"
 
 module RenameSites
   module_function

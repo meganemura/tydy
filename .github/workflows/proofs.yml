@@ -20,7 +20,7 @@ jobs:
           bundler-cache: true
       - name: Install the repository's Lean toolchain
         run: |
-          grep -Fx 'leanprover/lean4:v4.24.0' verification/rename/lean-toolchain
+          grep -Fx 'leanprover/lean4:v4.24.0' verification/lean/lean-toolchain
           cd "$RUNNER_TEMP"
           curl --fail --location --retry 3 -o lean.tar.zst \
             https://github.com/leanprover/lean4/releases/download/v4.24.0/lean-4.24.0-linux.tar.zst

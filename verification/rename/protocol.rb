@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "../support/paths"
+
 require "json"
 require "open3"
 
@@ -36,7 +38,7 @@ cases = [
   [request.merge(id: "occupied", chain: [item.merge(owner: "Gift"), occupied]), [], ["fresh"]]
 ]
 input = invalid.map(&:first) + cases.map { |req, _| JSON.generate(req) }
-bin = File.expand_path(".lake/build/bin/rename-check", __dir__)
+bin = File.join(VerificationPaths::LEAN, ".lake/build/bin/rename-check")
 [[], ["--edits"]].each do |args|
   out, err, status = Open3.capture3(bin, *args, stdin_data: input.join("\n"))
   abort err unless status.success?

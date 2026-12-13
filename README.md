@@ -53,7 +53,7 @@ When something might reach the method and the types do not say, tydy refuses and
 tydy prints the command and a digest of the files it read.
 For a method rename, `proven` means the plan had no blockers and the calls and diagnostics matched after accounting for the new name.
 Review the reported assumptions, especially where runtime behavior depends on names or declarations missing from RBS.
-The [Lean experiment](verification/rename/README.md) proves a dispatch property under explicit assumptions. The CLI does not run Lean or certify all Ruby behavior.
+The [Lean experiment](verification/README.md) proves a dispatch property under explicit assumptions. The CLI does not run Lean or certify all Ruby behavior.
 A class rename is `proven` the same way: after the write, each call and each diagnostic is the one before with the old name read as the new one.
 This fits a workflow that lands refactorings apart from behavior changes.
 Every other step is `checked`: the checker runs after the write, and every call keeps its types and every diagnostic stays (an inline may narrow the types in the body, and a move's calls reach the method in its new class), or the files are put back.

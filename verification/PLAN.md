@@ -13,7 +13,7 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** The [constant location replay](rename/constant_location_transport.rb)
+**What changed.** The [constant location replay](locals/constant_location_transport.rb)
 covers a literal `::Owner.const_source_location(:NAME, false)`.
 The editor checks the uniquely identified direct assignment before
 and after the edit. A definition under another owner can move while
@@ -52,4 +52,4 @@ Each iteration starts with one falsifiable claim and a way to break it.
 Run a real transformation plus a counterexample. Before expanding scope,
 replace the current decision with what changed, which work moves first,
 which work waits and the next exit test. Record the reasoning in Git.
-Keep fixtures and measurements in [the rename log](rename/PLAN.md).
+Keep fixtures and measurements in [the experiment history](notes/history.md).

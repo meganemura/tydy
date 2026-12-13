@@ -1,0 +1,11 @@
+#!/bin/sh
+# Run calls replays through verification/check.sh.
+replay calls/symbol_proc.rb
+replay calls/forward.rb
+replay calls/effects.rb
+replay calls/argument_order.rb
+replay calls/argument_read.rb
+replay calls/inline_binding.rb
+replay calls/inline_send.rb
+replay calls/inline_keyword.rb
+replay calls/inline_body.rb

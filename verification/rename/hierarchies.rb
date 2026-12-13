@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "../support/paths"
+
 # Run the real rename at a call typed as Item. A subclass that inherits
 # total can still intercept price_total even if Steep sees the same owner.
 require "fileutils"
@@ -8,7 +10,7 @@ require "open3"
 require "stringio"
 require "tmpdir"
 require_relative "../../lib/tydy"
-require_relative "certificate"
+require_relative "../support/certificate"
 
 CLASSES = %w[Item Gift BoxedGift].freeze #: Array[String]
 
@@ -85,7 +87,7 @@ def check_dispatch(id, family, source, rewritten)
     { id: label, oldName: "total", newName: "price_total", family:, sentBefore: sent, sentAfter: actual, chain: }
   end
   input = requests.map { JSON.generate(_1) + "\n" }.join
-  result, err, process = Open3.capture3(File.join(__dir__, ".lake/build/bin/rename-check"), stdin_data: input)
+  result, err, process = Open3.capture3(File.join(VerificationPaths::LEAN, ".lake/build/bin/rename-check"), stdin_data: input)
   abort err unless process.success?
   actual = result.lines.map { JSON.parse(_1, symbolize_names: true) }
   raise "#{id}: Lean and CRuby disagree. Expected #{expected.inspect}, got #{actual.inspect}" unless expected == actual

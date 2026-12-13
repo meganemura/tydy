@@ -1,12 +1,14 @@
 # frozen_string_literal: true
 
+require_relative "../support/paths"
+
 require "json"
 require "open3"
 require "stringio"
 require "tmpdir"
 require_relative "../../lib/tydy"
-require_relative "literal_shop"
-require_relative "certificate"
+require_relative "../support/literal_shop"
+require_relative "../support/certificate"
 
 # The closed shop has exactly one literal item.total in each Cart method.
 # Enumerate sites and receivers from source without consulting trace results.
@@ -193,7 +195,7 @@ if ARGV == ["--certificate"]
   print certificate
   exit
 end
-abort "stale Shop.lean" unless certificate == File.read(File.join(__dir__, "Shop.lean"))
+abort "stale Shop.lean" unless certificate == File.read(File.join(VerificationPaths::LEAN, "Shop.lean"))
 changed_paths = evidence(SOURCE, changed)
 expected_values = [100, 100, 0, 0]
 abort "unexpected original result" unless LiteralShop.run(SOURCE) == expected_values
@@ -227,7 +229,7 @@ tests = [
 invalid = good.merge(id: "local-rename", paths: rest + [gift.merge(family: ["Gift"])])
 input = JSON.generate(invalid) + "\n"
 input << tests.map { |id, request, _| JSON.generate(request.merge(id:)) + "\n" }.join
-bin = File.join(__dir__, ".lake/build/bin/rename-check")
+bin = File.join(VerificationPaths::LEAN, ".lake/build/bin/rename-check")
 out, err, status = Open3.capture3(bin, "--coverage", stdin_data: input)
 abort err unless status.success?
 want = tests.map { |id, _, failed| { id:, ok: failed.empty?, failed: } }

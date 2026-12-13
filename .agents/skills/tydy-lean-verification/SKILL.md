@@ -5,15 +5,15 @@ description: Develop or reproduce Lean 4 translation validation in tydy. Use for
 
 # Verify a tydy refactoring with Lean
 
-Work from the tydy root. Read [AGENTS.md](../../../AGENTS.md), [the research goals](../../../docs/goals.md), [the current decision](../../../verification/PLAN.md), and the corresponding [experiment notes](../../../verification/rename/PLAN.md). Use the [tydy command skill](../../../skills/tydy/SKILL.md) when you need to choose or run a product command.
+Work from the tydy root. Read [AGENTS.md](../../../AGENTS.md), [the research goals](../../../docs/goals.md), [the current decision](../../../verification/PLAN.md), and the corresponding [experiment notes](../../../verification/notes/history.md). Use the [tydy command skill](../../../skills/tydy/SKILL.md) when you need to choose or run a product command.
 
 ## Reproduce an existing result
 
-Use Ruby 3.3 or later, the development bundle and the Lean version in [lean-toolchain](../../../verification/rename/lean-toolchain). Run the following from the tydy root.
+Use Ruby 3.3 or later, the development bundle and the Lean version in [lean-toolchain](../../../verification/lean/lean-toolchain). Run the following from the tydy root.
 
 ```sh
 ruby -S bundle check || ruby -S bundle install
-ruby -S bundle exec ruby verification/rename/constant_location_transport.rb
+ruby -S bundle exec ruby verification/locals/constant_location_transport.rb
 ruby -S bundle exec bin/test test/constant_location_test.rb
 ```
 
@@ -27,14 +27,14 @@ rbs_lean=/path/to/rbs-lean
   set -eu
   replay=$(mktemp -d)
   trap 'rm -f "$replay/ConstantLocationReplay.lean" && rmdir "$replay"' 0
-  ruby -S bundle exec ruby verification/rename/constant_location_transport.rb --emit-lean > "$replay/ConstantLocationReplay.lean"
+  ruby -S bundle exec ruby verification/locals/constant_location_transport.rb --emit-lean > "$replay/ConstantLocationReplay.lean"
   cd "$rbs_lean"
   lake build Rbs.ConstantLocation
   lake env lean -DwarningAsError=true "$replay/ConstantLocationReplay.lean"
 )
 ```
 
-The normal proof and replay gate is `sh verification/check.sh`. It uses the local Lean project under `verification/rename/`. The optional proof above can be checked independently when both checkouts are available. See the [replay guide](../../../verification/rename/README.md).
+The normal proof and replay gate is `sh verification/check.sh`. It uses the local Lean project under `verification/lean/`. The optional proof above can be checked independently when both checkouts are available. Run `sh verification/check.sh build` once before assigning the named replay suites to separate agents. Add each replay to its area's `check.sh`. See the [verification index](../../../verification/README.md).
 
 ## Run one iteration
 
