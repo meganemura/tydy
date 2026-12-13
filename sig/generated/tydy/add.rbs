@@ -43,5 +43,10 @@ module Tydy
 
     # @rbs fn: RBS::Types::Function
     def with_keyword: (RBS::Types::Function fn) -> RBS::Types::Function?
+
+    # When a file uses rbs-inline without a `#:` method-type comment above the
+    # def, record `# @rbs name: Type` in Ruby so regenerating RBS keeps the type.
+    # @rbs definition: Prism::DefNode
+    def add_rbs_param_comment: (Prism::DefNode definition) -> void
   end
 end

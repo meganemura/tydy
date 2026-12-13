@@ -46,7 +46,9 @@ module Tydy
       took_keywords = params && (params.keywords.any? || params.keyword_rest)
       calls.each { check_call(_1, !!took_keywords) }
       insert(definition, params)
-      change_inline_types { |fn| with_keyword(fn) }
+      before_sig = @edits.size
+      return unless change_inline_types { |fn| with_keyword(fn) }
+      add_rbs_param_comment(definition) if @edits.size == before_sig
       change_signatures { |fn| with_keyword(fn) }
     end
 
@@ -106,6 +108,42 @@ module Tydy
       return if fn.required_keywords.key?(@to.to_sym) || fn.optional_keywords.key?(@to.to_sym)
       param = RBS::Types::Function::Param.new(type: type, name: nil, location: nil)
       fn.update(optional_keywords: fn.optional_keywords.merge(@to.to_sym => param))
+    end
+
+    # When a file uses rbs-inline without a `#:` method-type comment above the
+    # def, record `# @rbs name: Type` in Ruby so regenerating RBS keeps the type.
+    # @rbs definition: Prism::DefNode
+    def add_rbs_param_comment(definition) #: void
+      type = @added or return
+      text = @source.text(@def_path)
+      return unless text.include?("rbs_inline: enabled")
+
+      stop = line_start(text, definition.location.start_offset)
+      prefix = text.byteslice(stop, definition.location.start_offset - stop).to_s
+      unless prefix.strip.empty?
+        refuse(@def_path, definition.location.start_line,
+          "cannot add # @rbs #{@to}: #{type} because the def shares its line with other code",
+          "put the def on its own line")
+        return
+      end
+
+      from = stop
+      from = line_start(text, from - 1) while from.positive? && comment_line?(text, line_start(text, from - 1), from)
+      insert_at = stop
+      cursor = from
+      while cursor < stop
+        ending = line_end(text, cursor)
+        line = text.byteslice(cursor, ending - cursor).to_s
+        if line.match?(/\A\s*#\s*@rbs\s+#{Regexp.escape(@to)}\s*:/)
+          refuse(@def_path, definition.location.start_line,
+            "an # @rbs #{@to}: comment already exists above #{target}",
+            "remove or update that comment before adding #{@to}")
+          return
+        end
+        insert_at = cursor if insert_at == stop && line.match?(/\A\s*#\s*@rbs\s+return\s*:/)
+        cursor = ending
+      end
+      edit(@def_path, insert_at, insert_at, "#{prefix}# @rbs #{@to}: #{type}\n", "signature")
     end
   end
 end
