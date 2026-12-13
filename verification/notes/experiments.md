@@ -3522,3 +3522,63 @@ lake build Rbs.TypeArgumentInstantiation
 bundle exec ruby script/type_argument_instantiation.rb
 bundle exec ruby test/method/type_argument_instantiation.rb
 ```
+
+## A comment exchange that moves the printed return
+
+[return_exchange.rb](../signatures/return_exchange.rb) puts both
+comments on one `[T] (Symbol) -> T`. `pick` returns `untyped`
+through `raw`, so the body is not `MethodBodyTypeMismatch`.
+
+```ruby
+def value
+  use(
+    pick(:same) # $ String
+  )
+  pick(:same) # $ Symbol
+end
+```
+
+`extract-local` writes `saved = pick(:same) # $ String` above
+`use`, and `inline-local` restores the original bytes. Scarp
+checks both edits. The `String` call prints `::String` and the
+`Symbol` call prints `::Symbol` before and after the extract.
+The argument of each call stays `::Symbol`.
+
+Exchanging the comments is a forced edit, not a command.
+Scarp then prints `::Symbol` and `::String`, in that order.
+CRuby returns `:same` and records `[:same, :used, :same]` for
+the original, the extract, and the exchange. The checkout
+`f0960e1` and scarp 0.1.0 agree.
+
+`ReturnExchange` states the premises.
+
+- `follows_string` and `follows_symbol` are the measured pairs.
+- `exchange_moves` shows a comment that prints `"::"` plus itself
+  cannot keep the other comment's return.
+- `swapped_print` is `String` printed as `::Symbol`.
+- `extract_keeps` is the written edit: both returns stay.
+- `exchange_keeps_runtime` is the role value and the events.
+- `exchange_moves_print` is the swapped returns.
+
+The prefix is this model, not Scarp's printer, and it does not
+read the comment out of the file. Method redefinition and
+asynchronous exceptions are outside the proof. The mismatch
+message on a body that returns `Symbol` stays the next check
+in rbs-lean, and it does not change the constant-location exit
+test in the plan.
+
+From the tydy root, with `SCARP` set to the scarp binary. The
+checkout `f0960e1` reads this bundle's locked rbs 4.3.0.
+scarp 0.1.0 needs `SCARP_RBS_DIR` pointing at rbs 4.2.0.
+
+```sh
+bundle exec ruby verification/signatures/return_exchange.rb
+```
+
+From the tydy root, after `sh verification/check.sh build`:
+
+```sh
+lake env lean -DwarningAsError=true Audit.lean
+```
+
+The command runs inside `verification/lean`.

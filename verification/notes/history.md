@@ -2538,3 +2538,23 @@ counterexamples and both passing controls from Prism AST extraction, and
 rejects missing or fabricated observations (`missing_rejected`,
 `fabricated_rejected`). It does not change the constant-location exit test
 in the plan.
+
+## A comment exchange that moves the printed return
+
+The [return exchange replay](../signatures/return_exchange.rb) puts
+both comments on one `[T] (Symbol) -> T`. Scarp prints `::String`
+for `String` and `::Symbol` for `Symbol`, with no diagnostics.
+`extract-local` writes `saved = pick(:same) # $ String` and
+`inline-local` restores the original bytes. Both commands check
+the edit. Exchanging the comments exchanges the printed returns.
+CRuby returns `:same` and `[:same, :used, :same]` for the original,
+the extract, and the exchange.
+
+[ReturnExchange](../lean/ReturnExchange.lean) proves that a comment
+which prints `"::"` plus itself cannot keep the other comment's
+return (`exchange_moves`, `swapped_print`). `extract_keeps` is the
+written edit. `exchange_keeps_runtime` is the role value, and
+`exchange_moves_print` is the swapped returns. The proof does not
+read the comment out of the file. The mismatch-message check named
+above stays next, and it does not change the constant-location
+exit test in the plan.

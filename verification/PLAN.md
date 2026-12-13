@@ -165,6 +165,13 @@ records the two comments on `[T] (Symbol) -> T`, the shared body
 diagnostic, and the `Rbs.TypeArgumentInstantiation` theorems. It does
 not change the next action above.
 
+## Evidence recorded for a return exchange
+
+[A comment exchange that moves the printed return](notes/experiments.md#a-comment-exchange-that-moves-the-printed-return)
+records the extract, the inline, and the exchanged comments on
+`[T] (Symbol) -> T`, and the `ReturnExchange` theorems. It does not
+change the next action above.
+
 ## Route to stronger guarantees
 
 1. Connect the theorem to edits. Validate one call path, then reconstruct

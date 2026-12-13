@@ -31,4 +31,5 @@ replay signatures/comment_return.rb
 replay signatures/argument_role.rb
 replay signatures/comment_exchange.rb
 replay signatures/instantiated_return.rb
+replay signatures/return_exchange.rb
 replay signatures/same_name_type_arguments.rb
