@@ -47,6 +47,8 @@ import Allocation
 import ConstantParent
 import LiteralSharing
 import ConstantMove
+import ConstantLocation
+import ConstantLocationShop
 
 open Lean
 
@@ -116,11 +118,14 @@ run_cmd do
                  ``LiteralSharing.inline_iff, ``LiteralSharing.extract_iff, ``LiteralSharing.argument_iff,
                  ``LiteralSharing.body_iff,
                  ``ConstantMove.validated, ``ConstantMove.one_read_iff,
-                 ``ConstantMove.load_success, ``ConstantMove.move_load_iff] do
+                 ``ConstantMove.load_success, ``ConstantMove.move_load_iff,
+                 ``ConstantLocation.preserved, ``ConstantLocation.wrong_choice, ``ConstantLocation.missing,
+                 ``ConstantLocation.moved, ``ConstantLocation.inherited_step,
+                 ``ConstantLocationShop.accepted, ``ConstantLocationShop.preserves, ``ConstantLocationShop.no_observation] do
     let some (.thmInfo _) := env.find? claim | throwError "Missing theorem {claim}"
   let modules := #[`Rename, `Coverage, `Returns, `Main, `Shop, `Forward, `ForwardShop,
                   `Effects, `EffectShop, `RaiseShop, `ArgumentOrder, `SplitLocal, `SplitShop, `GuardShop, `Catalog,
-                  `InlineLocal, `PriceTag, `Receiver, `LocalDispatch, `CliDispatch, `CliDiff, `CliSelector, `CliConstructor, `CliStartup, `CliPrefix, `SafeNavigation, `Modifier, `IndexReceiver, `BlockLocal, `EarlySymbol, `DiagnosticRange, `SignatureBytes, `InlineComment, `ReaderMetadata, `ConstantMetadata, `DeleteClass, `ImportSites, `RenameSites, `ParameterSites, `DeclarationOwner, `AliasCapture, `TypeVariable, `InlineBound, `ConstructorBound, `Continuation, `InlineImports, `AliasUnion, `AliasTuple, `TypeArguments, `SymbolProc, `LineOf, `Allocation, `ConstantParent, `LiteralSharing, `ConstantMove]
+                  `InlineLocal, `PriceTag, `Receiver, `LocalDispatch, `CliDispatch, `CliDiff, `CliSelector, `CliConstructor, `CliStartup, `CliPrefix, `SafeNavigation, `Modifier, `IndexReceiver, `BlockLocal, `EarlySymbol, `DiagnosticRange, `SignatureBytes, `InlineComment, `ReaderMetadata, `ConstantMetadata, `DeleteClass, `ImportSites, `RenameSites, `ParameterSites, `DeclarationOwner, `AliasCapture, `TypeVariable, `InlineBound, `ConstructorBound, `Continuation, `InlineImports, `AliasUnion, `AliasTuple, `TypeArguments, `SymbolProc, `LineOf, `Allocation, `ConstantParent, `LiteralSharing, `ConstantMove, `ConstantLocation, `ConstantLocationShop]
   for mod in env.header.moduleNames, data in env.header.moduleData do
     unless modules.contains mod do continue
     for decl in data.constNames do

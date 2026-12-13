@@ -2181,3 +2181,26 @@ Next compare a declared ancestor chain with the ancestry CRuby actually
 uses, including an included module and a Class reopening. Keep the
 current refusal for inherited lookup until the inventory can establish
 which declaration the runtime selected.
+
+## Inherited constant lookup through one superclass
+
+The [inherited constant replay](../locals/inherited_constant_location.rb)
+runs the real CLI with the default checker (scarp where it is installed)
+on eight layouts and observes each original and forced candidate in a
+separate CRuby process. Only the plain one-step layout is written, and
+inlining recovers the original bytes. An edit above the superclass's
+declaration is refused as a moved line.
+
+A module prepended to `Parent` is the case that motivated the guard.
+Both declarations hold an equal string, yet `Tray.const_get(:MARKER)`
+returns the module's object while `Tray.const_source_location(:MARKER)`
+reports `Parent`'s line. The same holds on CRuby 3.3.6 and 3.4.8. An
+included module, `Tray.autoload` and `Tray.const_set` each make CRuby
+report their own line, which a forced edit in `Tray` moves by one. A
+reopening of `Tray` keeps the location but is still refused, because
+the CLI cannot see what a reopening adds.
+
+The Lean certificate takes the order, both inventories, both files and
+CRuby's two observations. The checker selects the declaration itself, so
+the prepend layouts fail whether the extractor names `Mixin`, which the
+ancestry selects, or `Parent`, which CRuby reports.

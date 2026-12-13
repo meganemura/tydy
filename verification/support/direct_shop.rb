@@ -94,8 +94,8 @@ module DirectShop
 
   # Probe experiments use the real planner and verify that a refusal
   # leaves the Ruby and RBS byte-for-byte intact.
-  #: (String source, String signature, Array[String] command, String? refusal) -> [String, String]
-  def ticket_edit(source, signature, command, refusal)
+  #: (String source, String signature, Array[String] command, String? refusal, ?checker: Array[String]) -> [String, String]
+  def ticket_edit(source, signature, command, refusal, checker: %w[--checker steep])
     Dir.mktmpdir("ticket") do |dir|
       %w[lib sig].each { Dir.mkdir(File.join(dir, _1)) }
       FileUtils.cp(File.join(__dir__, "../../test/fixtures/shop/Steepfile"), dir)
@@ -104,7 +104,7 @@ module DirectShop
       File.write(ruby, source)
       File.write(rbs, signature)
       out = StringIO.new
-      status = Tydy::CLI.new(out, $stderr).run([*command, "--write", "--root", dir, "--checker", "steep"])
+      status = Tydy::CLI.new(out, $stderr).run([*command, "--write", "--root", dir, *checker])
       result = JSON.parse(out.string.lines.last).fetch("result")
       actual = File.read(ruby)
       if refusal

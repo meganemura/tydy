@@ -13,22 +13,51 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** The [constant location replay](locals/constant_location_transport.rb)
-covers a literal `::Owner.const_source_location(:NAME, false)`.
-The editor checks the uniquely identified direct assignment before
-and after the edit. A definition under another owner can move while
-the queried definition keeps its file and line.
+**What changed.** The [inherited constant replay](locals/inherited_constant_location.rb)
+covers `::Tray.const_source_location(:MARKER)` with a one-step superclass.
 
-**Next action.** Compare inherited lookup when the receiver has a
-definition of its own and when it consults ancestors. Include a
-prepended module, multiple included modules, and a reopening.
+- *CLI verdict.* `extract-local` and `inline-local` write when `Tray`
+  has one opening and no `MARKER`, names a top-level superclass that is
+  opened once earlier in the same file with the only direct `MARKER`,
+  no `include` or `prepend` can target either class, and that
+  declaration keeps its file and line. Otherwise the existing refusals
+  apply. Each refusal leaves the Ruby and RBS bytes unchanged.
+- *CRuby observation (3.3.6 and 3.4.8).* When `Parent` prepends a
+  `Mixin` that also declares `MARKER` with an equal value,
+  `Tray.const_get` returns the `Mixin` object, but
+  `Tray.const_source_location` reports `Parent`'s line. A forced edit
+  above `Parent::MARKER` moves the reported line; an edit below it does
+  not. An included module, an autoload and a `const_set` each take over
+  the reported location, so a forced edit in `Tray` moves it.
+- *Lean guarantee.* [ConstantLocation](lean/ConstantLocation.lean)
+  recomputes the selected declaration from the lookup order and the
+  inventory, derives its line from the file bytes, and requires CRuby's
+  observation to match on both sides. `preserved` proves that an
+  accepted pair reports the same file and line and that the model
+  predicts both observations. A wrong declaration, a missing
+  observation and a moved line are rejected (`wrong_choice`,
+  `missing`, `moved`). The [certificate](lean/ConstantLocationShop.lean)
+  replays the written edit. The replay also checks that seven bad
+  inputs fail `decide`, including both prepend layouts with the order
+  CRuby's `ancestors` gives.
+- *Extractor assumptions.* The project files are the whole program:
+  no gem or unlisted file reopens the classes, mixes in a module or
+  rebinds the constant. The lookup order `[Tray, Parent]` is derived
+  from the source and compared with `Tray.ancestors` in the replay,
+  not in the CLI. Prism supplies the declaration offsets.
 
-**Exit test.** Reproduce which declaration line CRuby reports in
-each layout. Check that the observed owner and position agree
-with the finite lookup rule before considering writes.
+**Next action.** Allow the receiver's own direct declaration under
+inherited lookup, then a superclass in another project file whose load
+order the extractor can establish.
 
-**Then decide.** Extend the allowed inventory only for the lookup
-and binding forms that the checker and replay can identify.
+**Exit test.** A replay where the receiver declares `MARKER` and a
+later edit moves only the superclass's line is written, and the same
+layout with an included module is refused with a matching CRuby
+observation.
+
+**Waits.** Mixins stay refused: CRuby's location lookup and
+`const_get` disagree under `prepend`, and the model has no rule for
+either. The shared model needs that rule before a mixin can be allowed.
 
 ## Route to stronger guarantees
 

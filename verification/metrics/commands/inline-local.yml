@@ -8,3 +8,4 @@ lean:
   - EarlySymbol
   - DiagnosticRange
   - TypeArguments
+  - ConstantLocationShop
