@@ -34,4 +34,5 @@ replay signatures/instantiated_return.rb
 replay signatures/return_exchange.rb
 replay signatures/mismatch_message.rb
 replay signatures/mismatch_range.rb
+replay signatures/mismatch_shift.rb
 replay signatures/same_name_type_arguments.rb

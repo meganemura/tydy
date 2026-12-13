@@ -2690,3 +2690,20 @@ failure properties (`preserved`, `pull_up_preserves_subclass`,
 `missing_rejected`, `fabricated_rejected`) and replays every written edit,
 forced counterexample, and fabricated observation from Prism extraction.
 It does not change the constant-location exit test in the plan.
+
+## A blank line moves the mismatch
+
+The [shift replay](../signatures/mismatch_shift.rb) inserts one
+blank line above `def pick`. The diagnostic moves from line 6 to
+line 7. The columns stay 6 and 10, still the bytes `pick`. The
+call moves from line 11 to line 12. `String` still prints
+`::String` and `Symbol` still prints `::Symbol`. CRuby returns
+`:same` and `[:same]` before and after the blank line.
+
+[MismatchShift](../lean/MismatchShift.lean) proves a line plus one
+is a different line (`one_step`, `line_moves`). `string_shifts`
+and `symbol_shifts` are the measured returns. `stale_string`
+keeps line 6 after the insertion while the role value stays.
+`columns_stay` is the unchanged column pair. The proof does not
+read the file. It does not change the constant-location exit
+test in the plan.

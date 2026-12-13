@@ -3679,3 +3679,41 @@ lake env lean -DwarningAsError=true Audit.lean
 ```
 
 The command runs inside `verification/lean`.
+
+## A blank line moves the mismatch
+
+[mismatch_shift.rb](../signatures/mismatch_shift.rb) inserts one
+blank line above `def pick`. The diagnostic moves from line 6 to
+line 7. Columns 6 and 10 still name `pick`. The call moves from
+line 11 to line 12. `String` prints `::String` and `Symbol`
+prints `::Symbol` on both layouts. CRuby returns `:same` and
+records `[:same]` for each. The checkout `f0960e1` and scarp
+0.1.0 agree.
+
+`MismatchShift` states the premises.
+
+- `one_step` shows a line plus one is a different line.
+- `line_moves` and `columns_stay` are the measured spans.
+- `string_shifts` and `symbol_shifts` keep the printed returns.
+- `stale_string` keeps line 6 after the insertion while the
+  role value stays `same`.
+
+The numbers are the ones measured for this file. The proof does
+not read them from the bytes. It does not change the
+constant-location exit test in the plan.
+
+From the tydy root, with `SCARP` set to the scarp binary. The
+checkout `f0960e1` reads this bundle's locked rbs 4.3.0.
+scarp 0.1.0 needs `SCARP_RBS_DIR` pointing at rbs 4.2.0.
+
+```sh
+bundle exec ruby verification/signatures/mismatch_shift.rb
+```
+
+From the tydy root, after `sh verification/check.sh build`:
+
+```sh
+lake env lean -DwarningAsError=true Audit.lean
+```
+
+The command runs inside `verification/lean`.

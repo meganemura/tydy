@@ -181,6 +181,13 @@ records the shared definition span, the call span, and the
 `Rbs.MismatchPlace` in rbs-lean. It does not change the next
 action above.
 
+## Evidence recorded for a shifted mismatch
+
+[A blank line moves the mismatch](notes/experiments.md#a-blank-line-moves-the-mismatch)
+records the line shift, the unchanged columns and printed return,
+and the `MismatchShift` theorems. It does not change the next
+action above.
+
 ## Route to stronger guarantees
 
 1. Connect the theorem to edits. Validate one call path, then reconstruct
