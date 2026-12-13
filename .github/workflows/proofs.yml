@@ -1,22 +1,11 @@
 name: Refactoring proofs
-# The replays run tydy's code on the fixtures, so a change to the docs or to
-# the other tests alone leaves them as they were.
+# The replays take minutes, so they run every night, in a release, and in a
+# pull request that changes what they read. A push to main does not run them.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "lib/**"
-      - "exe/**"
-      - "sig/**"
-      - "sig-deps/**"
-      - "Steepfile"
-      - "bin/**"
-      - "verification/**"
-      - "test/fixtures/**"
-      - "Gemfile"
-      - "Gemfile.lock"
-      - "tydy.gemspec"
-      - ".github/workflows/proofs.yml"
+  schedule:
+    - cron: "41 17 * * *"
+  workflow_dispatch:
+  workflow_call:
   pull_request:
     paths:
       - "lib/**"
@@ -35,10 +24,12 @@ on:
 permissions:
   contents: read
 
-# A newer push replays every change of an older one, so the older run stops.
+# A newer push to a pull request replays every change of an older one, so the
+# older run stops. In a call from release.yml, github.workflow names the
+# caller, so a release is never stopped here.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-proofs-${{ github.ref }}
+  cancel-in-progress: ${{ github.workflow == 'Refactoring proofs' }}
 
 jobs:
   check:

@@ -73,11 +73,19 @@ jobs:
       contents: read
     uses: ./.github/workflows/ci.yml
 
+  proofs:
+    name: Replay the refactoring proofs on the release commit
+    needs: check
+    if: needs.check.outputs.tag != ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/proofs.yml
+
   # The release environment's approval is the last gate, and only this job
   # holds the RubyGems OIDC token. It runs no test code.
   publish:
     name: Publish the gem
-    needs: [check, test]
+    needs: [check, test, proofs]
     runs-on: ubuntu-latest
     environment: release
     permissions:
