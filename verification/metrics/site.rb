@@ -22,5 +22,5 @@ end
 commands = lines.reverse.find { _1["commands"] }&.fetch("commands")
 lean = lines.reverse.find { _1["lean"] }&.fetch("lean")
 badge.("badge-commands", "refactorings checked in Lean",
-  commands ? "#{commands["stages"]["certified"]} of #{commands["writes"]}" : "no run")
+  commands ? "#{(100.0 * commands["stages"]["certified"] / commands["writes"]).floor}% (#{commands["stages"]["certified"]} of #{commands["writes"]})" : "no run")
 badge.("badge-theorems", "Lean theorems", lean ? "#{lean["theorems"]}, sorry #{lean["sorry"]}" : "no run")

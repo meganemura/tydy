@@ -128,7 +128,7 @@ fetch('history.jsonl').then(r => r.text()).then(text => {
   const latest = key => [...rows].reverse().find(row => row[key]);
   const commands = latest('commands')?.commands, lean = latest('lean').lean;
   document.getElementById('tiles').innerHTML =
-    (commands ? tile(`${commands.stages.certified} of ${commands.writes}`, 'refactorings checked in Lean against a real edit') : '') +
+    (commands ? tile(`${Math.floor(100 * commands.stages.certified / commands.writes)}%`, `of ${commands.writes} refactorings checked in Lean against a real edit (${commands.stages.certified})`) : '') +
     (commands ? tile(commands.stages.open, 'refactorings with no Lean model yet') : '') +
     tile(`${lean.stages.certified} of ${lean.models}`, 'Lean models checked against a real edit') +
     tile(lean.theorems, `Lean theorems, sorry ${lean.sorry}`);
