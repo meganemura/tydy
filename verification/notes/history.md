@@ -2322,3 +2322,23 @@ omission written onto this one. The proof does not treat a repeated
 method name as an identity. The next check is two `pick` calls
 distinguished by an argument role, and it does not change the
 constant-location exit test in the plan.
+
+## Two pick calls distinguished by a role
+
+The [role replay](../signatures/pick_roles.rb) extracts
+`pick(:inner)` from the argument of `pick(:outer)` and then
+inlines it. Both commands write, and Scarp checks the edits.
+The extracted program still calls `pick(:inner)` with `String`
+and `pick(:outer)` with `Symbol`. The inline restores the
+original bytes. CRuby returns `:inner` and `[:inner, :outer]`
+for the original, the extract, and a copy of `Symbol` onto
+the inner call. Scarp types both calls as `::Tray#pick` and
+does not report the role or the explicit application.
+
+The preservation argument is `Rbs.TypeArgumentRole` in rbs-lean.
+`duplicate_method` is the shared method name. `method_name_only`
+is a pairing that only names `pick`. `copied_arguments` is
+`Symbol` written onto `inner`. The proof does not separate two
+calls that share the role symbol. The next check is two
+`pick(:same)` calls, identified by the selector's place, and
+it does not change the constant-location exit test in the plan.

@@ -97,6 +97,13 @@ records the extract and inline of `pick()` inside `use`, the omitted
 `pick` on the one-line form, and the `Rbs.TypeArgumentInventory`
 theorems. It does not change the next action above.
 
+## Evidence recorded for two pick roles
+
+[Two pick calls distinguished by a role](notes/experiments.md#two-pick-calls-distinguished-by-a-role)
+records the extract and inline of `pick(:inner)`, the method-name
+pairing that does not cover the roles, and the `Rbs.TypeArgumentRole`
+theorems. It does not change the next action above.
+
 ## Route to stronger guarantees
 
 1. Connect the theorem to edits. Validate one call path, then reconstruct

@@ -3144,3 +3144,68 @@ lake build Rbs.TypeArgumentInventory rbs-check
 bundle exec ruby script/type_argument_inventory.rb
 bundle exec ruby test/method/type_argument_inventory.rb
 ```
+
+## Two pick calls distinguished by a role
+
+[pick_roles.rb](../signatures/pick_roles.rb) extracts `pick(:inner)`
+from the argument of `pick(:outer)`, then inlines the local.
+
+```ruby
+def value
+  pick(:outer, # $ Symbol
+    pick(:inner) # $ String
+  )
+end
+```
+
+`extract-local` writes `saved = pick(:inner) # $ String` and leaves
+`pick(:outer, # $ Symbol` on the outer call. Scarp checks that edit.
+`inline-local` restores the original bytes, and Scarp checks that
+edit too. The sites are `outer` and `inner`. Both keep `Symbol` on
+`outer` and `String` on `inner`.
+
+CRuby returns `:inner` and records `[:inner, :outer]` before the
+extract, after it, and when the inner comment is changed to
+`Symbol`. That copy keeps both calls and both results. It gives
+`inner` the arguments that belonged to `outer`.
+
+Scarp's `check --format=json --calls` reports no diagnostics.
+Both calls are `::Tray#pick` returning `::Symbol`. One has
+argument types `::Symbol` and `::Symbol`. The other has
+`::Symbol`. The role and the `# $` application are not in the
+call JSON. The rbs-lean replay is `script/type_argument_role.rb`.
+The checkout `f0960e1` and scarp 0.1.0 agree.
+
+`Rbs.TypeArgumentRole` states the premises.
+
+- `duplicate_method` shows one method name repeated is not two
+  sites.
+- `method_name_drops_role` and `method_name_only` show a pairing
+  that only names `pick` drops `outer` and `inner`.
+- `roles_preserved` is the extract and the inline.
+- `copied_arguments` shows copying `Symbol` onto `inner` is a
+  difference at `inner`, from `String` to `Symbol`.
+
+The roles here are different symbols. The proof does not read
+the symbol from Prism and does not resolve the comment to a
+type Scarp selected. A repeated role is outside the proof.
+Method redefinition and asynchronous exceptions are outside
+it. The next mechanical check, in rbs-lean, is two
+`pick(:same)` calls, identified by the selector's place.
+
+From the tydy root, with `SCARP` set to the scarp binary. The
+checkout `f0960e1` reads this bundle's locked rbs 4.3.0.
+scarp 0.1.0 needs `SCARP_RBS_DIR` pointing at rbs 4.2.0.
+
+```sh
+bundle exec ruby verification/signatures/pick_roles.rb
+```
+
+From an rbs-lean checkout, with its observation bundle:
+
+```sh
+export BUNDLE_GEMFILE="$PWD/test/observations/Gemfile" BUNDLE_FROZEN=true
+lake build Rbs.TypeArgumentRole rbs-check
+bundle exec ruby script/type_argument_role.rb
+bundle exec ruby test/method/type_argument_role.rb
+```
