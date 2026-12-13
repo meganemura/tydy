@@ -30,6 +30,7 @@ module Tydy
       [owner, name.unescaped.to_sym, !inherit.is_a?(Prism::FalseNode)]
     end
 
+    # @rbs @root: String
     # @rbs @roots: Hash[String, Prism::ProgramNode]
     # @rbs @complete: bool
 
@@ -37,6 +38,7 @@ module Tydy
     # @rbs edited_path: String
     # @rbs candidate: Prism::ProgramNode?
     def initialize(source, edited_path, candidate: nil) #: void
+      @root = source.root
       trees = source.ruby_paths_with(edited_path).to_h { [_1, source.tree(_1)] }
       @complete = trees.values.all?(&:success?)
       @roots = trees.transform_values(&:value)
@@ -109,7 +111,9 @@ module Tydy
 
     # Inherited lookup is modelled for one step: the receiver's only opening
     # names a top-level superclass whose only opening ends earlier in the
-    # same file. CRuby then searches the receiver and that superclass first.
+    # same file, or in another project file loaded earlier by a top-level
+    # `require_relative` with no `require`/`require_relative` in the parent file.
+    # CRuby then searches the receiver and that superclass first.
     # @rbs classes: Array[[String, Prism::ClassNode, Symbol]]
     # @rbs owner: Symbol
     def superclass_of(classes, owner) #: Symbol?
@@ -121,9 +125,41 @@ module Tydy
       found = classes.select { _3 == parent }
       return unless found.one?
       parent_path, parent_node, = found.first
-      return unless parent_path == path && parent_node.location.end_offset <= node.location.start_offset
+      same_file = parent_path == path && parent_node.location.end_offset <= node.location.start_offset
+      return unless same_file || loaded_before?(path, node, parent_path)
 
       parent
+    end
+
+    # @rbs path: String
+    # @rbs node: Prism::ClassNode
+    # @rbs target_path: String
+    def loaded_before?(path, node, target_path) #: bool
+      root = @roots[path]
+      parent_root = @roots[target_path]
+      return false unless root && parent_root
+      target = File.expand_path(target_path, @root)
+      base = File.dirname(File.expand_path(path, @root))
+      required = root.statements.body.any? do |statement|
+        next false unless statement.location.end_offset <= node.location.start_offset
+        require_relative_target(statement, base) == target
+      end
+      return false unless required
+
+      !parent_root.statements.body.any? do |statement|
+        statement.is_a?(Prism::CallNode) && statement.receiver.nil? && %i[require require_relative].include?(statement.name)
+      end
+    end
+
+    # @rbs node: Prism::Node
+    # @rbs base: String
+    def require_relative_target(node, base) #: String?
+      return unless node.is_a?(Prism::CallNode) && node.receiver.nil? && node.name == :require_relative && !node.block
+      args = node.arguments&.arguments
+      return unless args && args.one? && (arg = args.fetch(0)).is_a?(Prism::StringNode)
+      rel = arg.unescaped
+      rel = "#{rel}.rb" unless rel.end_with?(".rb")
+      File.expand_path(rel, base)
     end
 
     # A mixin can come between the receiver and its superclass. Accept only

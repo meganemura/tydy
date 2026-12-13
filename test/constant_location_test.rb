@@ -178,7 +178,29 @@ class ConstantLocationTest < Minitest::Test
 
   def test_refuses_inherited_lookup_when_the_superclass_is_in_another_file
     File.write(File.join(@copy, "lib/definition.rb"), "class Parent\n  MARKER = 1\nend\n")
-    assert_refused(INHERITED.sub("class Parent\n  MARKER =\n    1\nend\n", "\n\n\n\n"), IDENTIFY)
+    child = INHERITED.sub("class Parent\n  MARKER =\n    1\nend\n", "\n\n\n\n")
+    assert_refused(child, IDENTIFY)
+    assert_refused(child + "require_relative 'definition'\n", IDENTIFY)
+    assert_refused("require_relative 'definition' if true\n" + child, IDENTIFY)
+
+    File.write(File.join(@copy, "lib/definition.rb"), "require_relative 'tray'\nclass Parent\n  MARKER = 1\nend\n")
+    assert_refused("require_relative 'definition'\n" + child, IDENTIFY)
+  end
+
+  def test_accepts_inherited_lookup_when_superclass_is_required_relative_before_subclass
+    File.write(File.join(@copy, "lib/definition.rb"), "class Parent\n  MARKER = 1\nend\n")
+    child = "require_relative 'definition'\n" + INHERITED.sub("class Parent\n  MARKER =\n    1\nend\n", "")
+    status, rows, = extract(child)
+    assert_equal 0, status, rows.inspect
+    line = child.lines.index("    use(1)\n") + 1
+    assert_equal replaced(child), file("lib/tray.rb")
+
+    status, rows, = tydy("inline-local", "lib/tray.rb:#{line}", "--write")
+    assert_equal 0, status, rows.inspect
+    assert_equal child, file("lib/tray.rb")
+
+    mixin = "module Mixin\n  MARKER = 9\nend\n"
+    assert_refused(mixin + child.sub("class Tray < Parent # 🍵\n", "class Tray < Parent # 🍵\n  include Mixin\n"), IDENTIFY)
   end
 
   def test_accepts_inherited_lookup_for_receivers_own_declaration_and_the_inverse_edit

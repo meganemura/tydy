@@ -121,8 +121,10 @@ run_cmd do
                  ``ConstantMove.load_success, ``ConstantMove.move_load_iff,
                  ``ConstantLocation.preserved, ``ConstantLocation.wrong_choice, ``ConstantLocation.missing,
                  ``ConstantLocation.moved, ``ConstantLocation.inherited_step, ``ConstantLocation.receiver_direct,
+                 ``ConstantLocation.other_file_preserves_position,
                  ``ConstantLocationShop.accepted, ``ConstantLocationShop.preserves, ``ConstantLocationShop.no_observation,
-                 ``ConstantLocationShop.receiver_own_accepted, ``ConstantLocationShop.receiver_own_preserves] do
+                 ``ConstantLocationShop.receiver_own_accepted, ``ConstantLocationShop.receiver_own_preserves,
+                 ``ConstantLocationShop.cross_file_accepted, ``ConstantLocationShop.cross_file_preserves] do
     let some (.thmInfo _) := env.find? claim | throwError "Missing theorem {claim}"
   let modules := #[`Rename, `Coverage, `Returns, `Main, `Shop, `Forward, `ForwardShop,
                   `Effects, `EffectShop, `RaiseShop, `ArgumentOrder, `SplitLocal, `SplitShop, `GuardShop, `Catalog,

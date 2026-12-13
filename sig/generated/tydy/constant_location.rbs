@@ -19,9 +19,11 @@ module Tydy
     # @rbs query: Prism::CallNode
     def self.direct_query: (Prism::CallNode query) -> [ Symbol, Symbol, bool ]?
 
+    @complete: bool
+
     @roots: Hash[String, Prism::ProgramNode]
 
-    @complete: bool
+    @root: String
 
     # @rbs source: Source
     # @rbs edited_path: String
@@ -35,10 +37,21 @@ module Tydy
 
     # Inherited lookup is modelled for one step: the receiver's only opening
     # names a top-level superclass whose only opening ends earlier in the
-    # same file. CRuby then searches the receiver and that superclass first.
+    # same file, or in another project file loaded earlier by a top-level
+    # `require_relative` with no `require`/`require_relative` in the parent file.
+    # CRuby then searches the receiver and that superclass first.
     # @rbs classes: Array[[String, Prism::ClassNode, Symbol]]
     # @rbs owner: Symbol
     def superclass_of: (Array[[ String, Prism::ClassNode, Symbol ]] classes, Symbol owner) -> Symbol?
+
+    # @rbs path: String
+    # @rbs node: Prism::ClassNode
+    # @rbs target_path: String
+    def loaded_before?: (String path, Prism::ClassNode node, String target_path) -> bool
+
+    # @rbs node: Prism::Node
+    # @rbs base: String
+    def require_relative_target: (Prism::Node node, String base) -> String?
 
     # A mixin can come between the receiver and its superclass. Accept only
     # an implicit or self receiver directly in a top-level script or in the

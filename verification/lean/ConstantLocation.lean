@@ -110,4 +110,11 @@ theorem receiver_direct (child : String) (rest : List String) (name : String)
     select (child :: rest) name inventory = some d := by
   simp [select, List.findSome?, found]
 
+/-- Editing another file leaves the derived position of a declaration in an
+    unchanged file invariant. -/
+theorem other_file_preserves_position (before after : String → List UInt8) (d : Decl)
+    (same : before d.file = after d.file) :
+    position before d = position after d := by
+  simp [position, same]
+
 end ConstantLocation

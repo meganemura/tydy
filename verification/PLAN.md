@@ -14,56 +14,65 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 ## Current decision
 
 **What changed.** The [inherited constant replay](locals/inherited_constant_location.rb)
-now covers both the direct superclass and the receiver's own direct
-declaration under `::Tray.const_source_location(:MARKER)` (and `true`),
-checked with `scarp`.
+now covers a one-step superclass in the same file, the receiver's own
+direct declaration, and a one-step superclass in another project file
+loaded earlier by a top-level `require_relative`, all checked with
+`scarp`.
 
 - *CLI verdict.* `extract-local` and `inline-local` write when `Tray`
   has one opening and either: (1) declares the only direct `MARKER` on
   `Tray`, no `include` or `prepend` targets `Tray` or its superclass,
   and `Tray::MARKER` keeps its file and line (even when a later edit
   moves `Parent::MARKER`), or (2) declares no `MARKER` and names a
-  top-level superclass opened once earlier in the same file with the
-  only direct `MARKER`, with no `include` or `prepend` targeting either
-  class and that declaration keeping its file and line. Otherwise the
-  existing refusals apply and leave Ruby and RBS bytes unchanged.
-- *CRuby observation (3.4.8).* When `Tray` declares its own `MARKER`
-  and a later edit shifts only `Parent::MARKER`, CRuby reports `Tray`'s
-  unchanged line before and after. Moving `Tray::MARKER` shifts the
-  reported line by `+1`. Adding `include Mixin` to `Tray` keeps CRuby
-  on `Tray`'s line while the CLI refuses conservatively. When `Parent`
-  prepends `Mixin` with an equal `MARKER`, `Tray.const_get` returns
-  `Mixin`'s object while `Tray.const_source_location` reports `Parent`'s
-  line. An included module (without a receiver declaration), an autoload
-  and a `const_set` each take over the reported location.
+  top-level superclass opened once either earlier in the same file or
+  in another project file loaded earlier by a top-level
+  `require_relative` (whose file contains no `require` or
+  `require_relative`), with no `include` or `prepend` targeting either
+  class and that declaration keeping its file and line. Missing,
+  conditional or reversed `require_relative`, parent-file edits that
+  move `Parent::MARKER`, and mixins are refused without modifying files.
+- *CRuby observation (3.4.8).* In the two-file layout (`lib/parent.rb`
+  loaded via `require_relative "parent"` before `class Tray < Parent`
+  in `lib/ticket.rb`), CRuby reports `["lib/parent.rb", 2]` before and
+  after extracting in `lib/ticket.rb`. Editing `lib/parent.rb` above
+  `Parent::MARKER` shifts the reported line by `+1`. Adding
+  `include Mixin` in `lib/ticket.rb` switches CRuby's reported file to
+  `lib/ticket.rb` (`Mixin`). Single-file `receiver_own`, `prepend`,
+  `autoload`, and `const_set` observations remain covered.
 - *Lean guarantee.* [ConstantLocation](lean/ConstantLocation.lean)
   recomputes the selected declaration from the lookup order and the
   inventory, derives its line from the file bytes, and requires CRuby's
   observation to match on both sides. `receiver_direct` proves that a
-  receiver's own declaration wins regardless of later ancestors in the
-  lookup order, pairing with `inherited_step`. `preserved` proves that
-  an accepted pair reports the same file and line and that the model
-  predicts both observations. The [certificate](lean/ConstantLocationShop.lean)
-  replays both written edits (`accepted` and `receiver_own_accepted`),
-  and the replay checks that nine bad inputs fail `decide` (including
-  `receiver_own_moved`, `receiver_own_wrong_owner`, missing
-  observations, moved lines, and both prepend layouts).
+  receiver's own declaration wins regardless of later ancestors,
+  `inherited_step` covers the one-step superclass, and
+  `other_file_preserves_position` proves that editing another file
+  leaves a declaration's derived position invariant. The
+  [certificate](lean/ConstantLocationShop.lean) replays all three
+  written edits (`accepted`, `receiver_own_accepted`, and
+  `cross_file_accepted`), and the replay checks that eleven bad inputs
+  fail `decide` (including `cross_file_parent_moved`,
+  `cross_file_wrong_file`, `receiver_own_moved`,
+  `receiver_own_wrong_owner`, missing observations, moved lines, and
+  both prepend layouts).
 - *Extractor assumptions.* The project files are the whole program:
   no gem or unlisted file reopens the classes, mixes in a module or
-  rebinds the constant. The lookup order `[Tray, Parent]` is derived
-  from the source and compared with `Tray.ancestors` in the replay,
-  not in the CLI. Prism supplies the declaration offsets.
+  rebinds the constant. Cross-file load order is established only from
+  an unconditional top-level `require_relative` before the subclass
+  with no `require`/`require_relative` in the superclass file. The
+  lookup order `[Tray, Parent]` is derived from the source and compared
+  with `Tray.ancestors` in the replay, not in the CLI. Prism supplies
+  the declaration offsets.
 
-**Next action.** Allow a superclass in another project file under
-inherited `const_source_location` when the extractor can mechanically
-establish load order, uniqueness and absence of mixins or rebindings
-(`tydy-39`).
+**Next action.** Model `const_source_location` vs `const_get` under
+mixins (`include` and `prepend`) with `rbs-lean` so the shared model
+can distinguish them before considering any mixin-bearing layout, or
+extend multi-step class inheritance (`GrandParent -> Parent -> Tray`)
+without mixins.
 
-**Exit test.** A two-file replay where `Parent::MARKER` is loaded
-before `Tray < Parent` writes an edit in `Tray`'s file, while an
-unestablished or reversed load order, a cross-file reopening, or a
-mixin is refused with matching CRuby observations and Lean rejects
-wrong-owner and moved-line claims.
+**Exit test.** Either a shared-model rule that separates `const_get`
+from `const_source_location` under `prepend` with CRuby witnesses, or
+a two-step class inheritance replay with a matching Lean theorem and
+refusals for intermediate reopenings and mixins.
 
 **Waits.** Mixins stay refused: CRuby's location lookup and
 `const_get` disagree under `prepend`, and the model has no rule for

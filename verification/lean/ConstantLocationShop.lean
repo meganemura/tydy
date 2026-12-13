@@ -24,4 +24,11 @@ theorem receiver_own_accepted : check order "MARKER" receiver_own_before receive
 theorem receiver_own_preserves : receiver_own_before.observed = receiver_own_after.observed :=
   (preserved order "MARKER" receiver_own_before receiver_own_after receiver_own_accepted).1
 
+def cross_file_before : Side := { inventory := [⟨"Parent", "MARKER", "lib/parent.rb", 22⟩], files := fun f => if f == "lib/parent.rb" then bytes "class Parent # 🍵\n  MARKER = String.new(\"same\")\nend\n" else bytes "require_relative \"parent\"\nclass Tray < Parent\n  def use(value) = value\n  def value\n    use(1)\n  end\n  def position = ::Tray.const_source_location(:MARKER)\nend\n", chosen := ⟨"Parent", "MARKER", "lib/parent.rb", 22⟩, observed := some ("lib/parent.rb", 2) }
+def cross_file_after : Side := { inventory := [⟨"Parent", "MARKER", "lib/parent.rb", 22⟩], files := fun f => if f == "lib/parent.rb" then bytes "class Parent # 🍵\n  MARKER = String.new(\"same\")\nend\n" else bytes "require_relative \"parent\"\nclass Tray < Parent\n  def use(value) = value\n  def value\n    saved = 1\n    use(saved)\n  end\n  def position = ::Tray.const_source_location(:MARKER)\nend\n", chosen := ⟨"Parent", "MARKER", "lib/parent.rb", 22⟩, observed := some ("lib/parent.rb", 2) }
+
+theorem cross_file_accepted : check order "MARKER" cross_file_before cross_file_after = true := by decide
+theorem cross_file_preserves : cross_file_before.observed = cross_file_after.observed :=
+  (preserved order "MARKER" cross_file_before cross_file_after cross_file_accepted).1
+
 end ConstantLocationShop

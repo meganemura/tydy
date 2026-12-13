@@ -337,11 +337,13 @@ Inherited lookup, `::Tray.const_source_location(:MARKER)` or with `true`,
 is checked for the receiver's own direct declaration or one superclass step.
 `Tray` must have one opening and either declare the only direct `MARKER`
 itself (even if a superclass also declares `MARKER`), or declare no
-`MARKER` and name a top-level superclass that has one opening earlier in
-the same file with the only direct `MARKER`. No module may be included
-into or prepended to either class. In a fixture where `Parent::MARKER` is
-on line 2 and `Tray < Parent` has only `use`, `value` and `position`, the
-same command writes.
+`MARKER` and name a top-level superclass that has one opening with the only
+direct `MARKER`, either earlier in the same file or in another project file
+loaded earlier by a top-level `require_relative` (with no `require` or
+`require_relative` in that superclass file). No module may be included into
+or prepended to either class. In a fixture where `Parent::MARKER` is on
+line 2 and `Tray < Parent` has only `use`, `value` and `position`, the same
+command writes.
 
 ```jsonl
 {"edit":{"path":"lib/tray.rb","line":7,"kind":"assignment","text":"    saved = 1\n"}}

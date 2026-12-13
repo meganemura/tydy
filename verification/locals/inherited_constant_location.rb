@@ -13,6 +13,7 @@ module InheritedConstantLocation
   module_function
 
   FILE = "lib/ticket.rb"
+  PARENT_FILE = "lib/parent.rb"
   LEAN_FILE = "ConstantLocationShop.lean"
   # The strings stay unfrozen: each declaration is a distinct object, so
   # identity shows which one const_get selected while the values are equal.
@@ -135,6 +136,35 @@ module InheritedConstantLocation
     RUBY
   }.freeze
 
+  # Cross-file layouts: [parent Ruby, child Ruby, edited file, refusal, owner, file CRuby reports, delta]
+  CROSS_FILE_CASES = {
+    cross_file: [
+      "class Parent # 🍵\n  MARKER = String.new(\"same\")\nend\n",
+      "require_relative \"parent\"\nclass Tray < Parent\n#{USE}#{QUERY}end\n",
+      FILE, nil, "Parent", PARENT_FILE, 0
+    ],
+    cross_file_missing_require: [
+      "class Parent # 🍵\n  MARKER = String.new(\"same\")\nend\n",
+      "class Tray < Parent\n#{USE}#{QUERY}end\n",
+      FILE, IDENTIFY, "Parent", PARENT_FILE, 0
+    ],
+    cross_file_reversed_require: [
+      "class Parent # 🍵\n  MARKER = String.new(\"same\")\nend\n",
+      "class Tray < Parent\n#{USE}#{QUERY}end\nrequire_relative \"parent\"\n",
+      FILE, IDENTIFY, "Parent", PARENT_FILE, 0
+    ],
+    cross_file_included: [
+      "class Parent # 🍵\n  MARKER = String.new(\"same\")\nend\n",
+      "require_relative \"parent\"\n#{MIXIN}class Tray < Parent\n  include Mixin\n#{USE}#{QUERY}end\n",
+      FILE, IDENTIFY, "Mixin", FILE, 0
+    ],
+    cross_file_parent_moved: [
+      "class Parent # 🍵\n#{USE}  MARKER = String.new(\"same\")\nend\n",
+      "require_relative \"parent\"\nclass Tray < Parent\n#{QUERY}end\n",
+      PARENT_FILE, MOVES, "Parent", PARENT_FILE, 1
+    ]
+  }.freeze
+
   def signature(source)
     mixin = source.start_with?("module Mixin") ? "module Mixin\n  MARKER: String\nend\n" : ""
     use = "  def use: (Integer) -> Integer\n  def value: () -> Integer\n"
@@ -222,9 +252,70 @@ module InheritedConstantLocation
     { name:, source:, candidate:, before:, after: }
   end
 
+  def observe_files(parent_text, child_text, preload_parent: false)
+    Dir.mktmpdir("ticket_obs") do |dir|
+      Dir.mkdir(File.join(dir, "lib"))
+      File.write(File.join(dir, PARENT_FILE), parent_text)
+      File.write(File.join(dir, FILE), child_text)
+      program = <<~'RUBY'
+        require_relative "lib/parent" if ENV["PRELOAD_PARENT"] == "1"
+        require_relative "lib/ticket"
+        location = Tray.new.position
+        ancestors = Tray.ancestors.take_while { _1 != Object }.map(&:name)
+        puts JSON.generate([Tray.new.value, location, ancestors])
+      RUBY
+      env = preload_parent ? { "PRELOAD_PARENT" => "1" } : {}
+      output, error, status = Open3.capture3(env, Gem.ruby, "-rjson", "-e", program, chdir: dir)
+      raise error unless status.success?
+      value, location, ancestors = JSON.parse(output)
+      reported_file = location&.first&.delete_prefix("#{File.realpath(dir)}/")&.delete_prefix("#{dir}/")
+      raise "unexpected Ruby result: #{[value, location].inspect}" unless value == 1 && [FILE, PARENT_FILE].include?(reported_file)
+      text = reported_file == PARENT_FILE ? parent_text : child_text
+      { owner: site(text, location.last), file: reported_file, line: location.last, ancestors: }
+    end
+  end
+
+  def experiment_cross_file(name, parent_src, child_src, edited_file, refusal, owner, expected_file, delta)
+    sig = signature(parent_src + child_src)
+    edited_src = edited_file == PARENT_FILE ? parent_src : child_src
+    candidate_edited, line = forced(edited_src)
+    parent_after = edited_file == PARENT_FILE ? candidate_edited : parent_src
+    child_after = edited_file == FILE ? candidate_edited : child_src
+    checker = (path = ENV["SCARP"] || ENV["TYDY_TEST_CHECKER"]) ? ["--checker", path] : []
+    Dir.mktmpdir("ticket_cross") do |dir|
+      %w[lib sig].each { Dir.mkdir(File.join(dir, _1)) }
+      FileUtils.cp(File.join(__dir__, "../../test/fixtures/shop/Steepfile"), dir)
+      File.write(File.join(dir, PARENT_FILE), parent_src)
+      File.write(File.join(dir, FILE), child_src)
+      File.write(File.join(dir, "sig/ticket.rbs"), sig)
+      out = StringIO.new
+      status = Tydy::CLI.new(out, $stderr).run(["extract-local", "#{edited_file}:#{line}", "1", "saved", "--write", "--root", dir, *checker])
+      result = JSON.parse(out.string.lines.last).fetch("result")
+      if refusal
+        abort out.string unless status == 1 && result["verdict"] == "refused" && out.string.include?(refusal)
+        abort "refusal edited files" unless File.read(File.join(dir, PARENT_FILE)) == parent_src && File.read(File.join(dir, FILE)) == child_src
+      else
+        abort out.string unless status.zero? && result.values_at("verdict", "proof") == %w[written checked]
+        abort "unexpected write" unless File.read(File.join(dir, PARENT_FILE)) == parent_after && File.read(File.join(dir, FILE)) == child_after
+        out2 = StringIO.new
+        status2 = Tydy::CLI.new(out2, $stderr).run(["inline-local", "#{edited_file}:#{line}", "--write", "--root", dir, *checker])
+        result2 = JSON.parse(out2.string.lines.last).fetch("result")
+        abort out2.string unless status2.zero? && result2.values_at("verdict", "proof") == %w[written checked]
+        abort "inverse did not recover" unless File.read(File.join(dir, PARENT_FILE)) == parent_src && File.read(File.join(dir, FILE)) == child_src
+      end
+    end
+    preload = name == :cross_file_missing_require || name == :cross_file_reversed_require
+    before = observe_files(parent_src, child_src, preload_parent: preload)
+    after = observe_files(parent_after, child_after, preload_parent: preload)
+    raise "#{name}: CRuby reported #{before.inspect}" unless before[:owner] == owner && after[:owner] == owner && before[:file] == expected_file && after[:file] == expected_file
+    raise "#{name}: unexpected line change" unless after[:line] - before[:line] == delta
+    raise "#{name}: ancestry changed" unless before[:ancestors] == after[:ancestors]
+    { name:, parent_before: parent_src, child_before: child_src, parent_after:, child_after:, before:, after: }
+  end
+
   def term(text) = "bytes #{text.to_json}"
 
-  def decl(row) = "⟨#{row[:owner].to_json}, \"MARKER\", #{FILE.to_json}, #{row[:offset]}⟩"
+  def decl(row, file = FILE) = "⟨#{row[:owner].to_json}, \"MARKER\", #{file.to_json}, #{row[:offset]}⟩"
 
   def side(text, chosen, observed)
     inventory = declarations(text).map { decl(_1) }.join(", ")
@@ -232,7 +323,14 @@ module InheritedConstantLocation
     "{ inventory := [#{inventory}], files := fun _ => #{term(text)}, chosen := #{chosen}, observed := #{observation} }"
   end
 
-  def chosen(text, owner) = decl(declarations(text).find { _1[:owner] == owner })
+  def side_files(parent_text, child_text, chosen, observed_file, observed_line)
+    inventory = (declarations(parent_text).map { decl(_1, PARENT_FILE) } + declarations(child_text).map { decl(_1, FILE) }).join(", ")
+    observation = observed_line ? "some (#{observed_file.to_json}, #{observed_line})" : "none"
+    files = "fun f => if f == #{PARENT_FILE.to_json} then #{term(parent_text)} else #{term(child_text)}"
+    "{ inventory := [#{inventory}], files := #{files}, chosen := #{chosen}, observed := #{observation} }"
+  end
+
+  def chosen(text, owner, file = FILE) = decl(declarations(text).find { _1[:owner] == owner }, file)
 
   # A claim that a bad input passes the checker. `decide` must refute it.
   def claim(name, order, before, after)
@@ -253,6 +351,14 @@ module InheritedConstantLocation
     raise "the source and CRuby disagree on the receiver-own ancestry" unless own_order == %w[Tray Parent]
     own_b = side(own_s, chosen(own_s, "Tray"), own.dig(:before, :line))
     own_a = side(own_c, chosen(own_c, "Tray"), own.dig(:after, :line))
+
+    cross = records.fetch(:cross_file)
+    cross_order = cross.dig(:before, :ancestors)
+    raise "the source and CRuby disagree on the cross-file ancestry" unless cross_order == %w[Tray Parent]
+    cross_b = side_files(cross[:parent_before], cross[:child_before], chosen(cross[:parent_before], "Parent", PARENT_FILE),
+                         cross.dig(:before, :file), cross.dig(:before, :line))
+    cross_a = side_files(cross[:parent_after], cross[:child_after], chosen(cross[:parent_after], "Parent", PARENT_FILE),
+                         cross.dig(:after, :file), cross.dig(:after, :line))
     <<~LEAN
       -- Generated by verification/locals/inherited_constant_location.rb --emit-lean.
       import ConstantLocation
@@ -280,6 +386,13 @@ module InheritedConstantLocation
       theorem receiver_own_preserves : receiver_own_before.observed = receiver_own_after.observed :=
         (preserved order "MARKER" receiver_own_before receiver_own_after receiver_own_accepted).1
 
+      def cross_file_before : Side := #{cross_b}
+      def cross_file_after : Side := #{cross_a}
+
+      theorem cross_file_accepted : check order "MARKER" cross_file_before cross_file_after = true := by decide
+      theorem cross_file_preserves : cross_file_before.observed = cross_file_after.observed :=
+        (preserved order "MARKER" cross_file_before cross_file_after cross_file_accepted).1
+
       end ConstantLocationShop
     LEAN
   end
@@ -289,6 +402,7 @@ module InheritedConstantLocation
   # the ancestry selects Mixin but CRuby's location names Parent.
   def rejected(records)
     inherited, moved, own, own_moved = records.values_at(:inherited, :inherited_moved, :receiver_own, :receiver_own_moved)
+    cross, cross_moved = records.values_at(:cross_file, :cross_file_parent_moved)
     s, c = inherited.values_at(:source, :candidate)
     forged = "{ (#{chosen(s, 'Parent')} : Decl) with offset := 0 }"
     claims = [
@@ -299,7 +413,17 @@ module InheritedConstantLocation
       claim("receiver_own_moved", %w[Tray Parent], side(own_moved[:source], chosen(own_moved[:source], "Tray"), own_moved.dig(:before, :line)),
             side(own_moved[:candidate], chosen(own_moved[:candidate], "Tray"), own_moved.dig(:after, :line))),
       claim("receiver_own_wrong_owner", %w[Tray Parent], side(own[:source], chosen(own[:source], "Parent"), own.dig(:before, :line)),
-            side(own[:candidate], chosen(own[:candidate], "Parent"), own.dig(:after, :line)))
+            side(own[:candidate], chosen(own[:candidate], "Parent"), own.dig(:after, :line))),
+      claim("cross_file_parent_moved", %w[Tray Parent],
+            side_files(cross_moved[:parent_before], cross_moved[:child_before], chosen(cross_moved[:parent_before], "Parent", PARENT_FILE),
+                       cross_moved.dig(:before, :file), cross_moved.dig(:before, :line)),
+            side_files(cross_moved[:parent_after], cross_moved[:child_after], chosen(cross_moved[:parent_after], "Parent", PARENT_FILE),
+                       cross_moved.dig(:after, :file), cross_moved.dig(:after, :line))),
+      claim("cross_file_wrong_file", %w[Tray Parent],
+            side_files(cross[:parent_before], cross[:child_before], chosen(cross[:parent_before], "Parent", PARENT_FILE),
+                       FILE, cross.dig(:before, :line)),
+            side_files(cross[:parent_after], cross[:child_after], chosen(cross[:parent_after], "Parent", PARENT_FILE),
+                       FILE, cross.dig(:after, :line)))
     ]
     records.values_at(:prepended, :prepended_control).each do |record|
       s, c = record.values_at(:source, :candidate)
@@ -326,6 +450,9 @@ abort "usage: inherited_constant_location.rb [--emit-lean]" unless [[], ["--emit
 records = InheritedConstantLocation::CASES.to_h do |name, args|
   [name, InheritedConstantLocation.experiment(name, *args)]
 end
+InheritedConstantLocation::CROSS_FILE_CASES.each do |name, args|
+  records[name] = InheritedConstantLocation.experiment_cross_file(name, *args)
+end
 proof = InheritedConstantLocation.certificate(records)
 if ARGV == ["--emit-lean"]
   print proof
@@ -340,6 +467,8 @@ claims.each do |claim|
   abort "Lean accepted a bad input:\n#{claim}" if status.success?
   abort "unexpected Lean failure:\n#{out}#{err}" unless out.include?("is false")
 end
-written = InheritedConstantLocation::CASES.count { |_, c| c[1].nil? }
-refused = InheritedConstantLocation::CASES.count { |_, c| c[1] }
+written = InheritedConstantLocation::CASES.count { |_, c| c[1].nil? } +
+  InheritedConstantLocation::CROSS_FILE_CASES.count { |_, c| c[3].nil? }
+refused = InheritedConstantLocation::CASES.count { |_, c| c[1] } +
+  InheritedConstantLocation::CROSS_FILE_CASES.count { |_, c| c[3] }
 puts "Wrote #{written} inherited constant queries that keep their locations, refused #{refused} layouts, and Lean rejected #{claims.size} bad inputs."

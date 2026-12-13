@@ -2443,3 +2443,25 @@ role value stays. The model is not a parser of RBS. The next
 check is `[T] (Symbol) -> T`, where the comment does change
 the printed return, and it does not change the constant-location
 exit test in the plan.
+
+## Cross-file superclass under inherited lookup
+
+`Tydy::ConstantLocation` now accepts a one-step superclass declared in
+another project file when the subclass file loads it earlier via an
+unconditional top-level `require_relative` and the superclass file
+contains no `require` or `require_relative`. The
+[inherited constant replay](../locals/inherited_constant_location.rb),
+run with Scarp 0.1.0, adds five two-file layouts: `cross_file` (written
+and inverted cleanly while CRuby keeps `["lib/parent.rb", 2]`),
+`cross_file_missing_require` and `cross_file_reversed_require` (refused
+with `IDENTIFY`), `cross_file_included` (refused with `IDENTIFY`; CRuby
+reports `Mixin` in `lib/ticket.rb`), and `cross_file_parent_moved`
+(refused with `MOVES`; forced edit shifts `lib/parent.rb` by `+1`).
+
+[ConstantLocation](../lean/ConstantLocation.lean) adds
+`other_file_preserves_position`, proving that editing another file
+preserves a declaration's derived position.
+[ConstantLocationShop](../lean/ConstantLocationShop.lean) replays all
+three written edits (`accepted`, `receiver_own_accepted`, and
+`cross_file_accepted`), and Lean rejects eleven bad inputs including
+`cross_file_parent_moved` and `cross_file_wrong_file`.
