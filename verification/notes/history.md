@@ -2763,3 +2763,28 @@ unchanged. Passing controls without the query still write cleanly, and forced
 edits still reproduce the CRuby 3.4.8 line shifts (5 -> 6 and 5 -> 4) matching
 [SiblingLine](../lean/SiblingLine.lean). It does not change the
 constant-location exit test in the plan.
+
+## Two mixins, explicit super, and a missing superclass method
+
+The [chain replay](../rename/mixin_chain.rb) renames through two
+includes and two prepends. `include Discount` then `include Extra`
+linearizes as `Item, Extra, Discount, Base`. `prepend Wrapper`
+then `prepend Shell` linearizes as `Shell, Wrapper, Item, Base`.
+Both use `super(n)` or `super + k`. Scarp checks the writes.
+CRuby returns 11 with `["Item", "Extra", "Discount", "Base"]`,
+and 113 with `["Shell", "Wrapper", "Item", "Base"]`, before and
+after the rename.
+
+`Item#total` that calls `super` when `Base` defines nothing raises
+`NoMethodError` (`super: no superclass method`) after entering
+`Item` only. The rename writes, and the same error names
+`price_total`. `super()` when `Base#total` takes one argument is
+refused, because Scarp cannot resolve the call, and the files stay
+unchanged. CRuby raises `ArgumentError` (`given 0, expected 1`).
+
+[MixinSuper](../lean/MixinSuper.lean) adds `later_include_precedes`,
+`later_prepend_precedes`, `two_include_value`, `two_prepend_value`,
+and `no_superclass_method`. `rename_preserves_chain` is the written
+pairs. The model has no argument count, so the `super()` refusal
+stays in the replay. It does not change the constant-location
+exit test in the plan.

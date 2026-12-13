@@ -13,3 +13,4 @@ replay rename/local_dispatch.rb
 replay rename/hierarchies.rb
 replay rename/coverage.rb
 replay rename/mixin_super.rb
+replay rename/mixin_chain.rb

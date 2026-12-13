@@ -192,4 +192,31 @@ theorem wrong_owner_rejected (s : Side)
     (h : s.observed ≠ some (evalChain s.chain s.called s.table)) : agrees s = false := by
   simp [agrees, h]
 
+/-- A later `include` is inserted before an earlier one. -/
+theorem later_include_precedes (selfName later earlier parent : String) :
+    ancestors [] selfName [later, earlier] [parent] = [selfName, later, earlier, parent] := by
+  simp [ancestors]
+
+/-- A later `prepend` is inserted before an earlier one. -/
+theorem later_prepend_precedes (later earlier selfName parent : String) :
+    ancestors [later, earlier] selfName [] [parent] = [later, earlier, selfName, parent] := by
+  simp [ancestors]
+
+/-- `super` with no definition after the caller is `NoMethodError` at that caller. -/
+theorem no_superclass_method (owner parent name : String) (k : Int) (distinct : owner ≠ parent) :
+    evalChain [owner, parent] name [⟨owner, name, .superAdd k⟩] = .noMethod [owner] := by
+  simp [evalChain, findMethod, distinct]
+
+theorem two_include_value :
+    evalChain ["Item", "Extra", "Discount", "Base"] "total"
+      [⟨"Item", "total", .superAdd 10⟩, ⟨"Extra", "total", .superAdd 1⟩,
+       ⟨"Discount", "total", .superAdd (-5)⟩, ⟨"Base", "total", .const 5⟩] =
+      .ok 11 ["Item", "Extra", "Discount", "Base"] := by decide
+
+theorem two_prepend_value :
+    evalChain ["Shell", "Wrapper", "Item", "Base"] "total"
+      [⟨"Shell", "total", .superAdd 2⟩, ⟨"Wrapper", "total", .superAdd 1⟩,
+       ⟨"Item", "total", .superAdd 10⟩, ⟨"Base", "total", .const 100⟩] =
+      .ok 113 ["Shell", "Wrapper", "Item", "Base"] := by decide
+
 end MixinSuper

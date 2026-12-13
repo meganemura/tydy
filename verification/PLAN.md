@@ -195,6 +195,12 @@ records that `const_source_location(:OTHER)` does not stop
 `move-constant` or `inline-constant`, and the `SiblingLine`
 theorems. It does not change the next action above.
 
+## Evidence recorded for two mixin chains
+
+[Two mixins, explicit super, and a missing superclass method](notes/history.md#two-mixins-explicit-super-and-a-missing-superclass-method)
+records the later-mixin-first order, the preserved traces, and the
+`MixinSuper` order theorems. It does not change the next action above.
+
 ## Route to stronger guarantees
 
 1. Connect the theorem to edits. Validate one call path, then reconstruct
