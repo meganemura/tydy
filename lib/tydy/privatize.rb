@@ -33,7 +33,18 @@ module Tydy
       text = @source.text(@def_path)
       head = text.byteslice(line_start(text, definition.location.start_offset), definition.location.start_offset - line_start(text, definition.location.start_offset)).to_s
       return refuse(@def_path, definition.location.start_line, "the def shares its line with #{head.strip}") unless head.strip.empty?
-      edit(@def_path, definition.location.start_offset, definition.location.start_offset, "private ", "def")
+      prefix =
+        case definition.receiver
+        when nil
+          "private "
+        when Prism::SelfNode
+          # `private def self.x` calls Module#private(:x), which looks up an
+          # instance method and raises NameError (or hides the wrong method).
+          "private_class_method "
+        else
+          return refuse(@def_path, definition.location.start_line, "cannot privatize a singleton def with receiver #{definition.receiver.slice}")
+        end
+      edit(@def_path, definition.location.start_offset, definition.location.start_offset, prefix, "def")
       lines = signature_lines or return
       lines.each do |path, start, stop, line|
         indent = line[/\A\s*/].to_s

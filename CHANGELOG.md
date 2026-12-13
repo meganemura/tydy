@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Fix `tydy private` on `def self.name` singleton methods to emit `private_class_method def self.name` instead of invalid `private def self.name`.
+
 - Added `Style/HashEachMethods` screening to `tydy cop`, matching `Hash#each { |k, v| ... }` when only one parameter is used (`each_key` / `each_value`), explicitly rejecting `keys.each` / `values.each`, dynamic binding observation, `untyped` hashes, and altered `Hash`.
 
 - Added `Performance/Count` screening to `tydy cop`, matching `Array#select { ... }.count` chains with literal blocks free of `break`/`next`/`redo`/`return`, excluding `&` block arguments, `untyped` arrays, custom collections, and altered `Array`, and trial-checking `::Array#count` returning `::Integer`.
