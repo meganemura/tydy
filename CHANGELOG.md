@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- tydy needs Ruby 3.4 or later. Ruby 3.3 is no longer supported.
+
 - Local extraction and inlining accept qualified nested namespace receivers (`::A::B.const_source_location(:NAME, false)` and inherited lookup along nested single-opening superclass chains) while refusing lexical receivers (`B.const_source_location`) that outer namespaces can shadow.
 
 - `move-constant` and `inline-constant` refuse when removing or inserting a constant assignment would move the declaration line of a sibling constant observed by `const_source_location`.

@@ -21,7 +21,7 @@ tydy finds those by the name, and writes nothing while one is left.
 
 ## Requirements
 
-Ruby 3.3 or later, and the project's type checker: [scarp](https://github.com/meganemura/scarp) or Steep 2.1.
+Ruby 3.4 or later, and the project's type checker: [scarp](https://github.com/meganemura/scarp) or Steep 2.1.
 The calls JSON is described in [docs/calls.md](docs/calls.md).
 
 ## Quick start

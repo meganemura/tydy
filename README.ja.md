@@ -23,7 +23,7 @@ tydy はこうした箇所を名前で検索し、1 つでも残っていれば�
 
 ## 必要なもの
 
-Ruby 3.3 以降と、プロジェクトの型検査器([scarp](https://github.com/meganemura/scarp) か Steep 2.1)です。
+Ruby 3.4 以降と、プロジェクトの型検査器([scarp](https://github.com/meganemura/scarp) か Steep 2.1)です。
 calls JSON の形は [docs/calls.md](docs/calls.md) にあります。
 
 ## クイックスタート
