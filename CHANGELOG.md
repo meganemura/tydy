@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `group` refuses before writing when the target method has no RBS signature (inline or `.rbs`) for the grouped parameters, instead of proposing empty `#: ` member annotations that fail on `--write`.
+
 - `group` decodes sliced argument expressions as UTF-8 (refusing invalid UTF-8 before writing) and `Plan#write` writes edit bytes directly, fixing `JSON::GeneratorError` and encoding errors when grouped arguments contain multibyte UTF-8 literals such as Japanese strings.
 
 - `Calls#differences` alpha-normalizes singly and multiply numbered Steep type variables (such as `T(1)(2)`) per entry so identical rechecks report no spurious differences while distinct type variables stay distinct.

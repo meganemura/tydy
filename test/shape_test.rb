@@ -644,4 +644,20 @@ class ShapeTest < Minitest::Test
     assert_equal %w[written checked], lines.last.fetch("result").values_at("verdict", "proof")
     assert_includes file("lib/shop.rb"), 'weigh(Tally::Weight.new(amount: @cart.sum, unit: "グラム"))'
   end
+
+  def test_refuses_to_group_parameters_when_method_has_no_rbs_signature
+    tydy()
+    shop_rb = File.join(@copy, "lib/shop.rb")
+    shop_rbs = File.join(@copy, "sig/shop.rbs")
+    File.write(shop_rb, "# rbs_inline: enabled\n" + File.read(shop_rb).sub('weigh(@cart.sum, "kg")', "@cart.sum"))
+    File.write(shop_rbs, File.read(shop_rbs).lines.reject { _1.start_with?("  def weigh:") }.join)
+
+    status, lines, _err = tydy("group", "Tally#weigh", "amount,unit", "Weight")
+    assert_equal 1, status
+    assert_equal "refused", lines.last.dig("result", "verdict")
+    assert_empty kind(lines, "edit")
+    blocker = kind(lines, "blocker").first
+    assert_includes blocker.fetch("reason"), "has no RBS signature"
+    assert_includes blocker.fetch("fix"), "declare"
+  end
 end

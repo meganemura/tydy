@@ -61,6 +61,11 @@ module Tydy
       return unless change_inline_types { |fn| grouped(fn, first) }
       param_comments
       return unless change_signatures { |fn| grouped(fn, first) }
+      if @types.size != @names.size
+        @edits.clear
+        return refuse(@def_path, line, "#{target} has no RBS signature for #{@names.join(', ')}",
+          "declare #{target} in RBS or with a #: comment before grouping")
+      end
       define
     end
 
