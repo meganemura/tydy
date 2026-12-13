@@ -135,6 +135,13 @@ records the comment `String`, the reported return `::Symbol`, and the
 `Rbs.TypeArgumentComment` theorems. It does not change the next action
 above.
 
+## Evidence recorded for the argument type
+
+[The argument type is the role](notes/experiments.md#the-argument-type-is-the-role)
+records the comment `String`, the argument type `::Symbol`, the role
+value `:same`, and the `Rbs.TypeArgumentArgument` theorems. It does not
+change the next action above.
+
 ## Route to stronger guarantees
 
 1. Connect the theorem to edits. Validate one call path, then reconstruct

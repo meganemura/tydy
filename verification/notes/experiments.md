@@ -3378,3 +3378,50 @@ lake build Rbs.TypeArgumentComment
 bundle exec ruby script/type_argument_comment.rb
 bundle exec ruby test/method/type_argument_comment.rb
 ```
+
+## The argument type is the role
+
+[argument_role.rb](../signatures/argument_role.rb) extracts
+`pick(:same) # $ String` and reads Scarp's argument type beside
+the comment.
+
+The comment list is `String` then `Symbol` before the extract
+and after it. Each `pick` has one argument of type `::Symbol`
+and returns `::Symbol`, with no diagnostics. CRuby returns
+`:same` and records `[:same, :used, :same]` on both sides.
+That `:same` is the role that was passed. The checkout
+`f0960e1` and scarp 0.1.0 agree.
+
+`Rbs.TypeArgumentArgument` states the premises.
+
+- `comment_ne_argument` shows `String` is not `::Symbol`.
+- `stored_comment_as_argument` and `comment_stored_as_argument`
+  reject storing the comment as the argument type while the
+  role value stays `same` and the return stays `::Symbol`.
+- `stored_argument_as_comment` and `argument_stored_as_comment`
+  reject storing the argument type as the comment.
+- `measured_kept` is the measured four strings.
+
+The proof compares the four strings it is given. It does not
+parse the comment and does not read Scarp's JSON. It does not
+derive that `T` is absent from the argument and the return.
+Method redefinition and asynchronous exceptions are outside
+the proof. The next mechanical check, in rbs-lean, is the
+comment exchange, which must not move either printed type.
+
+From the tydy root, with `SCARP` set to the scarp binary. The
+checkout `f0960e1` reads this bundle's locked rbs 4.3.0.
+scarp 0.1.0 needs `SCARP_RBS_DIR` pointing at rbs 4.2.0.
+
+```sh
+bundle exec ruby verification/signatures/argument_role.rb
+```
+
+From an rbs-lean checkout, with its observation bundle:
+
+```sh
+export BUNDLE_GEMFILE="$PWD/test/observations/Gemfile" BUNDLE_FROZEN=true
+lake build Rbs.TypeArgumentArgument
+bundle exec ruby script/type_argument_argument.rb
+bundle exec ruby test/method/type_argument_argument.rb
+```

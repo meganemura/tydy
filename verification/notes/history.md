@@ -2410,3 +2410,19 @@ comment. The Ruby result in both rejected inventories is still
 `same`. The proof does not compare the comment with Scarp's
 argument type. The next check is that argument type, and it does
 not change the constant-location exit test in the plan.
+
+## The argument type is the role
+
+The [argument replay](../signatures/argument_role.rb) extracts
+`pick(:same) # $ String`. The comment stays `String`. Scarp
+types each `pick` argument as `::Symbol` and the return as
+`::Symbol`. CRuby returns `:same` and `[:same, :used, :same]`
+before and after. That `:same` is the role that was passed.
+
+The preservation argument is `Rbs.TypeArgumentArgument` in
+rbs-lean. `comment_stored_as_argument` rejects storing `String`
+as the argument type while the role value and the return stay.
+`argument_stored_as_comment` rejects storing `::Symbol` as the
+comment. The proof does not derive that `T` is absent from
+either printed type. The next check is the comment exchange,
+and it does not change the constant-location exit test in the plan.
