@@ -83,6 +83,13 @@ records the `extract-local` cases, the forced counterexample, and the
 records the inline refusal, the pure write, and the `Rbs.BlockRepeat`
 theorems. It does not change the next action above.
 
+## Evidence recorded for next
+
+[An iteration that uses next](notes/experiments.md#an-iteration-that-uses-next)
+records the extract that stays after `next`, the inline refusal, the
+pure write, and the `Rbs.NextSkip` theorems. It does not change the
+next action above.
+
 ## Route to stronger guarantees
 
 1. Connect the theorem to edits. Validate one call path, then reconstruct

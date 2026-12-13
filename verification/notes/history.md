@@ -2281,3 +2281,25 @@ The preservation argument is `Rbs.BlockRepeat` in rbs-lean.
 `pure_preserves` is the symbol. The proof does not derive the
 count from Prism. The next check is `next`, and it does not
 change the constant-location exit test in the plan.
+
+## An iteration that uses next
+
+The [next replay](../locals/next_skip.rb) extracts `key()` from the
+statement after `next`. The command writes `saved = key()` still
+after `next`, and Scarp checks that edit. A nil element returns
+`[""]` and records nothing. A present hash returns `["cup"]` and
+records `[:key]`. `inline-local` refuses `saved = key()` when
+`next` sits between the assignment and the read, so the files stay
+unchanged. Forcing that hoist keeps `[""]` and records `[:key]`.
+It writes `item.fetch(:tea)` when the symbol is the next statement,
+and Scarp checks that edit. Both sides return `"cup"` and record
+nothing.
+
+The preservation argument is `Rbs.NextSkip` in rbs-lean.
+`skip_quiet` is the skipped iteration. `run_effect` is the
+completed one. `skip_hoist` and `skip_differs` are the forced
+move. `pure_preserves` is the symbol. The proof does not derive
+the skip from a Prism `NextNode`, and it has no `ensure`. The
+next check is the shared call-site inventory on an extract and
+inline round trip, and it does not change the constant-location
+exit test in the plan.

@@ -2983,3 +2983,97 @@ lake build Rbs.BlockRepeat
 bundle exec ruby script/block_repeat.rb
 bundle exec ruby test/method/block_repeat.rb
 ```
+
+## An iteration that uses next
+
+[next_skip.rb](../locals/next_skip.rb) compares `key()` after
+`next` with `key()` before it.
+
+```ruby
+def many(items)
+  items.map do |item|
+    next "" if item.nil?
+    item.fetch(key())
+  end
+end
+```
+
+`extract-local` writes `saved = key()` still after `next`.
+Scarp checks that edit. A nil element returns `[""]` and records
+nothing, before and after the extract. A present hash returns
+`["cup"]` and records `[:key]`.
+
+The forced edit moves the call before `next`:
+
+```ruby
+def many(items)
+  items.map do |item|
+    saved = key()
+    next "" if item.nil?
+    item.fetch(saved)
+  end
+end
+```
+
+`inline-local` refuses. Other code runs between the assignment
+and the read. The files stay unchanged. The nil element still
+returns `[""]` and now records `[:key]`. The present hash returns
+`["cup"]` with `[:key]`, as it did with the call after `next`.
+
+The pure operand is read once, and `next` cannot skip it.
+
+```ruby
+def once(item)
+  saved = :tea
+  item.fetch(saved)
+end
+```
+
+`inline-local` writes `item.fetch(:tea)`. Both return `"cup"`
+and record nothing. Scarp checks that edit.
+
+Scarp's `check --format=json --calls` reports no diagnostics.
+`map` is `::Array#map` with result `::Array[::String]`, the
+block clause `[T] () { (E item) -> T } -> ::Array[T]` at line
+1288. Each `fetch` is `::Hash#fetch` returning `::String`, the
+single-key clause at line 1180. A literal `:tea` prints as
+`::Hash::_Key`. `key()` and a saved local print as `::Symbol`.
+The rbs-lean replay is `script/next_skip.rb`. The checkout
+`f0960e1` and scarp 0.1.0 agree.
+
+`Rbs.NextSkip` states the premises.
+
+- `skip_quiet` shows the skipped iteration has an empty trace.
+- `run_effect` shows the completed iteration records `:key` and
+  returns the cup.
+- `skip_hoist` shows the call before `next` keeps the empty
+  result and records `:key`.
+- `skip_differs` is that pair of samples.
+- `run_same` shows the completed iteration agrees either way.
+- `pure_preserves` shows a symbol contributes an empty trace on
+  the skipped iteration and on the completed one.
+- `added_event_fails` rejects a skipped `[""]` that adds `:key`.
+
+The skip is this iteration's sample. It is not derived from
+Prism. An `ensure` after `next` still runs, and this proof has
+none. Method redefinition and asynchronous exceptions are
+outside the proof. The next mechanical check, in rbs-lean, is
+the shared call-site inventory on tydy's extract and inline
+round trip.
+
+From the tydy root, with `SCARP` set to the scarp binary. The
+checkout `f0960e1` reads this bundle's locked rbs 4.3.0.
+scarp 0.1.0 needs `SCARP_RBS_DIR` pointing at rbs 4.2.0.
+
+```sh
+bundle exec ruby verification/locals/next_skip.rb
+```
+
+From an rbs-lean checkout, with its observation bundle:
+
+```sh
+export BUNDLE_GEMFILE="$PWD/test/observations/Gemfile" BUNDLE_FROZEN=true
+lake build Rbs.NextSkip
+bundle exec ruby script/next_skip.rb
+bundle exec ruby test/method/next_skip.rb
+```

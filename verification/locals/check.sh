@@ -5,6 +5,7 @@ replay locals/index_exception.rb
 replay locals/safe_skip.rb
 replay locals/short_circuit.rb
 replay locals/block_repeat.rb
+replay locals/next_skip.rb
 replay locals/block_local.rb
 replay locals/line_sensitive_local.rb
 replay locals/local_line_transport.rb
