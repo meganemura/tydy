@@ -2261,3 +2261,23 @@ The preservation argument is `Rbs.ShortCircuit` in rbs-lean.
 symbol from syntax. The next check is a block that can run more
 than once, and it does not change the constant-location exit
 test in the plan.
+
+## A block that runs once per element
+
+The [block replay](../locals/block_repeat.rb) inlines a local read
+from `map`. The command refuses `saved = key()` because the read
+is in the block and the value runs code. It writes
+`item.fetch(:tea)` when the symbol is read once in the next
+statement, and Scarp checks that edit. One element records
+`[:key]` whether `key()` is inside the block or before it.
+Two elements return `["cup", "cup"]` either way, with
+`[:key, :key]` inside and `[:key]` outside. `extract-local` of
+`key()` on its own line inside the block writes the assignment
+there, so two elements still record two events.
+
+The preservation argument is `Rbs.BlockRepeat` in rbs-lean.
+`repeated_length` and `two_events` count one event per run.
+`one_agrees` and `two_differs` separate one element from two.
+`pure_preserves` is the symbol. The proof does not derive the
+count from Prism. The next check is `next`, and it does not
+change the constant-location exit test in the plan.

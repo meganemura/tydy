@@ -2896,3 +2896,90 @@ lake build Rbs.ShortCircuit
 bundle exec ruby script/short_circuit.rb
 bundle exec ruby test/method/short_circuit.rb
 ```
+
+## A block that runs once per element
+
+[block_repeat.rb](../locals/block_repeat.rb) compares `key()`
+before `items.map` with `key()` inside the block.
+
+```ruby
+def many(items)
+  saved = key()
+  items.map do |item|
+    item.fetch(saved)
+  end
+end
+```
+
+`inline-local` refuses. The read is in the block and the value
+runs code. The files stay unchanged. The forced edit is the
+body that calls `key()` on each element:
+
+```ruby
+def many(items)
+  items.map do |item|
+    item.fetch(key())
+  end
+end
+```
+
+On CRuby 3.4.8 one element returns `["cup"]` and records
+`[:key]` for both forms. Two elements return `["cup", "cup"]`.
+The inside form records `[:key, :key]`. The outside form
+records `[:key]`. `extract-local` of `key()` on its own line
+inside the block writes `saved = key()` there, and two elements
+still record `[:key, :key]`.
+
+The pure operand is read once, outside a block.
+
+```ruby
+def once(item)
+  saved = :tea
+  item.fetch(saved)
+end
+```
+
+`inline-local` writes `item.fetch(:tea)`. Both return `"cup"`
+and record nothing. Scarp checks that edit.
+
+Scarp's `check --format=json --calls` reports no diagnostics.
+`map` is `::Array#map` with result `::Array[::String]`, the
+block clause `[T] () { (E item) -> T } -> ::Array[T]` at line
+1288. Each `fetch` is `::Hash#fetch` returning `::String`, the
+single-key clause at line 1180. The rbs-lean replay is
+`script/block_repeat.rb`.
+
+`Rbs.BlockRepeat` states the premises.
+
+- `repeated_length` shows the inside trace has one `:key` per
+  element, including zero.
+- `one_agrees` shows one element matches computing `key()` once
+  before the block.
+- `two_values` and `two_events` show two elements return the
+  same cups and not the same events.
+- `two_differs` is that pair of samples.
+- `pure_preserves` shows a symbol contributes an empty trace
+  for every count.
+- `drop_one_fails` rejects two cups that keep only one `:key`.
+
+The count is the number of times the body appends. It is not
+derived from Prism. Method redefinition and asynchronous
+exceptions are outside the proof. The next mechanical check,
+in rbs-lean, is `next`.
+
+From the tydy root, with `SCARP` set to the scarp binary. The
+checkout `f0960e1` reads this bundle's locked rbs 4.3.0.
+scarp 0.1.0 needs `SCARP_RBS_DIR` pointing at rbs 4.2.0.
+
+```sh
+bundle exec ruby verification/locals/block_repeat.rb
+```
+
+From an rbs-lean checkout, with its observation bundle:
+
+```sh
+export BUNDLE_GEMFILE="$PWD/test/observations/Gemfile" BUNDLE_FROZEN=true
+lake build Rbs.BlockRepeat
+bundle exec ruby script/block_repeat.rb
+bundle exec ruby test/method/block_repeat.rb
+```

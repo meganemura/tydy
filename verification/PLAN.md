@@ -77,6 +77,12 @@ and the `Rbs.SafeSkip` theorems. It does not change the next action above.
 records the `extract-local` cases, the forced counterexample, and the
 `Rbs.ShortCircuit` theorems. It does not change the next action above.
 
+## Evidence recorded for a repeated block
+
+[A block that runs once per element](notes/experiments.md#a-block-that-runs-once-per-element)
+records the inline refusal, the pure write, and the `Rbs.BlockRepeat`
+theorems. It does not change the next action above.
+
 ## Route to stronger guarantees
 
 1. Connect the theorem to edits. Validate one call path, then reconstruct
