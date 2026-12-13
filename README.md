@@ -61,6 +61,8 @@ A move writes the signature as resolved RBS (`::Cart`); in a project that writes
 
 ## For agents
 
+For work on the verifier itself, see the [research goals](docs/goals.md) and the [repository-local Lean verification skill](.agents/skills/tydy-lean-verification/SKILL.md).
+
 [The tydy skill](skills/tydy/SKILL.md) helps a coding agent choose a command by intent, review a plan and respond to a refusal or rollback.
 Its six guides include examples with real CLI output, from [checking who calls a method](skills/tydy/references/methods.md) to [changing a signature](skills/tydy/references/parameters.md).
 Copy the entire `skills/tydy/` directory, including `references/`, into the project's `.agents/skills/` for Codex or `.claude/skills/` for Claude Code.

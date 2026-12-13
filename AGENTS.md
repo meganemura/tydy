@@ -2,6 +2,8 @@
 
 Context for agents that work in this repository.
 
+For work on formal models, proof replay or validation of an actual edit, start with the [research goals](docs/goals.md), the current decision in [verification/PLAN.md](verification/PLAN.md) and the [tydy-lean-verification skill](.agents/skills/tydy-lean-verification/SKILL.md).
+
 ## What this is
 
 tydy refactors Ruby the way a project's RBS types prove. `tydy rename` renames a method at every call that reaches it, its overrides, and its signatures, or refuses with the reason and a fix. `tydy refs` lists the same places without writing.

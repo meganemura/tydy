@@ -71,6 +71,8 @@ rbs-inline でシグネチャを書くプロジェクトでは、移動の後に
 
 ## エージェント向け
 
+検証器自体を開発する場合は、[研究開発の目標](docs/goals.md)と[リポジトリ内の Lean 検証スキル](.agents/skills/tydy-lean-verification/SKILL.md)を参照してください。
+
 [tydy のスキル](skills/tydy/SKILL.md)を使うと、コーディングエージェントが目的からコマンドを選び、変更計画を確認し、変更が拒否された理由や、書き込み後に元に戻された原因を調べられます。
 [呼び出し元の調査](skills/tydy/references/methods.md)や[引数の変更](skills/tydy/references/parameters.md)など、6つのガイドに実際のコマンドと出力を載せています。
 `references/` を含む `skills/tydy/` ディレクトリごと、Codex ならプロジェクトの `.agents/skills/` に、Claude Code なら `.claude/skills/` にコピーしてください。

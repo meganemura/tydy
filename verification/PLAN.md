@@ -1,5 +1,8 @@
 # Lean adoption plan for tydy
 
+See the [research goals](../docs/goals.md) for the long-term scope and the
+[repository skill](../.agents/skills/tydy-lean-verification/SKILL.md) for the iteration procedure.
+
 ## Goal
 
 Make each supported rewrite explain why its observable behavior is preserved.
@@ -39,8 +42,8 @@ and binding forms that the checker and replay can identify.
 3. Expand one feature at a time. Model include, prepend and super separately.
    Keep traces of shadowing and failed lookups. Only add a feature when
    the validator also checks its assumptions on edited programs.
-4. Integrate in stages. Run a development check in CI before offering any
-   user-facing certificate. Check that a planted bad edit fails. Require a
+4. Integrate in stages. Run a development check in CI before offering users
+   replayable Lean proof files. Check that a planted bad edit fails. Require a
    separate preservation claim before extending to another refactoring.
 
 ## Working agreement
