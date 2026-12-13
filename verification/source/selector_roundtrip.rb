@@ -124,7 +124,7 @@ def check_observations(dir, before, after)
   bad.binwrite(PrefixEvidence.render(source, raw, samples))
   check_report([*inputs, tampered, bad], 1, "verified", "proof_failed")
   tampered.binwrite(recording.binread.sub("{", '{"before":"duplicate",'))
-  check_report([*inputs, tampered, runs], 1, "verified", "mismatch")
+  check_report([*inputs, tampered, runs], 2, "verified", "unsupported")
   tampered.delete
   bad.delete
 end
