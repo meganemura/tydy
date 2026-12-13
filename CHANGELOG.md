@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `rename-ivar` no longer refuses unrelated `YAML.safe_load` / `Psych.safe_load` calls without `permitted_classes:` reaching the target class, `include`/`prepend`/`extend`/`define_method` calls targeting another constant class, or `instance_variable_get`/`set`/`defined?`/`remove_instance_variable` calls with a literal name distinct from both the old and new instance variable names.
+
 - `rename` treats test-double calls (`stub`, `stubs`, `expects`, `unstub`, `receive`, `receive_messages`, `have_received`, including hash-key forms such as `stubs(name: value)`) as dynamic dispatch so renaming a stubbed method refuses instead of silently bypassing the stub.
 
 - `rename` and parameter refactorings such as `require-keyword` no longer treat a typed `try` / `try!` call as runtime method dispatch when every resolved declaration is an ordinary method defined in checked source with no dynamic dispatch or `super`.

@@ -151,6 +151,66 @@ class RenameIvarTest < Minitest::Test
     assert_equal 2, reasons.count { _1.include?("literal") }
   end
 
+  def test_allows_unrelated_yaml_safe_load_prepend_and_named_ivar_set
+    save("lib/palette.rb", <<~'CODE')
+      module Tint
+      end
+
+      class Palette
+        def color
+          YAML.safe_load("blue")
+        end
+
+        def fill
+          instance_variable_set(:@tone, 4)
+        end
+      end
+
+      Palette.prepend(Tint)
+    CODE
+    save("sig/palette.rbs", <<~RBS)
+      module Tint
+      end
+      class Palette
+        def color: () -> untyped
+        def fill: () -> Integer
+      end
+    RBS
+    save("Steepfile", "target :app do\n  library \"yaml\"\n  check \"lib\"\n  signature \"sig\"\nend\n")
+    status, lines, = tydy(*ARGS, "--write")
+    assert_equal 0, status, lines.inspect
+    assert_equal "checked", lines.last.dig("result", "proof")
+    assert_includes file("lib/box.rb"), "@caption = title"
+    assert_includes file("sig/box.rbs"), "  @caption: String"
+  end
+
+  def test_refuses_yaml_safe_load_permitting_target_class_and_target_prepend
+    save("lib/palette.rb", <<~'CODE')
+      module Tint
+      end
+
+      class Palette
+        def color(text)
+          YAML.safe_load(text, permitted_classes: [Box])
+        end
+      end
+
+      Box.prepend(Tint)
+      Object.prepend(Tint)
+    CODE
+    save("sig/palette.rbs", <<~RBS)
+      module Tint
+      end
+      class Palette
+        def color: (String) -> untyped
+      end
+    RBS
+    save("Steepfile", "target :app do\n  library \"yaml\"\n  check \"lib\"\n  signature \"sig\"\nend\n")
+    lines = refused("safe_load may persist instance state")
+    reasons = kind(lines, "blocker").map { _1.fetch("reason") }
+    assert_equal 2, reasons.count { _1 == "prepend may share instance state" }
+  end
+
   def test_generated_declaration
     text = "# Generated from another file\n" + SIGNATURE
     save("sig/box.rbs", text)

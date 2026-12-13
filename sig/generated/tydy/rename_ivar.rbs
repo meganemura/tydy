@@ -62,6 +62,8 @@ module Tydy
     # @rbs text: String
     def mentions?: (String text) -> bool
 
+    NAMED_REFLECTION: Array[Symbol]
+
     REFLECTION: Array[Symbol]
 
     ANCESTORS: Array[String]
@@ -80,6 +82,22 @@ module Tydy
     # @rbs visit: Source::Visit
     # @rbs node: Prism::CallNode
     def call: (String path, Source::Visit visit, Prism::CallNode node) -> void
+
+    # @rbs node: Prism::CallNode
+    def named_other_ivar_reflection?: (Prism::CallNode node) -> bool
+
+    # YAML.safe_load / Psych.safe_load (and safe_load_file) only instantiate
+    # basic YAML types unless permitted_classes: can include the target class.
+    # @rbs node: Prism::CallNode
+    def safe_yaml_load?: (Prism::CallNode node) -> bool
+
+    # @rbs visit: Source::Visit
+    # @rbs node: Prism::CallNode
+    # @rbs receiver: String
+    def affects_owner_mixin?: (Source::Visit visit, Prism::CallNode node, String receiver) -> bool
+
+    # @rbs node: Prism::ConstantReadNode | Prism::ConstantPathNode
+    def targets_owner_or_ancestor?: (Prism::ConstantReadNode | Prism::ConstantPathNode node) -> bool
 
     # @rbs path: String
     # @rbs visit: Source::Visit

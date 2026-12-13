@@ -168,8 +168,8 @@ module Tydy
       text.match?(/(?:#{Regexp.escape(@old)}|#{Regexp.escape(@new)})\b/)
     end
 
-    REFLECTION = %i[instance_variable_get instance_variable_set instance_variable_defined? remove_instance_variable
-      instance_variables instance_eval instance_exec class_eval class_exec module_eval module_exec eval].freeze #: Array[Symbol]
+    NAMED_REFLECTION = %i[instance_variable_get instance_variable_set instance_variable_defined? remove_instance_variable].freeze #: Array[Symbol]
+    REFLECTION = (NAMED_REFLECTION + %i[instance_variables instance_eval instance_exec class_eval class_exec module_eval module_exec eval]).freeze #: Array[Symbol]
     ANCESTORS = %w[::Object ::Kernel ::BasicObject].freeze #: Array[String]
     PERSISTENCE = %i[marshal_dump marshal_load _dump _load encode_with init_with to_yaml].freeze #: Array[Symbol]
 
@@ -193,7 +193,7 @@ module Tydy
              Prism::InstanceVariableOrWriteNode, Prism::InstanceVariableAndWriteNode, Prism::InstanceVariableOperatorWriteNode
           reference(path, visit, node.name.to_s, node.type.to_s.delete_prefix("instance_variable_").delete_suffix("_node"))
         when Prism::SymbolNode, Prism::StringNode
-          if mentions?(node.unescaped) || REFLECTION.any? { _1.to_s == node.unescaped }
+          if node.unescaped.valid_encoding? && (mentions?(node.unescaped) || REFLECTION.any? { _1.to_s == node.unescaped })
             refuse(path, line, "a literal could refer to an instance variable by name", "replace reflection with an explicit method")
           end
         when Prism::ConstantWriteNode, Prism::ConstantPathWriteNode
@@ -252,16 +252,16 @@ module Tydy
           return refuse(path, line, "#{node.name} can generate accessors or mix in instance state", "write the methods explicitly")
         end
       end
-      if REFLECTION.include?(node.name)
+      if REFLECTION.include?(node.name) && !named_other_ivar_reflection?(node)
         return refuse(path, line, "#{node.name} may reach the variable dynamically", "replace reflection with an explicit method")
       end
-      if %w[Marshal YAML Psych].include?(receiver.to_s) || node.name == :to_yaml
+      if (%w[Marshal YAML Psych].include?(receiver.to_s) && !safe_yaml_load?(node)) || node.name == :to_yaml
         return refuse(path, line, "#{node.name} may persist instance state", "verify and migrate stored objects explicitly")
       end
       if node.name == :new && receiver == "Class" && node.arguments&.arguments&.first&.slice.to_s.split("::").last == @owner.split("::").last
         return refuse(path, line, "Class.new can create a subclass of #{@owner}", "choose a class without subclasses")
       end
-      return unless (!visit.singleton && (visit.owner == @owner || ANCESTORS.include?(visit.owner))) || receiver == @owner.split("::").last
+      return unless affects_owner_mixin?(visit, node, receiver.to_s)
       case node.name
       when :include, :prepend, :extend, :define_method
         refuse(path, line, "#{node.name} may share instance state", "use ordinary instance methods in a class without mixins")
@@ -271,6 +271,58 @@ module Tydy
           return refuse(path, line, "#{node.name} may read or write #{@old} or #{@new}", "write the accessor explicitly")
         end
       end
+    end
+
+    # @rbs node: Prism::CallNode
+    def named_other_ivar_reflection?(node) #: bool
+      return false unless NAMED_REFLECTION.include?(node.name)
+      arg = node.arguments&.arguments&.first
+      return false unless arg.is_a?(Prism::SymbolNode) || arg.is_a?(Prism::StringNode)
+      arg.unescaped.valid_encoding? && ![@old, @new].include?(arg.unescaped)
+    end
+
+    # YAML.safe_load / Psych.safe_load (and safe_load_file) only instantiate
+    # basic YAML types unless permitted_classes: can include the target class.
+    # @rbs node: Prism::CallNode
+    def safe_yaml_load?(node) #: bool
+      return false unless %i[safe_load safe_load_file].include?(node.name)
+      args = Array(node.arguments&.arguments)
+      return false if args.any? { _1.is_a?(Prism::SplatNode) || _1.is_a?(Prism::ForwardingArgumentsNode) }
+      kw = args.last
+      return true unless kw.is_a?(Prism::KeywordHashNode)
+      kw.elements.each do |el|
+        return false unless el.is_a?(Prism::AssocNode) && el.key.is_a?(Prism::SymbolNode)
+        next unless el.key.unescaped == "permitted_classes"
+        return false unless el.value.is_a?(Prism::ArrayNode)
+        return false unless el.value.elements.all? do |elem|
+          (elem.is_a?(Prism::ConstantReadNode) || elem.is_a?(Prism::ConstantPathNode)) &&
+            !targets_owner_or_ancestor?(elem)
+        end
+      end
+      true
+    end
+
+    # @rbs visit: Source::Visit
+    # @rbs node: Prism::CallNode
+    # @rbs receiver: String
+    def affects_owner_mixin?(visit, node, receiver) #: bool
+      recv = node.receiver
+      if recv.nil? || recv.is_a?(Prism::SelfNode)
+        !visit.singleton && (visit.owner == @owner || ANCESTORS.include?(visit.owner))
+      elsif recv.is_a?(Prism::ConstantReadNode) || recv.is_a?(Prism::ConstantPathNode)
+        targets_owner_or_ancestor?(recv)
+      else
+        (!visit.singleton && (visit.owner == @owner || ANCESTORS.include?(visit.owner))) || receiver == @owner.split("::").last
+      end
+    end
+
+    # @rbs node: Prism::ConstantReadNode | Prism::ConstantPathNode
+    def targets_owner_or_ancestor?(node) #: bool
+      slice = node.slice
+      tail = slice.split("::").last.to_s
+      return true if tail == @owner.split("::").last
+      full = slice.start_with?("::") ? slice : "::#{slice}"
+      ANCESTORS.include?(full) || %w[Object Kernel BasicObject].include?(tail)
     end
 
     # @rbs path: String
