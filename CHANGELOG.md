@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `group` decodes sliced argument expressions as UTF-8 (refusing invalid UTF-8 before writing) and `Plan#write` writes edit bytes directly, fixing `JSON::GeneratorError` and encoding errors when grouped arguments contain multibyte UTF-8 literals such as Japanese strings.
+
 - `Calls#differences` alpha-normalizes singly and multiply numbered Steep type variables (such as `T(1)(2)`) per entry so identical rechecks report no spurious differences while distinct type variables stay distinct.
 
 - `rename` stops lexical superclass resolution at the first enclosing constant declared in RBS, so an inner class shadowing a top-level class of the same name no longer triggers a false missing-descendant refusal.

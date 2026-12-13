@@ -58,7 +58,7 @@ module Tydy
         text = File.binread(full)
         before[file] = text
         out = text.dup
-        list.sort_by { [-_1.from, -_1.to] }.each { |e| out[e.from...e.to] = e.text }
+        list.sort_by { [-_1.from, -_1.to] }.each { |e| out[e.from...e.to] = e.text.b }
         File.binwrite(full, out)
       end
       before

@@ -629,4 +629,19 @@ class ShapeTest < Minitest::Test
     assert_equal ["LIMIT names Bazaar::Stall::LIMIT from Bazaar::Stall, and another from the module",
                   "shown reads @price, which the module's signature does not declare"], kind(lines, "blocker").map { _1["reason"] }
   end
+
+  def test_groups_parameters_when_call_contains_utf8_japanese_literal
+    tydy()
+    path = File.join(@copy, "lib/shop.rb")
+    File.write(path, File.read(path).sub('weigh(@cart.sum, "kg")', 'weigh(@cart.sum, "グラム")'))
+
+    status, lines, err = tydy("group", "Tally#weigh", "amount,unit", "Weight")
+    assert_equal 0, status, "#{err}\n#{lines.inspect}"
+    assert_equal "possible", lines.last.dig("result", "verdict")
+
+    status, lines, err = tydy("group", "Tally#weigh", "amount,unit", "Weight", "--write")
+    assert_equal 0, status, "#{err}\n#{lines.inspect}"
+    assert_equal %w[written checked], lines.last.fetch("result").values_at("verdict", "proof")
+    assert_includes file("lib/shop.rb"), 'weigh(Tally::Weight.new(amount: @cart.sum, unit: "グラム"))'
+  end
 end

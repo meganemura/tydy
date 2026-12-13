@@ -132,7 +132,14 @@ module Tydy
         return refuse(found.path, line, "the call passes fewer arguments than the method requires")
       end
       text = @source.text(found.path)
-      members = @names.each_with_index.map { |name, i| "#{name}: #{text.byteslice(packed.fetch(i).location.start_offset, packed.fetch(i).location.length)}" }
+      members = @names.each_with_index.map do |name, i|
+        loc = packed.fetch(i).location
+        slice = text.byteslice(loc.start_offset, loc.length).to_s.dup.force_encoding(Encoding::UTF_8)
+        unless slice.valid_encoding?
+          return refuse(found.path, line, "the argument is not valid UTF-8", "encode the file in UTF-8 before grouping")
+        end
+        "#{name}: #{slice}"
+      end
       edit(found.path, packed.fetch(0).location.start_offset, packed.fetch(-1).location.end_offset, "#{written}.new(#{members.join(', ')})", "call")
     end
 
