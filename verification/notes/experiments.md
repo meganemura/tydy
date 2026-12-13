@@ -3276,3 +3276,59 @@ lake build Rbs.TypeArgumentPlace Rbs.EditTransport rbs-check
 bundle exec ruby script/type_argument_place.rb
 bundle exec ruby test/method/type_argument_place.rb
 ```
+
+## A selector the extract renames
+
+[selector_spelling.rb](../signatures/selector_spelling.rb) extracts
+`pick(:same) # $ String`.
+
+```ruby
+def value
+  use(
+    pick(:same) # $ String
+  )
+  pick(:same) # $ Symbol
+end
+```
+
+`extract-local` writes `saved = pick(:same) # $ String` and the use
+reads `saved`. Scarp checks that edit. The selector at the use
+changes from `pick` to `saved`. The moved call is still spelled
+`pick`, and its comment stays `String`.
+
+CRuby returns `:same` and records `[:same, :used, :same]` before
+and after. Scarp's `check --format=json --calls` reports no
+diagnostics. Both remaining `pick` calls are `::Tray#pick`
+returning `::Symbol`. The checkout `f0960e1` and scarp 0.1.0 agree.
+
+`Rbs.TypeArgumentSpelling` states the premises.
+
+- `different_slice` shows different selector bytes are not
+  preservation when the type arguments are the same.
+- `pick_to_saved` is `pick` paired with `saved`, both with
+  `String`.
+- `same_slice` and `pick_kept` show the same bytes and the same
+  arguments are preserved.
+
+The proof compares the byte lists it is given. It does not find
+the selector in Prism and does not read Scarp's return type.
+Method redefinition and asynchronous exceptions are outside the
+proof. The next mechanical check, in rbs-lean, is that the
+comment text `String` is not Scarp's return type `::Symbol`.
+
+From the tydy root, with `SCARP` set to the scarp binary. The
+checkout `f0960e1` reads this bundle's locked rbs 4.3.0.
+scarp 0.1.0 needs `SCARP_RBS_DIR` pointing at rbs 4.2.0.
+
+```sh
+bundle exec ruby verification/signatures/selector_spelling.rb
+```
+
+From an rbs-lean checkout, with its observation bundle:
+
+```sh
+export BUNDLE_GEMFILE="$PWD/test/observations/Gemfile" BUNDLE_FROZEN=true
+lake build Rbs.TypeArgumentSpelling Rbs.EditTransport
+bundle exec ruby script/type_argument_spelling.rb
+bundle exec ruby test/method/type_argument_spelling.rb
+```

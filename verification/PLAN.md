@@ -121,6 +121,13 @@ records the extract of one `pick(:same)`, the retained selector's
 bytes, and the `Rbs.TypeArgumentPlace` theorems. It does not change
 the next action above.
 
+## Evidence recorded for selector spelling
+
+[A selector the extract renames](notes/experiments.md#a-selector-the-extract-renames)
+records the extract that replaces `pick` with `saved`, the unchanged
+Ruby result, and the `Rbs.TypeArgumentSpelling` theorems. It does not
+change the next action above.
+
 ## Route to stronger guarantees
 
 1. Connect the theorem to edits. Validate one call path, then reconstruct

@@ -2379,3 +2379,19 @@ replays both written edits (`accepted` and `receiver_own_accepted`),
 and Lean rejects nine bad inputs, including `receiver_own_moved` and
 `receiver_own_wrong_owner`. The extractor still assumes closed project
 files without external reopenings, mixins or dynamic constant rebinding.
+
+## A selector the extract renames
+
+The [spelling replay](../signatures/selector_spelling.rb) extracts
+`pick(:same) # $ String`. The use becomes `saved`, and the
+assignment is still spelled `pick`. Scarp checks the edit. CRuby
+returns `:same` and `[:same, :used, :same]` before and after.
+Scarp types both remaining `pick` calls as `::Tray#pick` returning
+`::Symbol`.
+
+The preservation argument is `Rbs.TypeArgumentSpelling` in rbs-lean.
+`pick_to_saved` rejects pairing `pick` with `saved` while the type
+arguments stay `String`. `pick_kept` is the selector that is still
+`pick`. The proof does not treat the comment text as Scarp's return
+type. The next check is that difference, and it does not change the
+constant-location exit test in the plan.

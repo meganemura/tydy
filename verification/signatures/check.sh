@@ -26,4 +26,5 @@ replay signatures/local_type_argument_pairs.rb
 replay signatures/call_site_inventory.rb
 replay signatures/pick_roles.rb
 replay signatures/pick_places.rb
+replay signatures/selector_spelling.rb
 replay signatures/same_name_type_arguments.rb
