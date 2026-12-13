@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Local extraction and inlining can keep `::Owner.const_source_location(:NAME, false)` when the unique direct constant definition keeps its file and line.
+
 - Local extraction and inlining can keep a direct literal `method(...).source_location` query when every possible visible declaration keeps its line.
 
 - Local extraction and inlining check the line of each unchanged `__LINE__` in the proposed source. They can accept edits whose line shifts cancel at every observation.

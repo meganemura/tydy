@@ -311,6 +311,28 @@ refuses the line shift.
 {"result":{"local":"saved","at":"lib/tray.rb:4","edits":0,"blockers":1,"verdict":"refused"}}
 ```
 
+For `::Parent.const_source_location(:MARKER, false)`, local extraction
+and inlining can preserve the single direct assignment inside `Parent`.
+Tydy checks its file and line. A later `Tray::MARKER` does not participate
+in this lookup. In a fixture where `Parent::MARKER` stays on line 2 and
+`Tray::MARKER` follows `Tray#value`, run
+`tydy extract-local lib/tray.rb:7 1 saved --write --checker steep`.
+
+```jsonl
+{"edit":{"path":"lib/tray.rb","line":7,"kind":"assignment","text":"    saved = 1\n"}}
+{"edit":{"path":"lib/tray.rb","line":7,"kind":"read","text":"saved"}}
+{"result":{"local":"saved","at":"lib/tray.rb:7","edits":2,"blockers":0,"verdict":"written","proof":"checked","command":"tydy extract-local lib/tray.rb:7 1 saved"}}
+```
+
+Changing the query in that fixture to `::Tray.const_source_location(:MARKER, false)`
+makes the same command refuse the moved definition. Inherited lookup,
+missing definitions and competing or dynamic assignments stay guarded.
+
+```jsonl
+{"blocker":{"path":"lib/tray.rb","line":7,"reason":"const_source_location in lib/tray.rb can observe a moved source line","fix":"keep the source line positions unchanged"}}
+{"result":{"local":"saved","at":"lib/tray.rb:7","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
 Check the enclosing method before choosing a name in a block. In a shop copy, `PriceBook#price` sets `chosen = :before`, iterates over `rows` and returns `chosen`. Line 5 contains `entry&.fetch(:after)`. The assignment `chosen = :after` would overwrite the method's local even when `entry` is nil. Running `tydy extract-local lib/price_book.rb:5 :after chosen --write --checker steep` reports the following.
 
 ```jsonl

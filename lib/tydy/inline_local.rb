@@ -34,6 +34,8 @@ module Tydy
     # @rbs @line: Integer
     # @rbs @name: String
     # @rbs @location_methods: Hash[Symbol, String]
+    # @rbs @constant_queries: Hash[[Symbol, Symbol], String]
+    # @rbs @constant_locations: Hash[[Symbol, Symbol], [String, Prism::Location]]
 
     attr_reader :edits #: Array[Rename::Edit]
     attr_reader :blockers #: Array[Rename::Blocker]
@@ -47,6 +49,8 @@ module Tydy
       @line = line
       @name = ""
       @location_methods = {}
+      @constant_queries = {}
+      @constant_locations = {}
       @edits = []
       @blockers = []
       plan
@@ -146,17 +150,30 @@ module Tydy
         next unless LOCATION_QUERIES.any? { text.include?(_1.to_s) }
         observer = @source.tree(path).value.breadth_first_search do |node|
           next false unless node.is_a?(Prism::CallNode) && LOCATION_QUERIES.include?(node.name)
-          name = direct_location_method(node)
-          next true unless name
-
-          @location_methods[name] ||= path
-          false
+          if (name = direct_location_method(node))
+            @location_methods[name] ||= path
+            false
+          elsif (key = ConstantLocation.direct_query(node))
+            @constant_queries[key] ||= path
+            false
+          else
+            true
+          end
         end
         return "#{observer.name} in #{path} can observe a moved source line" if observer.is_a?(Prism::CallNode)
       end
-      return if @location_methods.empty? || plain_location_methods?
+      if !@location_methods.empty? && !plain_location_methods?
+        return "cannot identify the declaration for source_location in #{@location_methods.values.fetch(0)}"
+      end
+      return if @constant_queries.empty?
 
-      "cannot identify the declaration for source_location in #{@location_methods.values.fetch(0)}"
+      locations = ConstantLocation.new(@source, @path)
+      @constant_queries.each do |key, path|
+        declaration = locations.declaration(key)
+        return "cannot identify the declaration for const_source_location in #{path}" unless declaration
+        @constant_locations[key] = declaration
+      end
+      nil
     end
 
     # @rbs query: Prism::CallNode
@@ -276,7 +293,7 @@ module Tydy
       root = @source.tree(@path).value
       before = source_lines(root)
       methods = method_lines(root)
-      return if before.empty? && @location_methods.empty?
+      return if before.empty? && @location_methods.empty? && @constant_queries.empty?
 
       ordered = ordered_edits
       candidate = Prism.parse(edited(@source.text(@path), ordered), filepath: @path)
@@ -294,10 +311,30 @@ module Tydy
       moved = @location_methods.keys.find do |name|
         !preserves_source_lines?(methods.fetch(name, []), after_methods.fetch(name, []), ordered)
       end
-      return unless moved
+      if moved
+        edits.clear
+        refuse("source_location in #{@location_methods.fetch(moved)} can observe a moved source line", "keep the source line positions unchanged")
+        return
+      end
+      check_constant_lines(candidate.value, ordered)
+    end
 
-      edits.clear
-      refuse("source_location in #{@location_methods.fetch(moved)} can observe a moved source line", "keep the source line positions unchanged")
+    # @rbs candidate: Prism::ProgramNode
+    # @rbs ordered: Array[Rename::Edit]
+    def check_constant_lines(candidate, ordered) #: void
+      return if @constant_locations.empty?
+
+      after_locations = ConstantLocation.new(@source, @path, candidate: candidate)
+      @constant_locations.each do |key, (path, before)|
+        after = after_locations.declaration(key)
+        # @type var path_edits: Array[Rename::Edit]
+        path_edits = path == @path ? ordered : []
+        next if after && after.first == path && preserves_source_lines?([before], [after.last], path_edits)
+
+        edits.clear
+        refuse("const_source_location in #{@constant_queries.fetch(key)} can observe a moved source line", "keep the source line positions unchanged")
+        return
+      end
     end
 
     # The assignment that is the one statement on the line, with its list of

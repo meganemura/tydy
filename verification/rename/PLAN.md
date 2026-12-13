@@ -2154,3 +2154,30 @@ visible definition's line. It refuses aliases, known dynamic definition
 operations, replaced reflection methods and queries whose targets it
 cannot identify. The next experiment checks a literal constant location
 query with inherited and local definitions.
+
+## Associating an explicit own-constant lookup with its definition
+
+The [constant location replay](constant_location_transport.rb) checks
+absolute receiver queries in separate CRuby processes. With explicit
+`false`, the query sees the receiver's own constant. In the positive
+case `Parent::MARKER` stays on line 2 while the same name in `Tray` moves.
+Local extraction writes the reconstructed candidate and inlining
+recovers the original bytes. Looking at `Tray` instead reveals the
+shifted line. An inherited-only name gives `nil` with `false`; the
+default and explicit `true` can return an inherited definition. A
+later reopening and a multiline assignment check declaration selection
+and the identifier's position separately.
+
+The editor accepts this narrow lookup only with a unique unconditional
+direct write in a top-level class. The complete project inventory can
+supply the assignment in a different file. A name that may be rebound,
+a competing declaration, qualified writes, known dynamic mutation,
+and replaced lookup methods prevent the edit. The reparsed preview
+checks the selected identifier's transported byte position and line.
+The independent Lean replay applies the same-owner selection theorem
+and the transport theorem at each edit of the positive case.
+
+Next compare a declared ancestor chain with the ancestry CRuby actually
+uses, including an included module and a Class reopening. Keep the
+current refusal for inherited lookup until the inventory can establish
+which declaration the runtime selected.

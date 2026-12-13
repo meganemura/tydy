@@ -1,0 +1,128 @@
+# frozen_string_literal: true
+
+require "test_helper"
+
+class ConstantLocationTest < Minitest::Test
+  include FixtureProject
+
+  SOURCE = <<~'CODE'
+    class Parent
+      MARKER =
+        1
+    end
+    class Tray < Parent # 🍵
+      def use(value) = value
+      def value
+        use(1)
+      end
+      def position = ::Parent.const_source_location(:MARKER, false)&.last || 0
+    end
+  CODE
+
+  SIGNATURE = <<~RBS
+    class Parent
+      MARKER: Integer
+    end
+    class Tray < Parent
+      def use: (Integer) -> Integer
+      def value: () -> Integer
+      def position: () -> Integer
+    end
+  RBS
+
+  IDENTIFY = "cannot identify the declaration for const_source_location in lib/tray.rb"
+  MOVES = "const_source_location in lib/tray.rb can observe a moved source line"
+
+  def setup
+    @copy = Dir.mktmpdir("tydy")
+    %w[lib sig].each { Dir.mkdir(File.join(@copy, _1)) }
+    File.write(File.join(@copy, "Steepfile"), original("Steepfile"))
+    File.write(File.join(@copy, "sig/tray.rbs"), SIGNATURE)
+  end
+
+  def extract(source)
+    File.binwrite(File.join(@copy, "lib/tray.rb"), source)
+    tydy("extract-local", "lib/tray.rb:8", "1", "saved", "--write")
+  end
+
+  def replaced(source)
+    source.sub("    use(1)", "    saved = 1\n    use(saved)")
+  end
+
+  def assert_refused(source, reason)
+    status, rows, = extract(source)
+    assert_equal 1, status, rows.inspect
+    assert_empty kind(rows, "edit")
+    assert_equal reason, kind(rows, "blocker").fetch(0)["reason"]
+    assert_equal source, file("lib/tray.rb")
+  end
+
+  def test_accepts_a_stable_multiline_definition_and_the_inverse_edit
+    status, rows, = extract(SOURCE)
+    assert_equal 0, status, rows.inspect
+    assert_equal replaced(SOURCE), file("lib/tray.rb")
+
+    status, rows, = tydy("inline-local", "lib/tray.rb:8", "--write")
+    assert_equal 0, status, rows.inspect
+    assert_equal SOURCE, file("lib/tray.rb")
+  end
+
+  def test_accepts_when_a_different_owners_same_name_moves
+    source = SOURCE.sub("  def position", "  MARKER = 2\n  def position")
+    File.write(File.join(@copy, "sig/tray.rbs"), SIGNATURE.sub("class Tray < Parent\n", "class Tray < Parent\n  MARKER: Integer\n"))
+    status, rows, = extract(source)
+    assert_equal 0, status, rows.inspect
+    assert_equal replaced(source), file("lib/tray.rb")
+  end
+
+  def test_refuses_when_the_queried_definition_moves_in_a_reopening
+    source = SOURCE.sub("  MARKER =\n    1\n", "\n\n") + "class Parent\n  MARKER = 2\nend\n"
+    assert_refused(source, MOVES)
+    File.binwrite(File.join(@copy, "lib/tray.rb"), replaced(source))
+    status, rows, = tydy("inline-local", "lib/tray.rb:8", "--write")
+    assert_equal 1, status, rows.inspect
+    assert_empty kind(rows, "edit")
+    assert_equal MOVES, kind(rows, "blocker").fetch(0)["reason"]
+    assert_equal replaced(source), file("lib/tray.rb")
+  end
+
+  def test_refuses_an_inherited_only_name_under_false
+    assert_refused(SOURCE.sub("::Parent.const_source_location", "::Tray.const_source_location"), IDENTIFY)
+  end
+
+  def test_refuses_other_lookup_syntax
+    %w[true omitted lexical].each do |mode|
+      source = case mode
+      when "true" then SOURCE.sub("false", "true")
+      when "omitted" then SOURCE.sub(", false", "")
+      when "lexical" then SOURCE.sub("::Parent.const_source_location", "Parent.const_source_location")
+      end
+      assert_refused(source, "const_source_location in lib/tray.rb can observe a moved source line")
+    end
+  end
+
+  def test_refuses_uncertain_definitions_from_other_project_files
+    ["Parent.const_set(:MARKER, 2)\n", "Parent::MARKER = 2\n", "Parent::MARKER ||= 2\n",
+     "class Parent; MARKER = 2 if ENV['CHANGE']; end\n", "class Parent; MARKER = 2; end\n",
+     "Parent = Class.new\n", "class Parent; def self.const_source_location(*) = nil; end\n",
+     "class Parent; class MARKER; end; end\n", "class Parent; module MARKER; end; end\n",
+     "class Parent; def self.const_added(*) = nil; end\n", "Parent.send(:remove_const, :MARKER)\n",
+     "Parent.autoload(:MARKER, 'elsewhere')\n", "Parent.class_eval('MARKER = 2')\n"].each do |other|
+      File.write(File.join(@copy, "lib/other.rb"), other)
+      assert_refused(SOURCE, IDENTIFY)
+    end
+  end
+
+  def test_accepts_a_single_owner_definition_in_another_file
+    source = SOURCE.sub("  MARKER =\n    1\n", "\n\n")
+    File.write(File.join(@copy, "lib/definition.rb"), "class Parent\n  MARKER = 1\nend\n")
+    status, rows, = extract(source)
+    assert_equal 0, status, rows.inspect
+    assert_equal replaced(source), file("lib/tray.rb")
+  end
+
+  def test_refuses_another_class_name_that_aliases_the_owner
+    source = SOURCE + "Crate = Parent\nclass Crate\n  MARKER = 1\nend\n"
+    assert_refused(source, IDENTIFY)
+  end
+end

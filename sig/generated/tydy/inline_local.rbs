@@ -23,6 +23,10 @@ module Tydy
 
     ACCESSORS: Array[Symbol]
 
+    @constant_locations: Hash[[ Symbol, Symbol ], [ String, Prism::Location ]]
+
+    @constant_queries: Hash[[ Symbol, Symbol ], String]
+
     @location_methods: Hash[Symbol, String]
 
     @name: String
@@ -94,6 +98,10 @@ module Tydy
     def preserves_source_lines?: (Array[Prism::Location] before, Array[Prism::Location] after, Array[Rename::Edit] ordered) -> bool
 
     def check_source_lines: () -> void
+
+    # @rbs candidate: Prism::ProgramNode
+    # @rbs ordered: Array[Rename::Edit]
+    def check_constant_lines: (Prism::ProgramNode candidate, Array[Rename::Edit] ordered) -> void
 
     # The assignment that is the one statement on the line, with its list of
     # statements and the scope (def, block, or file) whose local it sets.

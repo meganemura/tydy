@@ -2667,3 +2667,22 @@ The same replay checks a project that overrides `Symbol#to_proc`.
 CRuby returns a different array after the naive edit even though
 the type checker accepts it. With this override in the project,
 the planner refuses to expand the symbol proc.
+
+### Constant locations with explicit `false`
+
+[constant_location_transport.rb](constant_location_transport.rb) compares
+the location observed by CRuby with the name token Prism reports for each
+constant assignment. An extract and inline round trip keeps the selected
+`Parent::MARKER` on line 2 while an unrelated `Tray::MARKER` moves during
+extraction. The replay also checks refusals for a moved definition or a
+lookup whose definition the editor cannot establish. The source line
+for a multiline assignment comes from the constant name token.
+
+From this repository, generate the optional fixture proof. Then run the
+second command in an rbs-lean checkout that builds `Rbs.ConstantLocation`.
+The checker uses the measured declaration inventory and replacement bytes.
+
+```sh
+bundle exec ruby verification/rename/constant_location_transport.rb --emit-lean > /tmp/TydyConstantLocationTransport.lean
+lake env lean -DwarningAsError=true /tmp/TydyConstantLocationTransport.lean
+```

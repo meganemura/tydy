@@ -10,23 +10,22 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 
 ## Current decision
 
-**What changed.** The [method location replay](rename/method_location_transport.rb)
-observes the selected owner and declaration line in CRuby for a
-literal method query. The editor checks the line of every matching
-visible definition. It writes the edit with the unchanged inherited
-definition and refuses the shifted override and the aliased body.
+**What changed.** The [constant location replay](rename/constant_location_transport.rb)
+covers a literal `::Owner.const_source_location(:NAME, false)`.
+The editor checks the uniquely identified direct assignment before
+and after the edit. A definition under another owner can move while
+the queried definition keeps its file and line.
 
-**Next action.** Match a direct constant location query to its
-declaration. Compare lookup through ancestors with a same-named
-constant declared later in the edited file.
+**Next action.** Compare inherited lookup when the receiver has a
+definition of its own and when it consults ancestors. Include a
+prepended module, multiple included modules, and a reopening.
 
-**Exit test.** Preserve a stable defining path and line, and
-distinguish a shifted definition even if the constant's value agrees.
-State which forms of constant assignment and lookup are supported.
+**Exit test.** Reproduce which declaration line CRuby reports in
+each layout. Check that the observed owner and position agree
+with the finite lookup rule before considering writes.
 
-**Then decide.** Extend only where the source inventory covers the
-possible defining locations. Keep tracking dynamic definitions
-and code outside the project as model assumptions.
+**Then decide.** Extend the allowed inventory only for the lookup
+and binding forms that the checker and replay can identify.
 
 ## Route to stronger guarantees
 

@@ -1,0 +1,46 @@
+# Generated from lib/tydy/constant_location.rb with RBS::Inline
+
+module Tydy
+  # A literal own-table query can use an unchanged declaration's location.
+  # Keep the query guarded when the project Ruby admits another binding.
+  class ConstantLocation
+    MUTATIONS: Array[Symbol]
+
+    PROTOCOL: Array[Symbol]
+
+    # @rbs query: Prism::CallNode
+    def self.direct_query: (Prism::CallNode query) -> [ Symbol, Symbol ]?
+
+    @roots: Hash[String, Prism::ProgramNode]
+
+    @complete: bool
+
+    # @rbs source: Source
+    # @rbs edited_path: String
+    # @rbs candidate: Prism::ProgramNode?
+    def initialize: (Source source, String edited_path, ?candidate: Prism::ProgramNode?) -> void
+
+    # @rbs key: [Symbol, Symbol]
+    def declaration: ([ Symbol, Symbol ] key) -> [ String, Prism::Location ]?
+
+    private
+
+    # @rbs node: Prism::Node
+    def root_name: (Prism::Node node) -> Symbol?
+
+    # @rbs node: Prism::Node
+    # @rbs name: Symbol
+    # @rbs owners: Set[Symbol]
+    # @rbs openings: Set[Integer]
+    # @rbs direct: Set[Integer]
+    def uncertain?: (Prism::Node node, Symbol name, Set[Symbol] owners, Set[Integer] openings, Set[Integer] direct) -> bool
+
+    # @rbs written: Symbol?
+    # @rbs name: Symbol
+    # @rbs owners: Set[Symbol]
+    def disputed?: (Symbol? written, Symbol name, Set[Symbol] owners) -> bool
+
+    # @rbs node: Prism::CallNode
+    def ambiguous_accessor?: (Prism::CallNode node) -> bool
+  end
+end
