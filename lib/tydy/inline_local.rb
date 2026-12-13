@@ -458,9 +458,10 @@ module Tydy
         children = node.compact_child_nodes
         child = child_toward(children, read)
         return false unless child
-        # The condition of an if or an unless runs first and once; only the
+        # The predicate of an if, unless, or case runs first and once; only the
         # branches may be skipped.
-        condition = (node.is_a?(Prism::IfNode) || node.is_a?(Prism::UnlessNode)) && child.equal?(node.predicate)
+        condition = (node.is_a?(Prism::IfNode) || node.is_a?(Prism::UnlessNode) ||
+          node.is_a?(Prism::CaseNode)) && child.equal?(node.predicate)
         return false if FLOW.any? { node.is_a?(_1) } && !condition
         before = children.take_while { !_1.equal?(child) }
         return false unless before.all? { inert_tree?(_1) }
