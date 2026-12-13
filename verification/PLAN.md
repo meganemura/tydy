@@ -58,18 +58,27 @@ checked with `scarp`.
   derived from the source and compared with `Tray.ancestors` in the
   replay, not in the CLI. Prism supplies the declaration offsets.
 
-**Next action.** The extractor still refuses a mixin. Name both
-owners in that refusal on the prepend layout: `const_get` selects
-`Mixin` and `const_source_location` selects `Parent`.
+**Next action.** Decide whether `ConstantLocation` should allow
+receiver-only `include` (where `Rbs.ConstantOrder` and
+`Rbs.ConstantLocation.receiver_include_agrees` prove `const_get` and
+`const_source_location` agree) or keep all mixins refused.
 
-**Exit test.** A CLI run on the prepend layout writes nothing, and
-the refusal names those two owners. An include on the receiver is
-not that layout.
+**Exit test.** A CLI run and CRuby replay on receiver-only `include`
+either write cleanly with a Lean certificate or record the refusal
+boundary in `verification/PLAN.md`.
 
+<<<<<<< HEAD
 **Waits.** Mixins stay refused.
 `Rbs.ConstantLocation.ancestor_prepend_diverges` and
 `receiver_include_agrees` separate the two walks. The refusal
 does not name those owners yet.
+=======
+**Waits.** Mixins stay refused. On the ancestor `prepend` layout,
+`ConstantLocation#prepend_split` now names both owners in the refusal
+(`const_get selects Mixin, const_source_location selects Parent`),
+while `include` on the receiver keeps the plain refusal without
+naming a split.
+>>>>>>> bcc522f (Name both owners in ancestor prepend const_source_location refusal)
 
 ## Evidence recorded for two constant lookup orders
 

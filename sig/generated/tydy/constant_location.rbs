@@ -37,6 +37,14 @@ module Tydy
     # @rbs key: [Array[Symbol], Symbol, bool]
     def declaration: ([ Array[Symbol], Symbol, bool ] key) -> [ String, Prism::Location ]?
 
+    # When a module is prepended to the defining ancestor and both declare the
+    # constant, CRuby's `const_get` selects the prepended module while
+    # `const_source_location` selects the ancestor. Return `[get_owner, loc_owner]`
+    # so the refusal can name both owners; return nil for any other layout
+    # (including `include` on the receiver).
+    # @rbs key: [Array[Symbol], Symbol, bool]
+    def prepend_split: ([ Array[Symbol], Symbol, bool ] key) -> [ String, String ]?
+
     private
 
     # Collect statically nested class openings and record every enclosing
@@ -46,7 +54,8 @@ module Tydy
     # @rbs prefix: Array[Symbol]
     # @rbs classes: Array[[String, Prism::ClassNode, Array[Symbol], Array[Symbol]]]
     # @rbs openings: Set[Integer]
-    def collect_classes: (String path, Prism::Node? body, Array[Symbol] prefix, Array[[ String, Prism::ClassNode, Array[Symbol], Array[Symbol] ]] classes, Set[Integer] openings) -> void
+    # @rbs modules: Array[[String, Prism::ModuleNode, Array[Symbol], Array[Symbol]]]?
+    def collect_classes: (String path, Prism::Node? body, Array[Symbol] prefix, Array[[ String, Prism::ClassNode, Array[Symbol], Array[Symbol] ]] classes, Set[Integer] openings, ?Array[[ String, Prism::ModuleNode, Array[Symbol], Array[Symbol] ]]? modules) -> void
 
     # @rbs node: Prism::Node
     # @rbs prefix: Array[Symbol]

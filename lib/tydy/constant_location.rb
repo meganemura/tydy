@@ -101,6 +101,56 @@ module Tydy
       declarations.first
     end
 
+    # When a module is prepended to the defining ancestor and both declare the
+    # constant, CRuby's `const_get` selects the prepended module while
+    # `const_source_location` selects the ancestor. Return `[get_owner, loc_owner]`
+    # so the refusal can name both owners; return nil for any other layout
+    # (including `include` on the receiver).
+    # @rbs key: [Array[Symbol], Symbol, bool]
+    def prepend_split(key) #: [String, String]?
+      return unless @complete
+
+      owner, name, inherit = key
+      return unless inherit
+
+      classes = [] #: Array[[String, Prism::ClassNode, Array[Symbol], Array[Symbol]]]
+      modules = [] #: Array[[String, Prism::ModuleNode, Array[Symbol], Array[Symbol]]]
+      openings = Set.new #: Set[Integer]
+      @roots.each do |path, root|
+        collect_classes(path, root.statements, [], classes, openings, modules)
+      end
+      resolved = resolve_inherited(classes, owner, name)
+      return unless resolved
+      selected, = resolved
+      return if selected == owner
+
+      selected_openings = classes.select { _3 == selected }
+      return unless selected_openings.one?
+      _, class_node, _, prefix = selected_openings.fetch(0)
+      body = class_node.body
+      return unless body.is_a?(Prism::StatementsNode)
+
+      prepended = body.body.filter_map do |statement|
+        next unless statement.is_a?(Prism::CallNode) && statement.name == :prepend && !statement.block &&
+          (statement.receiver.nil? || statement.receiver.is_a?(Prism::SelfNode))
+        args = statement.arguments&.arguments
+        next unless args&.one?
+        constant_path_in(args.fetch(0), prefix)
+      end
+      prepended.each do |mod_path|
+        mod_openings = modules.select { _3 == mod_path }
+        next unless mod_openings.one?
+        _, mod_node, _, _ = mod_openings.fetch(0)
+        mod_body = mod_node.body
+        next unless mod_body.is_a?(Prism::StatementsNode)
+        has_const = mod_body.body.any? do |statement|
+          statement.is_a?(Prism::ConstantWriteNode) && statement.name == name
+        end
+        return [mod_path.join("::"), selected.join("::")] if has_const
+      end
+      nil
+    end
+
     private
 
     # Collect statically nested class openings and record every enclosing
@@ -110,7 +160,8 @@ module Tydy
     # @rbs prefix: Array[Symbol]
     # @rbs classes: Array[[String, Prism::ClassNode, Array[Symbol], Array[Symbol]]]
     # @rbs openings: Set[Integer]
-    def collect_classes(path, body, prefix, classes, openings) #: void
+    # @rbs modules: Array[[String, Prism::ModuleNode, Array[Symbol], Array[Symbol]]]?
+    def collect_classes(path, body, prefix, classes, openings, modules = nil) #: void
       return unless body.is_a?(Prism::StatementsNode)
       body.body.each do |node|
         case node
@@ -119,12 +170,13 @@ module Tydy
           next unless full
           openings.add(node.object_id)
           classes << [path, node, full, prefix]
-          collect_classes(path, node.body, full, classes, openings)
+          collect_classes(path, node.body, full, classes, openings, modules)
         when Prism::ModuleNode
           full = constant_path_in(node.constant_path, prefix)
           next unless full
           openings.add(node.object_id)
-          collect_classes(path, node.body, full, classes, openings)
+          modules << [path, node, full, prefix] if modules
+          collect_classes(path, node.body, full, classes, openings, modules)
         end
       end
     end

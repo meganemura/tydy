@@ -170,7 +170,14 @@ module Tydy
       locations = ConstantLocation.new(@source, @path)
       @constant_queries.each do |key, path|
         declaration = locations.declaration(key)
-        return "cannot identify the declaration for const_source_location in #{path}" unless declaration
+        unless declaration
+          if (split = locations.prepend_split(key))
+            get_owner, loc_owner = split
+            return "cannot identify the declaration for const_source_location in #{path} " \
+              "(const_get selects #{get_owner}, const_source_location selects #{loc_owner})"
+          end
+          return "cannot identify the declaration for const_source_location in #{path}"
+        end
         @constant_locations[key] = declaration
       end
       nil

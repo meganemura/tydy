@@ -160,8 +160,11 @@ class ConstantLocationTest < Minitest::Test
   # makes the extractor guess the ancestry.
   def test_refuses_inherited_lookup_outside_the_one_step_fragment
     mixin = "module Mixin\n  MARKER = 1\nend\n"
+    assert_refused(
+      mixin + INHERITED.sub("class Parent\n", "class Parent\n  prepend Mixin\n"),
+      "#{IDENTIFY} (const_get selects Mixin, const_source_location selects Parent)"
+    )
     [mixin + INHERITED.sub("class Tray < Parent # 🍵\n", "class Tray < Parent # 🍵\n  include Mixin\n"),
-     mixin + INHERITED.sub("class Parent\n", "class Parent\n  prepend Mixin\n"),
      mixin + INHERITED + "Tray.include(Mixin)\n",
      mixin + INHERITED + "class Tray\n  include Mixin\nend\n",
      mixin + INHERITED + "class Shelf\n  def self.add(target) = target.include(Mixin)\nend\n",
