@@ -186,7 +186,20 @@ module Tydy
         [path, line + delta, d["code"], d["message"]].to_s
       end
       list += untyped_paths
-      list.map { _1.gsub(/\b([A-Z][A-Za-z_]*)\(\d+\)/, '\1(_)') }.tally
+      list.map { normalize_type_vars(_1) }.tally
+    end
+
+    # Steep freshens type variables with one or more `(<n>)` suffixes such as
+    # `T(1)` or `T(1)(2)`. Alpha-normalize each numbered variable per entry in
+    # order of first appearance so fresh numbering matches across rechecks
+    # while distinct type variables stay distinct.
+    # @rbs text: String
+    def normalize_type_vars(text) #: String
+      seen = {} #: Hash[String, String]
+      text.gsub(/\b([A-Z][A-Za-z_]*)((?:\(\d+\))+)/) do |full|
+        name = Regexp.last_match(1).to_s
+        seen[full] ||= "#{name}(_#{seen.size + 1})"
+      end
     end
   end
 end

@@ -101,5 +101,12 @@ module Tydy
 
     # @rbs shifts: Array[[String, Integer, Integer]]
     def call_counts: (Array[[ String, Integer, Integer ]] shifts) -> Hash[String, Integer]
+
+    # Steep freshens type variables with one or more `(<n>)` suffixes such as
+    # `T(1)` or `T(1)(2)`. Alpha-normalize each numbered variable per entry in
+    # order of first appearance so fresh numbering matches across rechecks
+    # while distinct type variables stay distinct.
+    # @rbs text: String
+    def normalize_type_vars: (String text) -> String
   end
 end

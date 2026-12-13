@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `Calls#differences` alpha-normalizes singly and multiply numbered Steep type variables (such as `T(1)(2)`) per entry so identical rechecks report no spurious differences while distinct type variables stay distinct.
+
 - `rename` stops lexical superclass resolution at the first enclosing constant declared in RBS, so an inner class shadowing a top-level class of the same name no longer triggers a false missing-descendant refusal.
 
 - `rename-ivar` no longer refuses unrelated `YAML.safe_load` / `Psych.safe_load` calls without `permitted_classes:` reaching the target class, `include`/`prepend`/`extend`/`define_method` calls targeting another constant class, or `instance_variable_get`/`set`/`defined?`/`remove_instance_variable` calls with a literal name distinct from both the old and new instance variable names.
