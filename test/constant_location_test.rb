@@ -101,10 +101,9 @@ class ConstantLocationTest < Minitest::Test
   end
 
   def test_refuses_other_lookup_syntax
-    { "true" => IDENTIFY, "omitted" => IDENTIFY, "lexical" => MOVES }.each do |mode, reason|
+    { "dynamic" => MOVES, "lexical" => MOVES }.each do |mode, reason|
       source = case mode
-      when "true" then SOURCE.sub("false", "true")
-      when "omitted" then SOURCE.sub(", false", "")
+      when "dynamic" then SOURCE.sub("false", "1 == 1")
       when "lexical" then SOURCE.sub("::Parent.const_source_location", "Parent.const_source_location")
       end
       assert_refused(source, reason)
@@ -167,7 +166,6 @@ class ConstantLocationTest < Minitest::Test
      mixin + INHERITED + "class Tray\n  include Mixin\nend\n",
      mixin + INHERITED + "class Shelf\n  def self.add(target) = target.include(Mixin)\nend\n",
      mixin + INHERITED + "class Shelf\n  def self.add = include(Mixin)\nend\n",
-     INHERITED.sub("class Tray < Parent # 🍵\n", "class Tray < Parent # 🍵\n  MARKER = 3\n"),
      INHERITED.sub("class Tray < Parent", "class Middle < Parent; end\nclass Tray < Middle"),
      INHERITED.sub("class Parent\n  MARKER =\n    1\nend\n", "") + "class Parent\n  MARKER = 1\nend\n",
      INHERITED + "class Parent\nend\n",
@@ -181,6 +179,71 @@ class ConstantLocationTest < Minitest::Test
   def test_refuses_inherited_lookup_when_the_superclass_is_in_another_file
     File.write(File.join(@copy, "lib/definition.rb"), "class Parent\n  MARKER = 1\nend\n")
     assert_refused(INHERITED.sub("class Parent\n  MARKER =\n    1\nend\n", "\n\n\n\n"), IDENTIFY)
+  end
+
+  def test_accepts_inherited_lookup_for_receivers_own_declaration_and_the_inverse_edit
+    own = INHERITED.sub("class Tray < Parent # 🍵\n", "class Tray < Parent # 🍵\n  MARKER = 3\n")
+    parent_moved = <<~'CODE'
+      class Parent
+        def use(value) = value
+      end
+      class Tray < Parent # 🍵
+        MARKER = 3
+        def position = ::Tray.const_source_location(:MARKER)&.last || 0
+      end
+      class Parent
+        def value
+          use(1)
+        end
+        MARKER = 1
+      end
+    CODE
+    File.write(File.join(@copy, "sig/tray.rbs"), SIGNATURE.sub("class Tray < Parent\n", "class Tray < Parent\n  MARKER: Integer\n"))
+    [own, own.sub("(:MARKER)", "(:MARKER, true)")].each do |source|
+      status, rows, = extract(source)
+      assert_equal 0, status, rows.inspect
+      line = source.lines.index("    use(1)\n") + 1
+      assert_equal replaced(source), file("lib/tray.rb")
+
+      status, rows, = tydy("inline-local", "lib/tray.rb:#{line}", "--write")
+      assert_equal 0, status, rows.inspect
+      assert_equal source, file("lib/tray.rb")
+    end
+
+    File.write(File.join(@copy, "sig/tray.rbs"), <<~RBS)
+      class Parent
+        MARKER: Integer
+        def use: (Integer) -> Integer
+        def value: () -> Integer
+      end
+      class Tray < Parent
+        MARKER: Integer
+        def position: () -> Integer
+      end
+    RBS
+    status, rows, = extract(parent_moved)
+    assert_equal 0, status, rows.inspect
+    line = parent_moved.lines.index("    use(1)\n") + 1
+    assert_equal replaced(parent_moved), file("lib/tray.rb")
+
+    status, rows, = tydy("inline-local", "lib/tray.rb:#{line}", "--write")
+    assert_equal 0, status, rows.inspect
+    assert_equal parent_moved, file("lib/tray.rb")
+  end
+
+  def test_refuses_receivers_own_declaration_when_it_moves_or_mixes_in_under_inherited_lookup
+    File.write(File.join(@copy, "sig/tray.rbs"), SIGNATURE.sub("class Tray < Parent\n", "class Tray < Parent\n  MARKER: Integer\n"))
+    own_moved = INHERITED.sub("  def position", "  MARKER = 3\n  def position")
+    assert_refused(own_moved, MOVES)
+
+    mixin = "module Mixin\n  MARKER = 9\nend\n"
+    own = INHERITED.sub("class Tray < Parent # 🍵\n", "class Tray < Parent # 🍵\n  MARKER = 3\n")
+    [mixin + own.sub("  MARKER = 3\n", "  include Mixin\n  MARKER = 3\n"),
+     mixin + own.sub("  MARKER = 3\n", "  prepend Mixin\n  MARKER = 3\n"),
+     own + "class Tray\nend\n",
+     own.sub("  MARKER = 3\n", "  MARKER = 3\n  MARKER = 4\n")].each do |source|
+      assert_refused(source, IDENTIFY)
+    end
   end
 
   def test_refuses_uncertain_definitions_from_other_project_files

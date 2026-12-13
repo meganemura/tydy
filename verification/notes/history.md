@@ -2359,3 +2359,23 @@ is the swapped comments. The retained selector's bytes stay
 The proof does not follow a selector whose spelling changes.
 The next check is an extract that changes the selector spelling,
 and it does not change the constant-location exit test in the plan.
+
+## Receiver's own constant under inherited lookup
+
+`Tydy::ConstantLocation` now accepts `::Owner.const_source_location(:NAME)`
+(and `true`) when `Owner` has one opening and declares the only direct
+`NAME`, no `include` or `prepend` targets `Owner` or its superclass, and
+that declaration keeps its file and line. The [inherited constant replay](../locals/inherited_constant_location.rb),
+run with Scarp 0.1.0, adds three layouts: `receiver_own` (written when
+only `Parent::MARKER` shifts), `receiver_own_moved` (refused with
+`MOVES`; CRuby shifts `+1` under a forced edit), and
+`receiver_own_included` (refused with `IDENTIFY` when `include Mixin`
+is present on `Tray`, while CRuby still reports `Tray`'s line).
+
+[ConstantLocation](../lean/ConstantLocation.lean) adds `receiver_direct`,
+proving that a receiver's own declaration wins regardless of later
+ancestors in the lookup order. [ConstantLocationShop](../lean/ConstantLocationShop.lean)
+replays both written edits (`accepted` and `receiver_own_accepted`),
+and Lean rejects nine bad inputs, including `receiver_own_moved` and
+`receiver_own_wrong_owner`. The extractor still assumes closed project
+files without external reopenings, mixins or dynamic constant rebinding.

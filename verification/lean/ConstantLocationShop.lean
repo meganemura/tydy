@@ -16,4 +16,12 @@ theorem preserves : before.observed = after.observed := (preserved order "MARKER
 theorem no_observation : agrees order "MARKER" { before with observed := none } = false :=
   missing order "MARKER" _ rfl
 
+def receiver_own_before : Side := { inventory := [⟨"Tray", "MARKER", "lib/ticket.rb", 71⟩, ⟨"Parent", "MARKER", "lib/ticket.rb", 202⟩], files := fun _ => bytes "class Parent # 🍵\n  def use(value) = value\nend\nclass Tray < Parent\n  MARKER = String.new(\"same\")\n  def position = ::Tray.const_source_location(:MARKER)\nend\nclass Parent\n  def value\n    use(1)\n  end\n  MARKER = String.new(\"same\")\nend\n", chosen := ⟨"Tray", "MARKER", "lib/ticket.rb", 71⟩, observed := some ("lib/ticket.rb", 5) }
+def receiver_own_after : Side := { inventory := [⟨"Tray", "MARKER", "lib/ticket.rb", 71⟩, ⟨"Parent", "MARKER", "lib/ticket.rb", 220⟩], files := fun _ => bytes "class Parent # 🍵\n  def use(value) = value\nend\nclass Tray < Parent\n  MARKER = String.new(\"same\")\n  def position = ::Tray.const_source_location(:MARKER)\nend\nclass Parent\n  def value\n    saved = 1\n    use(saved)\n  end\n  MARKER = String.new(\"same\")\nend\n", chosen := ⟨"Tray", "MARKER", "lib/ticket.rb", 71⟩, observed := some ("lib/ticket.rb", 5) }
+
+theorem receiver_own_order : select order "MARKER" receiver_own_before.inventory = some receiver_own_before.chosen := by decide
+theorem receiver_own_accepted : check order "MARKER" receiver_own_before receiver_own_after = true := by decide
+theorem receiver_own_preserves : receiver_own_before.observed = receiver_own_after.observed :=
+  (preserved order "MARKER" receiver_own_before receiver_own_after receiver_own_accepted).1
+
 end ConstantLocationShop

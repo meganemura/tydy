@@ -14,46 +14,56 @@ is missing. Keep the existing CLI verdict separate from this guarantee.
 ## Current decision
 
 **What changed.** The [inherited constant replay](locals/inherited_constant_location.rb)
-covers `::Tray.const_source_location(:MARKER)` with a one-step superclass.
+now covers both the direct superclass and the receiver's own direct
+declaration under `::Tray.const_source_location(:MARKER)` (and `true`),
+checked with `scarp`.
 
 - *CLI verdict.* `extract-local` and `inline-local` write when `Tray`
-  has one opening and no `MARKER`, names a top-level superclass that is
-  opened once earlier in the same file with the only direct `MARKER`,
-  no `include` or `prepend` can target either class, and that
-  declaration keeps its file and line. Otherwise the existing refusals
-  apply. Each refusal leaves the Ruby and RBS bytes unchanged.
-- *CRuby observation (3.3.6 and 3.4.8).* When `Parent` prepends a
-  `Mixin` that also declares `MARKER` with an equal value,
-  `Tray.const_get` returns the `Mixin` object, but
-  `Tray.const_source_location` reports `Parent`'s line. A forced edit
-  above `Parent::MARKER` moves the reported line; an edit below it does
-  not. An included module, an autoload and a `const_set` each take over
-  the reported location, so a forced edit in `Tray` moves it.
+  has one opening and either: (1) declares the only direct `MARKER` on
+  `Tray`, no `include` or `prepend` targets `Tray` or its superclass,
+  and `Tray::MARKER` keeps its file and line (even when a later edit
+  moves `Parent::MARKER`), or (2) declares no `MARKER` and names a
+  top-level superclass opened once earlier in the same file with the
+  only direct `MARKER`, with no `include` or `prepend` targeting either
+  class and that declaration keeping its file and line. Otherwise the
+  existing refusals apply and leave Ruby and RBS bytes unchanged.
+- *CRuby observation (3.4.8).* When `Tray` declares its own `MARKER`
+  and a later edit shifts only `Parent::MARKER`, CRuby reports `Tray`'s
+  unchanged line before and after. Moving `Tray::MARKER` shifts the
+  reported line by `+1`. Adding `include Mixin` to `Tray` keeps CRuby
+  on `Tray`'s line while the CLI refuses conservatively. When `Parent`
+  prepends `Mixin` with an equal `MARKER`, `Tray.const_get` returns
+  `Mixin`'s object while `Tray.const_source_location` reports `Parent`'s
+  line. An included module (without a receiver declaration), an autoload
+  and a `const_set` each take over the reported location.
 - *Lean guarantee.* [ConstantLocation](lean/ConstantLocation.lean)
   recomputes the selected declaration from the lookup order and the
   inventory, derives its line from the file bytes, and requires CRuby's
-  observation to match on both sides. `preserved` proves that an
-  accepted pair reports the same file and line and that the model
-  predicts both observations. A wrong declaration, a missing
-  observation and a moved line are rejected (`wrong_choice`,
-  `missing`, `moved`). The [certificate](lean/ConstantLocationShop.lean)
-  replays the written edit. The replay also checks that seven bad
-  inputs fail `decide`, including both prepend layouts with the order
-  CRuby's `ancestors` gives.
+  observation to match on both sides. `receiver_direct` proves that a
+  receiver's own declaration wins regardless of later ancestors in the
+  lookup order, pairing with `inherited_step`. `preserved` proves that
+  an accepted pair reports the same file and line and that the model
+  predicts both observations. The [certificate](lean/ConstantLocationShop.lean)
+  replays both written edits (`accepted` and `receiver_own_accepted`),
+  and the replay checks that nine bad inputs fail `decide` (including
+  `receiver_own_moved`, `receiver_own_wrong_owner`, missing
+  observations, moved lines, and both prepend layouts).
 - *Extractor assumptions.* The project files are the whole program:
   no gem or unlisted file reopens the classes, mixes in a module or
   rebinds the constant. The lookup order `[Tray, Parent]` is derived
   from the source and compared with `Tray.ancestors` in the replay,
   not in the CLI. Prism supplies the declaration offsets.
 
-**Next action.** Allow the receiver's own direct declaration under
-inherited lookup, then a superclass in another project file whose load
-order the extractor can establish.
+**Next action.** Allow a superclass in another project file under
+inherited `const_source_location` when the extractor can mechanically
+establish load order, uniqueness and absence of mixins or rebindings
+(`tydy-39`).
 
-**Exit test.** A replay where the receiver declares `MARKER` and a
-later edit moves only the superclass's line is written, and the same
-layout with an included module is refused with a matching CRuby
-observation.
+**Exit test.** A two-file replay where `Parent::MARKER` is loaded
+before `Tray < Parent` writes an edit in `Tray`'s file, while an
+unestablished or reversed load order, a cross-file reopening, or a
+mixin is refused with matching CRuby observations and Lean rejects
+wrong-owner and moved-line claims.
 
 **Waits.** Mixins stay refused: CRuby's location lookup and
 `const_get` disagree under `prepend`, and the model has no rule for

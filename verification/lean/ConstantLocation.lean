@@ -102,4 +102,12 @@ theorem inherited_step (child parent name : String) (inventory : List Decl)
     · simp [h]
   simp [select, List.findSome?, this]
 
+/-- When the receiver declares the name itself, inherited lookup selects
+    the receiver's declaration regardless of any later ancestors. -/
+theorem receiver_direct (child : String) (rest : List String) (name : String)
+    (inventory : List Decl) (d : Decl)
+    (found : inventory.find? (fun entry => entry.owner == child && entry.name == name) = some d) :
+    select (child :: rest) name inventory = some d := by
+  simp [select, List.findSome?, found]
+
 end ConstantLocation

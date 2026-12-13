@@ -55,8 +55,31 @@ module Tydy
           end
         end
       end
-      selected = inherit ? superclass_of(classes, owner) : owner
-      return unless selected
+      own_openings = classes.select { _3 == owner }
+      own_decls = own_openings.flat_map do |path, node, _|
+        body = node.body
+        next [] unless body.is_a?(Prism::StatementsNode)
+        body.body.filter_map do |statement|
+          [path, statement.name_loc] if statement.is_a?(Prism::ConstantWriteNode) && statement.name == name
+        end
+      end
+
+      if inherit
+        if own_decls.any?
+          return unless own_openings.one? && own_decls.one?
+          selected = owner
+          parent = own_openings.fetch(0)[1].superclass
+          parent_name = parent && root_name(parent)
+          mixin_targets = parent_name ? Set[owner, parent_name] : Set[owner]
+        else
+          selected = superclass_of(classes, owner)
+          return unless selected
+          mixin_targets = Set[owner, selected]
+        end
+      else
+        selected = owner
+        mixin_targets = Set.new #: Set[Symbol]
+      end
 
       owners = Set[owner, selected]
       direct = Set.new #: Set[Integer]
@@ -66,8 +89,6 @@ module Tydy
         next unless body.is_a?(Prism::StatementsNode)
         body.body.each do |statement|
           next unless statement.is_a?(Prism::ConstantWriteNode) && statement.name == name
-          # With inherited lookup the receiver's own declaration would win.
-          return if inherit && class_name == owner
           owners.add(class_name)
           direct.add(statement.object_id)
           declarations << [path, statement.name_loc] if class_name == selected
@@ -79,7 +100,7 @@ module Tydy
       return if @roots.values.any? do |root|
         root.breadth_first_search { uncertain?(_1, name, owners, openings, direct) }
       end
-      return if inherit && @roots.values.any? { mixed?(_1, Set[owner, selected]) }
+      return if inherit && @roots.values.any? { mixed?(_1, mixin_targets) }
 
       declarations.first
     end
