@@ -101,7 +101,7 @@ module ConstantLocationTransport
     second = replacement(intermediate, insertion_offset...insertion_offset, "    saved = 1\n")
     candidate = written(second)
 
-    allowed = name == :parent_false_despite_local
+    allowed = %i[parent_false_despite_local default_inherited inherited_true].include?(name)
     args = ["extract-local", "lib/ticket.rb:#{argument.start_line}", "1", "saved"]
     actual, after_signature = DirectShop.ticket_edit(source, signature, args, allowed ? nil : "const_source_location")
     expected = allowed ? candidate : source

@@ -1,15 +1,23 @@
 # Generated from lib/tydy/constant_location.rb with RBS::Inline
 
 module Tydy
-  # A literal own-table query can use an unchanged declaration's location.
-  # Keep the query guarded when the project Ruby admits another binding.
+  # A literal location query on a top-level class can use an unchanged
+  # declaration's location: the receiver's own declaration, or with inherited
+  # lookup its direct superclass's. Keep the query guarded when the project
+  # Ruby admits another binding or another ancestor.
   class ConstantLocation
     MUTATIONS: Array[Symbol]
 
     PROTOCOL: Array[Symbol]
 
+    # `prepend` is already a lookup mutation. CRuby 3.3 lets a module
+    # prepended to the superclass win `const_get` while
+    # `const_source_location` reports the superclass's own line, so an
+    # ancestor that is not a class is not modelled at all.
+    MIXINS: Array[Symbol]
+
     # @rbs query: Prism::CallNode
-    def self.direct_query: (Prism::CallNode query) -> [ Symbol, Symbol ]?
+    def self.direct_query: (Prism::CallNode query) -> [ Symbol, Symbol, bool ]?
 
     @roots: Hash[String, Prism::ProgramNode]
 
@@ -20,10 +28,24 @@ module Tydy
     # @rbs candidate: Prism::ProgramNode?
     def initialize: (Source source, String edited_path, ?candidate: Prism::ProgramNode?) -> void
 
-    # @rbs key: [Symbol, Symbol]
-    def declaration: ([ Symbol, Symbol ] key) -> [ String, Prism::Location ]?
+    # @rbs key: [Symbol, Symbol, bool]
+    def declaration: ([ Symbol, Symbol, bool ] key) -> [ String, Prism::Location ]?
 
     private
+
+    # Inherited lookup is modelled for one step: the receiver's only opening
+    # names a top-level superclass whose only opening ends earlier in the
+    # same file. CRuby then searches the receiver and that superclass first.
+    # @rbs classes: Array[[String, Prism::ClassNode, Symbol]]
+    # @rbs owner: Symbol
+    def superclass_of: (Array[[ String, Prism::ClassNode, Symbol ]] classes, Symbol owner) -> Symbol?
+
+    # A mixin can come between the receiver and its superclass. Accept only
+    # an implicit or self receiver directly in a top-level script or in the
+    # body of a class or module that is neither of the two owners.
+    # @rbs root: Prism::ProgramNode
+    # @rbs targets: Set[Symbol]
+    def mixed?: (Prism::ProgramNode root, Set[Symbol] targets) -> bool
 
     # @rbs node: Prism::Node
     def root_name: (Prism::Node node) -> Symbol?

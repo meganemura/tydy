@@ -325,11 +325,35 @@ in this lookup. In a fixture where `Parent::MARKER` stays on line 2 and
 ```
 
 Changing the query in that fixture to `::Tray.const_source_location(:MARKER, false)`
-makes the same command refuse the moved definition. Inherited lookup,
-missing definitions and competing or dynamic assignments stay guarded.
+makes the same command refuse the moved definition. Missing definitions
+and competing or dynamic assignments stay guarded.
 
 ```jsonl
 {"blocker":{"path":"lib/tray.rb","line":7,"reason":"const_source_location in lib/tray.rb can observe a moved source line","fix":"keep the source line positions unchanged"}}
+{"result":{"local":"saved","at":"lib/tray.rb:7","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
+Inherited lookup, `::Tray.const_source_location(:MARKER)` or with `true`,
+is checked for one step only. `Tray` must have one opening, declare no
+`MARKER`, and name a top-level superclass. That superclass must have one
+opening earlier in the same file with the only direct `MARKER`. No
+module may be included into or prepended to either class. In a fixture
+where `Parent::MARKER` is on line 2 and `Tray < Parent` has only
+`use`, `value` and `position`, the same command writes.
+
+```jsonl
+{"edit":{"path":"lib/tray.rb","line":7,"kind":"assignment","text":"    saved = 1\n"}}
+{"edit":{"path":"lib/tray.rb","line":7,"kind":"read","text":"saved"}}
+{"result":{"local":"saved","at":"lib/tray.rb:7","edits":2,"blockers":0,"verdict":"written","proof":"checked","command":"tydy extract-local lib/tray.rb:7 1 saved"}}
+```
+
+Adding `class Tray; include Comparable; end` to the end of that file
+makes it refuse, because a module between `Tray` and `Parent` can supply
+the location. A prepended module, an autoload or a `const_set` refuses
+in the same way.
+
+```jsonl
+{"blocker":{"path":"lib/tray.rb","line":7,"reason":"cannot identify the declaration for const_source_location in lib/tray.rb","fix":"keep the source line positions unchanged"}}
 {"result":{"local":"saved","at":"lib/tray.rb:7","edits":0,"blockers":1,"verdict":"refused"}}
 ```
 

@@ -42,7 +42,7 @@ class ConstantLocationTest < Minitest::Test
 
   def extract(source)
     File.binwrite(File.join(@copy, "lib/tray.rb"), source)
-    tydy("extract-local", "lib/tray.rb:8", "1", "saved", "--write")
+    tydy("extract-local", "lib/tray.rb:#{source.lines.index("    use(1)\n") + 1}", "1", "saved", "--write")
   end
 
   def replaced(source)
@@ -101,14 +101,86 @@ class ConstantLocationTest < Minitest::Test
   end
 
   def test_refuses_other_lookup_syntax
-    %w[true omitted lexical].each do |mode|
+    { "true" => IDENTIFY, "omitted" => IDENTIFY, "lexical" => MOVES }.each do |mode, reason|
       source = case mode
       when "true" then SOURCE.sub("false", "true")
       when "omitted" then SOURCE.sub(", false", "")
       when "lexical" then SOURCE.sub("::Parent.const_source_location", "Parent.const_source_location")
       end
-      assert_refused(source, "const_source_location in lib/tray.rb can observe a moved source line")
+      assert_refused(source, reason)
     end
+  end
+
+  INHERITED = SOURCE.sub("::Parent.const_source_location(:MARKER, false)", "::Tray.const_source_location(:MARKER)")
+
+  def test_accepts_inherited_lookup_from_the_direct_superclass_and_the_inverse_edit
+    [INHERITED, INHERITED.sub("(:MARKER)", "(:MARKER, true)"),
+     "module Shelf\n  include Comparable\nend\ninclude Comparable\n#{INHERITED}"].each do |source|
+      status, rows, = extract(source)
+      assert_equal 0, status, rows.inspect
+      line = source.lines.index("    use(1)\n") + 1
+      assert_equal replaced(source), file("lib/tray.rb")
+
+      status, rows, = tydy("inline-local", "lib/tray.rb:#{line}", "--write")
+      assert_equal 0, status, rows.inspect
+      assert_equal source, file("lib/tray.rb")
+    end
+  end
+
+  def test_refuses_when_the_inherited_definition_moves
+    source = <<~'CODE'
+      class Parent
+        def use(value) = value
+        def value
+          use(1)
+        end
+        MARKER = 1
+      end
+      class Tray < Parent
+        def position = ::Tray.const_source_location(:MARKER)&.last || 0
+      end
+    CODE
+    File.write(File.join(@copy, "sig/tray.rbs"), <<~RBS)
+      class Parent
+        MARKER: Integer
+        def use: (Integer) -> Integer
+        def value: () -> Integer
+      end
+      class Tray < Parent
+        def position: () -> Integer
+      end
+    RBS
+    File.binwrite(File.join(@copy, "lib/tray.rb"), source)
+    status, rows, = tydy("extract-local", "lib/tray.rb:4", "1", "saved", "--write")
+    assert_equal 1, status, rows.inspect
+    assert_equal MOVES, kind(rows, "blocker").fetch(0)["reason"]
+    assert_equal source, file("lib/tray.rb")
+  end
+
+  # Each layout leaves CRuby a way to choose another declaration, or
+  # makes the extractor guess the ancestry.
+  def test_refuses_inherited_lookup_outside_the_one_step_fragment
+    mixin = "module Mixin\n  MARKER = 1\nend\n"
+    [mixin + INHERITED.sub("class Tray < Parent # 🍵\n", "class Tray < Parent # 🍵\n  include Mixin\n"),
+     mixin + INHERITED.sub("class Parent\n", "class Parent\n  prepend Mixin\n"),
+     mixin + INHERITED + "Tray.include(Mixin)\n",
+     mixin + INHERITED + "class Tray\n  include Mixin\nend\n",
+     mixin + INHERITED + "class Shelf\n  def self.add(target) = target.include(Mixin)\nend\n",
+     mixin + INHERITED + "class Shelf\n  def self.add = include(Mixin)\nend\n",
+     INHERITED.sub("class Tray < Parent # 🍵\n", "class Tray < Parent # 🍵\n  MARKER = 3\n"),
+     INHERITED.sub("class Tray < Parent", "class Middle < Parent; end\nclass Tray < Middle"),
+     INHERITED.sub("class Parent\n  MARKER =\n    1\nend\n", "") + "class Parent\n  MARKER = 1\nend\n",
+     INHERITED + "class Parent\nend\n",
+     INHERITED + "Tray.autoload(:MARKER, 'elsewhere')\n",
+     INHERITED + "Object.send(:remove_const, :Tray)\n",
+     INHERITED + "Parent = Class.new\n"].each do |source|
+      assert_refused(source, IDENTIFY)
+    end
+  end
+
+  def test_refuses_inherited_lookup_when_the_superclass_is_in_another_file
+    File.write(File.join(@copy, "lib/definition.rb"), "class Parent\n  MARKER = 1\nend\n")
+    assert_refused(INHERITED.sub("class Parent\n  MARKER =\n    1\nend\n", "\n\n\n\n"), IDENTIFY)
   end
 
   def test_refuses_uncertain_definitions_from_other_project_files

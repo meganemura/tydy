@@ -34,8 +34,8 @@ module Tydy
     # @rbs @line: Integer
     # @rbs @name: String
     # @rbs @location_methods: Hash[Symbol, String]
-    # @rbs @constant_queries: Hash[[Symbol, Symbol], String]
-    # @rbs @constant_locations: Hash[[Symbol, Symbol], [String, Prism::Location]]
+    # @rbs @constant_queries: Hash[[Symbol, Symbol, bool], String]
+    # @rbs @constant_locations: Hash[[Symbol, Symbol, bool], [String, Prism::Location]]
 
     attr_reader :edits #: Array[Rename::Edit]
     attr_reader :blockers #: Array[Rename::Blocker]

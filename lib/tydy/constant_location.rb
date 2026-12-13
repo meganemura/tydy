@@ -2,25 +2,32 @@
 # rbs_inline: enabled
 
 module Tydy
-  # A literal own-table query can use an unchanged declaration's location.
-  # Keep the query guarded when the project Ruby admits another binding.
+  # A literal location query on a top-level class can use an unchanged
+  # declaration's location: the receiver's own declaration, or with inherited
+  # lookup its direct superclass's. Keep the query guarded when the project
+  # Ruby admits another binding or another ancestor.
   class ConstantLocation
     MUTATIONS = (InlineCall::LOOKUP + %i[const_set remove_const autoload load send __send__ public_send
       delegate delegate_missing_to def_delegator def_delegators]).freeze #: Array[Symbol]
     PROTOCOL = %i[const_source_location const_missing const_added method_missing respond_to_missing?].freeze #: Array[Symbol]
+    # `prepend` is already a lookup mutation. CRuby 3.3 lets a module
+    # prepended to the superclass win `const_get` while
+    # `const_source_location` reports the superclass's own line, so an
+    # ancestor that is not a class is not modelled at all.
+    MIXINS = %i[include append_features prepend_features].freeze #: Array[Symbol]
 
     # @rbs query: Prism::CallNode
-    def self.direct_query(query) #: [Symbol, Symbol]?
+    def self.direct_query(query) #: [Symbol, Symbol, bool]?
       return unless query.name == :const_source_location && !query.block && !query.safe_navigation?
       receiver = query.receiver
       return unless receiver.is_a?(Prism::ConstantPathNode) && !receiver.parent && (owner = receiver.name)
       args = query.arguments&.arguments
-      return unless args&.size == 2
+      return unless args && [1, 2].include?(args.size)
       name, inherit = args
-      return unless name.is_a?(Prism::SymbolNode) && /\A[A-Z][a-zA-Z0-9_]*\z/.match?(name.unescaped) &&
-        inherit.is_a?(Prism::FalseNode)
+      return unless name.is_a?(Prism::SymbolNode) && /\A[A-Z][a-zA-Z0-9_]*\z/.match?(name.unescaped)
+      return unless inherit.nil? || inherit.is_a?(Prism::FalseNode) || inherit.is_a?(Prism::TrueNode)
 
-      [owner, name.unescaped.to_sym]
+      [owner, name.unescaped.to_sym, !inherit.is_a?(Prism::FalseNode)]
     end
 
     # @rbs @roots: Hash[String, Prism::ProgramNode]
@@ -36,11 +43,11 @@ module Tydy
       @roots[edited_path] = candidate if candidate
     end
 
-    # @rbs key: [Symbol, Symbol]
+    # @rbs key: [Symbol, Symbol, bool]
     def declaration(key) #: [String, Prism::Location]?
       return unless @complete
 
-      owner, name = key
+      owner, name, inherit = key
       classes = @roots.flat_map do |path, root|
         root.statements.body.filter_map do |node|
           if node.is_a?(Prism::ClassNode) && (class_name = root_name(node.constant_path))
@@ -48,7 +55,10 @@ module Tydy
           end
         end
       end
-      owners = Set[owner]
+      selected = inherit ? superclass_of(classes, owner) : owner
+      return unless selected
+
+      owners = Set[owner, selected]
       direct = Set.new #: Set[Integer]
       declarations = [] #: Array[[String, Prism::Location]]
       classes.each do |path, node, class_name|
@@ -56,9 +66,11 @@ module Tydy
         next unless body.is_a?(Prism::StatementsNode)
         body.body.each do |statement|
           next unless statement.is_a?(Prism::ConstantWriteNode) && statement.name == name
+          # With inherited lookup the receiver's own declaration would win.
+          return if inherit && class_name == owner
           owners.add(class_name)
           direct.add(statement.object_id)
-          declarations << [path, statement.name_loc] if class_name == owner
+          declarations << [path, statement.name_loc] if class_name == selected
         end
       end
       return unless declarations.one?
@@ -67,11 +79,56 @@ module Tydy
       return if @roots.values.any? do |root|
         root.breadth_first_search { uncertain?(_1, name, owners, openings, direct) }
       end
+      return if inherit && @roots.values.any? { mixed?(_1, Set[owner, selected]) }
 
       declarations.first
     end
 
     private
+
+    # Inherited lookup is modelled for one step: the receiver's only opening
+    # names a top-level superclass whose only opening ends earlier in the
+    # same file. CRuby then searches the receiver and that superclass first.
+    # @rbs classes: Array[[String, Prism::ClassNode, Symbol]]
+    # @rbs owner: Symbol
+    def superclass_of(classes, owner) #: Symbol?
+      child = classes.select { _3 == owner }
+      return unless child.one?
+      path, node, = child.first
+      parent = node.superclass && root_name(node.superclass)
+      return if parent.nil? || parent == owner
+      found = classes.select { _3 == parent }
+      return unless found.one?
+      parent_path, parent_node, = found.first
+      return unless parent_path == path && parent_node.location.end_offset <= node.location.start_offset
+
+      parent
+    end
+
+    # A mixin can come between the receiver and its superclass. Accept only
+    # an implicit or self receiver directly in a top-level script or in the
+    # body of a class or module that is neither of the two owners.
+    # @rbs root: Prism::ProgramNode
+    # @rbs targets: Set[Symbol]
+    def mixed?(root, targets) #: bool
+      safe = Set.new #: Set[Integer]
+      scopes = [root.statements] #: Array[Prism::Node?]
+      root.breadth_first_search do |node|
+        if (node.is_a?(Prism::ClassNode) || node.is_a?(Prism::ModuleNode)) && !targets.include?(root_name(node.constant_path))
+          scopes << node.body
+        end
+        false
+      end
+      scopes.each do |scope|
+        next unless scope.is_a?(Prism::StatementsNode)
+        scope.body.each { safe.add(_1.object_id) }
+      end
+      !!root.breadth_first_search do |node|
+        next false unless node.is_a?(Prism::CallNode) && MIXINS.include?(node.name)
+        receiver = node.receiver
+        !(receiver.nil? || receiver.is_a?(Prism::SelfNode)) || !safe.include?(node.object_id)
+      end
+    end
 
     # @rbs node: Prism::Node
     def root_name(node) #: Symbol?

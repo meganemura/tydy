@@ -57,7 +57,7 @@ After `extract-local` moves an annotated call, `inline-local` can restore it and
 
 Both commands compare the line number of each retained `__LINE__`. Insertions and deletions can cancel overall while still moving a `__LINE__` between them. The commands also stop if the edit could change an observed stack line or a declaration line read by `source_location` or `const_source_location`. A direct query such as `method(:name).source_location` can pass when the command can verify the binding and every possible declaration stays on its original line.
 
-A direct constant query such as `::Owner.const_source_location(:NAME, false)` can also pass when the command can identify a unique direct definition on that owner and the edit keeps its file and line.
+A direct constant query such as `::Owner.const_source_location(:NAME, false)` can also pass when the command can identify a unique direct definition on that owner and the edit keeps its file and line. An inherited query, `::Owner.const_source_location(:NAME)`, can pass for one step: the owner has one opening and no definition of its own, and its top-level superclass has one opening earlier in the same file with the only definition. The commands refuse when a module is included into or prepended to either class.
 
 ## Checks for changes in Ruby behavior (unreleased)
 

@@ -23,9 +23,9 @@ module Tydy
 
     ACCESSORS: Array[Symbol]
 
-    @constant_locations: Hash[[ Symbol, Symbol ], [ String, Prism::Location ]]
+    @constant_locations: Hash[[ Symbol, Symbol, bool ], [ String, Prism::Location ]]
 
-    @constant_queries: Hash[[ Symbol, Symbol ], String]
+    @constant_queries: Hash[[ Symbol, Symbol, bool ], String]
 
     @location_methods: Hash[Symbol, String]
 

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Local extraction and inlining can keep `::Owner.const_source_location(:NAME)` when the owner declares nothing, its direct superclass is opened once earlier in the same file with the only definition, no module is mixed into either class, and that definition keeps its file and line.
+
 - Local extraction and inlining can keep `::Owner.const_source_location(:NAME, false)` when the unique direct constant definition keeps its file and line.
 
 - Local extraction and inlining can keep a direct literal `method(...).source_location` query when every possible visible declaration keeps its line.
