@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Literal matching in `rename`, `rename-ivar`, and `const_source_location` skips string/symbol literals whose unescaped bytes are not valid UTF-8 (such as `"\xFE".b`), preventing `ArgumentError: invalid byte sequence in UTF-8`.
+
 - `add` inserts `# @rbs name: Type` above the `def` in `rbs_inline: enabled` files that do not use a `#:` method-type comment, so regenerating RBS with `rbs-inline` preserves the parameter type.
 
 - `inline-local` can inline a single-use value into the predicate of a `case` statement on the next line, while still refusing reads inside `when` clauses or branch bodies.

@@ -580,12 +580,14 @@ module Tydy
     # @rbs n: Prism::SymbolNode | Prism::StringNode
     # @rbs checked: bool
     def literal(path, v, n, checked) #: void
+      value = n.unescaped
+      return unless value.valid_encoding?
       # Rails routes name an action as "controller#action", and a router
       # sends that name to the controller's public method.
-      if n.is_a?(Prism::StringNode) && (action = n.unescaped[%r{\A[a-z0-9_/]+#([^#\s]+)\z}, 1]) && names.include?(action)
-        return assume_literal(path, n.location.start_line, "the string #{n.unescaped.inspect} names #{action} as an action, which a router calls by name")
+      if n.is_a?(Prism::StringNode) && (action = value[%r{\A[a-z0-9_/]+#([^#\s]+)\z}, 1]) && names.include?(action)
+        return assume_literal(path, n.location.start_line, "the string #{value.inspect} names #{action} as an action, which a router calls by name")
       end
-      return unless names.include?(n.unescaped)
+      return unless names.include?(value)
       return if (@member_symbols[path] || []).include?(n.location.start_offset)
       line = n.location.start_line
       parent = dispatch_parent(path, n)

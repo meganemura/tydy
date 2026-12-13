@@ -25,7 +25,7 @@ module Tydy
       args = query.arguments&.arguments
       return unless args && [1, 2].include?(args.size)
       name, inherit = args
-      return unless name.is_a?(Prism::SymbolNode) && /\A[A-Z][a-zA-Z0-9_]*\z/.match?(name.unescaped)
+      return unless name.is_a?(Prism::SymbolNode) && name.unescaped.valid_encoding? && /\A[A-Z][a-zA-Z0-9_]*\z/.match?(name.unescaped)
       return unless inherit.nil? || inherit.is_a?(Prism::FalseNode) || inherit.is_a?(Prism::TrueNode)
 
       [owner, name.unescaped.to_sym, !inherit.is_a?(Prism::FalseNode)]

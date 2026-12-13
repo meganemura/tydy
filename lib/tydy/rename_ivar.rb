@@ -246,7 +246,9 @@ module Tydy
       receiver = node.receiver&.slice.to_s.split("::").last
       if %i[send __send__ public_send].include?(node.name)
         method = node.arguments&.arguments&.first
-        if (method.is_a?(Prism::SymbolNode) || method.is_a?(Prism::StringNode)) && method.unescaped.match?(/\A(?:attr(?:_reader|_writer|_accessor)?|include|prepend|extend|define_method)\z/)
+        if (method.is_a?(Prism::SymbolNode) || method.is_a?(Prism::StringNode)) &&
+            method.unescaped.valid_encoding? &&
+            method.unescaped.match?(/\A(?:attr(?:_reader|_writer|_accessor)?|include|prepend|extend|define_method)\z/)
           return refuse(path, line, "#{node.name} can generate accessors or mix in instance state", "write the methods explicitly")
         end
       end
