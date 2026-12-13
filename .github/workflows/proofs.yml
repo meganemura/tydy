@@ -27,4 +27,14 @@ jobs:
           echo 'b14f5e5159219dd1a1956c3b806813319f5e94ccd5bdfd56f54520609a5bb5ec  lean.tar.zst' | sha256sum -c -
           tar --zstd -xf lean.tar.zst
           echo "$RUNNER_TEMP/lean-4.24.0-linux/bin" >> "$GITHUB_PATH"
+      - name: Install scarp off PATH for the index-exception replay
+        run: |
+          gem install rbs --version 4.2.0 --no-document --bindir "$RUNNER_TEMP/scarp-bin"
+          gem install scarp --version 0.1.0 --no-document --bindir "$RUNNER_TEMP/scarp-bin"
+          if command -v scarp >/dev/null; then
+            echo "scarp must stay off PATH so other replays keep their checker" >&2
+            exit 1
+          fi
+          echo "SCARP=$(ruby -rscarp -e 'print Scarp.executable')" >> "$GITHUB_ENV"
+          echo "SCARP_RBS_DIR=$(ruby -e 'print Gem::Specification.find_by_name(%q{rbs}, %q{4.2.0}).full_gem_path')" >> "$GITHUB_ENV"
       - run: sh verification/check.sh

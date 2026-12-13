@@ -2645,8 +2645,7 @@ The original records `[:receiver]`. The forced edit records
 `[:offset, :receiver]`.
 
 The control uses a string literal, which does not run code before
-the operand. The command writes the extraction and Steep 2.1.0
-checks it.
+the operand. The command writes the extraction and Scarp checks it.
 
 ```ruby
 def value
@@ -2665,10 +2664,14 @@ Both return `"t"` and record `[:offset]`. The rest of the class is
 shared: `receiver` appends `:receiver` and raises, and `offset`
 appends `:offset` and returns `0...1`.
 
-On these four sources, the rbs-lean replay at `b3efe10` records no
-diagnostics from Steep 2.1.0 or Scarp 0.1.0. Each indexing call
-selects the `String#[]` range clause at line 1417, and the expression
-type is `(::String | nil)`.
+On these four sources, Scarp's `check --format=json --calls` reports
+no diagnostics. Each indexing call is typed as `::String#[]`, with
+argument `::Range[::Integer]` and result `(::String | nil)`. That
+argument is the range clause
+`(::range[::int?] range) -> ::String?` at line 1417 of the core
+signature Scarp loaded. The call record names the method. The
+clause is the only `String#[]` overload there whose parameter is
+a range. The rbs-lean replay is `script/index_exception.rb`.
 
 `Rbs.IndexException` states the premises.
 
@@ -2693,13 +2696,15 @@ Method redefinition and asynchronous exceptions are outside it.
 The next mechanical check, in rbs-lean, is a safe-navigation operand,
 which Ruby can skip when the receiver is nil.
 
-From the tydy root:
+From the tydy root, with `SCARP` set to the scarp binary. The
+checkout `f0960e1` reads this bundle's locked rbs 4.3.0.
+scarp 0.1.0 needs `SCARP_RBS_DIR` pointing at rbs 4.2.0.
 
 ```sh
 bundle exec ruby verification/locals/index_exception.rb
 ```
 
-From an rbs-lean checkout of `b3efe10`, with its observation bundle:
+From an rbs-lean checkout, with its observation bundle:
 
 ```sh
 export BUNDLE_GEMFILE="$PWD/test/observations/Gemfile" BUNDLE_FROZEN=true

@@ -23,12 +23,24 @@ SIGNATURE = <<~RBS.freeze
   end
 RBS
 
-STEEPFILE = <<~RUBY.freeze
+# scarp reads the project from a file named Steepfile.
+PROJECT = <<~RUBY.freeze
   target :lib do
     signature "sig"
     check "lib"
   end
 RUBY
+
+def scarp_command
+  path = ENV["SCARP"]
+  return path if path && File.executable?(path)
+  begin
+    require "scarp"
+    return Scarp.executable if File.executable?(Scarp.executable)
+  rescue LoadError
+  end
+  abort "set SCARP to the scarp binary"
+end
 
 # The two receivers share every other line. The forced edit is not
 # a command output: it is the refused move written by hand.
@@ -76,13 +88,13 @@ def extract(text)
     rbs = File.join(dir, "sig/tray.rbs")
     File.write(ruby, text)
     File.write(rbs, SIGNATURE)
-    File.write(File.join(dir, "Steepfile"), STEEPFILE)
+    File.write(File.join(dir, "Steepfile"), PROJECT)
     line = text.lines.index { _1.include?("[offset()]") }
     abort "missing indexing expression" unless line
     out = StringIO.new
     err = StringIO.new
     status = Tydy::CLI.new(out, err).run(
-      ["extract-local", "lib/tray.rb:#{line + 1}", "offset()", "saved", "--write", "--root", dir, "--checker", "steep"]
+      ["extract-local", "lib/tray.rb:#{line + 1}", "offset()", "saved", "--write", "--root", dir, "--checker", scarp_command]
     )
     abort err.string unless err.string.empty?
     rows = out.string.lines.map { JSON.parse(_1) }

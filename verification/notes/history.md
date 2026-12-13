@@ -2211,12 +2211,13 @@ The [index exception replay](../locals/index_exception.rb) runs
 `extract-local` on `offset()` in `receiver()[offset()]`. The command
 refuses because the receiver runs first, and the files stay unchanged.
 The same command writes `saved = offset()` before `"tea"[saved]` and
-Steep checks that edit. Forcing the refused move by hand still raises
+Scarp checks that edit. Forcing the refused move by hand still raises
 `RuntimeError` (`"missing receiver"`) and records `[:offset, :receiver]`
 instead of `[:receiver]`. The literal control returns `"t"` with
 `[:offset]` on both sides.
 
-The preservation argument is `Rbs.IndexException` in rbs-lean `b3efe10`.
+The preservation argument is `Rbs.IndexException` in rbs-lean.
+The Scarp call record is `script/index_exception.rb` there.
 `pure_predecessor_preserves` needs a predecessor that returns one value
 and the same state for every state. `failing_predecessor_skips_operand`
 is the original expression when that predecessor raises. The concrete
