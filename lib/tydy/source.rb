@@ -20,8 +20,11 @@ module Tydy
     PUBLIC_LOOKUPS = %i[public_send public_method public_instance_method].freeze #: Array[Symbol]
     PRIVATE_PROBES = (PUBLIC_LOOKUPS + %i[send __send__ method instance_method respond_to? private_method_defined?]).freeze #: Array[Symbol]
 
+    # Test-double calls whose symbol/string arguments or hash keys name a method.
+    STUB_DISPATCH = %i[stub stubs expects unstub receive receive_messages have_received].freeze #: Array[Symbol]
+
     # Calls that name a method by a literal and reach it at run time.
-    DISPATCH = (PRIVATE_PROBES + %i[try try! define_method alias_method remove_method undef_method delegate
+    DISPATCH = (PRIVATE_PROBES + STUB_DISPATCH + %i[try try! define_method alias_method remove_method undef_method delegate
       method_defined? public_method_defined? instance_variable_get private public protected module_function
       private_class_method public_class_method]).freeze #: Array[Symbol]
 

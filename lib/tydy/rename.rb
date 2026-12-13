@@ -667,8 +667,14 @@ module Tydy
           next if ordinary_try?(path, c)
           Array(c.arguments&.arguments).each do |a|
             map[a.location.start_offset] = c.name if a.is_a?(Prism::SymbolNode) || a.is_a?(Prism::StringNode)
-            next unless a.is_a?(Prism::KeywordHashNode)
-            a.elements.each { |e| map[e.value.location.start_offset] = c.name if e.is_a?(Prism::AssocNode) && (e.value.is_a?(Prism::SymbolNode) || e.value.is_a?(Prism::StringNode)) }
+            next unless a.is_a?(Prism::KeywordHashNode) || (a.is_a?(Prism::HashNode) && Source::STUB_DISPATCH.include?(c.name))
+            a.elements.each do |e|
+              next unless e.is_a?(Prism::AssocNode)
+              map[e.value.location.start_offset] = c.name if e.value.is_a?(Prism::SymbolNode) || e.value.is_a?(Prism::StringNode)
+              if Source::STUB_DISPATCH.include?(c.name) && (e.key.is_a?(Prism::SymbolNode) || e.key.is_a?(Prism::StringNode))
+                map[e.key.location.start_offset] = c.name
+              end
+            end
           end
         end
         map

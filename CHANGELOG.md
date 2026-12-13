@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `rename` treats test-double calls (`stub`, `stubs`, `expects`, `unstub`, `receive`, `receive_messages`, `have_received`, including hash-key forms such as `stubs(name: value)`) as dynamic dispatch so renaming a stubbed method refuses instead of silently bypassing the stub.
+
 - `rename` and parameter refactorings such as `require-keyword` no longer treat a typed `try` / `try!` call as runtime method dispatch when every resolved declaration is an ordinary method defined in checked source with no dynamic dispatch or `super`.
 
 - `encapsulate` no longer refuses spaced multi-character binary operators such as `@codes << code`, `@base ** 2`, and `@base && true` as ambiguous argument calls.
