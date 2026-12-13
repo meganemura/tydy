@@ -2303,3 +2303,22 @@ the skip from a Prism `NextNode`, and it has no `ensure`. The
 next check is the shared call-site inventory on an extract and
 inline round trip, and it does not change the constant-location
 exit test in the plan.
+
+## A call inventory for an extract and an inline
+
+The [inventory replay](../signatures/call_site_inventory.rb) extracts
+`pick()` from inside `use` and then inlines it. Both commands write,
+and Scarp checks the edits. The extracted program still calls `use`
+and `pick`, with `String` on `pick` and `Symbol` on `use`. The inline
+restores the original bytes. A one-line `use(pick()) # $ String`
+puts the comment on `use`, so `pick` has no explicit arguments.
+CRuby returns `:tea` and `[:pick, :use]` for each source. Scarp types
+both calls and does not report the explicit application.
+
+The preservation argument is `Rbs.TypeArgumentInventory` in rbs-lean.
+`preserved_iff` is the links and the arguments. `dropped_pick` is a
+pairing that leaves out `pick`. `reused_pick` is the other program's
+omission written onto this one. The proof does not treat a repeated
+method name as an identity. The next check is two `pick` calls
+distinguished by an argument role, and it does not change the
+constant-location exit test in the plan.

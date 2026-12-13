@@ -90,6 +90,13 @@ records the extract that stays after `next`, the inline refusal, the
 pure write, and the `Rbs.NextSkip` theorems. It does not change the
 next action above.
 
+## Evidence recorded for a call inventory
+
+[A call inventory for an extract and an inline](notes/experiments.md#a-call-inventory-for-an-extract-and-an-inline)
+records the extract and inline of `pick()` inside `use`, the omitted
+`pick` on the one-line form, and the `Rbs.TypeArgumentInventory`
+theorems. It does not change the next action above.
+
 ## Route to stronger guarantees
 
 1. Connect the theorem to edits. Validate one call path, then reconstruct

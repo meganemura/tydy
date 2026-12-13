@@ -3077,3 +3077,70 @@ lake build Rbs.NextSkip
 bundle exec ruby script/next_skip.rb
 bundle exec ruby test/method/next_skip.rb
 ```
+
+## A call inventory for an extract and an inline
+
+[call_site_inventory.rb](../signatures/call_site_inventory.rb) extracts
+`pick()` from the argument of `use`, then inlines the local.
+
+```ruby
+def value
+  use( # $ Symbol
+    pick() # $ String
+  )
+end
+```
+
+`extract-local` writes `saved = pick() # $ String` and leaves
+`use( # $ Symbol` on the call that remains. Scarp checks that edit.
+`inline-local` restores the original bytes, and Scarp checks that
+edit too. Both programs call `use` and `pick`. CRuby returns `:tea`
+and records `[:pick, :use]` before the extract, after it, and on
+the one-line form `use(pick()) # $ String`. That form puts the
+comment on `use`, so `pick` has no explicit arguments.
+
+Scarp's `check --format=json --calls` reports no diagnostics.
+`pick` is `::Tray#pick` returning `::Symbol`. `use` is
+`::Tray#use` returning `untyped`. The call JSON does not carry
+the `# $` application. The rbs-lean replay is
+`script/type_argument_inventory.rb`. The checkout `f0960e1` and
+scarp 0.1.0 agree.
+
+`Rbs.TypeArgumentInventory` states the premises.
+
+- `preserved_iff` shows preservation is the links being the calls
+  and the arguments agreeing, including an omission.
+- `bijection_complete` shows a permutation of the calls names
+  every call.
+- `dropped_call` and `dropped_pick` show a pairing that leaves
+  out `pick` is a coverage failure.
+- `reused_pick` shows writing the other program's omitted `pick`
+  onto this program, which still has `String`, is a difference.
+- `other_program` shows these links do not cover a program that
+  makes `keep` instead of `pick`.
+- `crossed_identities` shows naming `use` twice is not a
+  correspondence.
+- `round_preserved` is the extract and the inline.
+
+The calls here are the method names, and each name occurs once.
+The proof does not read Prism and does not resolve the comment
+to a type Scarp selected. Method redefinition and asynchronous
+exceptions are outside the proof. The next mechanical check, in
+rbs-lean, is two `pick` calls distinguished by an argument role.
+
+From the tydy root, with `SCARP` set to the scarp binary. The
+checkout `f0960e1` reads this bundle's locked rbs 4.3.0.
+scarp 0.1.0 needs `SCARP_RBS_DIR` pointing at rbs 4.2.0.
+
+```sh
+bundle exec ruby verification/signatures/call_site_inventory.rb
+```
+
+From an rbs-lean checkout, with its observation bundle:
+
+```sh
+export BUNDLE_GEMFILE="$PWD/test/observations/Gemfile" BUNDLE_FROZEN=true
+lake build Rbs.TypeArgumentInventory rbs-check
+bundle exec ruby script/type_argument_inventory.rb
+bundle exec ruby test/method/type_argument_inventory.rb
+```
