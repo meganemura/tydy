@@ -2558,3 +2558,19 @@ written edit. `exchange_keeps_runtime` is the role value, and
 read the comment out of the file. The mismatch-message check named
 above stays next, and it does not change the constant-location
 exit test in the plan.
+
+## The mismatch message is not the call return
+
+The [mismatch replay](../signatures/mismatch_message.rb) runs both
+comments. The message names the body `::Symbol` and the declaration
+`T`, and it does not name `::String`. The `String` call returns
+`::String`. The `Symbol` call returns `::Symbol`. CRuby returns
+`:same` and `[:same]` for both.
+
+The preservation argument is `Rbs.TypeArgumentMismatch` in rbs-lean.
+`string_call_is_not_the_body` rejects reading the body as the
+`String` call's return while the role value stays.
+`symbol_call_matches_the_body` is the call the message does match.
+The proof does not locate the diagnostic. The next check is that
+range, and it does not change the constant-location exit test in
+the plan.

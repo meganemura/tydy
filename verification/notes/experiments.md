@@ -3582,3 +3582,54 @@ lake env lean -DwarningAsError=true Audit.lean
 ```
 
 The command runs inside `verification/lean`.
+
+## The mismatch message is not the call return
+
+[mismatch_message.rb](../signatures/mismatch_message.rb) runs the
+same two comments. Both messages are:
+
+```
+Cannot allow method body have type `::Symbol` because declared as type `T`
+  ::Symbol <: T
+```
+
+The message names the body `::Symbol` and the declaration `T`.
+It does not name `::String`. The `String` call returns `::String`.
+The `Symbol` call returns `::Symbol`. CRuby returns `:same` and
+records `[:same]` for both. The checkout `f0960e1` and scarp 0.1.0
+agree.
+
+`Rbs.TypeArgumentMismatch` states the premises.
+
+- `declared_is_parameter` shows the declaration in the message is `T`.
+- `body_matches_symbol_return` and `body_is_not_string_return` show
+  the body matches only the `Symbol` call's printed return.
+- `one_message_two_returns` shows one message cannot be both
+  printed returns.
+- `reading_body_as_return` and `string_call_is_not_the_body` reject
+  reading the body as the `String` call's return while the role
+  stays `same`.
+- `symbol_call_matches_the_body` is the `Symbol` call, which does
+  match.
+
+The fields are parsed from this message. The proof does not locate
+the diagnostic. Method redefinition and asynchronous exceptions are
+outside the proof. The next mechanical check, in rbs-lean, is the
+diagnostic's range: the method name in `def pick`, not the call.
+
+From the tydy root, with `SCARP` set to the scarp binary. The
+checkout `f0960e1` reads this bundle's locked rbs 4.3.0.
+scarp 0.1.0 needs `SCARP_RBS_DIR` pointing at rbs 4.2.0.
+
+```sh
+bundle exec ruby verification/signatures/mismatch_message.rb
+```
+
+From an rbs-lean checkout, with its observation bundle:
+
+```sh
+export BUNDLE_GEMFILE="$PWD/test/observations/Gemfile" BUNDLE_FROZEN=true
+lake build Rbs.TypeArgumentMismatch
+bundle exec ruby script/type_argument_mismatch.rb
+bundle exec ruby test/method/type_argument_mismatch.rb
+```

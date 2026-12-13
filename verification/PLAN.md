@@ -172,6 +172,13 @@ records the extract, the inline, and the exchanged comments on
 `[T] (Symbol) -> T`, and the `ReturnExchange` theorems. It does not
 change the next action above.
 
+## Evidence recorded for the mismatch message
+
+[The mismatch message is not the call return](notes/experiments.md#the-mismatch-message-is-not-the-call-return)
+records the shared message, the two printed returns, and the
+`Rbs.TypeArgumentMismatch` theorems. It does not change the next action
+above.
+
 ## Route to stronger guarantees
 
 1. Connect the theorem to edits. Validate one call path, then reconstruct
