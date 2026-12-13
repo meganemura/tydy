@@ -110,6 +110,27 @@ theorem receiver_direct (child : String) (rest : List String) (name : String)
     select (child :: rest) name inventory = some d := by
   simp [select, List.findSome?, found]
 
+/-- Any finite prefix of classes without a declaration for `name` is skipped
+    to the first remaining ancestor in the lookup order. -/
+theorem skip_absent_prefix (prefix_ rest : List String) (name : String) (inventory : List Decl)
+    (none : ∀ owner ∈ prefix_, ∀ d ∈ inventory, d.owner = owner → d.name ≠ name) :
+    select (prefix_ ++ rest) name inventory = select rest name inventory := by
+  induction prefix_ with
+  | nil => rfl
+  | cons head tail ih =>
+    have hhead : inventory.find? (fun d => d.owner == head && d.name == name) = Option.none := by
+      rw [List.find?_eq_none]
+      intro d mem
+      by_cases h : d.owner = head
+      · simp [h, none head (List.mem_cons_self ..) d mem h]
+      · simp [h]
+    have htail : ∀ owner ∈ tail, ∀ d ∈ inventory, d.owner = owner → d.name ≠ name :=
+      fun owner mem => none owner (List.mem_cons_of_mem head mem)
+    change List.findSome? (fun owner => inventory.find? fun d => d.owner == owner && d.name == name)
+        (head :: (tail ++ rest)) = select rest name inventory
+    simp only [List.findSome?_cons, hhead]
+    exact ih htail
+
 /-- Editing another file leaves the derived position of a declaration in an
     unchanged file invariant. -/
 theorem other_file_preserves_position (before after : String → List UInt8) (d : Decl)

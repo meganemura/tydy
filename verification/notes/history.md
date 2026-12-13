@@ -2602,3 +2602,26 @@ replays both written chains and all four forced counterexamples from Prism
 extraction, and rejects missing or wrong-owner traces (`missing_rejected`,
 `wrong_owner_rejected`). It does not change the constant-location exit test
 in the plan.
+
+## Multi-step class inheritance under inherited lookup
+
+`Tydy::ConstantLocation` now walks any finite single-opening superclass
+chain starting at the receiver until the first class that directly
+declares the constant, requiring each step to be established earlier in
+the same file or via an unconditional top-level `require_relative` and
+refusing any `include` or `prepend` targeting any class in that prefix.
+The [inherited constant replay](../locals/inherited_constant_location.rb),
+run with Scarp 0.1.0, adds four two-step layouts (`Parent -> Middle -> Tray`):
+`two_step` (written and inverted cleanly), `two_step_moved` (refused with
+`MOVES`; CRuby shifts `+1`), `two_step_middle_included` (refused with
+`IDENTIFY`; CRuby reports `Mixin`), and `two_step_middle_reopened`
+(refused with `IDENTIFY`).
+
+[ConstantLocation](../lean/ConstantLocation.lean) adds
+`skip_absent_prefix`, generalizing `inherited_step` to any finite prefix
+of classes without the constant.
+[ConstantLocationShop](../lean/ConstantLocationShop.lean) replays all
+four written edits (`accepted`, `receiver_own_accepted`,
+`cross_file_accepted`, and `two_step_accepted`), and Lean rejects
+thirteen bad inputs including `two_step_moved` and
+`two_step_missing_after`.

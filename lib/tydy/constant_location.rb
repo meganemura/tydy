@@ -57,33 +57,16 @@ module Tydy
           end
         end
       end
-      own_openings = classes.select { _3 == owner }
-      own_decls = own_openings.flat_map do |path, node, _|
-        body = node.body
-        next [] unless body.is_a?(Prism::StatementsNode)
-        body.body.filter_map do |statement|
-          [path, statement.name_loc] if statement.is_a?(Prism::ConstantWriteNode) && statement.name == name
-        end
-      end
-
       if inherit
-        if own_decls.any?
-          return unless own_openings.one? && own_decls.one?
-          selected = owner
-          parent = own_openings.fetch(0)[1].superclass
-          parent_name = parent && root_name(parent)
-          mixin_targets = parent_name ? Set[owner, parent_name] : Set[owner]
-        else
-          selected = superclass_of(classes, owner)
-          return unless selected
-          mixin_targets = Set[owner, selected]
-        end
+        resolved = resolve_inherited(classes, owner, name)
+        return unless resolved
+        selected, mixin_targets = resolved
+        owners = mixin_targets.dup
       else
         selected = owner
         mixin_targets = Set.new #: Set[Symbol]
+        owners = Set[owner]
       end
-
-      owners = Set[owner, selected]
       direct = Set.new #: Set[Integer]
       declarations = [] #: Array[[String, Prism::Location]]
       classes.each do |path, node, class_name|
@@ -108,6 +91,49 @@ module Tydy
     end
 
     private
+
+    # Walk the single-opening superclass chain starting at `owner` until the
+    # first class that directly declares `name`. Every class visited up to and
+    # including the defining owner must have one opening, no mixins, and an
+    # established load order from its subclass.
+    # @rbs classes: Array[[String, Prism::ClassNode, Symbol]]
+    # @rbs owner: Symbol
+    # @rbs name: Symbol
+    def resolve_inherited(classes, owner, name) #: [Symbol, Set[Symbol]]?
+      visited = Set.new #: Set[Symbol]
+      current = owner
+      loop do
+        return if visited.include?(current)
+        openings = classes.select { _3 == current }
+        return unless openings.one?
+        visited.add(current)
+
+        decls = direct_declarations(openings, name)
+        if decls.any?
+          return unless decls.one?
+          parent = openings.fetch(0)[1].superclass
+          parent_name = parent && root_name(parent)
+          visited.add(parent_name) if parent_name
+          return [current, visited]
+        end
+
+        next_owner = superclass_of(classes, current)
+        return unless next_owner
+        current = next_owner
+      end
+    end
+
+    # @rbs openings: Array[[String, Prism::ClassNode, Symbol]]
+    # @rbs name: Symbol
+    def direct_declarations(openings, name) #: Array[[String, Prism::Location]]
+      openings.flat_map do |path, node, _|
+        body = node.body
+        next [] unless body.is_a?(Prism::StatementsNode)
+        body.body.filter_map do |statement|
+          [path, statement.name_loc] if statement.is_a?(Prism::ConstantWriteNode) && statement.name == name
+        end
+      end
+    end
 
     # Inherited lookup is modelled for one step: the receiver's only opening
     # names a top-level superclass whose only opening ends earlier in the

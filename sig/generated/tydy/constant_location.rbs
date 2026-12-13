@@ -35,6 +35,19 @@ module Tydy
 
     private
 
+    # Walk the single-opening superclass chain starting at `owner` until the
+    # first class that directly declares `name`. Every class visited up to and
+    # including the defining owner must have one opening, no mixins, and an
+    # established load order from its subclass.
+    # @rbs classes: Array[[String, Prism::ClassNode, Symbol]]
+    # @rbs owner: Symbol
+    # @rbs name: Symbol
+    def resolve_inherited: (Array[[ String, Prism::ClassNode, Symbol ]] classes, Symbol owner, Symbol name) -> [ Symbol, Set[Symbol] ]?
+
+    # @rbs openings: Array[[String, Prism::ClassNode, Symbol]]
+    # @rbs name: Symbol
+    def direct_declarations: (Array[[ String, Prism::ClassNode, Symbol ]] openings, Symbol name) -> Array[[ String, Prism::Location ]]
+
     # Inherited lookup is modelled for one step: the receiver's only opening
     # names a top-level superclass whose only opening ends earlier in the
     # same file, or in another project file loaded earlier by a top-level

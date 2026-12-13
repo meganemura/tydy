@@ -166,7 +166,6 @@ class ConstantLocationTest < Minitest::Test
      mixin + INHERITED + "class Tray\n  include Mixin\nend\n",
      mixin + INHERITED + "class Shelf\n  def self.add(target) = target.include(Mixin)\nend\n",
      mixin + INHERITED + "class Shelf\n  def self.add = include(Mixin)\nend\n",
-     INHERITED.sub("class Tray < Parent", "class Middle < Parent; end\nclass Tray < Middle"),
      INHERITED.sub("class Parent\n  MARKER =\n    1\nend\n", "") + "class Parent\n  MARKER = 1\nend\n",
      INHERITED + "class Parent\nend\n",
      INHERITED + "Tray.autoload(:MARKER, 'elsewhere')\n",
@@ -265,6 +264,26 @@ class ConstantLocationTest < Minitest::Test
      own + "class Tray\nend\n",
      own.sub("  MARKER = 3\n", "  MARKER = 3\n  MARKER = 4\n")].each do |source|
       assert_refused(source, IDENTIFY)
+    end
+  end
+
+  def test_accepts_multi_step_class_inheritance_and_the_inverse_edit
+    source = INHERITED.sub("class Tray < Parent", "class Middle < Parent\nend\nclass Tray < Middle")
+    File.write(File.join(@copy, "sig/tray.rbs"), SIGNATURE.sub("class Tray < Parent", "class Middle < Parent\nend\nclass Tray < Middle"))
+    status, rows, = extract(source)
+    assert_equal 0, status, rows.inspect
+    line = source.lines.index("    use(1)\n") + 1
+    assert_equal replaced(source), file("lib/tray.rb")
+
+    status, rows, = tydy("inline-local", "lib/tray.rb:#{line}", "--write")
+    assert_equal 0, status, rows.inspect
+    assert_equal source, file("lib/tray.rb")
+
+    mixin = "module Mixin\n  MARKER = 9\nend\n"
+    [mixin + source.sub("class Middle < Parent\n", "class Middle < Parent\n  include Mixin\n"),
+     mixin + source.sub("class Middle < Parent\n", "class Middle < Parent\n  prepend Mixin\n"),
+     source + "class Middle\nend\n"].each do |bad|
+      assert_refused(bad, IDENTIFY)
     end
   end
 

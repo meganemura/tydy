@@ -31,4 +31,13 @@ theorem cross_file_accepted : check order "MARKER" cross_file_before cross_file_
 theorem cross_file_preserves : cross_file_before.observed = cross_file_after.observed :=
   (preserved order "MARKER" cross_file_before cross_file_after cross_file_accepted).1
 
+def two_step_order : List String := ["Tray","Middle","Parent"]
+def two_step_before : Side := { inventory := [⟨"Parent", "MARKER", "lib/ticket.rb", 22⟩], files := fun _ => bytes "class Parent # 🍵\n  MARKER = String.new(\"same\")\nend\nclass Middle < Parent\nend\nclass Tray < Middle\n  def use(value) = value\n  def value\n    use(1)\n  end\n  def position = ::Tray.const_source_location(:MARKER)\nend\n", chosen := ⟨"Parent", "MARKER", "lib/ticket.rb", 22⟩, observed := some ("lib/ticket.rb", 2) }
+def two_step_after : Side := { inventory := [⟨"Parent", "MARKER", "lib/ticket.rb", 22⟩], files := fun _ => bytes "class Parent # 🍵\n  MARKER = String.new(\"same\")\nend\nclass Middle < Parent\nend\nclass Tray < Middle\n  def use(value) = value\n  def value\n    saved = 1\n    use(saved)\n  end\n  def position = ::Tray.const_source_location(:MARKER)\nend\n", chosen := ⟨"Parent", "MARKER", "lib/ticket.rb", 22⟩, observed := some ("lib/ticket.rb", 2) }
+
+theorem two_step_skip : select two_step_order "MARKER" two_step_before.inventory = select ["Parent"] "MARKER" two_step_before.inventory := by decide
+theorem two_step_accepted : check two_step_order "MARKER" two_step_before two_step_after = true := by decide
+theorem two_step_preserves : two_step_before.observed = two_step_after.observed :=
+  (preserved two_step_order "MARKER" two_step_before two_step_after two_step_accepted).1
+
 end ConstantLocationShop
