@@ -52,6 +52,7 @@ import ConstantLocationShop
 import EnsureCleanup
 import ConstantObserver
 import MixinSuper
+import ByteLineTransport
 import ReturnExchange
 
 open Lean
@@ -153,11 +154,15 @@ run_cmd do
                  ``MixinSuper.include_shadow_breaks_super,
                  ``MixinSuper.omitted_mixin_breaks_super,
                  ``MixinSuper.preserved, ``MixinSuper.missing_rejected,
-                 ``MixinSuper.wrong_owner_rejected] do
+                 ``MixinSuper.wrong_owner_rejected,
+                 ``ByteLineTransport.preserved, ``ByteLineTransport.prefix_preserves_line,
+                 ``ByteLineTransport.stale_offset_rejected, ``ByteLineTransport.missing_line_rejected,
+                 ``ByteLineTransport.line_mismatch_rejected, ``ByteLineTransport.bare_lf_rejected,
+                 ``ByteLineTransport.non_lf_no_line_advance] do
     let some (.thmInfo _) := env.find? claim | throwError "Missing theorem {claim}"
   let modules := #[`Rename, `Coverage, `Returns, `Main, `Shop, `Forward, `ForwardShop,
                   `Effects, `EffectShop, `RaiseShop, `ArgumentOrder, `SplitLocal, `SplitShop, `GuardShop, `Catalog,
-                  `InlineLocal, `PriceTag, `Receiver, `LocalDispatch, `CliDispatch, `CliDiff, `CliSelector, `CliConstructor, `CliStartup, `CliPrefix, `SafeNavigation, `Modifier, `IndexReceiver, `BlockLocal, `EarlySymbol, `DiagnosticRange, `SignatureBytes, `InlineComment, `ReaderMetadata, `ConstantMetadata, `DeleteClass, `ImportSites, `RenameSites, `ParameterSites, `DeclarationOwner, `AliasCapture, `TypeVariable, `InlineBound, `ConstructorBound, `Continuation, `InlineImports, `AliasUnion, `AliasTuple, `TypeArguments, `SymbolProc, `LineOf, `Allocation, `ConstantParent, `LiteralSharing, `ConstantMove, `ConstantLocation, `ConstantLocationShop, `EnsureCleanup, `ConstantObserver, `ReturnExchange, `MixinSuper]
+                  `InlineLocal, `PriceTag, `Receiver, `LocalDispatch, `CliDispatch, `CliDiff, `CliSelector, `CliConstructor, `CliStartup, `CliPrefix, `SafeNavigation, `Modifier, `IndexReceiver, `BlockLocal, `EarlySymbol, `DiagnosticRange, `SignatureBytes, `InlineComment, `ReaderMetadata, `ConstantMetadata, `DeleteClass, `ImportSites, `RenameSites, `ParameterSites, `DeclarationOwner, `AliasCapture, `TypeVariable, `InlineBound, `ConstructorBound, `Continuation, `InlineImports, `AliasUnion, `AliasTuple, `TypeArguments, `SymbolProc, `LineOf, `Allocation, `ConstantParent, `LiteralSharing, `ConstantMove, `ConstantLocation, `ConstantLocationShop, `EnsureCleanup, `ConstantObserver, `ReturnExchange, `MixinSuper, `ByteLineTransport]
   for mod in env.header.moduleNames, data in env.header.moduleData do
     unless modules.contains mod do continue
     for decl in data.constNames do

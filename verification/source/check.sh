@@ -12,3 +12,4 @@ replay source/early_symbol.rb
 replay source/diagnostic_range.rb
 replay source/reader_metadata.rb
 replay source/continuation.rb
+replay source/crlf_utf8_transport.rb

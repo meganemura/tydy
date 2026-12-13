@@ -2625,3 +2625,25 @@ four written edits (`accepted`, `receiver_own_accepted`,
 `cross_file_accepted`, and `two_step_accepted`), and Lean rejects
 thirteen bad inputs including `two_step_moved` and
 `two_step_missing_after`.
+
+## CRLF and multibyte UTF-8 byte/line transport
+
+The [CRLF UTF-8 transport replay](../source/crlf_utf8_transport.rb), run with
+Scarp 0.1.0, exercises `extract-local` and `inline-local` on CRLF (`\r\n`)
+files with multibyte UTF-8 comments and string literals (`# 日本語コメント🍀`,
+`"お茶🍵"`) alongside `Method#source_location` and `__LINE__`. When the
+observed site precedes the edited line, both `extract-local` and
+`inline-local` write cleanly, preserve CRLF endings on every line, and keep
+CRuby 3.4.8's `["lib/tea.rb", 4]` / `["lib/tea.rb", 8]` and `"お茶🍵!"`
+unchanged.
+
+When `source_location` or `__LINE__` follows the edited line, both commands
+refuse with Ruby and RBS bytes unchanged; forced edits shift `source_location`
+(`7 <-> 8`) and `__LINE__` (`11 -> 12`) in CRuby.
+[ByteLineTransport](../lean/ByteLineTransport.lean) proves byte-level line
+preservation and CRLF consistency (`preserved`, `prefix_preserves_line`,
+`non_lf_no_line_advance`, `stale_offset_rejected`, `missing_line_rejected`,
+`line_mismatch_rejected`, `bare_lf_rejected`) directly on raw `List UInt8`
+bytes, replays all three accepted edits and three forced shifts, and rejects
+stale offsets, missing line observations, and bare-LF corruption. It does not
+change the constant-location exit test in the plan.
