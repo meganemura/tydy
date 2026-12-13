@@ -314,7 +314,8 @@ module Tydy
             "regenerate the calls JSON with end positions or split the chain")
         end
       end
-      if (visit = matches.first)
+      if !matches.empty?
+        visit = matches.fetch(0)
         loc = visit.node.message_loc
         edit(call.path, loc, new_bare, "call") if loc
         capture_check(call, visit)

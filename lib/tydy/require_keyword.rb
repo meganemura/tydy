@@ -61,7 +61,7 @@ module Tydy
       if !node || node.block.is_a?(Prism::BlockArgumentNode) || args.any? { _1.is_a?(Prism::SplatNode) || _1.is_a?(Prism::ForwardingArgumentsNode) }
         return refuse(path, line, "the call forwards arguments or a block", "pass the arguments explicitly")
       end
-      last = args.last
+      last = args.empty? ? nil : args.fetch(-1)
       if last.is_a?(Prism::KeywordHashNode)
         names = last.elements.map do |element|
           key = element.key if element.is_a?(Prism::AssocNode)

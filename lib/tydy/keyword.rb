@@ -74,8 +74,8 @@ module Tydy
       line = call.location.start_line
       args = call.arguments&.arguments || []
       return refuse(found.path, line, "a splat may hold #{@param}") if args.any? { _1.is_a?(Prism::SplatNode) || _1.is_a?(Prism::ForwardingArgumentsNode) }
-      arg = args[index]
-      return refuse(found.path, line, "the call passes no argument for #{@param}") unless arg
+      return refuse(found.path, line, "the call passes no argument for #{@param}") if index >= args.size
+      arg = args.fetch(index)
       return refuse(found.path, line, "the argument for #{@param} is a hash without braces, which Ruby reads as keywords") if arg.is_a?(Prism::KeywordHashNode)
       edit(found.path, arg.location.start_offset, arg.location.start_offset, "#{@param}: ", "call")
     end
