@@ -1,10 +1,11 @@
 # Generated from lib/tydy/constant_location.rb with RBS::Inline
 
 module Tydy
-  # A literal location query on a top-level class can use an unchanged
-  # declaration's location: the receiver's own declaration, or with inherited
-  # lookup its direct superclass's. Keep the query guarded when the project
-  # Ruby admits another binding or another ancestor.
+  # A literal location query on an absolute class path (`::Owner` or `::A::B`)
+  # can use an unchanged declaration's location: the receiver's own
+  # declaration, or with inherited lookup its superclass chain's. Lexical
+  # receivers (`B.const_source_location`) and relative paths stay guarded so
+  # outer-namespace shadowing cannot misidentify the receiver.
   class ConstantLocation
     MUTATIONS: Array[Symbol]
 
@@ -17,7 +18,10 @@ module Tydy
     MIXINS: Array[Symbol]
 
     # @rbs query: Prism::CallNode
-    def self.direct_query: (Prism::CallNode query) -> [ Symbol, Symbol, bool ]?
+    def self.direct_query: (Prism::CallNode query) -> [ Array[Symbol], Symbol, bool ]?
+
+    # @rbs node: Prism::Node?
+    def self.absolute_path: (Prism::Node? node) -> Array[Symbol]?
 
     @complete: bool
 
@@ -30,32 +34,53 @@ module Tydy
     # @rbs candidate: Prism::ProgramNode?
     def initialize: (Source source, String edited_path, ?candidate: Prism::ProgramNode?) -> void
 
-    # @rbs key: [Symbol, Symbol, bool]
-    def declaration: ([ Symbol, Symbol, bool ] key) -> [ String, Prism::Location ]?
+    # @rbs key: [Array[Symbol], Symbol, bool]
+    def declaration: ([ Array[Symbol], Symbol, bool ] key) -> [ String, Prism::Location ]?
 
     private
+
+    # Collect statically nested class openings and record every enclosing
+    # module/class opening whose constant path is well-formed.
+    # @rbs path: String
+    # @rbs body: Prism::Node?
+    # @rbs prefix: Array[Symbol]
+    # @rbs classes: Array[[String, Prism::ClassNode, Array[Symbol], Array[Symbol]]]
+    # @rbs openings: Set[Integer]
+    def collect_classes: (String path, Prism::Node? body, Array[Symbol] prefix, Array[[ String, Prism::ClassNode, Array[Symbol], Array[Symbol] ]] classes, Set[Integer] openings) -> void
+
+    # @rbs node: Prism::Node
+    # @rbs prefix: Array[Symbol]
+    def constant_path_in: (Prism::Node node, Array[Symbol] prefix) -> Array[Symbol]?
 
     # Walk the single-opening superclass chain starting at `owner` until the
     # first class that directly declares `name`. Every class visited up to and
     # including the defining owner must have one opening, no mixins, and an
     # established load order from its subclass.
-    # @rbs classes: Array[[String, Prism::ClassNode, Symbol]]
-    # @rbs owner: Symbol
+    # @rbs classes: Array[[String, Prism::ClassNode, Array[Symbol], Array[Symbol]]]
+    # @rbs owner: Array[Symbol]
     # @rbs name: Symbol
-    def resolve_inherited: (Array[[ String, Prism::ClassNode, Symbol ]] classes, Symbol owner, Symbol name) -> [ Symbol, Set[Symbol] ]?
+    def resolve_inherited: (Array[[ String, Prism::ClassNode, Array[Symbol], Array[Symbol] ]] classes, Array[Symbol] owner, Symbol name) -> [ Array[Symbol], Set[Array[Symbol]] ]?
 
-    # @rbs openings: Array[[String, Prism::ClassNode, Symbol]]
+    # @rbs openings: Array[[String, Prism::ClassNode, Array[Symbol], Array[Symbol]]]
     # @rbs name: Symbol
-    def direct_declarations: (Array[[ String, Prism::ClassNode, Symbol ]] openings, Symbol name) -> Array[[ String, Prism::Location ]]
+    def direct_declarations: (Array[[ String, Prism::ClassNode, Array[Symbol], Array[Symbol] ]] openings, Symbol name) -> Array[[ String, Prism::Location ]]
 
-    # Inherited lookup is modelled for one step: the receiver's only opening
-    # names a top-level superclass whose only opening ends earlier in the
-    # same file, or in another project file loaded earlier by a top-level
-    # `require_relative` with no `require`/`require_relative` in the parent file.
-    # CRuby then searches the receiver and that superclass first.
-    # @rbs classes: Array[[String, Prism::ClassNode, Symbol]]
-    # @rbs owner: Symbol
-    def superclass_of: (Array[[ String, Prism::ClassNode, Symbol ]] classes, Symbol owner) -> Symbol?
+    # Resolve a superclass expression: explicit absolute paths (`::A::Base`)
+    # resolve directly; unqualified names at top level resolve to `[:Base]`;
+    # unqualified names inside a namespace resolve to `prefix + [:Base]` only
+    # when no outer namespace defines `:Base`.
+    # @rbs superclass: Prism::Node?
+    # @rbs prefix: Array[Symbol]
+    # @rbs classes: Array[[String, Prism::ClassNode, Array[Symbol], Array[Symbol]]]
+    def resolve_superclass_name: (Prism::Node? superclass, Array[Symbol] prefix, Array[[ String, Prism::ClassNode, Array[Symbol], Array[Symbol] ]] classes) -> Array[Symbol]?
+
+    # Inherited lookup requires each step's single superclass opening to end
+    # earlier in the same file, or in another project file loaded earlier by a
+    # top-level `require_relative` with no `require`/`require_relative` in the
+    # parent file.
+    # @rbs classes: Array[[String, Prism::ClassNode, Array[Symbol], Array[Symbol]]]
+    # @rbs owner: Array[Symbol]
+    def superclass_of: (Array[[ String, Prism::ClassNode, Array[Symbol], Array[Symbol] ]] classes, Array[Symbol] owner) -> Array[Symbol]?
 
     # @rbs path: String
     # @rbs node: Prism::ClassNode
@@ -68,13 +93,10 @@ module Tydy
 
     # A mixin can come between the receiver and its superclass. Accept only
     # an implicit or self receiver directly in a top-level script or in the
-    # body of a class or module that is neither of the two owners.
+    # body of a class or module that is not in `targets`.
     # @rbs root: Prism::ProgramNode
-    # @rbs targets: Set[Symbol]
-    def mixed?: (Prism::ProgramNode root, Set[Symbol] targets) -> bool
-
-    # @rbs node: Prism::Node
-    def root_name: (Prism::Node node) -> Symbol?
+    # @rbs targets: Set[Array[Symbol]]
+    def mixed?: (Prism::ProgramNode root, Set[Array[Symbol]] targets) -> bool
 
     # @rbs node: Prism::Node
     # @rbs name: Symbol

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Local extraction and inlining accept qualified nested namespace receivers (`::A::B.const_source_location(:NAME, false)` and inherited lookup along nested single-opening superclass chains) while refusing lexical receivers (`B.const_source_location`) that outer namespaces can shadow.
+
 - `move-constant` and `inline-constant` refuse when removing or inserting a constant assignment would move the declaration line of a sibling constant observed by `const_source_location`.
 
 - Local extraction and inlining can keep `::Owner.const_source_location(:NAME)` along any finite single-opening superclass chain whose steps are established earlier in the same file or by a top-level `require_relative`, with no mixins targeting the chain and the selected definition keeping its file and line.

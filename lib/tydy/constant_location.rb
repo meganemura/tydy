@@ -2,10 +2,11 @@
 # rbs_inline: enabled
 
 module Tydy
-  # A literal location query on a top-level class can use an unchanged
-  # declaration's location: the receiver's own declaration, or with inherited
-  # lookup its direct superclass's. Keep the query guarded when the project
-  # Ruby admits another binding or another ancestor.
+  # A literal location query on an absolute class path (`::Owner` or `::A::B`)
+  # can use an unchanged declaration's location: the receiver's own
+  # declaration, or with inherited lookup its superclass chain's. Lexical
+  # receivers (`B.const_source_location`) and relative paths stay guarded so
+  # outer-namespace shadowing cannot misidentify the receiver.
   class ConstantLocation
     MUTATIONS = (InlineCall::LOOKUP + %i[const_set remove_const autoload load send __send__ public_send
       delegate delegate_missing_to def_delegator def_delegators]).freeze #: Array[Symbol]
@@ -17,10 +18,10 @@ module Tydy
     MIXINS = %i[include append_features prepend_features].freeze #: Array[Symbol]
 
     # @rbs query: Prism::CallNode
-    def self.direct_query(query) #: [Symbol, Symbol, bool]?
+    def self.direct_query(query) #: [Array[Symbol], Symbol, bool]?
       return unless query.name == :const_source_location && !query.block && !query.safe_navigation?
-      receiver = query.receiver
-      return unless receiver.is_a?(Prism::ConstantPathNode) && !receiver.parent && (owner = receiver.name)
+      owner = absolute_path(query.receiver)
+      return unless owner
       args = query.arguments&.arguments
       return unless args && [1, 2].include?(args.size)
       name, inherit = args
@@ -28,6 +29,16 @@ module Tydy
       return unless inherit.nil? || inherit.is_a?(Prism::FalseNode) || inherit.is_a?(Prism::TrueNode)
 
       [owner, name.unescaped.to_sym, !inherit.is_a?(Prism::FalseNode)]
+    end
+
+    # @rbs node: Prism::Node?
+    def self.absolute_path(node) #: Array[Symbol]?
+      return unless node.is_a?(Prism::ConstantPathNode) && (segment = node.name)
+      parent = node.parent
+      return [segment] unless parent
+
+      prefix = absolute_path(parent)
+      prefix && (prefix + [segment])
     end
 
     # @rbs @root: String
@@ -45,17 +56,15 @@ module Tydy
       @roots[edited_path] = candidate if candidate
     end
 
-    # @rbs key: [Symbol, Symbol, bool]
+    # @rbs key: [Array[Symbol], Symbol, bool]
     def declaration(key) #: [String, Prism::Location]?
       return unless @complete
 
       owner, name, inherit = key
-      classes = @roots.flat_map do |path, root|
-        root.statements.body.filter_map do |node|
-          if node.is_a?(Prism::ClassNode) && (class_name = root_name(node.constant_path))
-            [path, node, class_name] #: [String, Prism::ClassNode, Symbol]
-          end
-        end
+      classes = [] #: Array[[String, Prism::ClassNode, Array[Symbol], Array[Symbol]]]
+      openings = Set.new #: Set[Integer]
+      @roots.each do |path, root|
+        collect_classes(path, root.statements, [], classes, openings)
       end
       if inherit
         resolved = resolve_inherited(classes, owner, name)
@@ -64,26 +73,28 @@ module Tydy
         owners = mixin_targets.dup
       else
         selected = owner
-        mixin_targets = Set.new #: Set[Symbol]
+        mixin_targets = Set.new #: Set[Array[Symbol]]
         owners = Set[owner]
       end
       direct = Set.new #: Set[Integer]
       declarations = [] #: Array[[String, Prism::Location]]
-      classes.each do |path, node, class_name|
+      classes.each do |path, node, class_path, _|
         body = node.body
         next unless body.is_a?(Prism::StatementsNode)
         body.body.each do |statement|
           next unless statement.is_a?(Prism::ConstantWriteNode) && statement.name == name
-          owners.add(class_name)
+          owners.add(class_path)
           direct.add(statement.object_id)
-          declarations << [path, statement.name_loc] if class_name == selected
+          declarations << [path, statement.name_loc] if class_path == selected
         end
       end
       return unless declarations.one?
 
-      openings = classes.to_set { |_, node, _| node.object_id }
+      owner_names = owners.each_with_object(Set.new) do |segments, acc|
+        segments.each { acc.add(_1) }
+      end
       return if @roots.values.any? do |root|
-        root.breadth_first_search { uncertain?(_1, name, owners, openings, direct) }
+        root.breadth_first_search { uncertain?(_1, name, owner_names, openings, direct) }
       end
       return if inherit && @roots.values.any? { mixed?(_1, mixin_targets) }
 
@@ -92,15 +103,57 @@ module Tydy
 
     private
 
+    # Collect statically nested class openings and record every enclosing
+    # module/class opening whose constant path is well-formed.
+    # @rbs path: String
+    # @rbs body: Prism::Node?
+    # @rbs prefix: Array[Symbol]
+    # @rbs classes: Array[[String, Prism::ClassNode, Array[Symbol], Array[Symbol]]]
+    # @rbs openings: Set[Integer]
+    def collect_classes(path, body, prefix, classes, openings) #: void
+      return unless body.is_a?(Prism::StatementsNode)
+      body.body.each do |node|
+        case node
+        when Prism::ClassNode
+          full = constant_path_in(node.constant_path, prefix)
+          next unless full
+          openings.add(node.object_id)
+          classes << [path, node, full, prefix]
+          collect_classes(path, node.body, full, classes, openings)
+        when Prism::ModuleNode
+          full = constant_path_in(node.constant_path, prefix)
+          next unless full
+          openings.add(node.object_id)
+          collect_classes(path, node.body, full, classes, openings)
+        end
+      end
+    end
+
+    # @rbs node: Prism::Node
+    # @rbs prefix: Array[Symbol]
+    def constant_path_in(node, prefix) #: Array[Symbol]?
+      case node
+      when Prism::ConstantReadNode
+        prefix + [node.name]
+      when Prism::ConstantPathNode
+        if (abs = self.class.absolute_path(node))
+          abs
+        elsif (parent = node.parent) && (segment = node.name)
+          base = constant_path_in(parent, prefix)
+          base && (base + [segment])
+        end
+      end
+    end
+
     # Walk the single-opening superclass chain starting at `owner` until the
     # first class that directly declares `name`. Every class visited up to and
     # including the defining owner must have one opening, no mixins, and an
     # established load order from its subclass.
-    # @rbs classes: Array[[String, Prism::ClassNode, Symbol]]
-    # @rbs owner: Symbol
+    # @rbs classes: Array[[String, Prism::ClassNode, Array[Symbol], Array[Symbol]]]
+    # @rbs owner: Array[Symbol]
     # @rbs name: Symbol
-    def resolve_inherited(classes, owner, name) #: [Symbol, Set[Symbol]]?
-      visited = Set.new #: Set[Symbol]
+    def resolve_inherited(classes, owner, name) #: [Array[Symbol], Set[Array[Symbol]]]?
+      visited = Set.new #: Set[Array[Symbol]]
       current = owner
       loop do
         return if visited.include?(current)
@@ -111,9 +164,9 @@ module Tydy
         decls = direct_declarations(openings, name)
         if decls.any?
           return unless decls.one?
-          parent = openings.fetch(0)[1].superclass
-          parent_name = parent && root_name(parent)
-          visited.add(parent_name) if parent_name
+          _, node, _, prefix = openings.fetch(0)
+          parent_path = resolve_superclass_name(node.superclass, prefix, classes)
+          visited.add(parent_path) if parent_path
           return [current, visited]
         end
 
@@ -123,10 +176,10 @@ module Tydy
       end
     end
 
-    # @rbs openings: Array[[String, Prism::ClassNode, Symbol]]
+    # @rbs openings: Array[[String, Prism::ClassNode, Array[Symbol], Array[Symbol]]]
     # @rbs name: Symbol
     def direct_declarations(openings, name) #: Array[[String, Prism::Location]]
-      openings.flat_map do |path, node, _|
+      openings.flat_map do |path, node, _, _|
         body = node.body
         next [] unless body.is_a?(Prism::StatementsNode)
         body.body.filter_map do |statement|
@@ -135,22 +188,41 @@ module Tydy
       end
     end
 
-    # Inherited lookup is modelled for one step: the receiver's only opening
-    # names a top-level superclass whose only opening ends earlier in the
-    # same file, or in another project file loaded earlier by a top-level
-    # `require_relative` with no `require`/`require_relative` in the parent file.
-    # CRuby then searches the receiver and that superclass first.
-    # @rbs classes: Array[[String, Prism::ClassNode, Symbol]]
-    # @rbs owner: Symbol
-    def superclass_of(classes, owner) #: Symbol?
+    # Resolve a superclass expression: explicit absolute paths (`::A::Base`)
+    # resolve directly; unqualified names at top level resolve to `[:Base]`;
+    # unqualified names inside a namespace resolve to `prefix + [:Base]` only
+    # when no outer namespace defines `:Base`.
+    # @rbs superclass: Prism::Node?
+    # @rbs prefix: Array[Symbol]
+    # @rbs classes: Array[[String, Prism::ClassNode, Array[Symbol], Array[Symbol]]]
+    def resolve_superclass_name(superclass, prefix, classes) #: Array[Symbol]?
+      return unless superclass
+      if (abs = self.class.absolute_path(superclass))
+        return abs
+      end
+      return unless superclass.is_a?(Prism::ConstantReadNode)
+      return [superclass.name] if prefix.empty?
+
+      nested = prefix + [superclass.name]
+      return nested if classes.any? { _3 == nested } && classes.none? { _3 == [superclass.name] }
+      nil
+    end
+
+    # Inherited lookup requires each step's single superclass opening to end
+    # earlier in the same file, or in another project file loaded earlier by a
+    # top-level `require_relative` with no `require`/`require_relative` in the
+    # parent file.
+    # @rbs classes: Array[[String, Prism::ClassNode, Array[Symbol], Array[Symbol]]]
+    # @rbs owner: Array[Symbol]
+    def superclass_of(classes, owner) #: Array[Symbol]?
       child = classes.select { _3 == owner }
       return unless child.one?
-      path, node, = child.first
-      parent = node.superclass && root_name(node.superclass)
+      path, node, _, prefix = child.fetch(0)
+      parent = resolve_superclass_name(node.superclass, prefix, classes)
       return if parent.nil? || parent == owner
       found = classes.select { _3 == parent }
       return unless found.one?
-      parent_path, parent_node, = found.first
+      parent_path, parent_node, _, _ = found.fetch(0)
       same_file = parent_path == path && parent_node.location.end_offset <= node.location.start_offset
       return unless same_file || loaded_before?(path, node, parent_path)
 
@@ -190,18 +262,24 @@ module Tydy
 
     # A mixin can come between the receiver and its superclass. Accept only
     # an implicit or self receiver directly in a top-level script or in the
-    # body of a class or module that is neither of the two owners.
+    # body of a class or module that is not in `targets`.
     # @rbs root: Prism::ProgramNode
-    # @rbs targets: Set[Symbol]
+    # @rbs targets: Set[Array[Symbol]]
     def mixed?(root, targets) #: bool
       safe = Set.new #: Set[Integer]
       scopes = [root.statements] #: Array[Prism::Node?]
-      root.breadth_first_search do |node|
-        if (node.is_a?(Prism::ClassNode) || node.is_a?(Prism::ModuleNode)) && !targets.include?(root_name(node.constant_path))
-          scopes << node.body
+      # @type var collect_safe: ^(Prism::Node?, Array[Symbol]) -> void
+      collect_safe = ->(body, prefix) do
+        next unless body.is_a?(Prism::StatementsNode)
+        body.body.each do |node|
+          next unless node.is_a?(Prism::ClassNode) || node.is_a?(Prism::ModuleNode)
+          full = constant_path_in(node.constant_path, prefix)
+          next unless full
+          scopes << node.body unless targets.include?(full)
+          collect_safe.call(node.body, full)
         end
-        false
       end
+      collect_safe.call(root.statements, [])
       scopes.each do |scope|
         next unless scope.is_a?(Prism::StatementsNode)
         scope.body.each { safe.add(_1.object_id) }
@@ -210,16 +288,6 @@ module Tydy
         next false unless node.is_a?(Prism::CallNode) && MIXINS.include?(node.name)
         receiver = node.receiver
         !(receiver.nil? || receiver.is_a?(Prism::SelfNode)) || !safe.include?(node.object_id)
-      end
-    end
-
-    # @rbs node: Prism::Node
-    def root_name(node) #: Symbol?
-      case node
-      when Prism::ConstantReadNode
-        node.name
-      when Prism::ConstantPathNode
-        node.name unless node.parent
       end
     end
 

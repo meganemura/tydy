@@ -138,4 +138,18 @@ theorem other_file_preserves_position (before after : String → List UInt8) (d 
     position before d = position after d := by
   simp [position, same]
 
+/-- Qualified nested lookup (`::A::B`) and top-level lookup (`::B`) observe
+    distinct locations whenever their declarations sit at different lines,
+    explaining why lexical `B` under an enclosing namespace cannot be conflated
+    with `::B`. -/
+theorem lexical_shadow_diverges (outerDecl topDecl : Decl) (files : String → List UInt8)
+    (hOuter : outerDecl.owner = "::A::B" ∧ outerDecl.name = "MARKER")
+    (hTop : topDecl.owner = "::B" ∧ topDecl.name = "MARKER")
+    (hDiff : position files outerDecl ≠ position files topDecl) :
+    observe ["::A::B"] "MARKER" [topDecl, outerDecl] files ≠
+      observe ["::B"] "MARKER" [topDecl, outerDecl] files := by
+  rcases hOuter with ⟨ho, hno⟩
+  rcases hTop with ⟨ht, hnt⟩
+  simp [observe, select, List.findSome?, List.find?, ho, hno, ht, hnt, hDiff]
+
 end ConstantLocation

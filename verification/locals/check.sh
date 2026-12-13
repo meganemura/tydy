@@ -12,6 +12,7 @@ replay locals/local_line_transport.rb
 replay locals/method_location_transport.rb
 replay locals/constant_location_transport.rb
 replay locals/inherited_constant_location.rb
+replay locals/nested_constant_location.rb
 replay locals/split_local.rb
 replay locals/split_local.rb --guard
 replay locals/catalog.rb

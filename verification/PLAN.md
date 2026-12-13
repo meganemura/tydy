@@ -202,6 +202,16 @@ theorems. It does not change the next action above.
 records the later-mixin-first order, the preserved traces, and the
 `MixinSuper` order theorems. It does not change the next action above.
 
+## Evidence recorded for nested namespace `const_source_location`
+
+[Nested namespace `const_source_location` and lexical shadowing](notes/history.md#nested-namespace-const_source_location-and-lexical-shadowing)
+records that `::A::B.const_source_location(:MARKER, false)` and inherited
+`::A::Sub.const_source_location(:MARKER)` write cleanly when the selected
+declaration keeps its line, while shifted nested declarations and lexical
+`B.const_source_location(:MARKER)` shadowed by `::A::B` are refused, with
+`ConstantLocation.lexical_shadow_diverges` proved in Lean. It does not change
+the next action above.
+
 ## Route to stronger guarantees
 
 1. Connect the theorem to edits. Validate one call path, then reconstruct

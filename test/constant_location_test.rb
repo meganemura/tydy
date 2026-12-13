@@ -321,4 +321,90 @@ class ConstantLocationTest < Minitest::Test
     source = SOURCE + "Crate = Parent\nclass Crate\n  MARKER = 1\nend\n"
     assert_refused(source, IDENTIFY)
   end
+
+  def test_accepts_nested_namespace_direct_and_inherited_lookup
+    nested_rbs = <<~RBS
+      module A
+        class Base
+          MARKER: Integer
+        end
+        class Sub < Base
+          def use: (Integer) -> Integer
+          def value: () -> Integer
+          def position: () -> Integer
+        end
+      end
+    RBS
+    File.write(File.join(@copy, "sig/tray.rbs"), nested_rbs)
+    nested_direct = <<~'CODE'
+      module A
+        class Base
+          MARKER = 1
+        end
+        class Sub < Base
+          def use(value) = value
+          def value
+            use(1)
+          end
+          def position = ::A::Base.const_source_location(:MARKER, false)&.last || 0
+        end
+      end
+    CODE
+    nested_inherited = nested_direct.sub("::A::Base.const_source_location(:MARKER, false)", "::A::Sub.const_source_location(:MARKER)")
+    [nested_direct, nested_inherited].each do |src|
+      File.binwrite(File.join(@copy, "lib/tray.rb"), src)
+      line = src.lines.index("      use(1)\n") + 1
+      status, rows, = tydy("extract-local", "lib/tray.rb:#{line}", "1", "saved", "--write")
+      assert_equal 0, status, rows.inspect
+      assert_equal src.sub("      use(1)", "      saved = 1\n      use(saved)"), file("lib/tray.rb")
+    end
+  end
+
+  def test_refuses_nested_namespace_when_declaration_moves_or_lexically_shadowed
+    nested_rbs = <<~RBS
+      class B
+        MARKER: Integer
+      end
+      module A
+        class B
+          MARKER: Integer
+          def use: (Integer) -> Integer
+          def value: () -> Integer
+          def position: () -> Integer
+        end
+      end
+    RBS
+    File.write(File.join(@copy, "sig/tray.rbs"), nested_rbs)
+
+    # Moved nested declaration under ::A::B.const_source_location(:MARKER, false)
+    moved_nested = <<~'CODE'
+      class B
+        MARKER = 1
+      end
+      module A
+        class B
+          def use(value) = value
+          def value
+            use(1)
+          end
+          MARKER = 2
+          def position = ::A::B.const_source_location(:MARKER, false)&.last || 0
+        end
+      end
+    CODE
+    File.binwrite(File.join(@copy, "lib/tray.rb"), moved_nested)
+    line = moved_nested.lines.index("      use(1)\n") + 1
+    status, rows, = tydy("extract-local", "lib/tray.rb:#{line}", "1", "saved", "--write")
+    assert_equal 1, status, rows.inspect
+    assert_equal MOVES, kind(rows, "blocker").fetch(0)["reason"]
+    assert_equal moved_nested, file("lib/tray.rb")
+
+    # Lexical receiver B.const_source_location(:MARKER) shadowed by outer namespace A::B
+    lexical_shadow = moved_nested.sub("::A::B.const_source_location(:MARKER, false)", "B.const_source_location(:MARKER)")
+    File.binwrite(File.join(@copy, "lib/tray.rb"), lexical_shadow)
+    status, rows, = tydy("extract-local", "lib/tray.rb:#{line}", "1", "saved", "--write")
+    assert_equal 1, status, rows.inspect
+    assert_equal MOVES, kind(rows, "blocker").fetch(0)["reason"]
+    assert_equal lexical_shadow, file("lib/tray.rb")
+  end
 end

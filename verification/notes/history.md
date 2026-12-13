@@ -2788,3 +2788,20 @@ and `no_superclass_method`. `rename_preserves_chain` is the written
 pairs. The model has no argument count, so the `super()` refusal
 stays in the replay. It does not change the constant-location
 exit test in the plan.
+
+## Nested namespace `const_source_location` and lexical shadowing
+
+`ConstantLocation` in `lib/tydy/constant_location.rb` now tracks fully-qualified
+nested class paths (`::A::B`) collected from statically nested `module`/`class`
+bodies while continuing to reject lexical receivers (`B.const_source_location`)
+and relative paths (`A::B.const_source_location`). The
+[nested constant-location replay](../locals/nested_constant_location.rb), run
+with Scarp 0.1.0 and CRuby 3.4.8, verifies that `extract-local` writes cleanly
+for both `::A::Base.const_source_location(:MARKER, false)` and inherited
+`::A::Sub.const_source_location(:MARKER)` (preserving line 3), while refusing
+both a shifted `::A::B::MARKER` (line 10 -> 11 under a forced edit) and lexical
+`B.const_source_location(:MARKER)` inside `module A` where `::A::B` shadows
+top-level `::B` (CRuby reports line 10 for lexical `B` vs line 2 for `::B`).
+[ConstantLocation](../lean/ConstantLocation.lean) adds
+`lexical_shadow_diverges` and replays all written edits and forced
+counterexamples. It does not change the constant-location exit test in the plan.
