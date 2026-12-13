@@ -8,6 +8,7 @@
 
 Lean 4 を使い、Ruby のモデル上でメソッド名を変えても呼び出し先が保たれる条件を証明します。
 tydy は Ruby コードと RBS のシグネチャをまとめてリファクタリングします。
+名前は Type + Tidy から来ています。型で安全だと示せる所だけ、Ruby のコードを整えます。
 
 [docs/refactorings.md](docs/refactorings.md) では、他の言語で型情報を使うツールの機能と、tydy の対応範囲を比較しています。
 

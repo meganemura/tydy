@@ -6,6 +6,7 @@
 The badges come from [a daily run](https://meganemura.github.io/tydy/). [verification/metrics](verification/metrics/README.md) says what each one counts.
 
 Lean 4 proofs show when a method rename preserves dispatch in a model of Ruby. tydy refactors Ruby code and RBS signatures together.
+The name comes from Type + Tidy: tydy tidies Ruby code only where its types prove the change is safe.
 
 In TypeScript, a rename goes through the type checker, which knows what every call reaches.
 tydy does that for Ruby with RBS: the type checker (scarp or Steep) says which declaration each call reached, and tydy rewrites the calls that reached the method, its overrides, and its signatures.
