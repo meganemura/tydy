@@ -3475,3 +3475,50 @@ lake build Rbs.TypeArgumentOccurrence
 bundle exec ruby script/type_argument_occurrence.rb
 bundle exec ruby test/method/type_argument_occurrence.rb
 ```
+
+## A return that follows the comment
+
+[instantiated_return.rb](../signatures/instantiated_return.rb) runs
+`[T] (Symbol) -> T` with the comments `String` and `Symbol`. The
+body returns the role.
+
+Scarp prints `::String` for `String` and `::Symbol` for `Symbol`.
+The argument is `::Symbol` either way. Both comments report
+`Ruby::MethodBodyTypeMismatch`: the body has type `::Symbol`
+because the method is declared as `T`. CRuby returns `:same` and
+records `[:same]` for both. The checkout `f0960e1` and scarp 0.1.0
+agree.
+
+`Rbs.TypeArgumentInstantiation` states the premises.
+
+- `return_follows_comment` shows substituting the comment for `T`
+  makes the return that comment.
+- `argument_ignores_comment` shows the argument stays `Symbol`.
+- `comments_split_return` shows different comments have different
+  returns.
+- `kept_other_return`, `string_not_symbol`, and `symbol_not_string`
+  reject keeping one return for the other while the role value
+  stays `same`.
+
+The substitution is this model, not a parser of RBS, and it does
+not derive the body diagnostic. Method redefinition and
+asynchronous exceptions are outside the proof. The next mechanical
+check, in rbs-lean, is that the mismatch message names `::Symbol`
+and `T` for both comments, so it is not the call's printed return.
+
+From the tydy root, with `SCARP` set to the scarp binary. The
+checkout `f0960e1` reads this bundle's locked rbs 4.3.0.
+scarp 0.1.0 needs `SCARP_RBS_DIR` pointing at rbs 4.2.0.
+
+```sh
+bundle exec ruby verification/signatures/instantiated_return.rb
+```
+
+From an rbs-lean checkout, with its observation bundle:
+
+```sh
+export BUNDLE_GEMFILE="$PWD/test/observations/Gemfile" BUNDLE_FROZEN=true
+lake build Rbs.TypeArgumentInstantiation
+bundle exec ruby script/type_argument_instantiation.rb
+bundle exec ruby test/method/type_argument_instantiation.rb
+```

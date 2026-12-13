@@ -2465,3 +2465,20 @@ preserves a declaration's derived position.
 three written edits (`accepted`, `receiver_own_accepted`, and
 `cross_file_accepted`), and Lean rejects eleven bad inputs including
 `cross_file_parent_moved` and `cross_file_wrong_file`.
+
+## A return that follows the comment
+
+The [instantiation replay](../signatures/instantiated_return.rb) runs
+`[T] (Symbol) -> T` with comments `String` and `Symbol`. Scarp prints
+`::String` and `::Symbol`. The argument stays `::Symbol`. Both
+comments report `Ruby::MethodBodyTypeMismatch` because the body has
+type `::Symbol` and the method is declared as `T`. CRuby returns
+`:same` and `[:same]` for both.
+
+The preservation argument is `Rbs.TypeArgumentInstantiation` in
+rbs-lean. `return_follows_comment` is the substitution.
+`string_not_symbol` rejects keeping `::Symbol` as the return of the
+`String` comment while the role value stays. The proof does not read
+the mismatch message as the call's return. The next check is that
+message, and it does not change the constant-location exit test in
+the plan.

@@ -158,6 +158,13 @@ records the original, the extract, and the exchanged comments, and the
 `Rbs.TypeArgumentOccurrence` theorems. It does not change the next
 action above.
 
+## Evidence recorded for an instantiated return
+
+[A return that follows the comment](notes/experiments.md#a-return-that-follows-the-comment)
+records the two comments on `[T] (Symbol) -> T`, the shared body
+diagnostic, and the `Rbs.TypeArgumentInstantiation` theorems. It does
+not change the next action above.
+
 ## Route to stronger guarantees
 
 1. Connect the theorem to edits. Validate one call path, then reconstruct
