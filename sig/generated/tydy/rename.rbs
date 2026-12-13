@@ -5,6 +5,8 @@ module Tydy
   # is an edit, a place that names another method, or a blocker with its
   # reason. It writes only when there is no blocker (docs/decisions/0001).
   class Rename
+    @ordinary_try_cache: Hash[String, bool]
+
     @private: bool?
 
     @class_body: Hash[String, Hash[Integer, [ String, Symbol ]]]
@@ -271,6 +273,24 @@ module Tydy
     # @rbs path: String
     # @rbs n: Prism::Node
     def dispatch_parent: (String path, Prism::Node n) -> Symbol?
+
+    # A `try` / `try!` call whose typed target(s) are plain methods defined in
+    # checked project source (with no dynamic dispatch or `super` in their
+    # bodies) is an ordinary method call, not ActiveSupport dynamic dispatch.
+    # @rbs path: String
+    # @rbs n: Prism::CallNode
+    def ordinary_try?: (String path, Prism::CallNode n) -> bool
+
+    # @rbs decl: String
+    # @rbs name: String
+    def ordinary_try_decl?: (String decl, String name) -> bool
+
+    # @rbs decl: String
+    # @rbs name: String
+    def check_ordinary_try_decl: (String decl, String name) -> bool
+
+    # @rbs node: Prism::Node
+    def dispatches_dynamically?: (Prism::Node node) -> bool
 
     # RBS the project owns.
     def plan_signatures: () -> void

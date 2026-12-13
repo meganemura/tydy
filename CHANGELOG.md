@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `rename` and parameter refactorings such as `require-keyword` no longer treat a typed `try` / `try!` call as runtime method dispatch when every resolved declaration is an ordinary method defined in checked source with no dynamic dispatch or `super`.
+
 - `encapsulate` no longer refuses spaced multi-character binary operators such as `@codes << code`, `@base ** 2`, and `@base && true` as ambiguous argument calls.
 
 - Literal matching in `rename`, `rename-ivar`, and `const_source_location` skips string/symbol literals whose unescaped bytes are not valid UTF-8 (such as `"\xFE".b`), preventing `ArgumentError: invalid byte sequence in UTF-8`.

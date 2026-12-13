@@ -21,6 +21,7 @@ module Tydy
     # @rbs @module_functions: Hash[String, Array[Integer]]
     # @rbs @class_body: Hash[String, Hash[Integer, [String, Symbol]]]
     # @rbs @private: bool?
+    # @rbs @ordinary_try_cache: Hash[String, bool]
 
     Edit = Data.define(:path, :from, :to, :text, :why)
     Blocker = Data.define(:path, :line, :reason, :fix)
@@ -541,7 +542,7 @@ module Tydy
           end
         end
       end
-      if (Source::DISPATCH.include?(n.name) || n.name.to_s.start_with?("instance_variable")) && args.first && !args.first.is_a?(Prism::SymbolNode) && !args.first.is_a?(Prism::StringNode) && %i[send public_send __send__ try].include?(n.name)
+      if (Source::DISPATCH.include?(n.name) || n.name.to_s.start_with?("instance_variable")) && args.first && !args.first.is_a?(Prism::SymbolNode) && !args.first.is_a?(Prism::StringNode) && %i[send public_send __send__ try].include?(n.name) && !ordinary_try?(path, n)
         assume(path, line, "#{n.name} names a method at run time")
       end
       keyword_labels(path, n) if member?
@@ -663,6 +664,7 @@ module Tydy
         @source.each_visit(path) do |v|
           c = v.node
           next unless c.is_a?(Prism::CallNode) && Source::DISPATCH.include?(c.name)
+          next if ordinary_try?(path, c)
           Array(c.arguments&.arguments).each do |a|
             map[a.location.start_offset] = c.name if a.is_a?(Prism::SymbolNode) || a.is_a?(Prism::StringNode)
             next unless a.is_a?(Prism::KeywordHashNode)
@@ -672,6 +674,70 @@ module Tydy
         map
       end
       @dispatch[path][n.location.start_offset]
+    end
+
+    # A `try` / `try!` call whose typed target(s) are plain methods defined in
+    # checked project source (with no dynamic dispatch or `super` in their
+    # bodies) is an ordinary method call, not ActiveSupport dynamic dispatch.
+    # @rbs path: String
+    # @rbs n: Prism::CallNode
+    def ordinary_try?(path, n) #: bool
+      return false unless %i[try try!].include?(n.name)
+      call = @calls.named(n.name.to_s).find do |c|
+        c.path == path && c.line == n.location.start_line &&
+          @source.offset(path, c.line, c.column) == n.location.start_offset
+      end
+      return false unless call && call.kind == "typed" && !call.decls.empty?
+      call.decls.all? { ordinary_try_decl?(_1, n.name.to_s) }
+    end
+
+    # @rbs decl: String
+    # @rbs name: String
+    def ordinary_try_decl?(decl, name) #: bool
+      @ordinary_try_cache ||= {} #: Hash[String, bool]
+      cached = @ordinary_try_cache[decl]
+      return cached unless cached.nil?
+      @ordinary_try_cache[decl] = check_ordinary_try_decl(decl, name)
+    end
+
+    # @rbs decl: String
+    # @rbs name: String
+    def check_ordinary_try_decl(decl, name) #: bool
+      parsed = Target.parse(decl)
+      return false unless parsed.name == name
+      checked = @calls.ruby_paths - @calls.untyped_paths
+      below = @hierarchy.below(parsed.owner)
+      owners = [parsed.owner, *below]
+      defs_by_owner = {} #: Hash[String, Array[Prism::DefNode]]
+      checked_owner_def = false
+      @source.ruby_paths.each do |file|
+        in_checked = checked.include?(file)
+        @source.each_visit(file) do |visit|
+          node = visit.node
+          next unless node.is_a?(Prism::DefNode) && node.name.to_s == name
+          kind = (node.receiver || visit.singleton) ? :singleton : :instance
+          next unless kind == parsed.kind && owners.include?(visit.owner)
+          checked_owner_def = true if in_checked && visit.owner == parsed.owner
+          (defs_by_owner[visit.owner] ||= []) << node
+        end
+      end
+      return false unless checked_owner_def
+      below.each do |sub|
+        sub_target = Target.parse("#{sub}#{parsed.separator}#{name}")
+        return false if @hierarchy.declares_itself?(sub, sub_target) && Array(defs_by_owner[sub]).empty?
+      end
+      defs_by_owner.values.flatten.all? { !dispatches_dynamically?(_1) }
+    end
+
+    # @rbs node: Prism::Node
+    def dispatches_dynamically?(node) #: bool
+      case node
+      when Prism::SuperNode, Prism::ForwardingSuperNode
+        return true
+      when Prism::CallNode
+        return true if Source::DISPATCH.include?(node.name) || %i[eval instance_eval class_eval module_eval method public_method].include?(node.name)
+      end
+      node.compact_child_nodes.any? { dispatches_dynamically?(_1) }
     end
 
     # RBS the project owns.
