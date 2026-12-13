@@ -121,6 +121,16 @@ class ConstantLocationTest < Minitest::Test
     assert_equal replaced(source), file("lib/tray.rb")
   end
 
+  def test_checks_the_edited_file_even_when_git_and_the_checker_exclude_it
+    assert system("git", "init", "-q", chdir: @copy)
+    File.write(File.join(@copy, ".gitignore"), "lib/tray.rb\n")
+    File.write(File.join(@copy, "Steepfile"), "target :lib do\n  signature 'sig'\n  check 'lib/checked.rb'\nend\n")
+    File.write(File.join(@copy, "lib/checked.rb"), "nil\n")
+    source = SOURCE.sub("  MARKER =\n    1\n", "\n\n") + "class Parent\n  MARKER = 2\nend\n"
+
+    assert_refused(source, MOVES)
+  end
+
   def test_refuses_another_class_name_that_aliases_the_owner
     source = SOURCE + "Crate = Parent\nclass Crate\n  MARKER = 1\nend\n"
     assert_refused(source, IDENTIFY)

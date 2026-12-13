@@ -145,7 +145,7 @@ module Tydy
     # matching declaration in the edited file when only plain definitions
     # can supply its location.
     def line_observation #: String?
-      @source.ruby_paths.each do |path|
+      (@source.ruby_paths | [@path]).each do |path|
         text = @source.text(path)
         next unless LOCATION_QUERIES.any? { text.include?(_1.to_s) }
         observer = @source.tree(path).value.breadth_first_search do |node|
@@ -194,7 +194,7 @@ module Tydy
       names = @location_methods.keys
       protected_names = names + LOCATION_PROTOCOL
       defined = Set.new #: Set[Symbol]
-      @source.ruby_paths.each do |path|
+      (@source.ruby_paths | [@path]).each do |path|
         dynamic = @source.tree(path).value.breadth_first_search do |node|
           case node
           when Prism::DefNode
