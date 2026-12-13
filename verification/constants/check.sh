@@ -7,3 +7,4 @@ replay constants/constant_header.rb
 replay constants/constant_parent.rb
 replay constants/literal_sharing.rb
 replay constants/constant_move.rb
+replay constants/constant_observer.rb

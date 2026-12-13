@@ -50,6 +50,7 @@ import ConstantMove
 import ConstantLocation
 import ConstantLocationShop
 import EnsureCleanup
+import ConstantObserver
 
 open Lean
 
@@ -131,11 +132,19 @@ run_cmd do
                  ``EnsureCleanup.ensure_replaces_with_cause, ``EnsureCleanup.ensure_preserves_pending,
                  ``EnsureCleanup.move_before_into_ensure_changes_cause,
                  ``EnsureCleanup.swap_ensure_order_changes_log,
-                 ``EnsureCleanup.same_steps_preserved] do
+                 ``EnsureCleanup.same_steps_preserved,
+                 ``ConstantObserver.preserved, ``ConstantObserver.missing_rejected,
+                 ``ConstantObserver.fabricated_rejected,
+                 ``ConstantObserver.move_changes_source_location,
+                 ``ConstantObserver.inline_changes_source_location,
+                 ``ConstantObserver.move_changes_defined,
+                 ``ConstantObserver.inline_changes_defined_to_literal,
+                 ``ConstantObserver.read_preserved_by_move,
+                 ``ConstantObserver.read_preserved_by_inline] do
     let some (.thmInfo _) := env.find? claim | throwError "Missing theorem {claim}"
   let modules := #[`Rename, `Coverage, `Returns, `Main, `Shop, `Forward, `ForwardShop,
                   `Effects, `EffectShop, `RaiseShop, `ArgumentOrder, `SplitLocal, `SplitShop, `GuardShop, `Catalog,
-                  `InlineLocal, `PriceTag, `Receiver, `LocalDispatch, `CliDispatch, `CliDiff, `CliSelector, `CliConstructor, `CliStartup, `CliPrefix, `SafeNavigation, `Modifier, `IndexReceiver, `BlockLocal, `EarlySymbol, `DiagnosticRange, `SignatureBytes, `InlineComment, `ReaderMetadata, `ConstantMetadata, `DeleteClass, `ImportSites, `RenameSites, `ParameterSites, `DeclarationOwner, `AliasCapture, `TypeVariable, `InlineBound, `ConstructorBound, `Continuation, `InlineImports, `AliasUnion, `AliasTuple, `TypeArguments, `SymbolProc, `LineOf, `Allocation, `ConstantParent, `LiteralSharing, `ConstantMove, `ConstantLocation, `ConstantLocationShop, `EnsureCleanup]
+                  `InlineLocal, `PriceTag, `Receiver, `LocalDispatch, `CliDispatch, `CliDiff, `CliSelector, `CliConstructor, `CliStartup, `CliPrefix, `SafeNavigation, `Modifier, `IndexReceiver, `BlockLocal, `EarlySymbol, `DiagnosticRange, `SignatureBytes, `InlineComment, `ReaderMetadata, `ConstantMetadata, `DeleteClass, `ImportSites, `RenameSites, `ParameterSites, `DeclarationOwner, `AliasCapture, `TypeVariable, `InlineBound, `ConstructorBound, `Continuation, `InlineImports, `AliasUnion, `AliasTuple, `TypeArguments, `SymbolProc, `LineOf, `Allocation, `ConstantParent, `LiteralSharing, `ConstantMove, `ConstantLocation, `ConstantLocationShop, `EnsureCleanup, `ConstantObserver]
   for mod in env.header.moduleNames, data in env.header.moduleData do
     unless modules.contains mod do continue
     for decl in data.constNames do

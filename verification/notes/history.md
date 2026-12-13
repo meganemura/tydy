@@ -2512,3 +2512,29 @@ evaluation with pending-exception `cause` propagation (`before_raise_skips_ensur
 via Prism AST extraction, and rejects missing or fabricated observations
 (`missing_rejected`, `fabricated_rejected`). It does not change the
 constant-location exit test in the plan.
+
+## `move-constant` and `inline-constant` under `const_source_location` and `defined?`
+
+The [constant observer replay](../constants/constant_observer.rb), run with
+Scarp 0.1.0, tests `move-constant` and `inline-constant` on `Tea::RATE` when
+project code observes `Tea.const_source_location(:RATE)`,
+`Tea.const_source_location("RATE")`, or `defined?(Tea::RATE)`. All six
+observer-bearing edits are refused by the CLI with Ruby and RBS bytes
+unchanged, while both passing controls without observers write cleanly and
+keep CRuby 3.4.8's `Tea.new.value == 7`.
+
+Forced edits confirm the changed CRuby observations: moving `Tea::RATE` to
+`Jam::RATE` or inlining it changes `Tea.const_source_location(:RATE)` and
+`Tea.const_source_location("RATE")` from `["lib/tea.rb", 4]` to `nil`;
+moving `Tea::RATE` changes `defined?(Tea::RATE)` from `"constant"` to `nil`,
+and inlining it changes `defined?(Tea::RATE)` to `defined?(7)` (`"expression"`).
+
+[ConstantObserver](../lean/ConstantObserver.lean) formalizes the declaration
+inventory and observer queries (`move_changes_source_location`,
+`inline_changes_source_location`, `move_changes_defined`,
+`inline_changes_defined_to_literal`, `read_preserved_by_move`,
+`read_preserved_by_inline`, and `preserved`), replays all six forced
+counterexamples and both passing controls from Prism AST extraction, and
+rejects missing or fabricated observations (`missing_rejected`,
+`fabricated_rejected`). It does not change the constant-location exit test
+in the plan.
