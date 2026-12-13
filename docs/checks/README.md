@@ -51,6 +51,12 @@ Both commands check type parameter bounds and defaults, module self types and th
 
 After `extract-local` moves an annotated call, `inline-local` can restore it and its type argument to a direct positional argument on its own line. It stops if the substitution could attach a detached type argument or detach a type argument from its original call.
 
+## Local edits and source locations (unreleased)
+
+`extract-local` carries a trailing type assertion when it extracts a supported direct argument. `inline-local` can move the assertion from the extracted assignment back to the argument line. The edit stops if it could change which expression an existing assertion applies to.
+
+Both commands compare the line number of each retained `__LINE__`. Insertions and deletions can cancel overall while still moving a `__LINE__` between them. The commands also stop if the edit could change an observed stack line or a declaration line read by `source_location` or `const_source_location`. A direct query such as `method(:name).source_location` can pass when the command can verify the binding and every possible declaration stays on its original line.
+
 ## Checks for changes in Ruby behavior (unreleased)
 
 `block` checks Ruby definitions and alias chains and stops if the called method may be protected. It also stops if project code can replace the core `Symbol#to_proc` used by the call. `block` and `extract-local` keep explicit Steep type arguments attached to their original call when the selector is unambiguous.
