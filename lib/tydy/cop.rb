@@ -22,7 +22,7 @@ module Tydy
       :before_decl, :after_decl, :before_type, :after_type, :assumptions)
     Rejection = Data.define(:path, :line, :reason, :fix)
 
-    SUPPORTED = %w[Style/ArrayFirstLast Style/NumericPredicate Performance/Count].freeze #: Array[String]
+    SUPPORTED = %w[Style/ArrayFirstLast Style/NumericPredicate Performance/Count Style/HashEachMethods].freeze #: Array[String]
     NUMERIC_PREDICATES = { :> => "positive?", :< => "negative?", :== => "zero?" }.freeze #: Hash[Symbol, String]
 
     attr_reader :candidates #: Array[Candidate]
@@ -72,6 +72,8 @@ module Tydy
         scan_numeric_predicate
       when "Performance/Count"
         scan_performance_count
+      when "Style/HashEachMethods"
+        scan_hash_each_methods
       end
       verify_candidates if @checker && !candidates.empty?
     end
@@ -374,6 +376,129 @@ module Tydy
       else
         node.compact_child_nodes.any? { has_control_flow?(_1) }
       end
+    end
+
+    def scan_hash_each_methods #: void
+      altered = core_altered?("Hash")
+      target_files.each do |path|
+        text = @source.text(path)
+        @source.each_visit(path) do |visit|
+          node = visit.node
+          next unless node.is_a?(Prism::CallNode) && node.name == :each
+          next if node.receiver.nil? || node.arguments || node.safe_navigation?
+          next if @target_line && node.location.start_line != @target_line
+          blk = node.block
+          next unless blk.is_a?(Prism::BlockNode)
+
+          recv = node.receiver
+          if recv.is_a?(Prism::CallNode) && %i[keys values].include?(recv.name) && recv.arguments.nil? && recv.block.nil?
+            @syntax_count += 1
+            alt = recv.name == :keys ? "each_key" : "each_value"
+            reject_site(path, node.location.start_line,
+              "#{recv.name}.each snapshots an Array and returns that Array, whereas #{alt} returns the Hash and forbids mutation during iteration")
+            next
+          end
+
+          bp = blk.parameters
+          next unless bp.is_a?(Prism::BlockParametersNode) && bp.locals.empty?
+          params = bp.parameters
+          next unless params.is_a?(Prism::ParametersNode)
+          next unless params.requireds.size == 2 &&
+            params.optionals.empty? && params.rest.nil? && params.posts.empty? &&
+            params.keywords.empty? && params.keyword_rest.nil? && params.block.nil?
+          k_param = params.requireds.fetch(0)
+          v_param = params.requireds.fetch(1)
+          next unless k_param.is_a?(Prism::RequiredParameterNode) && v_param.is_a?(Prism::RequiredParameterNode)
+
+          k_used = block_uses_local?(blk.body, k_param.name)
+          v_used = block_uses_local?(blk.body, v_param.name)
+          next if k_used && v_used
+
+          @syntax_count += 1
+          line = node.location.start_line
+          if altered
+            reject_site(path, line, "Hash may be altered (#{altered})", "keep each or remove the Hash alteration")
+            next
+          end
+          if block_observes_binding?(blk.body)
+            reject_site(path, line, "the block observes local bindings dynamically")
+            next
+          end
+          unless k_used || v_used
+            reject_site(path, line, "neither key nor value is used; choose each_key or each_value explicitly")
+            next
+          end
+          call = call_record(path, node)
+          unless call && call.kind == "typed"
+            reject_site(path, line, "the receiver type of each is unknown or untyped")
+            next
+          end
+          unless call.decls == ["::Hash#each"]
+            reject_site(path, line, "each resolves to #{call.decls.join(', ')}, not ::Hash#each")
+            next
+          end
+          if call.receiver_type.to_s.include?("untyped")
+            reject_site(path, line, "Hash key/value type contains untyped (#{call.receiver_type})")
+            next
+          end
+
+          msg = node.message_loc
+          next unless msg
+          new_method = k_used ? "each_key" : "each_value"
+          kept = k_used ? k_param.name : v_param.name
+          between = text.byteslice(msg.end_offset, bp.location.start_offset - msg.end_offset).to_s.dup.force_encoding(Encoding::UTF_8)
+          before = text.byteslice(node.location.start_offset, bp.location.end_offset - node.location.start_offset).to_s.dup.force_encoding(Encoding::UTF_8)
+          prefix = text.byteslice(node.location.start_offset, msg.start_offset - node.location.start_offset).to_s.dup.force_encoding(Encoding::UTF_8)
+          unless between.valid_encoding? && before.valid_encoding? && prefix.valid_encoding?
+            reject_site(path, line, "the expression is not valid UTF-8")
+            next
+          end
+          replacement = "#{new_method}#{between}|#{kept}|"
+          @candidates << Candidate.new(
+            path: path,
+            line: line,
+            from: msg.start_offset,
+            to: bp.location.end_offset,
+            replacement: replacement,
+            before: before,
+            after: "#{prefix}#{replacement}",
+            before_decl: "::Hash#each",
+            after_decl: "::Hash##{new_method}",
+            before_type: call.data["return_type"].to_s,
+            after_type: call.data["return_type"].to_s,
+            assumptions: [
+              "runtime receiver is a Hash whose #{new_method} is not overridden by a subclass"
+            ]
+          )
+        end
+      end
+    end
+
+    # @rbs node: Prism::Node?
+    # @rbs name: Symbol
+    def block_uses_local?(node, name) #: bool
+      return false unless node
+      case node
+      when Prism::LocalVariableReadNode, Prism::LocalVariableWriteNode,
+           Prism::LocalVariableOperatorWriteNode, Prism::LocalVariableOrWriteNode,
+           Prism::LocalVariableAndWriteNode, Prism::LocalVariableTargetNode
+        return true if node.name == name
+      when Prism::DefNode, Prism::ClassNode, Prism::ModuleNode
+        return false
+      end
+      node.compact_child_nodes.any? { block_uses_local?(_1, name) }
+    end
+
+    # @rbs node: Prism::Node?
+    def block_observes_binding?(node) #: bool
+      return false unless node
+      case node
+      when Prism::CallNode
+        return true if node.receiver.nil? && %i[binding local_variables].include?(node.name)
+      when Prism::DefNode, Prism::ClassNode, Prism::ModuleNode
+        return false
+      end
+      node.compact_child_nodes.any? { block_observes_binding?(_1) }
     end
 
     def verify_candidates #: void

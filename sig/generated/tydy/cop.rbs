@@ -128,6 +128,15 @@ module Tydy
     # @rbs node: Prism::Node?
     def has_control_flow?: (Prism::Node? node) -> bool
 
+    def scan_hash_each_methods: () -> void
+
+    # @rbs node: Prism::Node?
+    # @rbs name: Symbol
+    def block_uses_local?: (Prism::Node? node, Symbol name) -> bool
+
+    # @rbs node: Prism::Node?
+    def block_observes_binding?: (Prism::Node? node) -> bool
+
     def verify_candidates: () -> void
 
     # Apply one file's candidates in an isolated temporary copy and verify
