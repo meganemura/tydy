@@ -118,6 +118,15 @@ module Tydy
       @ruby
     end
 
+
+    # Include the explicitly edited file under the spelling that the
+    # plan uses, even when the inventory spells it differently.
+    # @rbs path: String
+    def ruby_paths_with(path) #: Array[String]
+      target = File.expand_path(File.join(root, path))
+      @ruby.map { File.expand_path(File.join(root, _1)) == target ? path : _1 } | [path]
+    end
+
     def template_paths #: Array[String]
       @templates
     end

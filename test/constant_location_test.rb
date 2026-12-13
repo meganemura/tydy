@@ -67,6 +67,16 @@ class ConstantLocationTest < Minitest::Test
     assert_equal SOURCE, file("lib/tray.rb")
   end
 
+  def test_accepts_the_same_file_spelled_with_a_leading_dot
+    File.binwrite(File.join(@copy, "lib/tray.rb"), SOURCE)
+    inventory = Tydy::Source.new(@copy, ["./lib/tray.rb"])
+    assert_equal ["./lib/tray.rb"], inventory.ruby_paths_with("./lib/tray.rb")
+    status, rows, = tydy("extract-local", "./lib/tray.rb:8", "1", "saved", "--write")
+
+    assert_equal 0, status, rows.inspect
+    assert_equal replaced(SOURCE), file("lib/tray.rb")
+  end
+
   def test_accepts_when_a_different_owners_same_name_moves
     source = SOURCE.sub("  def position", "  MARKER = 2\n  def position")
     File.write(File.join(@copy, "sig/tray.rbs"), SIGNATURE.sub("class Tray < Parent\n", "class Tray < Parent\n  MARKER: Integer\n"))

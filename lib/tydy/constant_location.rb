@@ -30,7 +30,7 @@ module Tydy
     # @rbs edited_path: String
     # @rbs candidate: Prism::ProgramNode?
     def initialize(source, edited_path, candidate: nil) #: void
-      trees = (source.ruby_paths | [edited_path]).to_h { [_1, source.tree(_1)] }
+      trees = source.ruby_paths_with(edited_path).to_h { [_1, source.tree(_1)] }
       @complete = trees.values.all?(&:success?)
       @roots = trees.transform_values(&:value)
       @roots[edited_path] = candidate if candidate

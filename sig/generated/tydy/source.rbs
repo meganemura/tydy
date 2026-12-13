@@ -84,6 +84,11 @@ module Tydy
 
     def ruby_paths: () -> Array[String]
 
+    # Include the explicitly edited file under the spelling that the
+    # plan uses, even when the inventory spells it differently.
+    # @rbs path: String
+    def ruby_paths_with: (String path) -> Array[String]
+
     def template_paths: () -> Array[String]
 
     # @rbs path: String
