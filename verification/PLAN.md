@@ -189,6 +189,14 @@ and the `MismatchShift` theorems. The same lines are
 `Rbs.MismatchShift` in rbs-lean. It does not change the next
 action above.
 
+## Evidence recorded for a mismatch below the method
+
+[A blank line below the method leaves the mismatch](notes/experiments.md#a-blank-line-below-the-method-leaves-the-mismatch)
+records the diagnostic staying on line 6, the call moving to
+line 12, and the `MismatchGap` theorems. The same lines are
+`Rbs.MismatchGap` in rbs-lean. It does not change the next
+action above.
+
 ## Evidence recorded for a sibling constant
 
 [A sibling constant moves with RATE](notes/experiments.md#a-sibling-constant-moves-with-rate)

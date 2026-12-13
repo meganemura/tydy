@@ -3719,6 +3719,35 @@ lake env lean -DwarningAsError=true Audit.lean
 
 The command runs inside `verification/lean`.
 
+## A blank line below the method leaves the mismatch
+
+[mismatch_gap.rb](../signatures/mismatch_gap.rb) inserts one
+blank line after `def pick` and before the call. The diagnostic
+stays on line 6, columns 6 to 10. The call moves from line 11
+to line 12. `String` prints `::String` and `Symbol` prints
+`::Symbol` with and without the gap. CRuby returns `:same` and
+records `[:same]` for each. The checkout `f0960e1` and scarp
+0.1.0 agree.
+
+`MismatchGap` states the premises. The same lines are
+`Rbs.MismatchGap` in rbs-lean (`reading_a_move`, `call_moves`).
+
+- `diagnostic_stays` is line 6 after the blank line, with the
+  role value `same`.
+- `reading_a_move` stores line 7.
+- `call_moves` is the call, from line 11 to line 12.
+- `not_the_call` keeps the diagnostic off the call's new line.
+
+The numbers are the ones measured for this file. The proof does
+not read them from the bytes. It does not change the
+constant-location exit test in the plan.
+
+From the tydy root, with `SCARP` set to the scarp binary:
+
+```sh
+bundle exec ruby verification/signatures/mismatch_gap.rb
+```
+
 ## A sibling constant moves with RATE
 
 [sibling_line.rb](../constants/sibling_line.rb) declares `OTHER`

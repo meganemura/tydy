@@ -2805,3 +2805,15 @@ top-level `::B` (CRuby reports line 10 for lexical `B` vs line 2 for `::B`).
 [ConstantLocation](../lean/ConstantLocation.lean) adds
 `lexical_shadow_diverges` and replays all written edits and forced
 counterexamples. It does not change the constant-location exit test in the plan.
+
+## A blank line below the method leaves the mismatch
+
+The [gap replay](../signatures/mismatch_gap.rb) inserts one blank
+line after `def pick` and before `pick(:same)`. Scarp keeps
+`Ruby::MethodBodyTypeMismatch` on line 6 and moves the call from
+line 11 to line 12. Both comments keep their printed returns.
+CRuby returns `:same` and records `[:same]`.
+[MismatchGap](../lean/MismatchGap.lean) rejects line 7 while the
+role value stays `same`. The same lines are `Rbs.MismatchGap` in
+rbs-lean. It does not change the constant-location exit test in
+the plan.
