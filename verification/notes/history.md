@@ -2243,3 +2243,21 @@ The preservation argument is `Rbs.SafeSkip` in rbs-lean.
 The proof does not derive purity from `safe_symbol_argument?`.
 That check, starting with `&&` and `||`, remains in rbs-lean and
 does not change the constant-location exit test in the plan.
+
+## Short-circuit operands
+
+The [short-circuit replay](../locals/short_circuit.rb) runs
+`extract-local` on the right operand of `&&` and of `||`. The
+command refuses `key()` and `:tea`, and the files stay unchanged.
+It writes `saved = :tea` before `item.fetch(saved)` when that
+fetch is not under either operator, and Scarp checks that edit.
+Forcing the effectful hoist keeps a false `&&` at false and a
+true `||` at true, and records `[:key]`. The path that evaluates
+the operand returns `"cup"` with `[:key]` either way.
+
+The preservation argument is `Rbs.ShortCircuit` in rbs-lean.
+`and_false_skips` and `or_true_skips` are the skipped paths.
+`pure_preserves` is the symbol. The proof does not derive that
+symbol from syntax. The next check is a block that can run more
+than once, and it does not change the constant-location exit
+test in the plan.

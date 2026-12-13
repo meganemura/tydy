@@ -2802,3 +2802,97 @@ lake build Rbs.SafeSkip
 bundle exec ruby script/safe_skip.rb
 bundle exec ruby test/method/safe_skip.rb
 ```
+
+## Short-circuit operands
+
+[short_circuit.rb](../locals/short_circuit.rb) runs `extract-local`
+on `flag && item.fetch(...)` and `flag || item.fetch(...)`.
+
+```ruby
+def value(flag, item)
+  flag && item.fetch(key())
+end
+```
+
+The command refuses `key()` and `:tea` under both operators, and
+the Ruby and RBS bytes stay as they were. The reason is that
+other code runs before the expression, or may skip or repeat it.
+Forcing the effectful edit by hand is a separate source:
+
+```ruby
+def value(flag, item)
+  saved = key()
+  flag && item.fetch(saved)
+end
+```
+
+On CRuby 3.4.8 a false `&&` returns false. The original records
+`[]`. The forced edit records `[:key]`. A true `&&` returns
+`"cup"` and records `[:key]` either way. A true `||` returns
+true and records `[]`, and the hoist records `[:key]`. A false
+`||` returns `"cup"` and records `[:key]` either way.
+
+The same symbol is written when the fetch always runs.
+
+```ruby
+def value(item)
+  item.fetch(:tea)
+end
+```
+
+```ruby
+def value(item)
+  saved = :tea
+  item.fetch(saved)
+end
+```
+
+Both return `"cup"` and record `[]`. Scarp checks the written
+edit. Forcing `saved = :tea` under `&&` or `||` also records no
+events. Tydy still refuses that hoist.
+
+Scarp's `check --format=json --calls` reports no diagnostics.
+Each `fetch` is typed as `::Hash#fetch` with result `::String`.
+The argument type is `::Symbol` for `key()` and for a saved
+symbol, and `::Hash::_Key` for the literal `:tea`. The only
+one-key clause with no block is `(::Hash::_Key key) -> V` at
+line 1180 of the RBS 4.2.0 core. The rbs-lean replay is
+`script/short_circuit.rb`.
+
+`Rbs.ShortCircuit` states the premises.
+
+- `and_false_skips` shows a false left side of `&&` does not
+  run the right operand.
+- `and_false_hoisted` and `and_false_differs` show hoisting an
+  effectful right operand runs it and changes the trace while
+  the result stays false.
+- `and_true_effect` shows the path that evaluates the operand
+  preserves the effect.
+- `or_true_skips`, `or_true_hoisted`, and `or_true_differs` are
+  the same facts for a true left side of `||`.
+- `or_false_effect` is the path that evaluates the right operand.
+- `pure_preserves` shows a pure right operand keeps the result
+  and the trace for both operators and both flags.
+
+The proof does not derive `pure_preserves` from the syntax of a
+symbol. The left flag is an already computed boolean. Method
+redefinition and asynchronous exceptions are outside it. The
+next mechanical check, in rbs-lean, is a block that can run
+more than once.
+
+From the tydy root, with `SCARP` set to the scarp binary. The
+checkout `f0960e1` reads this bundle's locked rbs 4.3.0.
+scarp 0.1.0 needs `SCARP_RBS_DIR` pointing at rbs 4.2.0.
+
+```sh
+bundle exec ruby verification/locals/short_circuit.rb
+```
+
+From an rbs-lean checkout, with its observation bundle:
+
+```sh
+export BUNDLE_GEMFILE="$PWD/test/observations/Gemfile" BUNDLE_FROZEN=true
+lake build Rbs.ShortCircuit
+bundle exec ruby script/short_circuit.rb
+bundle exec ruby test/method/short_circuit.rb
+```

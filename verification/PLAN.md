@@ -71,6 +71,12 @@ records the `extract-local` cases, the forced counterexample, and the
 records the `extract-local` cases for `&.`, the forced counterexample,
 and the `Rbs.SafeSkip` theorems. It does not change the next action above.
 
+## Evidence recorded for short-circuit operands
+
+[Short-circuit operands](notes/experiments.md#short-circuit-operands)
+records the `extract-local` cases, the forced counterexample, and the
+`Rbs.ShortCircuit` theorems. It does not change the next action above.
+
 ## Route to stronger guarantees
 
 1. Connect the theorem to edits. Validate one call path, then reconstruct
