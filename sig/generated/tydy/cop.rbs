@@ -1,0 +1,141 @@
+# Generated from lib/tydy/cop.rb with RBS::Inline
+
+module Tydy
+  # Read-only type-aware screening for RuboCop rules whose syntactic
+  # autocorrection is unsafe without receiver types, resolved declarations,
+  # and post-edit verification. Never depends on the rubocop gem.
+  class Cop
+    @checked: Array[String]
+
+    @checker: Array[String]?
+
+    @target_line: Integer?
+
+    @target_path: String?
+
+    @cop: String
+
+    @hierarchy: Hierarchy
+
+    @source: Source
+
+    @calls: Calls
+
+    class Candidate < Data
+      attr_reader path(): untyped
+
+      attr_reader line(): untyped
+
+      attr_reader from(): untyped
+
+      attr_reader to(): untyped
+
+      attr_reader replacement(): untyped
+
+      attr_reader before(): untyped
+
+      attr_reader after(): untyped
+
+      attr_reader before_decl(): untyped
+
+      attr_reader after_decl(): untyped
+
+      attr_reader before_type(): untyped
+
+      attr_reader after_type(): untyped
+
+      attr_reader assumptions(): untyped
+
+      def self.new: (untyped path, untyped line, untyped from, untyped to, untyped replacement, untyped before, untyped after, untyped before_decl, untyped after_decl, untyped before_type, untyped after_type, untyped assumptions) -> instance
+                  | (path: untyped, line: untyped, from: untyped, to: untyped, replacement: untyped, before: untyped, after: untyped, before_decl: untyped, after_decl: untyped, before_type: untyped, after_type: untyped, assumptions: untyped) -> instance
+
+      def self.members: () -> [ :path, :line, :from, :to, :replacement, :before, :after, :before_decl, :after_decl, :before_type, :after_type, :assumptions ]
+
+      def members: () -> [ :path, :line, :from, :to, :replacement, :before, :after, :before_decl, :after_decl, :before_type, :after_type, :assumptions ]
+    end
+
+    class Rejection < Data
+      attr_reader path(): untyped
+
+      attr_reader line(): untyped
+
+      attr_reader reason(): untyped
+
+      attr_reader fix(): untyped
+
+      def self.new: (untyped path, untyped line, untyped reason, untyped fix) -> instance
+                  | (path: untyped, line: untyped, reason: untyped, fix: untyped) -> instance
+
+      def self.members: () -> [ :path, :line, :reason, :fix ]
+
+      def members: () -> [ :path, :line, :reason, :fix ]
+    end
+
+    SUPPORTED: Array[String]
+
+    attr_reader candidates: Array[Candidate]
+
+    attr_reader rejections: Array[Rejection]
+
+    attr_reader syntax_count: Integer
+
+    # @rbs calls: Calls
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs cop: String
+    # @rbs at: String?
+    # @rbs checker: Array[String]?
+    def initialize: (Calls calls, Source source, Hierarchy hierarchy, cop: String, ?at: String?, ?checker: Array[String]?) -> void
+
+    def ok?: () -> bool
+
+    private
+
+    # @rbs at: String?
+    def parse_location: (String? at) -> [ String?, Integer? ]
+
+    def plan: () -> void
+
+    def target_files: () -> Array[String]
+
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs reason: String
+    # @rbs fix: String?
+    def reject_site: (String path, Integer line, String reason, ?String? fix) -> void
+
+    # @rbs klass: String
+    def core_altered?: (String klass) -> String?
+
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    def call_record: (String path, Prism::CallNode node) -> Calls::Call?
+
+    def scan_array_first_last: () -> void
+
+    def verify_candidates: () -> void
+
+    # Apply one file's candidates in an isolated temporary copy and verify
+    # that every rewritten call resolves to its expected declaration and
+    # return type without introducing any new diagnostics or untyped files.
+    # @rbs path: String
+    # @rbs list: Array[Candidate]
+    # @rbs checker: Array[String]
+    # @rbs verified: Array[Candidate]
+    def trial_verify_file: (String path, Array[Candidate] list, Array[String] checker, Array[Candidate] verified) -> void
+
+    # Array#first/last returns `T?` in RBS whereas Array#[] returns `T`.
+    # When post-edit diagnostics are unchanged, downstream code already
+    # tolerates the explicit nilability.
+    # @rbs before_type: String
+    # @rbs after_type: String
+    def return_type_compatible?: (String before_type, String after_type) -> bool
+
+    # @rbs calls: Calls
+    def normalized_diagnostics: (Calls calls) -> Hash[String, Integer]
+
+    # @rbs src: String
+    # @rbs dst: String
+    def copy_project: (String src, String dst) -> void
+  end
+end

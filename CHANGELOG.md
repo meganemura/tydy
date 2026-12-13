@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Added read-only `tydy cop COP [FILE:LINE]` command with `Style/ArrayFirstLast` screening, verifying `::Array#[]` resolution, excluding tuples/untyped/subclassed or refined `Array`, and trial-checking replacement diagnostics and return types in an isolated copy.
+
 - `group` refuses before writing when the target method has no RBS signature (inline or `.rbs`) for the grouped parameters, instead of proposing empty `#: ` member annotations that fail on `--write`.
 
 - `group` decodes sliced argument expressions as UTF-8 (refusing invalid UTF-8 before writing) and `Plan#write` writes edit bytes directly, fixing `JSON::GeneratorError` and encoding errors when grouped arguments contain multibyte UTF-8 literals such as Japanese strings.

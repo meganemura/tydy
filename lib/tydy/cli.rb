@@ -65,6 +65,7 @@ module Tydy
         tydy extract-module CLASS NAME METHODS [options] move public methods to a new module NAME that CLASS includes
         tydy block FILE:LINE NAME [options] write &:NAME on that line out as { _1.NAME }, when the method yields one value
         tydy data-keywords FILE:LINE       label positional arguments at a Data constructor call
+        tydy cop COP [FILE:LINE] [options] screen typed candidates for an unsafe RuboCop rule
         tydy annotate METHOD [options]      write the return type Steep infers where the signature says untyped
 
       METHOD is Owner#name or Owner.name, as RBS names it (Room#score, Room.find).
@@ -127,6 +128,7 @@ module Tydy
       when "annotate" then annotate(args, options)
       when "block" then block(args, options)
       when "data-keywords" then data_keywords(args, options)
+      when "cop" then cop(args, options)
       when "inline-constant" then inline_constant(args, options)
       when "move-constant" then move_constant(args, options)
       when "unify-overloads" then unify_overloads(args, options)
@@ -235,6 +237,32 @@ module Tydy
 
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def cop(args, options) #: Integer
+      raise ArgumentError, "cop takes COP [FILE:LINE]" unless [1, 2].include?(args.size)
+      raise ArgumentError, "cop only suggests candidates, omit --write" if options[:write]
+      root = options[:root].to_s
+      calls = load_calls(options)
+      source = Source.new(root, calls.ruby_paths)
+      hierarchy = Hierarchy.load(calls, root)
+      checker = options[:calls] ? nil : options[:checker]
+      plan = Cop.new(calls, source, hierarchy, cop: args.fetch(0), at: args[1], checker: checker)
+      plan.candidates.each do |c|
+        line(candidate: {
+          path: c.path, line: c.line, before: c.before, after: c.after,
+          before_decl: c.before_decl, after_decl: c.after_decl,
+          before_type: c.before_type, after_type: c.after_type,
+          assumptions: c.assumptions
+        })
+      end
+      plan.rejections.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
+      verdict = plan.ok? ? "suggested" : "refused"
+      line(result: { cop: args.fetch(0), syntax: plan.syntax_count, candidates: plan.candidates.size,
+                     blockers: plan.rejections.size, verdict: verdict })
+      plan.ok? ? 0 : 1
+    end
+
     def fits(args, options) #: Integer
       raise ArgumentError, "fits takes FILE:LINE:COLUMN --keyword NAME" unless args.size == 1 && options[:keyword]
       raise ArgumentError, "fits only suggests values, omit --write" if options[:write]

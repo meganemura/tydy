@@ -1,0 +1,295 @@
+# frozen_string_literal: true
+# rbs_inline: enabled
+
+require "fileutils"
+require "tmpdir"
+
+module Tydy
+  # Read-only type-aware screening for RuboCop rules whose syntactic
+  # autocorrection is unsafe without receiver types, resolved declarations,
+  # and post-edit verification. Never depends on the rubocop gem.
+  class Cop
+    # @rbs @calls: Calls
+    # @rbs @source: Source
+    # @rbs @hierarchy: Hierarchy
+    # @rbs @cop: String
+    # @rbs @target_path: String?
+    # @rbs @target_line: Integer?
+    # @rbs @checker: Array[String]?
+    # @rbs @checked: Array[String]
+
+    Candidate = Data.define(:path, :line, :from, :to, :replacement, :before, :after,
+      :before_decl, :after_decl, :before_type, :after_type, :assumptions)
+    Rejection = Data.define(:path, :line, :reason, :fix)
+
+    SUPPORTED = %w[Style/ArrayFirstLast].freeze #: Array[String]
+
+    attr_reader :candidates #: Array[Candidate]
+    attr_reader :rejections #: Array[Rejection]
+    attr_reader :syntax_count #: Integer
+
+    # @rbs calls: Calls
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs cop: String
+    # @rbs at: String?
+    # @rbs checker: Array[String]?
+    def initialize(calls, source, hierarchy, cop:, at: nil, checker: nil) #: void
+      raise ArgumentError, "unsupported cop #{cop}; expected one of: #{SUPPORTED.join(', ')}" unless SUPPORTED.include?(cop)
+      @calls = calls
+      @source = source
+      @hierarchy = hierarchy
+      @cop = cop
+      @target_path, @target_line = parse_location(at)
+      @checker = checker
+      @checked = calls.ruby_paths - calls.untyped_paths
+      @candidates = []
+      @rejections = []
+      @syntax_count = 0
+      plan
+    end
+
+    def ok? #: bool
+      !candidates.empty?
+    end
+
+    private
+
+    # @rbs at: String?
+    def parse_location(at) #: [String?, Integer?]
+      return [nil, nil] unless at
+      path, line_str = at.rpartition(":").values_at(0, 2)
+      raise ArgumentError, "expected FILE:LINE, got #{at}" if path.to_s.empty? || !line_str.to_s.match?(/\A\d+\z/)
+      [path.to_s, line_str.to_i]
+    end
+
+    def plan #: void
+      case @cop
+      when "Style/ArrayFirstLast"
+        scan_array_first_last
+      end
+      verify_candidates if @checker && !candidates.empty?
+    end
+
+    def target_files #: Array[String]
+      if (path = @target_path)
+        @checked.include?(path) ? [path] : []
+      else
+        @checked
+      end
+    end
+
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs reason: String
+    # @rbs fix: String?
+    def reject_site(path, line, reason, fix = nil) #: void
+      @rejections << Rejection.new(path: path, line: line, reason: reason, fix: fix)
+    end
+
+    # @rbs klass: String
+    def core_altered?(klass) #: String?
+      subs = @hierarchy.below("::#{klass}")
+      return "#{subs.first} subclasses ::#{klass}" unless subs.empty?
+      @source.ruby_paths.each do |path|
+        @source.each_visit(path) do |visit|
+          node = visit.node
+          case node
+          when Prism::ClassNode
+            name = node.constant_path.slice.delete_prefix("::")
+            return "#{path}:#{node.location.start_line} reopens #{klass}" if name == klass
+          when Prism::CallNode
+            if node.receiver.nil? && %i[refine using].include?(node.name)
+              return "#{path}:#{node.location.start_line} uses #{node.name}"
+            end
+          end
+        end
+      end
+      nil
+    end
+
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    def call_record(path, node) #: Calls::Call?
+      @calls.named(node.name.to_s).find do |c|
+        c.path == path && c.line == node.location.start_line &&
+          @source.offset(path, c.line, c.column) == node.location.start_offset
+      end
+    end
+
+    def scan_array_first_last #: void
+      altered = core_altered?("Array")
+      target_files.each do |path|
+        text = @source.text(path)
+        @source.each_visit(path) do |visit|
+          node = visit.node
+          next unless node.is_a?(Prism::CallNode) && node.name == :[]
+          next if node.receiver.nil? || node.safe_navigation? || node.block
+          next unless node.location.start_line == node.location.end_line
+          next if @target_line && node.location.start_line != @target_line
+          args = Array(node.arguments&.arguments)
+          next unless args.size == 1
+          arg_slice = args.fetch(0).slice
+          next unless arg_slice == "0" || arg_slice == "-1"
+          next unless node.opening_loc && node.closing_loc
+
+          @syntax_count += 1
+          line = node.location.start_line
+          if altered
+            reject_site(path, line, "Array may be altered (#{altered})", "keep [] or remove the Array subclass/refinement")
+            next
+          end
+          call = call_record(path, node)
+          unless call && call.kind == "typed"
+            reject_site(path, line, "the receiver type of [] is unknown or untyped", "add an Array[T] type annotation")
+            next
+          end
+          recv_type = call.receiver_type.to_s
+          ret_type = call.data["return_type"].to_s
+          if recv_type.start_with?("[")
+            reject_site(path, line, "receiver #{recv_type} is a tuple, not a homogeneous Array")
+            next
+          end
+          unless call.decls == ["::Array#[]"]
+            reject_site(path, line, "[] resolves to #{call.decls.join(', ')}, not ::Array#[]")
+            next
+          end
+          if recv_type.include?("untyped") || ret_type.empty? || ret_type.include?("untyped")
+            reject_site(path, line, "element type is untyped (#{recv_type} -> #{ret_type})", "replace untyped with a concrete element type")
+            next
+          end
+
+          replacement = arg_slice == "0" ? ".first" : ".last"
+          after_decl = arg_slice == "0" ? "::Array#first" : "::Array#last"
+          open_loc = node.opening_loc
+          close_loc = node.closing_loc
+          next unless open_loc && close_loc
+          before = text.byteslice(node.location.start_offset, node.location.length).to_s.dup.force_encoding(Encoding::UTF_8)
+          unless before.valid_encoding?
+            reject_site(path, line, "the expression is not valid UTF-8")
+            next
+          end
+          recv_text = text.byteslice(node.location.start_offset, open_loc.start_offset - node.location.start_offset).to_s.dup.force_encoding(Encoding::UTF_8)
+          @candidates << Candidate.new(
+            path: path,
+            line: line,
+            from: open_loc.start_offset,
+            to: close_loc.end_offset,
+            replacement: replacement,
+            before: before,
+            after: "#{recv_text}#{replacement}",
+            before_decl: "::Array#[]",
+            after_decl: after_decl,
+            before_type: ret_type,
+            after_type: ret_type,
+            assumptions: [
+              "runtime receiver is an Array whose #{replacement.delete_prefix('.')} is not overridden by a subclass",
+              "empty Array returns nil for both [] and #{replacement.delete_prefix('.')} (RBS may omit nil)"
+            ]
+          )
+        end
+      end
+    end
+
+    def verify_candidates #: void
+      checker = @checker or return
+      verified = [] #: Array[Candidate]
+      @candidates.group_by(&:path).each do |path, list|
+        # Reject overlapping byte ranges on the same file conservatively.
+        sorted = list.sort_by(&:from)
+        non_overlapping = [] #: Array[Candidate]
+        last_to = -1
+        sorted.each do |cand|
+          if cand.from < last_to
+            reject_site(cand.path, cand.line, "candidate overlaps another edit on the same line")
+          else
+            non_overlapping << cand
+            last_to = cand.to
+          end
+        end
+        next if non_overlapping.empty?
+
+        trial_verify_file(path, non_overlapping, checker, verified)
+      end
+      @candidates = verified
+    end
+
+    # Apply one file's candidates in an isolated temporary copy and verify
+    # that every rewritten call resolves to its expected declaration and
+    # return type without introducing any new diagnostics or untyped files.
+    # @rbs path: String
+    # @rbs list: Array[Candidate]
+    # @rbs checker: Array[String]
+    # @rbs verified: Array[Candidate]
+    def trial_verify_file(path, list, checker, verified) #: void
+      Dir.mktmpdir("tydy-cop") do |tmp|
+        copy_project(@source.root, tmp)
+        full = File.join(tmp, path)
+        out = File.binread(full)
+        list.reverse_each do |cand|
+          out[cand.from...cand.to] = cand.replacement.b
+        end
+        File.binwrite(full, out)
+
+        after_calls = Calls.check(tmp, command: checker)
+        if (reason = after_calls.unloaded(@calls))
+          list.each { reject_site(_1.path, _1.line, "trial check failed: #{reason}") }
+          return
+        end
+
+        before_diags = normalized_diagnostics(@calls)
+        after_diags = normalized_diagnostics(after_calls)
+        unless before_diags == after_diags
+          list.each { reject_site(_1.path, _1.line, "trial check changed type diagnostics") }
+          return
+        end
+
+        list.each do |cand|
+          method_name = cand.after_decl.split("#").last.to_s
+          matched = after_calls.named(method_name).find do |c|
+            c.path == cand.path && c.line == cand.line && c.kind == "typed" && c.decls == [cand.after_decl]
+          end
+          unless matched
+            reject_site(cand.path, cand.line, "after replacement the call did not resolve to #{cand.after_decl}")
+            next
+          end
+          after_ret = matched.data["return_type"].to_s
+          unless return_type_compatible?(cand.before_type, after_ret)
+            reject_site(cand.path, cand.line, "return type changed from #{cand.before_type} to #{after_ret}")
+            next
+          end
+          verified << cand.with(after_type: after_ret)
+        end
+      end
+    end
+
+    # Array#first/last returns `T?` in RBS whereas Array#[] returns `T`.
+    # When post-edit diagnostics are unchanged, downstream code already
+    # tolerates the explicit nilability.
+    # @rbs before_type: String
+    # @rbs after_type: String
+    def return_type_compatible?(before_type, after_type) #: bool
+      b = @calls.normalize_type_vars(before_type)
+      a = @calls.normalize_type_vars(after_type)
+      return true if a == b
+      return false unless @cop == "Style/ArrayFirstLast"
+      a == "#{b}?" || a == "(#{b} | nil)" || a == "(nil | #{b})"
+    end
+
+    # @rbs calls: Calls
+    def normalized_diagnostics(calls) #: Hash[String, Integer]
+      calls.diagnostics.map do |path, d|
+        @calls.normalize_type_vars([path, d.dig("start", "line").to_i, d["code"], d["message"]].to_s)
+      end.tally
+    end
+
+    # @rbs src: String
+    # @rbs dst: String
+    def copy_project(src, dst) #: void
+      Dir.children(src).each do |entry|
+        next if %w[.git tmp node_modules].include?(entry)
+        FileUtils.cp_r(File.join(src, entry), File.join(dst, entry))
+      end
+    end
+  end
+end
