@@ -60,13 +60,16 @@ module Tydy
     def differences(after, steep) #: Array[[String, Integer, Integer]]
       first = @first or raise Error, "no branches to merge"
       files = @before.files.map do |file|
-        next file unless file["path"] == @path
-        records = file["calls"] #: Array[Hash[String, untyped]]
-        kept = records.reject do |call|
-          offset = @source.offset(@path, call.dig("start", "line"), call.dig("start", "column"))
-          first.location.start_offset <= offset && offset < first.location.end_offset
+        if file["path"] == @path
+          records = file["calls"] #: Array[Hash[String, untyped]]
+          kept = records.reject do |call|
+            offset = @source.offset(@path, call.dig("start", "line"), call.dig("start", "column"))
+            first.location.start_offset <= offset && offset < first.location.end_offset
+          end
+          file.merge("calls" => kept)
+        else
+          file
         end
-        file.merge("calls" => kept)
       end
       changes = Calls.new({ "files" => files }).differences(after, [[@path, @second_line, @delta]])
       source = Source.new(@source.root, after.ruby_paths)

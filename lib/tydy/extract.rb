@@ -499,11 +499,15 @@ module Tydy
     def reindent(code, base, indent) #: String?
       lines = code.split("\n", -1)
       out = lines.each_with_index.map do |line, i|
-        next indent + line if i.zero?
-        next "" if line.strip.empty?
-        lead = line[/\A */].to_s.size
-        return refuse("line #{@first + i} is indented less than the first line") if lead < base
-        indent + line[base..].to_s
+        if i.zero?
+          indent + line
+        elsif line.strip.empty?
+          ""
+        else
+          lead = line[/\A */].to_s.size
+          return refuse("line #{@first + i} is indented less than the first line") if lead < base
+          indent + line[base..].to_s
+        end
       end
       out.join("\n")
     end

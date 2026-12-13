@@ -520,9 +520,12 @@ module Tydy
     # @rbs to: Integer
     def reindent(text, from, to) #: String
       text.lines.map do |l|
-        next l if l.strip.empty?
-        lead = l[/\A */].to_s.size
-        " " * [lead - from + to, 0].max + l.lstrip
+        if l.strip.empty?
+          l
+        else
+          lead = l[/\A */].to_s.size
+          " " * [lead - from + to, 0].max + l.lstrip
+        end
       end.join
     end
 
