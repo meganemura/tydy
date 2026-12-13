@@ -61,6 +61,7 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 | Write `&:name` out as a block | Ruby only (RubyMine's "convert to block") | `block`, when every method the call reaches yields one value | checked |
 | Rename an instance variable | Sorbet LSP (FieldRenamer) | `rename-ivar` (one class with handwritten RBS) | checked |
 | Encapsulate an instance variable | TS (generate get/set accessors), IntelliJ | `encapsulate` (a private reader) | checked |
+| Screen RuboCop cops with type checks | RuboCop (`Style/ArrayFirstLast`, `Style/NumericPredicate`, `Performance/Count`, `Style/HashEachMethods`) | `cop` (read-only candidate screening with isolated trial type checks) | read-only |
 
 ## Planned, in order
 

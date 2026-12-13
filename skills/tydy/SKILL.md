@@ -82,6 +82,7 @@ Start with the row that matches the goal. Open just that group's guide for prere
 | A statement matches a private one-argument helper in this class and file | `tydy use-method METHOD FILE:LINE` |
 | One caller can bypass a forwarding method that other clients still need | `tydy inline-call METHOD FILE:LINE` |
 | One expression can replace every call and the method can disappear | `tydy inline METHOD` |
+| Screen a RuboCop cop for type-verified rewrite candidates (read-only) | `tydy cop COP [FILE:LINE]` |
 
 ### [Change arguments and signatures](references/parameters.md)
 
@@ -1133,6 +1134,17 @@ In a copy of the shop fixture, suppose `lib/sample.rb` defines `class Cart` insi
 ```
 
 Declare `Sample` and `Sample::Cart` in RBS before retrying. A move to `Cart` also skips this nested class when looking for the top-level destination.
+
+### Screen RuboCop cops with types
+
+`tydy cop COP [FILE:LINE]` is read-only. It screens `Style/ArrayFirstLast`, `Style/NumericPredicate`, `Performance/Count`, and `Style/HashEachMethods` against the type checker's resolved declarations and a trial type check on an isolated copy, emitting `candidate` and `blocker` records.
+
+Running `tydy cop Style/NumericPredicate lib/tydy/source.rb:319` on `tydy` itself reports:
+
+```jsonl
+{"candidate":{"path":"lib/tydy/source.rb","line":319,"before":"node.depth > 0","after":"node.depth.positive?","before_decl":"::Integer#>","after_decl":"::Integer#positive?","before_type":"bool","after_type":"bool","assumptions":["runtime receiver is an Integer whose positive? is not redefined"]}}
+{"result":{"cop":"Style/NumericPredicate","syntax":1,"candidates":1,"blockers":0,"verdict":"suggested"}}
+```
 
 ## Verify and record one step
 
