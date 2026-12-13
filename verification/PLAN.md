@@ -177,7 +177,9 @@ above.
 
 [The mismatch range is the method name](notes/experiments.md#the-mismatch-range-is-the-method-name)
 records the shared definition span, the call span, and the
-`MismatchRange` theorems. It does not change the next action above.
+`MismatchRange` theorems. The same spans are
+`Rbs.MismatchPlace` in rbs-lean. It does not change the next
+action above.
 
 ## Route to stronger guarantees
 

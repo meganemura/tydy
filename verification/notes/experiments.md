@@ -3646,7 +3646,8 @@ prints `::String` and the `Symbol` call prints `::Symbol`.
 CRuby returns `:same` and records `[:same]` for both. The
 checkout `f0960e1` and scarp 0.1.0 agree.
 
-`MismatchRange` states the premises.
+`MismatchRange` states the premises. The same spans are
+`Rbs.MismatchPlace` in rbs-lean (`placed_on_call`).
 
 - `definition_is_not_call` is the measured pair of spans, with
   the role value `same`.
