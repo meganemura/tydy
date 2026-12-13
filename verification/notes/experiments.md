@@ -3614,8 +3614,7 @@ agree.
 
 The fields are parsed from this message. The proof does not locate
 the diagnostic. Method redefinition and asynchronous exceptions are
-outside the proof. The next mechanical check, in rbs-lean, is the
-diagnostic's range: the method name in `def pick`, not the call.
+outside the proof. The following section records that range.
 
 From the tydy root, with `SCARP` set to the scarp binary. The
 checkout `f0960e1` reads this bundle's locked rbs 4.3.0.
@@ -3633,3 +3632,49 @@ lake build Rbs.TypeArgumentMismatch
 bundle exec ruby script/type_argument_mismatch.rb
 bundle exec ruby test/method/type_argument_mismatch.rb
 ```
+
+## The mismatch range is the method name
+
+[mismatch_range.rb](../signatures/mismatch_range.rb) runs both
+comments. Scarp's columns are zero-based, and the end column is
+exclusive. Line 6, columns 6 to 10, is `pick` in `def pick`.
+Line 11, columns 4 to 15, is the call `pick(:same)`.
+
+Both comments report `Ruby::MethodBodyTypeMismatch` on the
+definition span, with context method `pick`. The `String` call
+prints `::String` and the `Symbol` call prints `::Symbol`.
+CRuby returns `:same` and records `[:same]` for both. The
+checkout `f0960e1` and scarp 0.1.0 agree.
+
+`MismatchRange` states the premises.
+
+- `definition_is_not_call` is the measured pair of spans, with
+  the role value `same`.
+- `reading_definition_as_call` stores the definition span as
+  the call.
+- `distinct_place` is any diagnostic span that is not the
+  claimed call.
+- `role_first` reports a changed role before the spans.
+
+The numbers are the ones measured for this file. The proof does
+not read them from the bytes. Method redefinition and
+asynchronous exceptions are outside the proof. The next
+mechanical check is a line inserted above `def pick`: the
+diagnostic line moves and the printed return stays. It does not
+change the constant-location exit test in the plan.
+
+From the tydy root, with `SCARP` set to the scarp binary. The
+checkout `f0960e1` reads this bundle's locked rbs 4.3.0.
+scarp 0.1.0 needs `SCARP_RBS_DIR` pointing at rbs 4.2.0.
+
+```sh
+bundle exec ruby verification/signatures/mismatch_range.rb
+```
+
+From the tydy root, after `sh verification/check.sh build`:
+
+```sh
+lake env lean -DwarningAsError=true Audit.lean
+```
+
+The command runs inside `verification/lean`.

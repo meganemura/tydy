@@ -2647,3 +2647,23 @@ preservation and CRLF consistency (`preserved`, `prefix_preserves_line`,
 bytes, replays all three accepted edits and three forced shifts, and rejects
 stale offsets, missing line observations, and bare-LF corruption. It does not
 change the constant-location exit test in the plan.
+
+## The mismatch range is the method name
+
+The [range replay](../signatures/mismatch_range.rb) runs both
+comments on `[T] (Symbol) -> T`. Scarp reports
+`Ruby::MethodBodyTypeMismatch` on `pick` in `def pick`, line 6,
+columns 6 to 10. The call `pick(:same)` is line 11, columns 4
+to 15. Both comments share the definition span. `String` prints
+`::String` and `Symbol` prints `::Symbol`. CRuby returns `:same`
+and `[:same]` for both.
+
+[MismatchRange](../lean/MismatchRange.lean) proves a span that is
+not the call is not an inventory of that call (`distinct_place`,
+`definition_is_not_call`). `reading_definition_as_call` is the
+definition span stored as the call while the role value stays.
+The columns are the ones Scarp reported for this file. The proof
+does not read them from the bytes. The next check is a line
+inserted above `def pick`, which moves the diagnostic line and
+leaves the printed return, and it does not change the
+constant-location exit test in the plan.

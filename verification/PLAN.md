@@ -173,6 +173,12 @@ records the shared message, the two printed returns, and the
 `Rbs.TypeArgumentMismatch` theorems. It does not change the next action
 above.
 
+## Evidence recorded for a mismatch range
+
+[The mismatch range is the method name](notes/experiments.md#the-mismatch-range-is-the-method-name)
+records the shared definition span, the call span, and the
+`MismatchRange` theorems. It does not change the next action above.
+
 ## Route to stronger guarantees
 
 1. Connect the theorem to edits. Validate one call path, then reconstruct
