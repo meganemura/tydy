@@ -154,9 +154,8 @@ module Tydy
       end
       return refuse(path, line, "a local #{reader} is in scope here", "rename the local first") if locals.include?(reader.to_sym)
       text = @source.text(path)
-      after = text.byteslice(node.location.end_offset, 3).to_s
-      if after.match?(/\A\s+[-+*&\[:%\/<](?!\s|=)/)
-        return refuse(path, line, "#{reader}#{after.rstrip} would read as a call with an argument", "put spaces around the operator")
+      if (match = /\G[ \t]+(?:<<(?![ \t=])|\*\*(?![ \t=])|&(?![ \t=&.])|[-+\[:%\/](?![ \t=])|\*(?![ \t=*]))/.match(text, node.location.end_offset))
+        return refuse(path, line, "#{reader}#{match[0]} would read as a call with an argument", "put spaces around the operator")
       end
       edit(path, node.location.start_offset, node.location.end_offset, reader, "read")
     end

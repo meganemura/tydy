@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `encapsulate` no longer refuses spaced multi-character binary operators such as `@codes << code`, `@base ** 2`, and `@base && true` as ambiguous argument calls.
+
 - Literal matching in `rename`, `rename-ivar`, and `const_source_location` skips string/symbol literals whose unescaped bytes are not valid UTF-8 (such as `"\xFE".b`), preventing `ArgumentError: invalid byte sequence in UTF-8`.
 
 - `add` inserts `# @rbs name: Type` above the `def` in `rbs_inline: enabled` files that do not use a `#:` method-type comment, so regenerating RBS with `rbs-inline` preserves the parameter type.
