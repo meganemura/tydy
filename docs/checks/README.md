@@ -57,6 +57,8 @@ After `extract-local` moves an annotated call, `inline-local` can restore it and
 
 Both commands compare the line number of each retained `__LINE__`. Insertions and deletions can cancel overall while still moving a `__LINE__` between them. The commands also stop if the edit could change an observed stack line or a declaration line read by `source_location` or `const_source_location`. A direct query such as `method(:name).source_location` can pass when the command can verify the binding and every possible declaration stays on its original line.
 
+A direct constant query such as `::Owner.const_source_location(:NAME, false)` can also pass when the command can identify a unique direct definition on that owner and the edit keeps its file and line.
+
 ## Checks for changes in Ruby behavior (unreleased)
 
 `block` checks Ruby definitions and alias chains and stops if the called method may be protected. It also stops if project code can replace the core `Symbol#to_proc` used by the call. `block` and `extract-local` keep explicit Steep type arguments attached to their original call when the selector is unambiguous.
