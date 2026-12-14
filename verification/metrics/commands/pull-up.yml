@@ -1,2 +1,3 @@
 command: pull-up
-lean: []
+lean:
+  - HierarchyMove

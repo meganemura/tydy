@@ -6,3 +6,7 @@ lean:
   - Modifier
   - TypeArguments
   - ConstantLocationShop
+  - ConstantLocation
+  - ByteLineTransport
+  - EnsureCleanup
+  - RescueElse

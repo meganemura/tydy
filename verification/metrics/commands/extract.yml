@@ -1,2 +1,4 @@
 command: extract
-lean: []
+lean:
+  - EnsureCleanup
+  - RescueElse

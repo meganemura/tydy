@@ -9,3 +9,7 @@ lean:
   - DiagnosticRange
   - TypeArguments
   - ConstantLocationShop
+  - ConstantLocation
+  - ByteLineTransport
+  - EnsureCleanup
+  - RescueElse

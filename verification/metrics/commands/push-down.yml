@@ -1,2 +1,3 @@
 command: push-down
-lean: []
+lean:
+  - HierarchyMove
