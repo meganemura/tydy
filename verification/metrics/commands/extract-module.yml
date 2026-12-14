@@ -1,2 +1,3 @@
 command: extract-module
-lean: []
+lean:
+  - MethodRelocation

@@ -1,2 +1,3 @@
 command: static
-lean: []
+lean:
+  - MethodRelocation

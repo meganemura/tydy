@@ -1,2 +1,3 @@
 command: instance
-lean: []
+lean:
+  - MethodRelocation

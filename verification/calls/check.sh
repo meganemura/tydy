@@ -14,3 +14,4 @@ replay calls/pull_push_guards.rb
 replay calls/rescue_else.rb
 replay calls/cop_rewrite.rb
 replay calls/extract_use_method.rb
+replay calls/method_relocation.rb
