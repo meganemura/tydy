@@ -1,2 +1,3 @@
 command: preserve-object
+writes: false
 lean: []

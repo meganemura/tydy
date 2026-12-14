@@ -1,2 +1,3 @@
 command: split-flag
+writes: false
 lean: []

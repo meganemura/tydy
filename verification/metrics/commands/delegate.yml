@@ -1,2 +1,3 @@
 command: delegate
+writes: false
 lean: []
