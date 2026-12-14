@@ -82,7 +82,7 @@ Start with the row that matches the goal. Open just that group's guide for prere
 | A statement matches a private one-argument helper in this class and file | `tydy use-method METHOD FILE:LINE` |
 | One caller can bypass a forwarding method that other clients still need | `tydy inline-call METHOD FILE:LINE` |
 | One expression can replace every call and the method can disappear | `tydy inline METHOD` |
-| Screen a RuboCop cop for type-verified rewrite candidates (read-only) | `tydy cop COP [FILE:LINE]` |
+| Screen or rewrite a RuboCop cop with type checks | `tydy cop COP [FILE:LINE]` |
 
 ### [Change arguments and signatures](references/parameters.md)
 
@@ -1137,7 +1137,7 @@ Declare `Sample` and `Sample::Cart` in RBS before retrying. A move to `Cart` als
 
 ### Screen RuboCop cops with types
 
-`tydy cop COP [FILE:LINE]` is read-only. It screens `Style/ArrayFirstLast`, `Style/NumericPredicate`, `Performance/Count`, and `Style/HashEachMethods` against the type checker's resolved declarations and a trial type check on an isolated copy, emitting `candidate` and `blocker` records.
+`tydy cop COP [FILE:LINE]` screens `Style/ArrayFirstLast`, `Style/NumericPredicate`, `Performance/Count`, and `Style/HashEachMethods` against the type checker's resolved declarations and a trial type check on an isolated copy, emitting `candidate` and `blocker` records. Pass `--write` to apply the verified candidates and roll back if the post-write type check changes diagnostics or return types.
 
 Running `tydy cop Style/NumericPredicate lib/tydy/source.rb:319` on `tydy` itself reports:
 

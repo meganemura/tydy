@@ -93,14 +93,22 @@ class CopArrayFirstLastTest < Minitest::Test
     assert kind(rows, "blocker").all? { _1["reason"].include?("subclasses ::Array") }
   end
 
-  def test_filters_by_file_and_line_and_rejects_write_flag
+  def test_filters_by_file_and_line_and_writes_verified_candidates
     status, rows, err = tydy("cop", "Style/ArrayFirstLast", "lib/sample.rb:3")
     assert_equal 0, status, "#{err}\n#{rows.inspect}"
     assert_equal 2, kind(rows, "candidate").size
     assert_empty kind(rows, "blocker")
 
-    status, _rows, err = tydy("cop", "Style/ArrayFirstLast", "--write")
+    status, rows, err = tydy("cop", "Style/ArrayFirstLast", "lib/sample.rb:3", "--write")
+    assert_equal 0, status, "#{err}\n#{rows.inspect}"
+    result = kind(rows, "result").first
+    assert_equal "written", result["verdict"]
+    assert_equal "checked", result["proof"]
+    assert_equal 2, result["writes"]
+    assert_includes file("lib/sample.rb"), "[items.first, items.last]"
+
+    status, _rows, err = tydy("cop", "Style/ArrayFirstLast", "--write", "--calls", "calls.json")
     assert_equal 2, status
-    assert_includes err, "omit --write"
+    assert_includes err, "omit --calls"
   end
 end

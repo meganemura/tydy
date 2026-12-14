@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Support `--write` on `tydy cop` to apply verified candidates with post-write type-check verification and automatic rollback on mismatch.
+
 - Fix `tydy private` on `def self.name` singleton methods to emit `private_class_method def self.name` instead of invalid `private def self.name`.
 
 - Added `Style/HashEachMethods` screening to `tydy cop`, matching `Hash#each { |k, v| ... }` when only one parameter is used (`each_key` / `each_value`), explicitly rejecting `keys.each` / `values.each`, dynamic binding observation, `untyped` hashes, and altered `Hash`.

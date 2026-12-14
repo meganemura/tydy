@@ -57,7 +57,7 @@
 | `tydy drop-assertion FILE:LINE` | Removes a trailing `#: Type` from a single local assignment when Steep infers the same type at the assignment and every read. Projects with generated signatures also need `rbs-inline`. |
 | `tydy annotate METHOD` | Plans to write the return type Steep infers where the signature returns `untyped`. |
 | `tydy move METHOD PARAM` | Plans to move the method to the class of PARAM, which becomes `self`: `r.m(x, a)` becomes `x.m(a)`. `--as NAME` names it there. `--write` writes it. |
-| `tydy cop COP [FILE:LINE]` | Screens `Style/ArrayFirstLast`, `Style/NumericPredicate`, `Performance/Count`, or `Style/HashEachMethods` against the type checker's resolved declarations and a trial type check on an isolated copy. Emits `candidate` and `blocker` records. Read-only; no files change. |
+| `tydy cop COP [FILE:LINE]` | Screens `Style/ArrayFirstLast`, `Style/NumericPredicate`, `Performance/Count`, or `Style/HashEachMethods` against the type checker's resolved declarations and a trial type check on an isolated copy. Emits `candidate` and `blocker` records. `--write` writes the verified candidates and rolls back if the post-write type check changes diagnostics or return types. |
 
 METHOD is `Owner#name` or `Owner.name`, as RBS names it.
 

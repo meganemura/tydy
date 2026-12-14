@@ -1,9 +1,9 @@
 # Generated from lib/tydy/cop.rb with RBS::Inline
 
 module Tydy
-  # Read-only type-aware screening for RuboCop rules whose syntactic
-  # autocorrection is unsafe without receiver types, resolved declarations,
-  # and post-edit verification. Never depends on the rubocop gem.
+  # Type-aware screening and checked rewriting for RuboCop rules whose
+  # syntactic autocorrection is unsafe without receiver types, resolved
+  # declarations, and post-edit verification. Never depends on the rubocop gem.
   class Cop
     @checked: Array[String]
 
@@ -91,7 +91,18 @@ module Tydy
 
     def ok?: () -> bool
 
+    # Apply all verified candidates to disk, re-run the type checker on the
+    # updated project, and restore original file contents if any check fails.
+    # Returns nil on success or a failure reason string after rolling back.
+    # @rbs root: String
+    # @rbs checker: Array[String]
+    def write: (String root, Array[String] checker) -> String?
+
     private
+
+    # @rbs root: String
+    # @rbs checker: Array[String]
+    def verify_written: (String root, Array[String] checker) -> String?
 
     # @rbs at: String?
     def parse_location: (String? at) -> [ String?, Integer? ]

@@ -57,7 +57,7 @@
 | `tydy drop-assertion FILE:LINE` | メソッド内で一度だけ代入するローカル変数について、代入時とすべての読み出し時に Steep が同じ型を推論できれば行末の `#: 型` を削除します。シグネチャを生成するプロジェクトでは `rbs-inline` も必要です。 |
 | `tydy annotate METHOD` | シグネチャが `untyped` を返すところに、Steep が推論した戻り値の型を書く計画を出します。 |
 | `tydy move METHOD PARAM` | PARAM のクラスへメソッドを移す計画を出します。PARAM は `self` になり、`r.m(x, a)` は `x.m(a)` になります。`--as NAME` で移した先の名前を決めます。`--write` で書きます。 |
-| `tydy cop COP [FILE:LINE]` | `Style/ArrayFirstLast`、`Style/NumericPredicate`、`Performance/Count`、`Style/HashEachMethods` の候補を型検査器の解決結果と隔離コピーでの試行チェックで絞り込みます。`candidate` と `blocker` の行を出力します。読み取り専用で、ファイルは書き換えません。 |
+| `tydy cop COP [FILE:LINE]` | `Style/ArrayFirstLast`、`Style/NumericPredicate`、`Performance/Count`、`Style/HashEachMethods` の候補を型検査器の解決結果と隔離コピーでの試行チェックで絞り込みます。`candidate` と `blocker` の行を出力します。`--write` を付けると検証済みの候補を書き込み、書き込み後の型検査で診断や戻り値型が変わった場合は元に戻します。 |
 
 METHOD は RBS の書き方で `Owner#name` か `Owner.name` です。
 

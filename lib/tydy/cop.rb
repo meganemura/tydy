@@ -5,9 +5,9 @@ require "fileutils"
 require "tmpdir"
 
 module Tydy
-  # Read-only type-aware screening for RuboCop rules whose syntactic
-  # autocorrection is unsafe without receiver types, resolved declarations,
-  # and post-edit verification. Never depends on the rubocop gem.
+  # Type-aware screening and checked rewriting for RuboCop rules whose
+  # syntactic autocorrection is unsafe without receiver types, resolved
+  # declarations, and post-edit verification. Never depends on the rubocop gem.
   class Cop
     # @rbs @calls: Calls
     # @rbs @source: Source
@@ -54,7 +54,58 @@ module Tydy
       !candidates.empty?
     end
 
+    # Apply all verified candidates to disk, re-run the type checker on the
+    # updated project, and restore original file contents if any check fails.
+    # Returns nil on success or a failure reason string after rolling back.
+    # @rbs root: String
+    # @rbs checker: Array[String]
+    def write(root, checker) #: String?
+      return "no verified candidates to write" if candidates.empty?
+      backups = {} #: Hash[String, String]
+      candidates.group_by(&:path).each do |path, list|
+        full = File.join(root, path)
+        original = File.binread(full)
+        backups[full] = original
+        out = original.dup
+        list.sort_by(&:from).reverse_each do |cand|
+          out[cand.from...cand.to] = cand.replacement.b
+        end
+        File.binwrite(full, out)
+      end
+
+      failure = verify_written(root, checker)
+      if failure
+        backups.each { |full, original| File.binwrite(full, original) }
+        return failure
+      end
+      nil
+    end
+
     private
+
+    # @rbs root: String
+    # @rbs checker: Array[String]
+    def verify_written(root, checker) #: String?
+      after_calls = Calls.check(root, command: checker)
+      if (reason = after_calls.unloaded(@calls))
+        return "post-write check failed: #{reason}"
+      end
+      unless normalized_diagnostics(@calls) == normalized_diagnostics(after_calls)
+        return "post-write check changed type diagnostics"
+      end
+      candidates.each do |cand|
+        method_name = cand.after_decl.split("#").last.to_s
+        matched = after_calls.named(method_name).find do |c|
+          c.path == cand.path && c.line == cand.line && c.kind == "typed" && c.decls == [cand.after_decl]
+        end
+        return "after write #{cand.path}:#{cand.line} did not resolve to #{cand.after_decl}" unless matched
+        after_ret = matched.data["return_type"].to_s
+        unless return_type_compatible?(cand.before_type, after_ret)
+          return "after write #{cand.path}:#{cand.line} return type changed from #{cand.before_type} to #{after_ret}"
+        end
+      end
+      nil
+    end
 
     # @rbs at: String?
     def parse_location(at) #: [String?, Integer?]

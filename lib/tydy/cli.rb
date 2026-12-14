@@ -241,7 +241,7 @@ module Tydy
     # @rbs options: Hash[Symbol, untyped]
     def cop(args, options) #: Integer
       raise ArgumentError, "cop takes COP [FILE:LINE]" unless [1, 2].include?(args.size)
-      raise ArgumentError, "cop only suggests candidates, omit --write" if options[:write]
+      raise ArgumentError, "cop --write needs a live type checker, omit --calls" if options[:write] && options[:calls]
       root = options[:root].to_s
       calls = load_calls(options)
       source = Source.new(root, calls.ruby_paths)
@@ -257,6 +257,19 @@ module Tydy
         })
       end
       plan.rejections.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
+      if options[:write] && plan.ok?
+        failure = plan.write(root, checker || [])
+        if failure
+          line(blocker: { path: root, line: 0, reason: failure })
+          line(result: { cop: args.fetch(0), syntax: plan.syntax_count, candidates: plan.candidates.size,
+                         writes: 0, blockers: plan.rejections.size + 1, verdict: "reverted" })
+          return 3
+        end
+        line(result: { cop: args.fetch(0), syntax: plan.syntax_count, candidates: plan.candidates.size,
+                       writes: plan.candidates.size, blockers: plan.rejections.size,
+                       verdict: "written", proof: "checked" })
+        return 0
+      end
       verdict = plan.ok? ? "suggested" : "refused"
       line(result: { cop: args.fetch(0), syntax: plan.syntax_count, candidates: plan.candidates.size,
                      blockers: plan.rejections.size, verdict: verdict })
