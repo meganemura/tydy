@@ -156,6 +156,21 @@ module Tydy
       classes.select { _1 != owner && under?(_1, owner) }
     end
 
+    # Whether `owner` resolves instance method `name` to a different defining
+    # module than `base_owner` does. Returns true conservatively when either
+    # definition cannot be built.
+    # @rbs owner: String
+    # @rbs name: Symbol
+    # @rbs base_owner: String
+    def overrides?(owner, name, base_owner) #: bool
+      base_def = @builder.build_instance(RBS::TypeName.parse(base_owner)).methods[name]
+      sub_def = @builder.build_instance(RBS::TypeName.parse(owner)).methods[name]
+      return true if base_def.nil? || sub_def.nil?
+      sub_def.defined_in != base_def.defined_in
+    rescue RBS::BaseError, StandardError
+      true
+    end
+
     # Whether the class's own declaration, not an ancestor's, has the method.
     # @rbs owner: String
     # @rbs target: Target

@@ -118,7 +118,8 @@ module Tydy
     def reject_site: (String path, Integer line, String reason, ?String? fix) -> void
 
     # @rbs klass: String
-    def core_altered?: (String klass) -> String?
+    # @rbs methods: Array[Symbol]
+    def core_altered?: (String klass, Array[Symbol] methods) -> String?
 
     # @rbs path: String
     # @rbs node: Prism::CallNode

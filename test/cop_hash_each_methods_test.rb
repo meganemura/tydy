@@ -93,4 +93,42 @@ class CopHashEachMethodsTest < Minitest::Test
     assert_equal [:x], h.keys.each { |k| k }
     assert_equal({ x: 1 }, h.each_key { |k| k })
   end
+
+  def test_allows_non_overriding_hash_subclass_and_rejects_overriding_subclass
+    File.write(File.join(@copy, "lib/benign_hash.rb"), <<~RUBY)
+      class BenignHash < Hash
+        def tag
+          "ok"
+        end
+      end
+    RUBY
+    File.write(File.join(@copy, "sig/benign_hash.rbs"), <<~RBS)
+      class BenignHash < Hash[Symbol, Integer]
+        def tag: () -> String
+      end
+    RBS
+
+    status, rows, err = tydy("cop", "Style/HashEachMethods", "lib/hashes.rb:4")
+    assert_equal 0, status, "#{err}\n#{rows.inspect}"
+    assert_equal 1, kind(rows, "candidate").size
+    assert_empty kind(rows, "blocker")
+
+    File.write(File.join(@copy, "lib/custom_hash.rb"), <<~RUBY)
+      class CustomHash < Hash
+        def each
+          self
+        end
+      end
+    RUBY
+    File.write(File.join(@copy, "sig/custom_hash.rbs"), <<~RBS)
+      class CustomHash < Hash[Symbol, Integer]
+        def each: () { (Symbol, Integer) -> void } -> self
+      end
+    RBS
+
+    status, rows, _err = tydy("cop", "Style/HashEachMethods", "lib/hashes.rb:4")
+    assert_equal 1, status
+    assert_empty kind(rows, "candidate")
+    assert kind(rows, "blocker").all? { _1["reason"].include?("subclasses ::Hash") }
+  end
 end

@@ -83,6 +83,14 @@ module Tydy
     # @rbs owner: String
     def below: (String owner) -> Array[String]
 
+    # Whether `owner` resolves instance method `name` to a different defining
+    # module than `base_owner` does. Returns true conservatively when either
+    # definition cannot be built.
+    # @rbs owner: String
+    # @rbs name: Symbol
+    # @rbs base_owner: String
+    def overrides?: (String owner, Symbol name, String base_owner) -> bool
+
     # Whether the class's own declaration, not an ancestor's, has the method.
     # @rbs owner: String
     # @rbs target: Target

@@ -93,6 +93,26 @@ class CopArrayFirstLastTest < Minitest::Test
     assert kind(rows, "blocker").all? { _1["reason"].include?("subclasses ::Array") }
   end
 
+  def test_allows_array_subclass_that_does_not_override_target_methods
+    File.write(File.join(@copy, "lib/benign.rb"), <<~RUBY)
+      class BenignArray < Array
+        def tag
+          "ok"
+        end
+      end
+    RUBY
+    File.write(File.join(@copy, "sig/benign.rbs"), <<~RBS)
+      class BenignArray < Array[String]
+        def tag: () -> String
+      end
+    RBS
+
+    status, rows, err = tydy("cop", "Style/ArrayFirstLast", "lib/sample.rb:3")
+    assert_equal 0, status, "#{err}\n#{rows.inspect}"
+    assert_equal 2, kind(rows, "candidate").size
+    assert_empty kind(rows, "blocker")
+  end
+
   def test_filters_by_file_and_line_and_writes_verified_candidates
     status, rows, err = tydy("cop", "Style/ArrayFirstLast", "lib/sample.rb:3")
     assert_equal 0, status, "#{err}\n#{rows.inspect}"

@@ -146,9 +146,13 @@ module Tydy
     end
 
     # @rbs klass: String
-    def core_altered?(klass) #: String?
-      subs = @hierarchy.below("::#{klass}")
-      return "#{subs.first} subclasses ::#{klass}" unless subs.empty?
+    # @rbs methods: Array[Symbol]
+    def core_altered?(klass, methods) #: String?
+      core_name = "::#{klass}"
+      @hierarchy.below(core_name).each do |sub|
+        overridden = methods.find { |m| @hierarchy.overrides?(sub, m, core_name) }
+        return "#{sub} subclasses #{core_name} and overrides #{overridden}" if overridden
+      end
       @source.ruby_paths.each do |path|
         @source.each_visit(path) do |visit|
           node = visit.node
@@ -176,7 +180,7 @@ module Tydy
     end
 
     def scan_array_first_last #: void
-      altered = core_altered?("Array")
+      altered = core_altered?("Array", %i[[] first last])
       target_files.each do |path|
         text = @source.text(path)
         @source.each_visit(path) do |visit|
@@ -250,7 +254,7 @@ module Tydy
     end
 
     def scan_numeric_predicate #: void
-      altered = core_altered?("Integer")
+      altered = core_altered?("Integer", %i[== < > zero? negative? positive?])
       target_files.each do |path|
         text = @source.text(path)
         @source.each_visit(path) do |visit|
@@ -343,7 +347,7 @@ module Tydy
     end
 
     def scan_performance_count #: void
-      altered = core_altered?("Array")
+      altered = core_altered?("Array", %i[select count])
       target_files.each do |path|
         text = @source.text(path)
         @source.each_visit(path) do |visit|
@@ -430,7 +434,7 @@ module Tydy
     end
 
     def scan_hash_each_methods #: void
-      altered = core_altered?("Hash")
+      altered = core_altered?("Hash", %i[each each_key each_value])
       target_files.each do |path|
         text = @source.text(path)
         @source.each_visit(path) do |visit|
