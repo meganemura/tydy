@@ -100,9 +100,17 @@ module Tydy
 
     HIDDEN_BY: Array[String]
 
+    INITIALIZE_ROOTS: Array[String]
+
     # @rbs target: Target
     # @rbs owner: String
     def hides?: (Target target, String owner) -> bool
+
+    # BasicObject#initialize is inherited by every class, so closing over it
+    # would merge every unrelated class's initializer into one family.
+    # @rbs target: Target
+    # @rbs owner: String
+    def initialize_root?: (Target target, String owner) -> bool
 
     def classes: () -> Array[String]
 

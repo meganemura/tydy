@@ -190,6 +190,10 @@ module Tydy
       if target.name.end_with?("=") != new_name.end_with?("=")
         refuse("", 0, "a writer is renamed to a writer, and a reader to a reader")
       end
+      if target.kind == :instance && target.name == "initialize"
+        refuse("", 0, "#{target} is a constructor called through .new, which tydy does not change",
+          "change initialize and its .new calls by hand")
+      end
       @hierarchy.hidden(target).each do |decl|
         assume("", 0, "#{target} hides #{decl}; library code that runs with #{target.owner} as self and calls #{target.name} without a receiver reaches #{decl} after the rename")
       end

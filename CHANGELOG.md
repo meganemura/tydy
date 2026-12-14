@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `Hierarchy#family` stops crossing `BasicObject#initialize` and `Object#initialize` so unrelated initializers are not merged into one family, and `rename` / parameter refactorings refuse `#initialize` directly with a single constructor blocker instead of listing every library `#initialize`.
+
 - `tydy cop` rejects subclasses of `Array`, `Hash`, or `Integer` only when a subclass overrides one of the cop's target methods, so unrelated framework subclasses no longer block `Style/ArrayFirstLast`, `Style/HashEachMethods`, `Performance/Count`, or `Style/NumericPredicate`.
 
 - Support `--write` on `tydy cop` to apply verified candidates with post-write type-check verification and automatic rollback on mismatch.

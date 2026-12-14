@@ -51,7 +51,7 @@ module Tydy
     def family(target) #: Array[String]
       owners = [target.owner]
       loop do
-        grown = owners | classes.select { |c| declares?(c, target) && !hides?(target, c) && owners.any? { |o| related?(c, o, target.kind) } }
+        grown = owners | classes.select { |c| declares?(c, target) && !hides?(target, c) && !initialize_root?(target, c) && owners.any? { |o| related?(c, o, target.kind) } }
         break if grown.size == owners.size
         owners = grown
       end
@@ -181,11 +181,21 @@ module Tydy
     private
 
     HIDDEN_BY = ["::Kernel"].freeze #: Array[String]
+    INITIALIZE_ROOTS = ["::BasicObject", "::Object"].freeze #: Array[String]
 
     # @rbs target: Target
     # @rbs owner: String
     def hides?(target, owner) #: bool
       HIDDEN_BY.include?(owner) && !HIDDEN_BY.include?(target.owner)
+    end
+
+    # BasicObject#initialize is inherited by every class, so closing over it
+    # would merge every unrelated class's initializer into one family.
+    # @rbs target: Target
+    # @rbs owner: String
+    def initialize_root?(target, owner) #: bool
+      target.kind == :instance && target.name == "initialize" &&
+        INITIALIZE_ROOTS.include?(owner) && !INITIALIZE_ROOTS.include?(target.owner)
     end
 
     def classes #: Array[String]
