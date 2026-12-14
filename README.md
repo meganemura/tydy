@@ -64,6 +64,7 @@ A class rename is `proven` the same way: after the write, each call and each dia
 This fits a workflow that lands refactorings apart from behavior changes.
 Every other step is `checked`: the checker runs after the write, and every call keeps its types and every diagnostic stays (an inline may narrow the types in the body, and a move's calls reach the method in its new class), or the files are put back.
 A move writes the signature as resolved RBS (`::Cart`); in a project that writes its signatures with rbs-inline, run rbs-inline after it.
+Read-only commands (`refs`, `fits`, and `cop`) report references, interface fit, or type-checked RuboCop rewrite candidates without changing files.
 
 ## For agents
 
