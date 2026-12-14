@@ -289,7 +289,7 @@ mod_after_obs = eval_in_dir(mod_after, "Invoice.new(99).label")
 abort "extract-module diverged: #{mod_before_obs} vs #{mod_after_obs}" unless mod_before_obs == mod_after_obs
 cases << { cmd: ".extractModule", written: true, before: mod_before_obs, after: mod_after_obs }
 
-lean_lines = ["import MethodRelocation", "open MethodRelocation", ""]
+lean_lines = ["import MethodRelocation", "open MethodRelocation", "", "set_option maxRecDepth 8000", ""]
 cases.each_with_index do |c, i|
   lean_lines << "example : valid { command := #{c[:cmd]}, written := #{c[:written]}, beforeObserved := some #{c[:before].inspect}, afterObserved := some #{c[:after].inspect} } = true := by decide -- case #{i + 1}"
 end

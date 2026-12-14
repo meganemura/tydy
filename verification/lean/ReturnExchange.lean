@@ -17,8 +17,7 @@ def follows (site : Site) : Bool :=
 
 theorem colon_injective (left right : String)
     (h : "::" ++ left = "::" ++ right) : left = right := by
-  apply String.ext
-  simpa [String.data_append] using congrArg String.data h
+  simpa using h
 
 theorem exchange_moves (left right : Site)
     (hl : follows left = true) (hr : follows right = true)

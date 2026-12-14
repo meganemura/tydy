@@ -33,10 +33,11 @@ def edit (old : Path) (fresh : String) (a : Alias) : Alias :=
 theorem resolved (old : Path) (fresh : String) (a : Alias) :
     path (edit old fresh a) = rename old fresh (path a) ∧
     (edit old fresh a).target = rename old fresh a.target := by
-  simp only [edit, path, rename]
+  unfold edit
   split
-  · split <;> simp_all
-  · simp
+  · dsimp only
+    split <;> simp_all [path, rename]
+  · simp_all [path, rename]
 
 theorem rename_at (base suffix : Path) (old fresh : String) :
     rename (base ++ [old]) fresh ((base ++ [old]) ++ suffix) =

@@ -10,8 +10,11 @@ def bytes (s : String) : List UInt8 := s.toUTF8.data.toList
 theorem encode (a b : String) : bytes (a ++ b) = bytes a ++ bytes b := by
   simp [bytes, String.toUTF8, List.flatMap_append]
 
+@[simp] theorem bytes_empty : bytes "" = [] := by
+  simp [bytes]
+
 def offset (text : String) (chars : Nat) : Nat :=
-  (bytes (String.mk (text.data.take chars))).length
+  (bytes (String.ofList (text.toList.take chars))).length
 
 theorem split (a b : String) : offset (a ++ b) a.length = (bytes a).length := by
   simp [offset, String.length]

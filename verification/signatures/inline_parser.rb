@@ -13,6 +13,11 @@ module InlineParser
   DIAGNOSTIC = "::RBS::InlineParser::Diagnostic::t"
   BODY_NODE = "#{OWNER}::body_node"
 
+  # The lemmas that unfold the lines. Without String.reduceAppend, so simp
+  # never joins two literals into one long literal. A proof uses only some
+  # of them, so the proof turns the unused simp argument linter off.
+  LINES = "String.join_cons, String.join_nil, String.append_assoc, String.append_empty, String.empty_append"
+
   def project(dir, ruby = "inline_parser.rb")
     gem = Pathname(Gem.loaded_specs.fetch("rbs").full_gem_path)
     FileUtils.cp_r(gem.join("sig"), dir)
@@ -26,6 +31,18 @@ module InlineParser
       end
     STE
   end
+
+  # Lean 4.36 reduces a string literal one character at a time, and a whole
+  # signature file runs out of kernel stack (Lean 4.24 checked it in 10 s;
+  # 4.36 needs 14 GB). So each text is written as the lines it holds, cut
+  # at the edit boundaries, and the proofs compare lines, never whole files.
+  def text(*parts) = "String.join #{parts.flat_map(&:lines).to_json}"
+
+  def lean_edits(pieces) = "[#{pieces.map { |p| "⟨#{p.map { text(_1) }.join(", ")}⟩" }.join(",\n    ")}]"
+
+  def original_text(pieces, rest) = text(*pieces.flat_map { |gap, original, _| [gap, original] }, rest)
+
+  def replaced_text(pieces, rest) = text(*pieces.flat_map { |gap, _, replacement| [gap, replacement] }, rest)
 
   def branches(type)
     types = type.is_a?(RBS::Types::Union) ? type.types : [type]
@@ -137,6 +154,7 @@ module InlineParser
     expected = pieces.map { |gap, _, replacement| gap + replacement }.join + rest
     written = sig.read
     raise unless written == expected && code.read == source
+    raise unless pieces.flat_map { |gap, original, _| [gap, original] }.join + rest == before
     decl, actual, observed = snapshot(dir, name)
     raise unless decl.nil? && observed == diagnostics
 
@@ -155,7 +173,12 @@ module InlineParser
     raise unless broken == actual.merge(changed => members[0...-1])
     sample = witness(name)
     raise unless members.last == sample
-    adjacent = expected.sub("def type_fingerprint: () -> untyped", "def type_fingerprint: () -> void")
+near = ["def type_fingerprint: () -> untyped", "def type_fingerprint: () -> void"]
+lines = pieces.flat_map { |gap, _, replacement| [gap, replacement] }.push(rest).flat_map(&:lines)
+hit = lines.index { _1.include?(near[0]) }
+raise unless hit && lines.count { _1.include?(near[0]) } == 1 && lines.join == expected
+adjacent = lines.dup.tap { _1[hit] = _1[hit].sub(*near) }
+raise unless adjacent.join == expected.sub(*near)
     <<~LEAN
       namespace #{name == CONTEXT ? "Context" : "Diagnostic"}
       def removed := #{name.to_json}
@@ -172,14 +195,16 @@ module InlineParser
           ¬ permits broken #{changed.to_json} (· = #{sample.to_json}) := by
         unfold permits
         decide +kernel
-      def edits : List Edit := [#{pieces.map { |p| "⟨#{p.map(&:to_json).join(", ")}⟩" }.join(",\n    ")}]
-      def rest := #{rest.to_json}
-      def source := #{before.to_json}
-      def output := #{written.to_json}
-      example : render Edit.replacement rest edits ≠ #{adjacent.to_json} := by decide +kernel
+      def edits : List Edit := #{lean_edits(pieces)}
+      def rest := #{text(rest)}
+      def source := #{original_text(pieces, rest)}
+      def output := #{replaced_text(pieces, rest)}
+      example : render Edit.replacement rest edits ≠ String.join #{adjacent.to_json} := by
+        simp only [render, edits, rest, #{LINES}, ne_eq, String.append_right_inj,
+          String.append_left_inj, String.reduceEq, not_false_eq_true]
       example : write edits 0 (bytes source) = bytes output := by
-        have hs : source = render Edit.original rest edits := by decide +kernel
-        have ho : output = render Edit.replacement rest edits := by decide +kernel
+        have hs : source = render Edit.original rest edits := by simp only [source, render, edits, rest, #{LINES}]
+        have ho : output = render Edit.replacement rest edits := by simp only [output, render, edits, rest, #{LINES}]
         rw [hs, ho]
         simpa using write_exact edits "" rest
       end #{name == CONTEXT ? "Context" : "Diagnostic"}
@@ -235,7 +260,10 @@ module InlineParser
     missing, actual_sites, observed = body_node_snapshot(dir, site)
     raise unless missing.nil? && actual_sites == original_sites && observed == diagnostics && code.read == ruby
 
-    write_rows = lambda { |pieces| "[#{pieces.map { |p| "⟨#{p.map(&:to_json).join(", ")}⟩" }.join(",\n    ")}]" }
+    raise unless introduced.flat_map { |g, o, _| [g, o] }.join + rest == before
+    raise unless introduced.flat_map { |g, _, r| [g, r] }.join + rest == intermediate
+    raise unless removed.flat_map { |g, o, _| [g, o] }.join + rest == intermediate
+    raise unless removed.flat_map { |g, _, r| [g, r] }.join + rest == after
     mutant = { site => [members.first] }
     module_node = Prism.parse("module Example\nend\n").value.statements.body.fetch(0)
     sample = "::#{module_node.class.name}"
@@ -261,20 +289,24 @@ module InlineParser
           ¬ permits mutant #{site.to_json} (· = #{sample.to_json}) := by
         unfold permits
         decide +kernel
-      def introduced : List Edit := #{write_rows.call(introduced)}
-      def removed : List Edit := #{write_rows.call(removed)}
-      def rest := #{rest.to_json}
-      def source := #{before.to_json}
-      def intermediate := #{intermediate.to_json}
-      def output := #{after.to_json}
+      def introduced : List Edit := #{lean_edits(introduced)}
+      def removed : List Edit := #{lean_edits(removed)}
+      def rest := #{text(rest)}
+      def source := #{original_text(introduced, rest)}
+      def intermediate := #{replaced_text(introduced, rest)}
+      def output := #{replaced_text(removed, rest)}
       example : write introduced 0 (bytes source) = bytes intermediate := by
-        have hs : source = render Edit.original rest introduced := by decide +kernel
-        have ho : intermediate = render Edit.replacement rest introduced := by decide +kernel
+        have hs : source = render Edit.original rest introduced := by
+          simp only [source, render, introduced, rest, #{LINES}]
+        have ho : intermediate = render Edit.replacement rest introduced := by
+          simp only [intermediate, render, introduced, rest, #{LINES}]
         rw [hs, ho]
         simpa using write_exact introduced "" rest
       example : write removed 0 (bytes intermediate) = bytes output := by
-        have hs : intermediate = render Edit.original rest removed := by decide +kernel
-        have ho : output = render Edit.replacement rest removed := by decide +kernel
+        have hs : intermediate = render Edit.original rest removed := by
+          simp only [intermediate, render, removed, rest, #{LINES}]
+        have ho : output = render Edit.replacement rest removed := by
+          simp only [output, render, removed, rest, #{LINES}]
         rw [hs, ho]
         simpa using write_exact removed "" rest
       end Roundtrip
@@ -306,6 +338,8 @@ module InlineParser
       rest = match.post_match
     end
     raise unless pieces.size == 7
+    raise unless pieces.flat_map { |gap, original, _| [gap, original] }.join + rest == before
+    raise unless pieces.flat_map { |gap, _, replacement| [gap, replacement] }.join + rest == after
     sig.write(after.sub("current_module!: () -> parser_context", "current_module!: () -> module_context"))
     dir.join("sig/sentinel.rbs").write("type module_context = Integer\n")
     _, broken, = snapshot(dir, RENAMED_CONTEXT)
@@ -327,13 +361,13 @@ module InlineParser
         (preserves prior members before expanded (by decide) key accepts).trans
           (preserves renamed members actual expanded (by decide) key accepts).symm
       example : check renamed members broken expanded = false := by decide
-      def edits : List Edit := [#{pieces.map { |p| "⟨#{p.map(&:to_json).join(", ")}⟩" }.join(",\n    ")}]
-      def rest := #{rest.to_json}
-      def source := #{before.to_json}
-      def output := #{after.to_json}
+      def edits : List Edit := #{lean_edits(pieces)}
+      def rest := #{text(rest)}
+      def source := #{original_text(pieces, rest)}
+      def output := #{replaced_text(pieces, rest)}
       example : write edits 0 (bytes source) = bytes output := by
-        have hs : source = render Edit.original rest edits := by decide +kernel
-        have ho : output = render Edit.replacement rest edits := by decide +kernel
+        have hs : source = render Edit.original rest edits := by simp only [source, render, edits, rest, #{LINES}]
+        have ho : output = render Edit.replacement rest edits := by simp only [output, render, edits, rest, #{LINES}]
         rw [hs, ho]
         simpa using write_exact edits "" rest
       end RenameContext
@@ -343,7 +377,7 @@ end
 
 if $PROGRAM_NAME == __FILE__
   abort "usage: inline_parser.rb [--emit]" unless [[], ["--emit"]].include?(ARGV)
-  proof = +"import AliasUnion\nimport SignatureBytes\nopen AliasUnion SignatureBytes\n"
+  proof = +"import AliasUnion\nimport SignatureBytes\nopen AliasUnion SignatureBytes\nset_option linter.unusedSimpArgs false\n"
   [InlineParser::CONTEXT, InlineParser::DIAGNOSTIC].each do |name|
     proof << Dir.mktmpdir { |dir| InlineParser.experiment(Pathname(dir), name) }
   end

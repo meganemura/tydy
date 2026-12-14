@@ -35,7 +35,7 @@ theorem splice_alias (base : String) (chunks : List String)
   have sp := splice (base ++ join "#" chunks tail) cut rest replacement
   dsimp only at sp ⊢
   rw [split, String.append_assoc, split] at sp
-  rw [String.append_assoc (join " " chunks tail), split]
+  rw [String.append_assoc (s₁ := join " " chunks tail), split]
   simp only [encode, List.length_append, aligned, List.append_assoc, Nat.add_assoc] at sp ⊢
   exact sp
 

@@ -404,7 +404,7 @@ theorem preserved_iff (own inherited : Methods) (name target : String) (q : Quer
     cases q with
     | responds flag | privateDefined flag =>
       cases flag <;> simp [answer, lookup, enabled, maySeePrivate, bind, fresh, unclaimed, Bool.forall_bool]
-  · cases q <;> simp [answer, lookup, bind, same]
+  · cases q <;> simp [answer, lookup, bind, same] <;> split <;> simp_all <;> rfl
 
 /-- Successful dispatch can enter a body, return a Method or return
     an UnboundMethod. The body itself is outside this lookup model. -/

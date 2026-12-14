@@ -55,9 +55,9 @@ theorem mutation_lost (value suffix : String) (heap : Heap) (nonempty : suffix �
     observe (shared value suffix heap) ≠ observe (duplicated value suffix heap) := by
   intro h
   rw [shared_value, duplicated_value] at h
-  have same := congrArg String.data (Option.some.inj h)
-  simp [String.data_append] at same
-  exact nonempty (String.ext same)
+  have same := congrArg String.toList (Option.some.inj h)
+  simp [String.toList_append] at same
+  exact nonempty same
 
 /-- In (a << suffix) + a both executions concatenate the same updated
     receiver with a second read. That read may now see a fresh string. -/
@@ -66,9 +66,9 @@ theorem append_argument (value suffix : String) (heap : Heap) (nonempty : suffix
     (observe (duplicated value suffix heap)).map ((value ++ suffix) ++ ·) := by
   intro h
   rw [shared_value, duplicated_value] at h
-  have same := congrArg String.data (Option.some.inj h)
-  simp [String.data_append] at same
-  exact nonempty (String.ext same)
+  have same := congrArg String.toList (Option.some.inj h)
+  simp [String.toList_append] at same
+  exact nonempty same
 
 /-- Two evaluations may come from one syntactic read inside an iterator. -/
 def pair (env : String → Ref) (e : Expr) (heap : Heap) : Result Heap Unit (Ref × Ref) :=

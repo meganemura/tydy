@@ -71,9 +71,9 @@ module Continuation
       def output := #{result.to_json}
       example : replace (bytes input) (#{base} + offset code #{pos})
           (#{base} + offset code #{pos} + 3) "(::String)" = bytes output := by
-        have original : input = base ++ join "#" pieces last ++ "tea" ++ rest := by decide
-        have edited : output = base ++ join "#" pieces last ++ "(::String)" ++ rest := by decide
-        have parsed : code = join " " pieces last ++ "tea" ++ projection := by decide
+        have original : input = base ++ join "#" pieces last ++ "tea" ++ rest := by decide +kernel
+        have edited : output = base ++ join "#" pieces last ++ "(::String)" ++ rest := by decide +kernel
+        have parsed : code = join " " pieces last ++ "tea" ++ projection := by decide +kernel
         rw [original, edited, parsed]
         exact splice_alias base pieces last "tea" rest projection "(::String)"
       end Case#{i}
