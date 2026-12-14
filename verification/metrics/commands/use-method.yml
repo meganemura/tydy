@@ -1,2 +1,3 @@
 command: use-method
-lean: []
+lean:
+  - ExtractUseMethod

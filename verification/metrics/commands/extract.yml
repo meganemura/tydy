@@ -2,3 +2,4 @@ command: extract
 lean:
   - EnsureCleanup
   - RescueElse
+  - ExtractUseMethod
