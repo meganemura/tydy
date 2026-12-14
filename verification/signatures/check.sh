@@ -37,3 +37,4 @@ replay signatures/mismatch_range.rb
 replay signatures/mismatch_shift.rb
 replay signatures/mismatch_gap.rb
 replay signatures/same_name_type_arguments.rb
+replay signatures/signature_control_edits.rb

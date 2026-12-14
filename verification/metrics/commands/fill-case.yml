@@ -1,2 +1,4 @@
 command: fill-case
-lean: []
+writes: false
+lean:
+  - SignatureControlEdits

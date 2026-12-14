@@ -1,2 +1,4 @@
 command: extract-interface
-lean: []
+writes: false
+lean:
+  - SignatureControlEdits
