@@ -1,2 +1,3 @@
 command: inline-param
-lean: []
+lean:
+  - ParameterEdits

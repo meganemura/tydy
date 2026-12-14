@@ -1,2 +1,3 @@
 command: param
-lean: []
+lean:
+  - ParameterEdits

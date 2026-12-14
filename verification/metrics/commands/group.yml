@@ -1,2 +1,3 @@
 command: group
-lean: []
+lean:
+  - ParameterEdits

@@ -1,2 +1,3 @@
 command: omit-default
-lean: []
+lean:
+  - ParameterEdits

@@ -1,2 +1,3 @@
 command: delete
-lean: []
+lean:
+  - ParameterEdits

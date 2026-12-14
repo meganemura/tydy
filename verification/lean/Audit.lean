@@ -64,6 +64,7 @@ import ReturnExchange
 import CopRewrite
 import ExtractUseMethod
 import MethodRelocation
+import ParameterEdits
 
 open Lean
 
@@ -227,11 +228,27 @@ run_cmd do
                  ``MethodRelocation.extract_module_shadowed_diverges,
                  ``MethodRelocation.preserved,
                  ``MethodRelocation.missing_rejected,
-                 ``MethodRelocation.fabricated_rejected] do
+                 ``MethodRelocation.fabricated_rejected,
+                 ``ParameterEdits.delete_unused_preserves,
+                 ``ParameterEdits.delete_called_diverges,
+                 ``ParameterEdits.add_optional_keyword_preserves,
+                 ``ParameterEdits.param_rename_preserves,
+                 ``ParameterEdits.param_unrewritten_diverges,
+                 ``ParameterEdits.require_keyword_preserves,
+                 ``ParameterEdits.require_keyword_omitted_diverges,
+                 ``ParameterEdits.omit_default_preserves,
+                 ``ParameterEdits.omit_non_default_diverges,
+                 ``ParameterEdits.inline_param_preserves,
+                 ``ParameterEdits.inline_param_distinct_diverges,
+                 ``ParameterEdits.group_data_preserves,
+                 ``ParameterEdits.data_keywords_preserves,
+                 ``ParameterEdits.preserved,
+                 ``ParameterEdits.missing_rejected,
+                 ``ParameterEdits.fabricated_rejected] do
     let some (.thmInfo _) := env.find? claim | throwError "Missing theorem {claim}"
   let modules := #[`Rename, `Coverage, `Returns, `Main, `Shop, `Forward, `ForwardShop,
                   `Effects, `EffectShop, `RaiseShop, `ArgumentOrder, `SplitLocal, `SplitShop, `GuardShop, `Catalog,
-                  `InlineLocal, `PriceTag, `Receiver, `LocalDispatch, `CliDispatch, `CliDiff, `CliSelector, `CliConstructor, `CliStartup, `CliPrefix, `SafeNavigation, `Modifier, `IndexReceiver, `BlockLocal, `EarlySymbol, `DiagnosticRange, `SignatureBytes, `InlineComment, `ReaderMetadata, `ConstantMetadata, `DeleteClass, `ImportSites, `RenameSites, `ParameterSites, `DeclarationOwner, `AliasCapture, `TypeVariable, `InlineBound, `ConstructorBound, `Continuation, `InlineImports, `AliasUnion, `AliasTuple, `TypeArguments, `SymbolProc, `LineOf, `Allocation, `ConstantParent, `LiteralSharing, `ConstantMove, `ConstantLocation, `ConstantLocationShop, `ConstantOrder, `EnsureCleanup, `ConstantObserver, `ReturnExchange, `MixinSuper, `ByteLineTransport, `MismatchRange, `HierarchyMove, `MismatchShift, `MismatchGap, `SiblingLine, `RescueElse, `CopRewrite, `ExtractUseMethod, `MethodRelocation]
+                  `InlineLocal, `PriceTag, `Receiver, `LocalDispatch, `CliDispatch, `CliDiff, `CliSelector, `CliConstructor, `CliStartup, `CliPrefix, `SafeNavigation, `Modifier, `IndexReceiver, `BlockLocal, `EarlySymbol, `DiagnosticRange, `SignatureBytes, `InlineComment, `ReaderMetadata, `ConstantMetadata, `DeleteClass, `ImportSites, `RenameSites, `ParameterSites, `DeclarationOwner, `AliasCapture, `TypeVariable, `InlineBound, `ConstructorBound, `Continuation, `InlineImports, `AliasUnion, `AliasTuple, `TypeArguments, `SymbolProc, `LineOf, `Allocation, `ConstantParent, `LiteralSharing, `ConstantMove, `ConstantLocation, `ConstantLocationShop, `ConstantOrder, `EnsureCleanup, `ConstantObserver, `ReturnExchange, `MixinSuper, `ByteLineTransport, `MismatchRange, `HierarchyMove, `MismatchShift, `MismatchGap, `SiblingLine, `RescueElse, `CopRewrite, `ExtractUseMethod, `MethodRelocation, `ParameterEdits]
   for mod in env.header.moduleNames, data in env.header.moduleData do
     unless modules.contains mod do continue
     for decl in data.constNames do

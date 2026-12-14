@@ -1,2 +1,3 @@
 command: require-keyword
-lean: []
+lean:
+  - ParameterEdits
