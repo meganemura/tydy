@@ -8,14 +8,16 @@ module Tydy
   # learns what a call in a template reaches. It knows no template syntax
   # (TemplateText) and compiles nothing.
   class Templates
-    @dir: String
+    @locals: Hash[String, Hash[Integer, Array[Symbol]]]
 
     @entries: Hash[String, Entry]
 
-    @locals: Hash[String, Hash[Integer, Array[Symbol]]]
+    @dir: String
 
     # `compiled` is nil when the caller could not compile the template, and
     # `reason` says why.
+    # `default_render` names the actions whose implicit render picks this
+    # file: its name follows theirs.
     class Entry < Data
       attr_reader path(): untyped
 
@@ -25,13 +27,58 @@ module Tydy
 
       attr_reader reason(): untyped
 
-      def self.new: (untyped path, untyped handler, untyped compiled, untyped reason) -> instance
-                  | (path: untyped, handler: untyped, compiled: untyped, reason: untyped) -> instance
+      attr_reader default_render(): untyped
 
-      def self.members: () -> [ :path, :handler, :compiled, :reason ]
+      def self.new: (untyped path, untyped handler, untyped compiled, untyped reason, untyped default_render) -> instance
+                  | (path: untyped, handler: untyped, compiled: untyped, reason: untyped, default_render: untyped) -> instance
 
-      def members: () -> [ :path, :handler, :compiled, :reason ]
+      def self.members: () -> [ :path, :handler, :compiled, :reason, :default_render ]
+
+      def members: () -> [ :path, :handler, :compiled, :reason, :default_render ]
     end
+
+    # A routes file: line N of `compiled` calls, on an instance of its
+    # controller, each action that a route defined on line N reaches.
+    # `compiled` is nil when the caller could not compile it, and `reason`
+    # says why.
+    class Route < Data
+      attr_reader path(): untyped
+
+      attr_reader compiled(): untyped
+
+      attr_reader reason(): untyped
+
+      def self.new: (untyped path, untyped compiled, untyped reason) -> instance
+                  | (path: untyped, compiled: untyped, reason: untyped) -> instance
+
+      def self.members: () -> [ :path, :compiled, :reason ]
+
+      def members: () -> [ :path, :compiled, :reason ]
+    end
+
+    # A route that is no call of the compiled text: one with no source
+    # location, or whose controller or action is not a literal. It may reach
+    # a public method of each of `controllers` ("*" is any controller).
+    class Unsettled < Data
+      attr_reader path(): untyped
+
+      attr_reader line(): untyped
+
+      attr_reader reason(): untyped
+
+      attr_reader controllers(): untyped
+
+      def self.new: (untyped path, untyped line, untyped reason, untyped controllers) -> instance
+                  | (path: untyped, line: untyped, reason: untyped, controllers: untyped) -> instance
+
+      def self.members: () -> [ :path, :line, :reason, :controllers ]
+
+      def members: () -> [ :path, :line, :reason, :controllers ]
+    end
+
+    attr_reader routes: Array[Route]
+
+    attr_reader unsettled: Array[Unsettled]
 
     attr_reader calls: Calls
 
@@ -47,7 +94,9 @@ module Tydy
     # @rbs entries: Array[Entry]
     # @rbs calls: Calls
     # @rbs forwards: Hash[String, Array[String]]
-    def initialize: (String dir, Array[Entry] entries, Calls calls, ?forwards: Hash[String, Array[String]]) -> void
+    # @rbs routes: Array[Route]
+    # @rbs unsettled: Array[Unsettled]
+    def initialize: (String dir, Array[Entry] entries, Calls calls, ?forwards: Hash[String, Array[String]], ?routes: Array[Route], ?unsettled: Array[Unsettled]) -> void
 
     # The declarations a call of a compiled template reaches, through the
     # forwards.
@@ -56,6 +105,22 @@ module Tydy
 
     # @rbs path: String
     def entry: (String path) -> Entry?
+
+    # @rbs path: String
+    def route: (String path) -> Route?
+
+    # The templates whose file name follows one of the declarations.
+    # @rbs decls: Array[String]
+    def rendered_by_default: (Array[String] decls) -> Array[Entry]
+
+    # The calls of a compiled routes text with one of the names, by line.
+    # @rbs route: Route
+    # @rbs names: Array[String]
+    def route_calls: (Route route, Array[String] names) -> Hash[Integer, Array[Calls::Call]]
+
+    # Whether the checker typed the compiled routes text.
+    # @rbs route: Route
+    def route_typed?: (Route route) -> bool
 
     # Whether the checker typed the compiled text of the template.
     # @rbs entry: Entry

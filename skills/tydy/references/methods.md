@@ -96,6 +96,43 @@ tydy delete 'Bazaar::Stall#open_stall'
 {"result":{"method":"::Bazaar::Stall#open_stall","edits":0,"blockers":1,"verdict":"refused"}}
 ```
 
+### When a route reaches the action unspelled
+
+`resources :posts` reaches `show` without spelling it, and an action that renders nothing itself renders the template of its own name. tydy does not read routes, so without more input a resources action of the named controller blocks. In the routes fixture:
+
+```sh
+tydy rename 'PostsController#show' reveal
+```
+
+```jsonl
+{"edit":{"path":"lib/controllers.rb","line":9,"kind":"def","text":"reveal"}}
+{"edit":{"path":"sig/controllers.rbs","line":6,"kind":"signature","text":"reveal"}}
+{"blocker":{"path":"config/routes.rb","line":2,"reason":"the symbol :show in a file the type checker did not read","fix":"add the file to the Steepfile's check"}}
+{"blocker":{"path":"config/routes.rb","line":8,"reason":"the symbol :show in a file the type checker did not read","fix":"add the file to the Steepfile's check"}}
+{"blocker":{"path":"config/routes.rb","line":2,"reason":"a resources route may reach show without spelling it, and tydy does not read routes","fix":"pass --templates with the compiled routes (docs/templates.md), or keep the name"}}
+{"result":{"method":"::PostsController#show","to":"reveal","family":["::PostsController#show"],"edits":2,"elsewhere":0,"blockers":3,"assumptions":0,"verdict":"refused"}}
+```
+
+With the compiled routes in the templates folder (docs/templates.md, "Routes"), the router's calls are places. A name that `resources` fixes still refuses; a route on another controller is left:
+
+```jsonl
+{"blocker":{"path":"config/routes.rb","line":2,"reason":"resources on line 2 reaches show by its conventional name","fix":"keep the name"}}
+{"result":{"method":"::PostsController#show","to":"reveal","family":["::PostsController#show"],"edits":2,"elsewhere":1,"blockers":1,"assumptions":0,"verdict":"refused"}}
+```
+
+A route that spells the action is renamed with it, and keeps its path:
+
+```sh
+tydy rename 'PostsController#retry' redo --templates tmp/compiled --write --compile 'bin/compile-templates tmp/compiled'
+```
+
+```jsonl
+{"edit":{"path":"config/routes.rb","line":4,"kind":"route","text":"retry, action: :redo"}}
+{"edit":{"path":"lib/controllers.rb","line":17,"kind":"def","text":"redo"}}
+{"edit":{"path":"sig/controllers.rbs","line":8,"kind":"signature","text":"redo"}}
+{"result":{"method":"::PostsController#retry","to":"redo","family":["::PostsController#retry"],"edits":3,"elsewhere":0,"blockers":0,"assumptions":0,"verdict":"written","proof":"proven","input":"c66fcf92a1edbba178e705c2293a50e82e7277b310e302a1163ec1ad4a354d87","command":"tydy rename ::PostsController#retry redo"}}
+```
+
 ## When an untyped receiver blocks a rename
 
 For a Data member, use `--members` with both `refs` and `rename` only when the new member name is intended in constructors, `members`, `to_h` and `inspect`. Check consumers of serialized keys. In this plan, the uncertain receiver is in `Report#loose`, away from the requested definition.

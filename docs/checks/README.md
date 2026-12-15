@@ -11,6 +11,7 @@
 - In the unreleased version, `defined?` can block a rename if it checks for the old or proposed method name, even when the type checker records no call.
 - The name in a Ruby file the Steepfile does not check, a script without an extension whose first line runs Ruby included.
 - The name in a template's Ruby. Its text, a CSS class or id, a comment, and a local of its Ruby do not block. With compiled templates (`--templates`, [docs/templates.md](../templates.md)), a template's calls are renamed like the project's.
+- An action of a controller that a route reaches without spelling it, such as `show` under `resources :posts`, or whose name picks a template file. With compiled routes, a route that spells the action is renamed ([docs/templates.md](../templates.md#routes)).
 - A gem of the bundle that looks the name up (`respond_to?(:name)`, `send(:name)`, `try(:name)`), which may call it on the project's objects as a hook. tydy reads the source of the gems the process loaded, so run it with `bundle exec`. For a private method, only the forms that reach a private method count.
 - A def under a bare `module_function` whose RBS declares the module method and the instance method apart; `def self?.name` makes them one method.
 - A `self.method_missing` in the class or an ancestor, which may pass a class-level call to the instance method, as ActionMailer does, or an RBS that declares the class-level method of the same name with no def in the project, the sign that a library passes it on.

@@ -1,0 +1,15 @@
+class ApplicationController
+end
+
+class PostsController < ApplicationController
+  def index: () -> Array[untyped]
+  def show: () -> String
+  def edit: () -> Integer
+  def retry: () -> Integer
+  def archive: () -> Integer
+  def render: (String) -> String
+end
+
+class CommentsController < ApplicationController
+  def show: () -> Integer
+end

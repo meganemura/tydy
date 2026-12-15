@@ -55,3 +55,36 @@ When the command fails, or a call changed, the files are put back.
 ```sh
 tydy rename 'Shelf#total' amount --templates tmp/compiled --write --compile 'bin/compile-templates tmp/compiled'
 ```
+
+## Routes
+
+A router calls an action by its name, and when an action renders nothing itself, Rails renders the template that has the action's name.
+Neither is a call in the project's Ruby.
+Without the folder, tydy refuses a rename of a public method of a controller when a `resources` or `resource` line of `config/routes*.rb` names the controller and the method is one of the seven actions it reaches by convention (`index`, `show`, `new`, `create`, `edit`, `update`, `destroy`), and when a template in the controller's view folder has the method's name.
+A literal that spells the name in a routes file blocks as a literal in any file the checker did not read.
+
+The folder can also hold the routes, compiled from the booted router, in the same `templates.json` and the same `calls.json`:
+
+```json
+{"version": 1,
+ "templates": [{"path": "app/views/posts/index.html.erb", "handler": "erb", "compiled": "...",
+                "default_render": ["::PostsController#index"]}],
+ "routes": [{"path": "config/routes.rb", "compiled": "config/routes.rb.rb"},
+            {"path": "config/routes/admin.rb", "reason": "..."}],
+ "unsettled_routes": [{"path": "config/routes.rb", "line": 12, "reason": "the action is a :action segment",
+                       "controllers": ["::PostsController"]}]}
+```
+
+| Field | What tydy reads it for |
+| --- | --- |
+| `routes[].compiled` | Line N calls, on an instance of its controller, each action that a route defined on line N of the routes file reaches, such as `::PostsController.new.show;`. A line with a route holds nothing else. |
+| `routes[].reason` | In place of `compiled`, for a routes file the caller could not compile: a rename of any public method of a controller refuses with it. |
+| `unsettled_routes` | A route that is no call: one with no source location, or whose controller or action is not a literal. A rename of a public method of each named controller, or of any controller for `"*"`, refuses with the reason. |
+| `default_render` | On a template entry: the actions whose implicit render picks this file. A rename of one of them refuses, because the file's name follows the action's. |
+
+A line of a routes file whose calls reach the method is a place only when it spells the name once for each of those calls, and every call on it reaches the method.
+`action: :retry` and `to: "posts#retry"` are renamed in place.
+A verb's path that also names the action, as in `post :retry`, keeps the path and names the action: `post :retry, action: :redo`, so the URL and the route helper stay as they were.
+A name that `resources` fixes (`only: %i[show]`) refuses, and so does a line that reaches the method without spelling it, such as `resources :posts`.
+A routes file with no entry refuses.
+A write that changes a routes file needs `--compile`, as a template does, and the calls of the compiled routes are compared before and after.

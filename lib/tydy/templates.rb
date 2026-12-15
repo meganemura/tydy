@@ -18,7 +18,24 @@ module Tydy
 
     # `compiled` is nil when the caller could not compile the template, and
     # `reason` says why.
-    Entry = Data.define(:path, :handler, :compiled, :reason)
+    # `default_render` names the actions whose implicit render picks this
+    # file: its name follows theirs.
+    Entry = Data.define(:path, :handler, :compiled, :reason, :default_render)
+
+    # A routes file: line N of `compiled` calls, on an instance of its
+    # controller, each action that a route defined on line N reaches.
+    # `compiled` is nil when the caller could not compile it, and `reason`
+    # says why.
+    Route = Data.define(:path, :compiled, :reason)
+
+    # A route that is no call of the compiled text: one with no source
+    # location, or whose controller or action is not a literal. It may reach
+    # a public method of each of `controllers` ("*" is any controller).
+    Unsettled = Data.define(:path, :line, :reason, :controllers)
+
+    attr_reader :routes #: Array[Route]
+
+    attr_reader :unsettled #: Array[Unsettled]
 
     attr_reader :calls #: Calls
 
@@ -37,18 +54,32 @@ module Tydy
       entries = list.map do |t|
         compiled = t["compiled"]&.to_s
         Entry.new(path: t.fetch("path").to_s, handler: t["handler"].to_s, compiled: compiled,
-                  reason: compiled ? nil : (t["reason"] || "the caller did not compile it").to_s)
+                  reason: compiled ? nil : (t["reason"] || "the caller did not compile it").to_s,
+                  default_render: (t["default_render"] || []).map { _1.to_s })
+      end
+      route_list = Array(json["routes"]) #: Array[Hash[String, untyped]]
+      routes = route_list.map do |r|
+        compiled = r["compiled"]&.to_s
+        Route.new(path: r.fetch("path").to_s, compiled: compiled, reason: compiled ? nil : (r["reason"] || "the caller did not compile it").to_s)
+      end
+      unsettled_list = Array(json["unsettled_routes"]) #: Array[Hash[String, untyped]]
+      unsettled = unsettled_list.map do |u|
+        Unsettled.new(path: u["path"]&.to_s, line: u["line"]&.to_i, reason: u.fetch("reason").to_s, controllers: (u["controllers"] || []).map { _1.to_s })
       end
       given = json["forwards"] || {} #: Hash[String, Array[String]]
       forwards = given.to_h { |k, v| [k.to_s, v.map(&:to_s)] }
-      new(dir, entries, Calls.read(File.join(dir, "calls.json")), forwards: forwards)
+      new(dir, entries, Calls.read(File.join(dir, "calls.json")), forwards: forwards, routes: routes, unsettled: unsettled)
     end
 
     # @rbs dir: String
     # @rbs entries: Array[Entry]
     # @rbs calls: Calls
     # @rbs forwards: Hash[String, Array[String]]
-    def initialize(dir, entries, calls, forwards: {}) #: void
+    # @rbs routes: Array[Route]
+    # @rbs unsettled: Array[Unsettled]
+    def initialize(dir, entries, calls, forwards: {}, routes: [], unsettled: []) #: void
+      @routes = routes
+      @unsettled = unsettled
       @dir = dir
       @entries = entries.to_h { [_1.path, _1] }
       @calls = calls
@@ -66,6 +97,30 @@ module Tydy
     # @rbs path: String
     def entry(path) #: Entry?
       @entries[path]
+    end
+
+    # @rbs path: String
+    def route(path) #: Route?
+      routes.find { _1.path == path }
+    end
+
+    # The templates whose file name follows one of the declarations.
+    # @rbs decls: Array[String]
+    def rendered_by_default(decls) #: Array[Entry]
+      @entries.values.select { (_1.default_render & decls).any? }
+    end
+
+    # The calls of a compiled routes text with one of the names, by line.
+    # @rbs route: Route
+    # @rbs names: Array[String]
+    def route_calls(route, names) #: Hash[Integer, Array[Calls::Call]]
+      names.flat_map { calls.named(_1) }.select { _1.path == route.compiled }.uniq.group_by(&:line)
+    end
+
+    # Whether the checker typed the compiled routes text.
+    # @rbs route: Route
+    def route_typed?(route) #: bool
+      calls.ruby_paths.include?(route.compiled) && !calls.untyped_paths.include?(route.compiled)
     end
 
     # Whether the checker typed the compiled text of the template.

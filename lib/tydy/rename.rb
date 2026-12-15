@@ -81,6 +81,7 @@ module Tydy
       plan_ruby
       plan_signatures
       plan_templates
+      plan_routes
       plan_libraries
       @edits = @edits.uniq { [_1.path, _1.from] }.sort_by { [_1.path, _1.from] }
       @blockers = @blockers.uniq
@@ -629,6 +630,8 @@ module Tydy
     def literal(path, v, n, checked) #: void
       value = n.unescaped
       return unless value.valid_encoding?
+      # The compiled routes say which action a routes file's literal names.
+      return if @templates&.route(path)
       # Rails routes name an action as "controller#action", and a router
       # sends that name to the controller's public method.
       if n.is_a?(Prism::StringNode) && (action = value[%r{\A[a-z0-9_/]+#([^#\s]+)\z}, 1]) && names.include?(action)
@@ -952,6 +955,136 @@ module Tydy
         calls.each { @edits << Edit.new(path: path, from: _1.from, to: _1.to, text: new_bare, why: "template call") }
       else
         @left += verdicts.size
+      end
+    end
+
+    # The actions `resources` and `resource` reach by their conventional
+    # names, without spelling them.
+    RESOURCE_ACTIONS = %w[index show new create edit update destroy].freeze #: Array[String]
+
+    # The calls that draw a route whose first argument is its path, which
+    # also names the action when nothing else does.
+    ROUTE_VERBS = %i[get post put patch delete match].freeze #: Array[Symbol]
+
+    # A router calls an action by its name, and Rails renders the template
+    # of the action's name when the action renders nothing itself. Neither
+    # is a call the type checker sees in the project's Ruby. The compiled
+    # routes (docs/templates.md) make the router's calls places; without
+    # them, an action that a route may reach without spelling it, or whose
+    # name picks a template file, is refused.
+    def plan_routes #: void
+      return unless target.kind == :instance && !private? && controller?
+      if (templates = @templates)
+        templates.rendered_by_default(family).each do |entry|
+          refuse(entry.path, 1, "Rails renders this template by default for #{target.bare}, so its file name follows the action's name",
+            "render the template by name in the action, or keep the name")
+        end
+        templates.unsettled.each do |u|
+          next unless u.controllers.any? { |c| c == "*" || @receivers.include?(c) || @owners.any? { |o| c == o || @hierarchy.under?(o, c) } }
+          refuse(u.path.to_s, u.line.to_i, "a route may reach #{target.bare} by name: #{u.reason}", "keep the name, or rename by hand")
+        end
+        templates.routes.each { plan_route_file(templates, _1) }
+        @source.ruby_paths.select { _1.start_with?("config/routes") && !templates.route(_1) }.each do |path|
+          refuse(path, 1, "the compiled templates hold no text for this routes file", "compile every routes file into the templates folder")
+        end
+      else
+        unconventional = !RESOURCE_ACTIONS.include?(target.bare)
+        @source.ruby_paths.select { _1.start_with?("config/routes") }.each do |path|
+          next if unconventional
+          @source.text(path).each_line.with_index(1) do |text, line|
+            named = text[/\bresources?\b\s*\(?\s*:(\w+)/, 1] or next
+            next unless text.include?("controller:") || controller_dirs.any? { |dir| [named, "#{named}s"].include?(dir.split("/").last) }
+            refuse(path, line, "a resources route may reach #{target.bare} without spelling it, and tydy does not read routes",
+              "pass --templates with the compiled routes (docs/templates.md), or keep the name")
+          end
+        end
+        @source.template_paths.each do |path|
+          next unless File.basename(path).split(".").first == target.bare && controller_dirs.any? { |dir| File.dirname(path).end_with?(dir) }
+          refuse(path, 1, "Rails renders this template by default for #{target.bare}, so its file name follows the action's name",
+            "render the template by name in the action, or keep the name")
+        end
+      end
+    end
+
+    # @rbs templates: Templates
+    # @rbs route: Templates::Route
+    def plan_route_file(templates, route) #: void
+      path = route.path
+      if (reason = route.reason)
+        return refuse(path, 1, "a route of this file may reach #{target.bare}, and it was not compiled: #{reason}", "keep the name, or rename by hand")
+      end
+      return refuse(path, 1, "the type checker did not type the compiled routes", "fix the compiled routes so the checker reads them") unless templates.route_typed?(route)
+      literals = route_literals(path)
+      templates.route_calls(route, names).each do |line, calls|
+        verdicts = calls.map do |call|
+          verdict, reason, fix = verdict(call, source: false, decls: templates.decls(call))
+          next refuse(path, line, reason.to_s, fix) if verdict == :refused
+          verdict
+        end
+        reaching = verdicts.count(:reaches)
+        next @left += verdicts.size if reaching.zero?
+        spelled = literals.fetch(line, [])
+        if spelled.empty?
+          refuse(path, line, "a route on this line reaches #{target} without spelling its name", "name the action in the route, or keep the name")
+        elsif spelled.size != verdicts.size || reaching != verdicts.size
+          refuse(path, line, "this line spells #{target.bare} #{spelled.size} times, and its routes call #{target.bare} #{verdicts.size} times, #{reaching} of them on #{target}",
+            "split the line, or rename it in the route by hand")
+        elsif (fixed = spelled.find { _1[2] == :resource })
+          refuse(path, line, "#{fixed[3]} reaches #{target.bare} by its conventional name", "keep the name")
+        elsif !@compiles
+          refuse(path, line, "the write changes a route, and no command compiles the routes after it", "pass --compile with the command that writes the templates folder")
+        else
+          spelled.each do |from, to, kind, _|
+            text = kind == :path ? "#{@source.text(path).byteslice(from...to)}, action: :#{new_bare}" : new_bare
+            @edits << Edit.new(path: path, from: from, to: to, text: text, why: "route")
+          end
+        end
+      end
+    end
+
+    # The literals of a routes file that spell the target's name, by line:
+    # the location to write, and what it is. `:path` is a verb's path that
+    # also names the action, which keeps the path and names the action
+    # apart; `:action` is the name alone (`action: :x`, `to: "c#x"`);
+    # `:resource` is a name `resources` fixes (`only: [:x]`).
+    # @rbs path: String
+    def route_literals(path) #: Hash[Integer, Array[[Integer, Integer, Symbol, String]]]
+      found = Hash.new { |h, k| h[k] = [] } #: Hash[Integer, Array[[Integer, Integer, Symbol, String]]]
+      route_literal_walk(Prism.parse(@source.text(path)).value, nil, found)
+      found
+    end
+
+    # @rbs node: Prism::Node
+    # @rbs call: Prism::CallNode?
+    # @rbs found: Hash[Integer, Array[[Integer, Integer, Symbol, String]]]
+    def route_literal_walk(node, call, found) #: void
+      if node.is_a?(Prism::CallNode) && (ROUTE_VERBS.include?(node.name) || %i[resources resource].include?(node.name))
+        call = node
+      elsif call && (node.is_a?(Prism::SymbolNode) || node.is_a?(Prism::StringNode))
+        value = node.unescaped
+        loc = node.is_a?(Prism::SymbolNode) ? node.value_loc : node.content_loc
+        if loc && value == target.bare
+          kind = %i[resources resource].include?(call.name) ? :resource : (call.arguments&.arguments&.first.equal?(node) ? :path : :action)
+          found[node.location.start_line] << [loc.start_offset, loc.end_offset, kind, "#{call.name} on line #{call.location.start_line}"]
+        elsif loc && node.is_a?(Prism::StringNode) && value.match?(%r{\A[a-z0-9_/]+##{Regexp.escape(target.bare)}\z})
+          at = loc.start_offset + value.bytesize - target.bare.bytesize
+          found[node.location.start_line] << [at, at + target.bare.bytesize, :action, "to"]
+        end
+      end
+      node.compact_child_nodes.each { route_literal_walk(_1, call, found) }
+    end
+
+    # Whether a router may call the target's owners: a class named as a
+    # controller, or below one of Rails' controllers.
+    def controller? #: bool
+      @owners.any? { |o| o.end_with?("Controller") || %w[::ActionController::Base ::ActionController::API ::ActionController::Metal].any? { @hierarchy.under?(o, _1) } }
+    end
+
+    # The view folders of the target's owners (`::Admin::PostsController`
+    # renders from `admin/posts`).
+    def controller_dirs #: Array[String]
+      @receivers.select { _1.end_with?("Controller") }.map do |o|
+        o.delete_prefix("::").delete_suffix("Controller").split("::").map { |part| part.gsub(/([a-z\d])([A-Z])/, '\1_\2').downcase }.join("/")
       end
     end
   end

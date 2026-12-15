@@ -365,5 +365,46 @@ module Tydy
     # @rbs line: Integer
     # @rbs spellings: Array[TemplateText::Spelling]
     def plan_template_line: (String path, Templates::Entry entry, Integer line, Array[TemplateText::Spelling] spellings) -> void
+
+    # The actions `resources` and `resource` reach by their conventional
+    # names, without spelling them.
+    RESOURCE_ACTIONS: Array[String]
+
+    # The calls that draw a route whose first argument is its path, which
+    # also names the action when nothing else does.
+    ROUTE_VERBS: Array[Symbol]
+
+    # A router calls an action by its name, and Rails renders the template
+    # of the action's name when the action renders nothing itself. Neither
+    # is a call the type checker sees in the project's Ruby. The compiled
+    # routes (docs/templates.md) make the router's calls places; without
+    # them, an action that a route may reach without spelling it, or whose
+    # name picks a template file, is refused.
+    def plan_routes: () -> void
+
+    # @rbs templates: Templates
+    # @rbs route: Templates::Route
+    def plan_route_file: (Templates templates, Templates::Route route) -> void
+
+    # The literals of a routes file that spell the target's name, by line:
+    # the location to write, and what it is. `:path` is a verb's path that
+    # also names the action, which keeps the path and names the action
+    # apart; `:action` is the name alone (`action: :x`, `to: "c#x"`);
+    # `:resource` is a name `resources` fixes (`only: [:x]`).
+    # @rbs path: String
+    def route_literals: (String path) -> Hash[Integer, Array[[ Integer, Integer, Symbol, String ]]]
+
+    # @rbs node: Prism::Node
+    # @rbs call: Prism::CallNode?
+    # @rbs found: Hash[Integer, Array[[Integer, Integer, Symbol, String]]]
+    def route_literal_walk: (Prism::Node node, Prism::CallNode? call, Hash[Integer, Array[[ Integer, Integer, Symbol, String ]]] found) -> void
+
+    # Whether a router may call the target's owners: a class named as a
+    # controller, or below one of Rails' controllers.
+    def controller?: () -> bool
+
+    # The view folders of the target's owners (`::Admin::PostsController`
+    # renders from `admin/posts`).
+    def controller_dirs: () -> Array[String]
   end
 end
