@@ -15,7 +15,8 @@ module Tydy
     # @rbs before: Calls
     # @rbs after: Calls
     # @rbs rename: Rename
-    def initialize: (Calls before, Calls after, Rename rename) -> void
+    # @rbs forwards: [Hash[String, Array[String]], Hash[String, Array[String]]] -- the declarations a compiled template's declarations stand for, before and after
+    def initialize: (Calls before, Calls after, Rename rename, ?forwards: [ Hash[String, Array[String]], Hash[String, Array[String]] ]) -> void
 
     def same?: () -> bool
 
@@ -28,6 +29,7 @@ module Tydy
 
     # @rbs calls: Calls
     # @rbs renamed: bool
-    def keys: (Calls calls, bool renamed) -> Hash[String, Integer]
+    # @rbs forwards: Hash[String, Array[String]]
+    def keys: (Calls calls, bool renamed, Hash[String, Array[String]] forwards) -> Hash[String, Integer]
   end
 end

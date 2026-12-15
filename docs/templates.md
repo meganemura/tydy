@@ -23,14 +23,18 @@ DIR/<one Ruby file a template>
 
 ```json
 {"version": 1,
- "templates": [{"path": "app/views/posts/show.html.erb", "handler": "erb", "compiled": "app/views/posts/show.html.erb.rb"}]}
+ "templates": [{"path": "app/views/posts/show.html.erb", "handler": "erb", "compiled": "app/views/posts/show.html.erb.rb"},
+               {"path": "app/views/posts/_card.html.slim", "handler": "slim", "reason": "..."}],
+ "forwards": {"::Views::Posts#current_user": ["::PostsController#current_user"]}}
 ```
 
 | Field | What tydy reads it for |
 | --- | --- |
 | `path` | The template, relative to the project root. |
 | `handler` | The template's handler (`erb`, `slim`, `haml`). For messages only. |
-| `compiled` | The compiled Ruby, relative to DIR. Line N of it is line N of the template: the compiler puts what it adds on lines that are there, never on new ones. Columns need not match. |
+| `compiled` | The compiled Ruby, relative to DIR. Line N of it is line N of the template: the compiler puts what it adds on lines that are there, such as a class and a method opened on line 1, or after the template's last line. Columns need not match. |
+| `reason` | In place of `compiled`, for a template the caller could not compile: why. A spelling in its Ruby blocks with that reason. |
+| `forwards` | A declaration of the compiled code that stands for methods of the project, such as the view's copy of a controller's `helper_method`: a call that reaches it reaches each method in the list. A declaration of the compiled code that is no key reaches no method of the project. |
 
 `calls.json` is the [calls JSON](calls.md) of a checker run over the compiled files, with `files[].path` the `compiled` path.
 

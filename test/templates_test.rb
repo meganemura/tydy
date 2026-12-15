@@ -79,6 +79,27 @@ class TemplatesTest < Minitest::Test
     assert_equal [["views/shelves/weights.html.erb", 1]], kind(lines, "blocker").map { [_1["path"], _1["line"]] }
   end
 
+  def test_a_call_to_a_helper_reaches_the_method_the_view_forwards_to
+    compile
+    status, lines, = tydy("rename", "Counter#summary", "caption", "--templates", @compiled, "--write", "--compile", compile_command, fixture: "views")
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file("views/shelves/show.html.erb"), "<p><%= caption %></p>"
+  end
+
+  def test_refuses_a_template_the_caller_could_not_compile
+    compile
+    manifest = File.join(@compiled, "templates.json")
+    json = JSON.parse(File.read(manifest))
+    json["templates"].find { _1["path"] == "views/shelves/list.html.slim" }.then { _1.delete("compiled") && _1["reason"] = "it renders only in a layout" }
+    File.write(manifest, JSON.generate(json))
+    status, lines, = tydy("rename", "Shelf#total", "amount", "--templates", @compiled, fixture: "views")
+
+    assert_equal 1, status
+    assert_equal [["views/shelves/list.html.slim", 3], ["views/shelves/list.html.slim", 5]], kind(lines, "blocker").map { [_1["path"], _1["line"]] }
+    assert_includes kind(lines, "blocker").first["reason"], "it was not compiled: it renders only in a layout"
+  end
+
   def test_refuses_a_template_the_compiled_folder_does_not_hold
     compile
     File.write(File.join(copy("views"), "views/shelves/new.html.erb"), "<%= @shelf.total %>\n")

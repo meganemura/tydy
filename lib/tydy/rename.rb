@@ -237,8 +237,8 @@ module Tydy
     # the project's Ruby and in compiled templates take the same rule.
     # @rbs call: Calls::Call
     # @rbs source: bool -- whether the call's file is one of the project's, where a lost type can be traced
-    def verdict(call, source: true) #: [Symbol, String?, String?]
-      decls = call.decls
+    # @rbs decls: Array[String] -- what the call reaches, when that is not what the checker says
+    def verdict(call, source: true, decls: call.decls) #: [Symbol, String?, String?]
       if call.kind == "typed" && decls.any?
         inside = decls & family
         interface = decls.find { _1.split(/[#.]/).first.to_s.split("::").last.to_s.start_with?("_") }
@@ -894,6 +894,10 @@ module Tydy
           end
           next
         end
+        if (reason = entry.reason)
+          spellings.map(&:line).uniq.each { refuse(path, _1, "the template names #{target.bare} in its Ruby, and it was not compiled: #{reason}", "rename it in the template by hand") }
+          next
+        end
         lines = spellings.map(&:line).uniq
         all.select { lines.include?(_1.line) }.group_by(&:line).each { |line, on_line| plan_template_line(path, entry, line, on_line) }
       end
@@ -911,7 +915,7 @@ module Tydy
       templates = @templates or return
       return refuse(path, line, "the type checker did not type the compiled text of this template", "fix the compiled template so the checker reads it") unless templates.typed?(entry)
       verdicts = templates.calls_on(entry, line, names).map do |call|
-        verdict, reason, fix = verdict(call, source: false)
+        verdict, reason, fix = verdict(call, source: false, decls: templates.decls(call))
         return refuse(path, line, reason.to_s, fix) if verdict == :refused
         return refuse(path, line, "the compiler made a call named #{target.bare} that the template does not spell", "rename it in the template by hand") if call.built?
         verdict

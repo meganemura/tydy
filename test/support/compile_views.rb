@@ -47,8 +47,12 @@ FileUtils.mkdir_p(File.join(dir, "sig", "project"))
 Dir.glob("sig/**/*.rbs", base: root).each { FileUtils.cp(File.join(root, _1), File.join(dir, "sig", "project", File.basename(_1))) }
 File.write(File.join(dir, "Steepfile"), %(target :views do\n  signature "sig"\n  check "views"\nend\n))
 
+# Counter's methods are the views' helpers, as a controller's
+# `helper_method`s are: each view declares its own copy, which forwards.
+helpers = File.read(File.join(root, "lib/shelf.rb"))[/^class Counter\n.*?^end/m].scan(/^  def (\w+)\n/).flatten - ["initialize"]
 entries = []
 signatures = []
+forwards = {}
 Dir.glob("views/**/*.{erb,slim}", base: root).sort.each_with_index do |path, i|
   text = File.read(File.join(root, path))
   body = path.end_with?(".slim") ? slim(text) : erb(text)
@@ -60,9 +64,10 @@ Dir.glob("views/**/*.{erb,slim}", base: root).sort.each_with_index do |path, i|
   compiled = "#{path}.rb"
   FileUtils.mkdir_p(File.dirname(File.join(dir, compiled)))
   File.write(File.join(dir, compiled), lines.join)
-  signatures << "class #{name}\n  @shelf: Shelf\n  @crate: Crate\n  def render: (String, **untyped) -> String\n  def template: (#{"Shelf shelf" if partial}) -> untyped\nend\n"
+  signatures << "class #{name}\n  @shelf: Shelf\n  @crate: Crate\n  def render: (String, **untyped) -> String\n#{helpers.map { "  def #{_1}: () -> String\n" }.join}  def template: (#{"Shelf shelf" if partial}) -> untyped\nend\n"
+  helpers.each { forwards["::#{name}##{_1}"] = ["::Counter##{_1}"] }
   entries << { path: path, handler: File.extname(path).delete_prefix("."), compiled: compiled }
 end
 File.write(File.join(dir, "sig", "views.rbs"), signatures.join("\n"))
-File.write(File.join(dir, "templates.json"), JSON.pretty_generate({ version: 1, templates: entries }))
+File.write(File.join(dir, "templates.json"), JSON.pretty_generate({ version: 1, templates: entries, forwards: forwards }))
 File.write(File.join(dir, "calls.json"), JSON.generate(Tydy::SteepCalls.check(dir).json))

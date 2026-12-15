@@ -179,7 +179,8 @@ module Tydy
     # the project's Ruby and in compiled templates take the same rule.
     # @rbs call: Calls::Call
     # @rbs source: bool -- whether the call's file is one of the project's, where a lost type can be traced
-    def verdict: (Calls::Call call, ?source: bool) -> [ Symbol, String?, String? ]
+    # @rbs decls: Array[String] -- what the call reaches, when that is not what the checker says
+    def verdict: (Calls::Call call, ?source: bool, ?decls: Array[String]) -> [ Symbol, String?, String? ]
 
     # @rbs call: Calls::Call
     def lost_hint: (Calls::Call call) -> String

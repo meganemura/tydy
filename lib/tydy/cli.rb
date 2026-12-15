@@ -593,7 +593,8 @@ module Tydy
       # files go back, like any other.
       _, err, status = Open3.capture3(*options[:compile], chdir: options[:root].to_s)
       return [["#{options[:compile].join(" ")} failed after the write: #{err.lines.last.to_s.strip}", 1, 0]] unless status.success?
-      Sameness.new(before.calls, Templates.read(options[:templates]).calls, plan).differences
+      after = Templates.read(options[:templates])
+      Sameness.new(before.calls, after.calls, plan, forwards: [before.forwards, after.forwards]).differences
     rescue Error => e
       [["the templates folder after the write: #{e.message}", 1, 0]]
     end

@@ -16,9 +16,16 @@ module Tydy
     # @rbs @entries: Hash[String, Entry]
     # @rbs @locals: Hash[String, Hash[Integer, Array[Symbol]]]
 
-    Entry = Data.define(:path, :handler, :compiled)
+    # `compiled` is nil when the caller could not compile the template, and
+    # `reason` says why.
+    Entry = Data.define(:path, :handler, :compiled, :reason)
 
     attr_reader :calls #: Calls
+
+    # A declaration of the compiled code that stands for methods of the
+    # project, such as the view's copy of a controller's `helper_method`:
+    # a call that reaches it reaches them.
+    attr_reader :forwards #: Hash[String, Array[String]]
 
     # @rbs dir: String
     def self.read(dir) #: Templates
@@ -28,19 +35,32 @@ module Tydy
       raise Error, "#{manifest} is version #{json["version"].inspect}, and tydy reads version 1" unless json["version"] == 1
       list = Array(json["templates"]) #: Array[Hash[String, untyped]]
       entries = list.map do |t|
-        Entry.new(path: t.fetch("path").to_s, handler: t["handler"].to_s, compiled: t.fetch("compiled").to_s)
+        compiled = t["compiled"]&.to_s
+        Entry.new(path: t.fetch("path").to_s, handler: t["handler"].to_s, compiled: compiled,
+                  reason: compiled ? nil : (t["reason"] || "the caller did not compile it").to_s)
       end
-      new(dir, entries, Calls.read(File.join(dir, "calls.json")))
+      given = json["forwards"] || {} #: Hash[String, Array[String]]
+      forwards = given.to_h { |k, v| [k.to_s, v.map(&:to_s)] }
+      new(dir, entries, Calls.read(File.join(dir, "calls.json")), forwards: forwards)
     end
 
     # @rbs dir: String
     # @rbs entries: Array[Entry]
     # @rbs calls: Calls
-    def initialize(dir, entries, calls) #: void
+    # @rbs forwards: Hash[String, Array[String]]
+    def initialize(dir, entries, calls, forwards: {}) #: void
       @dir = dir
       @entries = entries.to_h { [_1.path, _1] }
       @calls = calls
+      @forwards = forwards
       @locals = {}
+    end
+
+    # The declarations a call of a compiled template reaches, through the
+    # forwards.
+    # @rbs call: Calls::Call
+    def decls(call) #: Array[String]
+      call.decls.flat_map { forwards.fetch(_1, [_1]) }.uniq
     end
 
     # @rbs path: String
@@ -68,7 +88,7 @@ module Tydy
     # @rbs line: Integer
     # @rbs bare: String
     def locals_on(entry, line, bare) #: Integer
-      lines = @locals[entry.compiled] ||= locals(entry)
+      lines = @locals[entry.compiled.to_s] ||= locals(entry)
       lines.fetch(line, []).count(bare.to_sym)
     end
 
@@ -76,7 +96,7 @@ module Tydy
 
     # @rbs entry: Entry
     def locals(entry) #: Hash[Integer, Array[Symbol]]
-      path = File.join(@dir, entry.compiled)
+      path = File.join(@dir, entry.compiled.to_s)
       found = Hash.new { |h, k| h[k] = [] } #: Hash[Integer, Array[Symbol]]
       return found unless File.file?(path)
       result = Prism.parse_file(path)
