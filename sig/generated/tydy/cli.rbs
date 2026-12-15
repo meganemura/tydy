@@ -6,6 +6,8 @@ module Tydy
   # Exit status: 0 renamable or written, 1 refused, 2 a usage error, 3
   # written but not the same program, and put back.
   class CLI
+    @templates: Templates?
+
     @err: IO
 
     @out: IO
@@ -122,6 +124,12 @@ module Tydy
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]
     def rename: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
+
+    # A write that changes a template is checked on the templates compiled
+    # again after it, the same way as the project's Ruby.
+    # @rbs plan: Rename
+    # @rbs options: Hash[Symbol, untyped]
+    def compiled_differences: (Rename plan, Hash[Symbol, untyped] options) -> Array[[ String, Integer, Integer ]]
 
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]

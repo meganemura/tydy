@@ -1,0 +1,8 @@
+<%# the total of the shelf, shown once %>
+<div class="shelf-total">The total is below.</div>
+<p><%= @shelf.total %></p>
+<% [@shelf.total].each do |total| %>
+  <span><%= total %></span>
+<% end %>
+<p><%= format("%d", @shelf.total) %></p>
+<%= render "shelves/badge", shelf: @shelf %>

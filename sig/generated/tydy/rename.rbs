@@ -5,6 +5,10 @@ module Tydy
   # is an edit, a place that names another method, or a blocker with its
   # reason. It writes only when there is no blocker (docs/decisions/0001).
   class Rename
+    @compiles: bool
+
+    @templates: Templates?
+
     @ordinary_try_cache: Hash[String, bool]
 
     @private: bool?
@@ -114,7 +118,9 @@ module Tydy
     # @rbs source: Source
     # @rbs strict: bool
     # @rbs members: bool
-    def initialize: (Target target, String new_name, calls: Calls, hierarchy: Hierarchy, source: Source, ?strict: bool, ?members: bool) -> void
+    # @rbs templates: Templates?
+    # @rbs compiles: bool -- whether templates are compiled again after a write
+    def initialize: (Target target, String new_name, calls: Calls, hierarchy: Hierarchy, source: Source, ?strict: bool, ?members: bool, ?templates: Templates?, ?compiles: bool) -> void
 
     def renamable?: () -> bool
 
@@ -167,6 +173,13 @@ module Tydy
 
     # Calls the type checker saw.
     def plan_calls: () -> void
+
+    # What a call does with the target: reaches it, leaves it (another
+    # method of the name), or is refused with a reason and a fix. Calls in
+    # the project's Ruby and in compiled templates take the same rule.
+    # @rbs call: Calls::Call
+    # @rbs source: bool -- whether the call's file is one of the project's, where a lost type can be traced
+    def verdict: (Calls::Call call, ?source: bool) -> [ Symbol, String?, String? ]
 
     # @rbs call: Calls::Call
     def lost_hint: (Calls::Call call) -> String
@@ -327,6 +340,20 @@ module Tydy
     # Kernel's sake, and an assumption says so already.
     def plan_libraries: () -> void
 
+    # A template's Ruby is not in the calls the checker gave for the
+    # project. Its text, a CSS class, a comment, and a local of its Ruby
+    # are no places. Any other spelling is a call that may reach the
+    # target: only the compiled templates can say which it reaches.
     def plan_templates: () -> void
+
+    # A line is a place only when every spelling of the name in its Ruby
+    # is a call, a local, or a parameter of the compiled text, the template and the compiled text agree on which are locals, and the calls
+    # either all reach the target or none does. Columns of the compiled text
+    # do not match the template's, so a line that mixes them is refused.
+    # @rbs path: String
+    # @rbs entry: Templates::Entry
+    # @rbs line: Integer
+    # @rbs spellings: Array[TemplateText::Spelling]
+    def plan_template_line: (String path, Templates::Entry entry, Integer line, Array[TemplateText::Spelling] spellings) -> void
   end
 end

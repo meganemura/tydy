@@ -1,0 +1,100 @@
+# Generated from lib/tydy/template_text.rb with RBS::Inline
+
+module Tydy
+  # Where a template spells a name: in its text (prose, a CSS class or id,
+  # a comment), as a local of its Ruby, in its Ruby, or where tydy cannot
+  # tell. It knows the syntax of ERB, Slim, Haml, Jbuilder, and Builder
+  # only as far as it takes to find the Ruby, and nothing of the type
+  # checker: what a call in the Ruby reaches comes from compiled templates
+  # (Templates). An unknown handler or line is `unknown`, which a rename
+  # treats as Ruby.
+  class TemplateText
+    @locals: Hash[Integer, Symbol]
+
+    @unknown: Array[[ Integer, Integer ]]
+
+    @code: Array[[ Integer, Integer ]]
+
+    @text: String
+
+    @path: String
+
+    class Spelling < Data
+      attr_reader from(): untyped
+
+      attr_reader to(): untyped
+
+      attr_reader line(): untyped
+
+      attr_reader kind(): untyped
+
+      def self.new: (untyped from, untyped to, untyped line, untyped kind) -> instance
+                  | (from: untyped, to: untyped, line: untyped, kind: untyped) -> instance
+
+      def self.members: () -> [ :from, :to, :line, :kind ]
+
+      def members: () -> [ :from, :to, :line, :kind ]
+    end
+
+    # @rbs path: String
+    # @rbs text: String
+    def initialize: (String path, String text) -> void
+
+    # Each spelling of the name, with its line and its kind: :text,
+    # :local, :code, or :unknown.
+    # @rbs bare: String
+    def spellings: (String bare) -> Array[Spelling]
+
+    # Every local and parameter a tree names, at the place of its name.
+    # @rbs node: Prism::Node
+    # @rbs found: Array[[Prism::Location, Symbol]]
+    def self.locals: (Prism::Node node, ?Array[[ Prism::Location, Symbol ]] found) -> Array[[ Prism::Location, Symbol ]]
+
+    private
+
+    # @rbs at: Integer
+    # @rbs bare: String
+    def kind_at: (Integer at, String bare) -> Symbol
+
+    # ERB's Ruby is the inside of each tag but a comment. The tags joined
+    # with `;` and the text blanked keep every offset, so Prism can say
+    # which spellings are locals, as a block's parameter.
+    def read_erb: () -> void
+
+    def read_ruby: () -> void
+
+    # Spans less the holes in them.
+    # @rbs spans: Array[[Integer, Integer]]
+    # @rbs holes: Array[[Integer, Integer]]
+    def carve: (Array[[ Integer, Integer ]] spans, Array[[ Integer, Integer ]] holes) -> Array[[ Integer, Integer ]]
+
+    # A program that does not parse says nothing about its locals, so
+    # every spelling in it stays code.
+    # @rbs program: String
+    def find_locals: (String program) -> void
+
+    # Slim and Haml put Ruby on lines that start with a marker, after a
+    # tag's `=`, in attributes, and inside `#{}`. A tag line whose rest
+    # holds no `=` and no bracket is text; any other tag line is unknown.
+    # @rbs syntax: Symbol
+    def read_indented: (Symbol syntax) -> void
+
+    # @rbs at: Integer
+    # @rbs rest: String
+    def slim_line: (Integer at, String rest) -> Symbol
+
+    # @rbs at: Integer
+    # @rbs rest: String
+    def haml_line: (Integer at, String rest) -> Symbol
+
+    # @rbs at: Integer
+    # @rbs rest: String
+    # @rbs head: Regexp
+    def tag_line: (Integer at, String rest, Regexp head) -> void
+
+    # Text, with Ruby inside each `#{}`.
+    # @rbs at: Integer
+    # @rbs text: String
+    def interpolated: (Integer at, String text) -> void
+  end
+end

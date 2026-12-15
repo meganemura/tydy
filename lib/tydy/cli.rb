@@ -14,6 +14,7 @@ module Tydy
   class CLI
     # @rbs @out: IO
     # @rbs @err: IO
+    # @rbs @templates: Templates?
 
     USAGE = <<~TEXT #: String
       Usage:
@@ -83,6 +84,8 @@ module Tydy
         --write          write the change, then check that every call reaches what it reached
         --as NAME        the new name for a move or a proposed delegate
         --each FILE      with refs: answer every method of FILE in one process
+        --templates DIR  with rename and refs: the compiled templates and their calls (docs/templates.md)
+        --compile CMD    with rename --write: the command, run in the project, that writes the templates folder again
     TEXT
 
     # @rbs out: IO
@@ -99,6 +102,8 @@ module Tydy
       command = args.shift
       raise ArgumentError, "--keyword is for fits" if options[:keyword] && command != "fits"
       raise ArgumentError, "--each is for refs" if options[:each] && command != "refs"
+      raise ArgumentError, "--templates is for rename and refs" if options[:templates] && !%w[rename refs].include?(command)
+      raise ArgumentError, "--compile is for rename --write with --templates" if options[:compile] && !(command == "rename" && options[:write] && options[:templates])
       case command
       when "refs" then refs(args, options)
       when "fits" then fits(args, options)
@@ -184,6 +189,8 @@ module Tydy
         o.on("--type TYPE") { options[:type] = _1 }
         o.on("--move-file") { options[:move_file] = true }
         o.on("--each FILE") { options[:each] = _1 }
+        o.on("--templates DIR") { options[:templates] = File.expand_path(_1) }
+        o.on("--compile CMD") { options[:compile] = Shellwords.split(_1) }
       end
     end
 
@@ -563,16 +570,32 @@ module Tydy
       input = plan.digest
       before = plan.write
       after_calls = Calls.check(options[:root], command: options[:checker])
-      sameness = Sameness.new(before_calls, after_calls, plan)
-      if sameness.same?
+      differences = Sameness.new(before_calls, after_calls, plan).differences
+      differences += compiled_differences(plan, options)
+      if differences.empty?
         line(result: result.merge(verdict: "written", proof: options[:members] ? "checked" : "proven", input: input,
                                   command: (["tydy", "rename", target.to_s, new_name] + (options[:members] ? ["--members"] : [])).join(" ")))
         0
       else
         before.each { |path, text| File.binwrite(File.join(options[:root], path), text) }
-        put_back_report(result, sameness.differences, before_calls, after_calls)
+        put_back_report(result, differences, before_calls, after_calls)
         3
       end
+    end
+
+    # A write that changes a template is checked on the templates compiled
+    # again after it, the same way as the project's Ruby.
+    # @rbs plan: Rename
+    # @rbs options: Hash[Symbol, untyped]
+    def compiled_differences(plan, options) #: Array[[String, Integer, Integer]]
+      return [] unless (before = @templates) && plan.edits.any? { _1.why == "template call" }
+      # A failure leaves the write unchecked, so it is a difference and the
+      # files go back, like any other.
+      _, err, status = Open3.capture3(*options[:compile], chdir: options[:root].to_s)
+      return [["#{options[:compile].join(" ")} failed after the write: #{err.lines.last.to_s.strip}", 1, 0]] unless status.success?
+      Sameness.new(before.calls, Templates.read(options[:templates]).calls, plan).differences
+    rescue Error => e
+      [["the templates folder after the write: #{e.message}", 1, 0]]
     end
 
     # @rbs args: Array[String]
@@ -1243,8 +1266,9 @@ module Tydy
     # @rbs hierarchy: Hierarchy
     # @rbs source: Source
     def rename_plan(target, new_name, options, calls, hierarchy, source) #: Rename
+      templates = options[:templates] ? (@templates ||= Templates.read(options[:templates])) : nil
       Rename.new(target, new_name, calls: calls, hierarchy: hierarchy, source: source, strict: options[:strict] == true,
-                 members: options[:members] == true)
+                 members: options[:members] == true, templates: templates, compiles: !options[:write] || !options[:compile].nil?)
     end
 
     # @rbs plan: Rename

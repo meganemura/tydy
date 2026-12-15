@@ -33,6 +33,31 @@ tydy rename 'Item#total' price_total --write
 
 For `before_action :check` or another class-body callback, examine whether tydy proposes a callback edit and lists an assumption. A dynamic `send(name)` needs a runtime check. Inspect unchecked Ruby files, templates and library hooks too. A method hiding a Kernel method can affect library code running with this object as `self`.
 
+## When a template calls the method
+
+The type checker does not read templates. Without more input, a spelling in a template's Ruby blocks; its text, CSS classes, comments and block locals do not. In the views fixture:
+
+```sh
+tydy rename 'Shelf#total' amount
+```
+
+```jsonl
+{"blocker":{"path":"views/shelves/list.html.slim","line":3,"reason":"a template names total in its Ruby, and the type checker does not read templates","fix":"pass --templates with the compiled templates (docs/templates.md), or rename it in the template by hand"}}
+```
+
+When a tool can compile the templates into the folder `docs/templates.md` describes, pass it, and the command that writes it again after the write:
+
+```sh
+tydy rename 'Shelf#total' amount --templates /tmp/vp-compiled --write --compile 'ruby -I lib compile_views.rb . /tmp/vp-compiled'
+```
+
+```jsonl
+{"edit":{"path":"views/shelves/list.html.slim","line":3,"kind":"template call","text":"amount"}}
+{"result":{"method":"::Shelf#total","to":"amount","family":["::Shelf#total"],"edits":9,"elsewhere":0,"blockers":0,"assumptions":0,"verdict":"written","proof":"proven","input":"4dbe3fb1b1ed1c7be0ce8aea4ab5303cfe77c5851ef7708f8eb913e03717c050","command":"tydy rename ::Shelf#total amount"}}
+```
+
+A template line whose calls reach the method and another method, or whose Ruby spells the name more often than the compiled line calls it, still blocks: rename it by hand.
+
 ## When a route still needs the method
 
 These are three read-only plans for the same action. A route can be the only external caller even when `refs` lists only the definition and signature.

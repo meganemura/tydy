@@ -23,6 +23,7 @@
 | `tydy merge-when FILE:LINE` | 隣り合う 2 つの `when` がそれぞれ別のシンボルを 1 つずつ指定し、処理が同じなら 1 つにまとめます。先頭の `when` の行を指定します。Steep でシンボルの候補を列挙でき、両方の枝で呼び先と型が一致する場合に限ります。 |
 | `tydy rename METHOD NEW` | 名前の変更を計画します。書けるなら終了コード 0、断るなら 1 です。 |
 | `tydy rename METHOD NEW --write` | 書き込んで確かめます。プログラムが変わったら終了コード 3 で、ファイルは元に戻ります。 |
+| `tydy rename METHOD NEW --templates DIR [--write --compile CMD]` | コンパイル済みのテンプレート([templates.md](../templates.md))の呼び出しを読み、テンプレートの呼び出しも名前を変えます。`--write` では、書いたあと `--compile` で DIR を作り直して確かめます。 |
 | `tydy extract FILE:FIRST-LAST NEW` | その行を新しい private メソッドにする計画を出します。型は、その行の始まりで Steep が知っているものです。`--write` で、メソッドと呼び出しと RBS の 1 行を書きます。 |
 | `tydy inline METHOD` | すべての呼び出しを本体で置き換えて、メソッドを消す計画を出します。`--write` で書きます。 |
 | `tydy inline-call METHOD FILE:LINE` | 公開メソッドが必須の位置引数を順に 1 回ずつ転送する場合に、同じクラス内で受け手を省略した呼び出しを 1 か所だけ転送先の呼び出しに変えます。元のメソッドの定義とシグネチャ、ほかの呼び出しは残ります。 |

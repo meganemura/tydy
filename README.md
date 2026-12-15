@@ -12,6 +12,7 @@ In TypeScript, a rename goes through the type checker, which knows what every ca
 tydy does that for Ruby with RBS: the type checker (scarp or Steep) says which declaration each call reached, and tydy rewrites the calls that reached the method, its overrides, and its signatures.
 Ruby also reaches methods in ways no checker sees: an untyped receiver, `send(:name)`, `&:name`, a template.
 tydy finds those by the name, and writes nothing while one is left.
+A template's calls are followed too when a caller hands tydy the compiled templates ([docs/templates.md](docs/templates.md)).
 
 
 [Compare refactoring support across languages](docs/refactorings.md).

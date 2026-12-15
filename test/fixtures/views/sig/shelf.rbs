@@ -1,0 +1,14 @@
+class Shelf
+  def total: () -> Integer
+  def weight: () -> Integer
+end
+
+class Crate
+  def weight: () -> Integer
+end
+
+class Counter
+  @shelf: Shelf
+  def initialize: (Shelf shelf) -> void
+  def summary: () -> String
+end

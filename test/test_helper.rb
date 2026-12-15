@@ -13,15 +13,20 @@ module FixtureProject
   # Runs the command on a copy of a fixture, with Steep or the checker CI selects, and
   # gives the exit status, the JSON lines, and the copy.
   def tydy(*args, fixture: "shop")
+    copy(fixture)
+    out = StringIO.new
+    err = StringIO.new
+    status = Tydy::CLI.new(out, err).run([*args, "--root", @copy, "--checker", ENV.fetch("TYDY_TEST_CHECKER", "steep")])
+    [status, out.string.lines.map { JSON.parse(_1) }, err.string]
+  end
+
+  # The copy of the fixture the commands of a test run in.
+  def copy(fixture = "shop")
     @copy ||= begin
       dir = Dir.mktmpdir("tydy")
       FileUtils.cp_r(File.join(FIXTURES, fixture, "."), dir)
       dir
     end
-    out = StringIO.new
-    err = StringIO.new
-    status = Tydy::CLI.new(out, err).run([*args, "--root", @copy, "--checker", ENV.fetch("TYDY_TEST_CHECKER", "steep")])
-    [status, out.string.lines.map { JSON.parse(_1) }, err.string]
   end
 
   def file(path)

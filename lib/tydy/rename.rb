@@ -22,6 +22,8 @@ module Tydy
     # @rbs @class_body: Hash[String, Hash[Integer, [String, Symbol]]]
     # @rbs @private: bool?
     # @rbs @ordinary_try_cache: Hash[String, bool]
+    # @rbs @templates: Templates?
+    # @rbs @compiles: bool
 
     Edit = Data.define(:path, :from, :to, :text, :why)
     Blocker = Data.define(:path, :line, :reason, :fix)
@@ -51,8 +53,12 @@ module Tydy
     # @rbs source: Source
     # @rbs strict: bool
     # @rbs members: bool
-    def initialize(target, new_name, calls:, hierarchy:, source:, strict: false, members: false) #: void
+    # @rbs templates: Templates?
+    # @rbs compiles: bool -- whether templates are compiled again after a write
+    def initialize(target, new_name, calls:, hierarchy:, source:, strict: false, members: false, templates: nil, compiles: false) #: void
       @members = members
+      @templates = templates
+      @compiles = compiles
       @target = target
       @new_name = new_name
       @calls = calls
@@ -216,28 +222,42 @@ module Tydy
       names.each do |name|
         @calls.named(name).each do |call|
           next unless typed_paths.include?(call.path)
-          decls = call.decls
-          if call.kind == "typed" && decls.any?
-            inside = decls & family
-            interface = decls.find { _1.split(/[#.]/).first.to_s.split("::").last.to_s.start_with?("_") }
-            if inside.empty? && interface
-              refuse(call.path, call.line, "the call goes through the interface #{interface}, and an object of #{target.owner} may stand behind it",
-                "give the receiver a class type, or rename the interface member too")
-            elsif inside.empty?
-              @left += 1
-            elsif inside.size < decls.size
-              refuse(call.path, call.line, "the call reaches #{inside.join(", ")} and also #{(decls - inside).join(", ")}",
-                "narrow the receiver's type to one side")
-            elsif !%w[super zsuper].include?(call.node) && !call.built?
-              rewrite_call(call)
-            end
-          elsif call.kind == "typed" || call.kind == "no_method" || call.kind == "error"
-            @left += 1 if call.kind == "typed"
-            refuse(call.path, call.line, "the type checker could not resolve the call (#{call.kind}) on #{call.receiver_type}", "fix the type error first") unless call.kind == "typed"
-          else
-            refuse(call.path, call.line, "the receiver is untyped, so the call may reach #{target}", lost_hint(call))
+          verdict, reason, fix = verdict(call)
+          case verdict
+          when :left then @left += 1
+          when :refused then refuse(call.path, call.line, reason.to_s, fix)
+          when :reaches then rewrite_call(call) unless %w[super zsuper].include?(call.node) || call.built?
           end
         end
+      end
+    end
+
+    # What a call does with the target: reaches it, leaves it (another
+    # method of the name), or is refused with a reason and a fix. Calls in
+    # the project's Ruby and in compiled templates take the same rule.
+    # @rbs call: Calls::Call
+    # @rbs source: bool -- whether the call's file is one of the project's, where a lost type can be traced
+    def verdict(call, source: true) #: [Symbol, String?, String?]
+      decls = call.decls
+      if call.kind == "typed" && decls.any?
+        inside = decls & family
+        interface = decls.find { _1.split(/[#.]/).first.to_s.split("::").last.to_s.start_with?("_") }
+        if inside.empty? && interface
+          [:refused, "the call goes through the interface #{interface}, and an object of #{target.owner} may stand behind it",
+           "give the receiver a class type, or rename the interface member too"]
+        elsif inside.empty?
+          [:left, nil, nil]
+        elsif inside.size < decls.size
+          [:refused, "the call reaches #{inside.join(", ")} and also #{(decls - inside).join(", ")}", "narrow the receiver's type to one side"]
+        else
+          [:reaches, nil, nil]
+        end
+      elsif call.kind == "typed"
+        [:left, nil, nil]
+      elsif call.kind == "no_method" || call.kind == "error"
+        [:refused, "the type checker could not resolve the call (#{call.kind}) on #{call.receiver_type}", "fix the type error first"]
+      else
+        [:refused, "the receiver is untyped, so the call may reach #{target}", source ? lost_hint(call) : "give the receiver a type"]
       end
     end
 
@@ -852,12 +872,67 @@ module Tydy
       end
     end
 
+    # A template's Ruby is not in the calls the checker gave for the
+    # project. Its text, a CSS class, a comment, and a local of its Ruby
+    # are no places. Any other spelling is a call that may reach the
+    # target: only the compiled templates can say which it reaches.
     def plan_templates #: void
-      word = /(?<![A-Za-z0-9_@$:])#{Regexp.escape(target.bare)}(?![A-Za-z0-9_])/
       @source.template_paths.each do |path|
-        @source.text(path).each_line.with_index(1) do |l, i|
-          refuse(path, i, "a template names #{target.bare}, and the type checker does not read templates", "rename it in the template by hand") if l.match?(word)
+        all = TemplateText.new(path, @source.text(path)).spellings(target.bare).reject { _1.kind == :text }
+        spellings = all.reject { _1.kind == :local }
+        next if spellings.empty?
+        entry = @templates&.entry(path)
+        unless @templates && entry
+          spellings.map(&:line).uniq.each do |line|
+            if @templates
+              refuse(path, line, "the compiled templates hold no text for this template, which names #{target.bare}",
+                "compile every template the project has into the templates folder")
+            else
+              refuse(path, line, "a template names #{target.bare} in its Ruby, and the type checker does not read templates",
+                "pass --templates with the compiled templates (docs/templates.md), or rename it in the template by hand")
+            end
+          end
+          next
         end
+        lines = spellings.map(&:line).uniq
+        all.select { lines.include?(_1.line) }.group_by(&:line).each { |line, on_line| plan_template_line(path, entry, line, on_line) }
+      end
+    end
+
+    # A line is a place only when every spelling of the name in its Ruby
+    # is a call, a local, or a parameter of the compiled text, the template and the compiled text agree on which are locals, and the calls
+    # either all reach the target or none does. Columns of the compiled text
+    # do not match the template's, so a line that mixes them is refused.
+    # @rbs path: String
+    # @rbs entry: Templates::Entry
+    # @rbs line: Integer
+    # @rbs spellings: Array[TemplateText::Spelling]
+    def plan_template_line(path, entry, line, spellings) #: void
+      templates = @templates or return
+      return refuse(path, line, "the type checker did not type the compiled text of this template", "fix the compiled template so the checker reads it") unless templates.typed?(entry)
+      verdicts = templates.calls_on(entry, line, names).map do |call|
+        verdict, reason, fix = verdict(call, source: false)
+        return refuse(path, line, reason.to_s, fix) if verdict == :refused
+        return refuse(path, line, "the compiler made a call named #{target.bare} that the template does not spell", "rename it in the template by hand") if call.built?
+        verdict
+      end
+      reaching = verdicts.count(:reaches)
+      locals = templates.locals_on(entry, line, target.bare)
+      calls = spellings.reject { _1.kind == :local }
+      if verdicts.size + locals != spellings.size
+        refuse(path, line, "the line spells #{target.bare} #{spellings.size} times in its Ruby, and the compiled template has #{verdicts.size} calls and #{locals} locals of the name there",
+          "rename it in the template by hand")
+      elsif reaching.positive? && locals != spellings.size - calls.size
+        refuse(path, line, "tydy and the compiled template do not agree which spellings of #{target.bare} on this line are locals",
+          "rename it in the template by hand")
+      elsif reaching.positive? && reaching != calls.size
+        refuse(path, line, "on this line, a spelling of #{target.bare} reaches #{target} and another does not, and the compiled template does not say which is which",
+          "split the line, or rename it in the template by hand")
+      elsif reaching.positive?
+        return refuse(path, line, "the write changes a template, and no command compiles the templates after it", "pass --compile with the command that writes the templates folder") unless @compiles
+        calls.each { @edits << Edit.new(path: path, from: _1.from, to: _1.to, text: new_bare, why: "template call") }
+      else
+        @left += verdicts.size
       end
     end
   end

@@ -1,0 +1,67 @@
+# Generated from lib/tydy/templates.rb with RBS::Inline
+
+module Tydy
+  # The compiled templates a caller hands tydy (docs/templates.md): for
+  # each template of the project, a Ruby text whose line N is the
+  # template's line N, and the type checker's calls over those texts. The
+  # type checker does not read templates, so this is the one way tydy
+  # learns what a call in a template reaches. It knows no template syntax
+  # (TemplateText) and compiles nothing.
+  class Templates
+    @dir: String
+
+    @entries: Hash[String, Entry]
+
+    @locals: Hash[String, Hash[Integer, Array[Symbol]]]
+
+    class Entry < Data
+      attr_reader path(): untyped
+
+      attr_reader handler(): untyped
+
+      attr_reader compiled(): untyped
+
+      def self.new: (untyped path, untyped handler, untyped compiled) -> instance
+                  | (path: untyped, handler: untyped, compiled: untyped) -> instance
+
+      def self.members: () -> [ :path, :handler, :compiled ]
+
+      def members: () -> [ :path, :handler, :compiled ]
+    end
+
+    attr_reader calls: Calls
+
+    # @rbs dir: String
+    def self.read: (String dir) -> Templates
+
+    # @rbs dir: String
+    # @rbs entries: Array[Entry]
+    # @rbs calls: Calls
+    def initialize: (String dir, Array[Entry] entries, Calls calls) -> void
+
+    # @rbs path: String
+    def entry: (String path) -> Entry?
+
+    # Whether the checker typed the compiled text of the template.
+    # @rbs entry: Entry
+    def typed?: (Entry entry) -> bool
+
+    # The calls on line `line` of the compiled text with one of the names.
+    # @rbs entry: Entry
+    # @rbs line: Integer
+    # @rbs names: Array[String]
+    def calls_on: (Entry entry, Integer line, Array[String] names) -> Array[Calls::Call]
+
+    # How many locals and parameters named `bare` the compiled text has on
+    # a line: those spellings in the template are no call.
+    # @rbs entry: Entry
+    # @rbs line: Integer
+    # @rbs bare: String
+    def locals_on: (Entry entry, Integer line, String bare) -> Integer
+
+    private
+
+    # @rbs entry: Entry
+    def locals: (Entry entry) -> Hash[Integer, Array[Symbol]]
+  end
+end
