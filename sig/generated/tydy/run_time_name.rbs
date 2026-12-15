@@ -1,0 +1,123 @@
+# Generated from lib/tydy/run_time_name.rb with RBS::Inline
+
+module Tydy
+  # Whether a `send`, `public_send`, `__send__`, or `try` whose name is
+  # made at run time can reach a method. It says no only from what the
+  # project shows: the receiver's type in the calls JSON, a constant that
+  # names a class the project never opens, or a name whose every value is
+  # spelled in the source. Anything it cannot read keeps the answer yes, so
+  # the rename keeps its assumption.
+  class RunTimeName
+    @checked: Array[String]
+
+    @opened: Hash[String, bool]
+
+    @hierarchy: Hierarchy
+
+    @calls: Calls
+
+    @source: Source
+
+    # Calls whose block takes each element of the receiver in turn.
+    EACH: Array[Symbol]
+
+    # @rbs source: Source
+    # @rbs calls: Calls
+    # @rbs hierarchy: Hierarchy
+    def initialize: (Source source, Calls calls, Hierarchy hierarchy) -> void
+
+    # @rbs path: String
+    # @rbs visit: Source::Visit
+    # @rbs call: Prism::CallNode
+    # @rbs spellings: Array[String] -- the method's names before and after the rename
+    # @rbs owners: Array[String]
+    # @rbs kind: :instance | :singleton
+    # @rbs private: bool
+    def may_reach?: (String path, Source::Visit visit, Prism::CallNode call, spellings: Array[String], owners: Array[String], kind: :instance | :singleton, private: bool) -> bool
+
+    private
+
+    # The types the calls JSON gives the receiver, as class names with
+    # whether each is a singleton, or nil when one is anything else.
+    # @rbs path: String
+    # @rbs visit: Source::Visit
+    # @rbs call: Prism::CallNode
+    def receiver_types: (String path, Source::Visit visit, Prism::CallNode call) -> Array[[ String, bool ]]?
+
+    # The members of a union at its top level.
+    # @rbs type: String
+    def split: (String type) -> Array[String]
+
+    # An object of the receiver's type may be an object that answers the
+    # method: the receiver is below an owner, or above one.
+    # @rbs name: String
+    # @rbs singleton: bool
+    # @rbs owners: Array[String]
+    # @rbs kind: :instance | :singleton
+    def related?: (String name, bool singleton, Array[String] owners, :instance | :singleton kind) -> bool
+
+    # A constant receiver that names no class or module the project opens,
+    # extends, or evaluates in: none of the project's methods is on it.
+    # @rbs receiver: Prism::Node?
+    def foreign_constant?: (Prism::Node? receiver) -> bool
+
+    # @rbs name: String
+    def opened?: (String name) -> bool
+
+    # The values a name argument can hold, each as a pattern, or nil when
+    # one of them is not known.
+    # @rbs path: String
+    # @rbs visit: Source::Visit
+    # @rbs node: Prism::Node?
+    def values: (String path, Source::Visit visit, Prism::Node? node) -> Array[Regexp]?
+
+    # The literal values a local can hold at a read, or nil.
+    # @rbs path: String
+    # @rbs visit: Source::Visit
+    # @rbs node: Prism::Node?
+    def local_values: (String path, Source::Visit visit, Prism::Node? node) -> Array[String]?
+
+    # A local assigned before the statement the read is in.
+    # @rbs path: String
+    # @rbs read: Prism::LocalVariableReadNode
+    def statement_values: (String path, Prism::LocalVariableReadNode read) -> Array[String]?
+
+    # The offset of the top-level statement of the def that holds a read.
+    # @rbs visit: Source::Visit
+    # @rbs read: Prism::Node
+    def statement_start: (Source::Visit visit, Prism::Node read) -> Integer
+
+    # A block parameter of a call that walks a literal array, or a literal
+    # hash's keys or values.
+    # @rbs path: String
+    # @rbs block: Prism::BlockNode
+    # @rbs name: Symbol
+    def block_values: (String path, Prism::BlockNode block, Symbol name) -> Array[String]?
+
+    # @rbs nodes: Array[Prism::Node]
+    def literals: (Array[Prism::Node] nodes) -> Array[String]?
+
+    # @rbs path: String
+    # @rbs block: Prism::BlockNode
+    def owning_call: (String path, Prism::BlockNode block) -> Prism::CallNode?
+
+    # A required parameter of a method every call in the project passes a
+    # literal to. A method that a literal names may be called by name, by
+    # the project or by a library, so it is not read.
+    # @rbs path: String
+    # @rbs visit: Source::Visit
+    # @rbs scope: Prism::DefNode
+    # @rbs name: Symbol
+    def parameter_values: (String path, Source::Visit visit, Prism::DefNode scope, Symbol name) -> Array[String]?
+
+    # A literal, an unchecked file, or a template that spells the method.
+    # @rbs method: String
+    def named_elsewhere?: (String method) -> bool
+
+    # Whether the scope writes the local again, so a value read from
+    # elsewhere may be replaced.
+    # @rbs scope: Prism::Node
+    # @rbs name: Symbol
+    def written?: (Prism::Node scope, Symbol name) -> bool
+  end
+end

@@ -83,6 +83,12 @@ module Tydy
     # @rbs full: String
     def signature: (String full) -> [ String, Array[untyped] ]
 
+    # The names of the classes and modules a class answers through, as an
+    # instance or as a class.
+    # @rbs name: String
+    # @rbs kind: :instance | :singleton
+    def ancestors: (String name, :instance | :singleton kind) -> Array[String]
+
     # Whether an instance of `name` is an instance of `ancestor`.
     # @rbs name: String
     # @rbs ancestor: String
@@ -127,10 +133,6 @@ module Tydy
     # @rbs b: String
     # @rbs kind: :instance | :singleton
     def related?: (String a, String b, :instance | :singleton kind) -> bool
-
-    # @rbs name: String
-    # @rbs kind: :instance | :singleton
-    def ancestors: (String name, :instance | :singleton kind) -> Array[String]
 
     # @rbs owner: String
     # @rbs target: Target

@@ -340,8 +340,6 @@ module Tydy
       []
     end
 
-    private
-
     # Trace the last assignments in the same method, nearest first.
     # A conditional assignment leaves the previous value reachable. A
     # direct assignment stops the search. Unsupported flow stays unknown.
@@ -382,6 +380,8 @@ module Tydy
       end
       nil
     end
+
+    private
 
     # Parentheses can otherwise hide a literal name or a false flag.
     # @rbs node: Prism::Node?

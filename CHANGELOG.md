@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A `send`, `public_send`, `__send__`, or `try` whose name is made at run time adds its assumption to a rename only where it may reach the method: the name's spelled values match the old or the new name, the receiver's type is related to the owners, and a constant receiver is one the project opens.
+
 - `tydy rename` and `tydy refs` take compiled templates with `--templates DIR` (docs/templates.md), with the declarations a view forwards to the project's methods and the templates the caller could not compile: a call in a template's Ruby is renamed when the checker's calls over the compiled template say it reaches the method, and `--write` runs `--compile CMD` and checks the templates compiled after the write. Without the folder, a template's text, CSS classes and ids, comments, and the locals of its Ruby no longer block a rename; only its Ruby does.
 
 - `tydy refs --each FILE` answers many methods in one process (one a line, `-` reads stdin): it reads the calls, the RBS and the sources once and prints one JSON line a method with its exit status and the lines `refs METHOD` prints for it. A plan reads each signature file once for the whole process, and turns RBS character offsets into bytes in C, so a large generated signature file no longer slows every method.

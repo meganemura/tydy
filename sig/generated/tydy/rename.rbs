@@ -5,37 +5,39 @@ module Tydy
   # is an edit, a place that names another method, or a blocker with its
   # reason. It writes only when there is no blocker (docs/decisions/0001).
   class Rename
-    @compiles: bool
-
-    @templates: Templates?
-
-    @ordinary_try_cache: Hash[String, bool]
-
-    @private: bool?
-
-    @class_body: Hash[String, Hash[Integer, [ String, Symbol ]]]
-
-    @module_functions: Hash[String, Array[Integer]]
-
-    @dispatch: Hash[String, Hash[Integer, Symbol]]
-
-    @member: bool
-
-    @singleton_defs: Array[String]
-
-    @member_symbols: Hash[String, Array[Integer]]
-
-    @receivers: Array[String]
-
-    @owners: Array[String]
-
-    @members: bool
-
-    @strict: bool
+    @hierarchy: Hierarchy
 
     @source: Source
 
-    @hierarchy: Hierarchy
+    @strict: bool
+
+    @members: bool
+
+    @owners: Array[String]
+
+    @receivers: Array[String]
+
+    @member_symbols: Hash[String, Array[Integer]]
+
+    @singleton_defs: Array[String]
+
+    @member: bool
+
+    @dispatch: Hash[String, Hash[Integer, Symbol]]
+
+    @module_functions: Hash[String, Array[Integer]]
+
+    @class_body: Hash[String, Hash[Integer, [ String, Symbol ]]]
+
+    @private: bool?
+
+    @ordinary_try_cache: Hash[String, bool]
+
+    @run_time_names: RunTimeName?
+
+    @templates: Templates?
+
+    @compiles: bool
 
     class Edit < Data
       attr_reader path(): untyped
@@ -249,6 +251,8 @@ module Tydy
     # reach it, and a literal there reaches it only through a dispatching
     # call, which `dispatch_parent` finds without the type checker.
     def private?: () -> bool
+
+    def run_time_names: () -> RunTimeName
 
     def member?: () -> bool
 

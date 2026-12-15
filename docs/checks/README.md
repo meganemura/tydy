@@ -26,6 +26,8 @@ Kernel's methods are called without a receiver, and inside the class the type ch
 The rename lists one assumption: library code that runs with the object as `self` and calls the name without a receiver.
 A private method is called without a receiver or with `self.`, so a call on another receiver, or a literal outside a `send`, in a file the Steepfile does not check does not block it.
 
+A `send`, `public_send`, `__send__`, or `try` whose name is made at run time adds an assumption only where it may reach the method. It adds none when the values the code spells for the name (a literal, an interpolation, a local, an `each` over a literal, or a parameter that every typed caller passes a literal) match neither the old nor the new name, when the receiver's type is not related to the method's owners, when the receiver is a constant the project never opens, or when `public_send` would meet a private method.
+
 ## What blocks the other steps
 
 - Extract: `return` in lines that do not run to the end of the method, unless the lines set nothing read later and give no value (for a nullable result the new method returns a flag and the value, so returning nil can still leave the caller), `yield`, `super`, `break` or `next` that leave the lines, `binding` and `__method__`, a string over several lines, a method with no RBS, and lines that give the value of the code around them while they also set a variable read later.

@@ -1,0 +1,292 @@
+# frozen_string_literal: true
+# rbs_inline: enabled
+
+module Tydy
+  # Whether a `send`, `public_send`, `__send__`, or `try` whose name is
+  # made at run time can reach a method. It says no only from what the
+  # project shows: the receiver's type in the calls JSON, a constant that
+  # names a class the project never opens, or a name whose every value is
+  # spelled in the source. Anything it cannot read keeps the answer yes, so
+  # the rename keeps its assumption.
+  class RunTimeName
+    # @rbs @source: Source
+    # @rbs @calls: Calls
+    # @rbs @hierarchy: Hierarchy
+    # @rbs @opened: Hash[String, bool]
+    # @rbs @checked: Array[String]
+
+    # Calls whose block takes each element of the receiver in turn.
+    EACH = %i[each map flat_map filter_map each_with_index select reject any? all? find].freeze #: Array[Symbol]
+
+    # @rbs source: Source
+    # @rbs calls: Calls
+    # @rbs hierarchy: Hierarchy
+    def initialize(source, calls, hierarchy) #: void
+      @source = source
+      @calls = calls
+      @hierarchy = hierarchy
+      @opened = {}
+      @checked = calls.ruby_paths - calls.untyped_paths
+    end
+
+    # @rbs path: String
+    # @rbs visit: Source::Visit
+    # @rbs call: Prism::CallNode
+    # @rbs spellings: Array[String] -- the method's names before and after the rename
+    # @rbs owners: Array[String]
+    # @rbs kind: :instance | :singleton
+    # @rbs private: bool
+    def may_reach?(path, visit, call, spellings:, owners:, kind:, private:) #: bool
+      return false if call.name == :public_send && private
+      return false if (patterns = values(path, visit, Array(call.arguments&.arguments).first)) && spellings.none? { |s| patterns.any? { _1.match?(s) } }
+      return false if foreign_constant?(call.receiver)
+      receivers = receiver_types(path, visit, call) or return true
+      receivers.any? { |name, singleton| related?(name, singleton, owners, kind) }
+    end
+
+    private
+
+    # The types the calls JSON gives the receiver, as class names with
+    # whether each is a singleton, or nil when one is anything else.
+    # @rbs path: String
+    # @rbs visit: Source::Visit
+    # @rbs call: Prism::CallNode
+    def receiver_types(path, visit, call) #: Array[[String, bool]]?
+      return unless @checked.include?(path)
+      found = @calls.named(call.name.to_s).find do |c|
+        c.path == path && c.line == call.location.start_line && @source.offset(path, c.line, c.column) == call.location.start_offset
+      end
+      return unless found && found.kind == "typed"
+      types = split(found.receiver_type.to_s)
+      parsed = [] #: Array[[String, bool]]
+      types.each do |type|
+        # `self` is the class the def is written in, or one that includes it.
+        if type == "self"
+          parsed << [visit.owner, visit.singleton]
+          next
+        end
+        md = type.match(/\A(singleton\()?(::[A-Z]\w*(?:::[A-Z]\w*)*)(?:\[.*\])?\)?\??\z/m) or return nil
+        parsed << [md[2].to_s, !md[1].nil?]
+      end
+      parsed.empty? ? nil : parsed
+    end
+
+    # The members of a union at its top level.
+    # @rbs type: String
+    def split(type) #: Array[String]
+      depth = 0
+      parts = [+""]
+      type.each_char do |ch|
+        depth += 1 if "([{".include?(ch)
+        depth -= 1 if ")]}".include?(ch)
+        if ch == "|" && depth.zero?
+          parts << +""
+        else
+          parts.last << ch
+        end
+      end
+      parts.map(&:strip).reject(&:empty?)
+    end
+
+    # An object of the receiver's type may be an object that answers the
+    # method: the receiver is below an owner, or above one.
+    # @rbs name: String
+    # @rbs singleton: bool
+    # @rbs owners: Array[String]
+    # @rbs kind: :instance | :singleton
+    def related?(name, singleton, owners, kind) #: bool
+      side = singleton ? :singleton : :instance #: :instance | :singleton
+      return true if owners.any? { @hierarchy.ancestors(name, side).include?(_1) }
+      return false if singleton != (kind == :singleton)
+      owners.any? { @hierarchy.ancestors(_1, side).include?(name) }
+    end
+
+    # A constant receiver that names no class or module the project opens,
+    # extends, or evaluates in: none of the project's methods is on it.
+    # @rbs receiver: Prism::Node?
+    def foreign_constant?(receiver) #: bool
+      return false unless receiver.is_a?(Prism::ConstantReadNode) || receiver.is_a?(Prism::ConstantPathNode)
+      name = receiver.slice.delete_prefix("::")
+      return false unless name.match?(/\A[A-Z]\w*(::[A-Z]\w*)*\z/)
+      @opened[name] = opened?(name) unless @opened.key?(name)
+      !@opened[name]
+    end
+
+    # @rbs name: String
+    def opened?(name) #: bool
+      last = name.split("::").last.to_s
+      touch = /\b#{Regexp.escape(name)}\.(?:include|extend|prepend|class_eval|class_exec|module_eval|module_exec|instance_eval|instance_exec|define_singleton_method|singleton_class|send|public_send|__send__)\b|class\s*<<\s*#{Regexp.escape(name)}\b|def\s+#{Regexp.escape(name)}\./
+      @source.ruby_paths.any? do |path|
+        text = @source.text(path)
+        next true if text.match?(touch)
+        next false unless text.include?(last)
+        found = false
+        @source.each_visit(path) do |v|
+          node = v.node
+          next unless node.is_a?(Prism::ClassNode) || node.is_a?(Prism::ModuleNode)
+          found = true if node.constant_path.slice.delete_prefix("::").split("::").last == last
+        end
+        found
+      end
+    end
+
+    # The values a name argument can hold, each as a pattern, or nil when
+    # one of them is not known.
+    # @rbs path: String
+    # @rbs visit: Source::Visit
+    # @rbs node: Prism::Node?
+    def values(path, visit, node) #: Array[Regexp]?
+      case node
+      when Prism::SymbolNode, Prism::StringNode
+        [/\A#{Regexp.escape(node.unescaped)}\z/]
+      when Prism::InterpolatedSymbolNode, Prism::InterpolatedStringNode
+        parts = node.parts.map do |part|
+          case part
+          when Prism::StringNode then Regexp.escape(part.unescaped)
+          when Prism::EmbeddedStatementsNode
+            inner = part.statements&.body
+            known = inner&.one? ? local_values(path, visit, inner.first) : nil
+            known ? "(?:#{known.map { Regexp.escape(_1) }.join("|")})" : ".*"
+          else ".*"
+          end
+        end
+        [/\A#{parts.join}\z/m]
+      when Prism::LocalVariableReadNode
+        local_values(path, visit, node)&.map { /\A#{Regexp.escape(_1)}\z/ }
+      end
+    end
+
+    # The literal values a local can hold at a read, or nil.
+    # @rbs path: String
+    # @rbs visit: Source::Visit
+    # @rbs node: Prism::Node?
+    def local_values(path, visit, node) #: Array[String]?
+      return unless node.is_a?(Prism::LocalVariableReadNode)
+      scope = visit.scopes[-1 - node.depth] or return
+      case scope
+      when Prism::BlockNode then written?(scope, node.name) ? nil : block_values(path, scope, node.name)
+      when Prism::DefNode
+        statement_values(path, node) || (written?(scope, node.name) ? nil : parameter_values(path, visit, scope, node.name))
+      end
+    end
+
+    # A local assigned before the statement the read is in.
+    # @rbs path: String
+    # @rbs read: Prism::LocalVariableReadNode
+    def statement_values(path, read) #: Array[String]?
+      @source.visits_at(path, read.location.start_offset).each do |v|
+        next unless v.node.equal?(read)
+        statement = @source.visits_at(path, statement_start(v, read)).first or next
+        return @source.local_method_names(statement, read)
+      end
+      nil
+    end
+
+    # The offset of the top-level statement of the def that holds a read.
+    # @rbs visit: Source::Visit
+    # @rbs read: Prism::Node
+    def statement_start(visit, read) #: Integer
+      scope = visit.scopes.last
+      body = scope.is_a?(Prism::DefNode) ? scope.body : nil
+      return -1 unless body.is_a?(Prism::StatementsNode)
+      at = read.location.start_offset
+      held = body.body.find { _1.location.start_offset <= at && at < _1.location.end_offset }
+      held ? held.location.start_offset : -1
+    end
+
+    # A block parameter of a call that walks a literal array, or a literal
+    # hash's keys or values.
+    # @rbs path: String
+    # @rbs block: Prism::BlockNode
+    # @rbs name: Symbol
+    def block_values(path, block, name) #: Array[String]?
+      params = block.parameters
+      list = params.is_a?(Prism::BlockParametersNode) ? params.parameters : nil
+      return unless list && list.optionals.empty? && list.rest.nil? && list.posts.empty? && list.keywords.empty?
+      at = list.requireds.index { _1.is_a?(Prism::RequiredParameterNode) && _1.name == name } or return
+      call = owning_call(path, block) or return
+      return unless EACH.include?(call.name)
+      receiver = call.receiver
+      case receiver
+      when Prism::ArrayNode
+        return unless at.zero?
+        literals(receiver.elements)
+      when Prism::HashNode
+        pairs = receiver.elements.grep(Prism::AssocNode) #: Array[Prism::AssocNode]
+        return unless at <= 1 && list.requireds.size == 2 && pairs.size == receiver.elements.size
+        literals(pairs.map { at.zero? ? _1.key : _1.value })
+      end
+    end
+
+    # @rbs nodes: Array[Prism::Node]
+    def literals(nodes) #: Array[String]?
+      values = nodes.map { _1.is_a?(Prism::SymbolNode) || _1.is_a?(Prism::StringNode) ? _1.unescaped : nil }
+      values.all? ? values.compact : nil
+    end
+
+    # @rbs path: String
+    # @rbs block: Prism::BlockNode
+    def owning_call(path, block) #: Prism::CallNode?
+      found = nil #: Prism::CallNode?
+      @source.each_visit(path) do |v|
+        node = v.node
+        found = node if node.is_a?(Prism::CallNode) && node.block.equal?(block)
+      end
+      found
+    end
+
+    # A required parameter of a method every call in the project passes a
+    # literal to. A method that a literal names may be called by name, by
+    # the project or by a library, so it is not read.
+    # @rbs path: String
+    # @rbs visit: Source::Visit
+    # @rbs scope: Prism::DefNode
+    # @rbs name: Symbol
+    def parameter_values(path, visit, scope, name) #: Array[String]?
+      list = scope.parameters or return
+      at = list.requireds.index { _1.is_a?(Prism::RequiredParameterNode) && _1.name == name } or return
+      return unless list.optionals.empty? && list.rest.nil? && list.posts.empty?
+      method = scope.name.to_s
+      decl = "#{visit.owner}#{scope.receiver || visit.singleton ? "." : "#"}#{method}"
+      return if named_elsewhere?(method)
+      values = [] #: Array[String]
+      @calls.named(method).each do |c|
+        return unless @checked.include?(c.path) && c.kind == "typed"
+        next unless c.decls.include?(decl)
+        return unless c.decls == [decl]
+        caller = @source.visits_at(c.path, @source.offset(c.path, c.line, c.column)).map(&:node).find do
+          _1.is_a?(Prism::CallNode) && _1.name.to_s == method
+        end
+        return unless caller.is_a?(Prism::CallNode)
+        args = Array(caller.arguments&.arguments)
+        return if args.any? { _1.is_a?(Prism::SplatNode) || _1.is_a?(Prism::BlockArgumentNode) }
+        arg = args[at]
+        return unless arg.is_a?(Prism::SymbolNode) || arg.is_a?(Prism::StringNode)
+        values << arg.unescaped
+      end
+      # A method nothing in the project calls is called from elsewhere.
+      values.empty? ? nil : values.uniq
+    end
+
+    # A literal, an unchecked file, or a template that spells the method.
+    # @rbs method: String
+    def named_elsewhere?(method) #: bool
+      word = /(?<![A-Za-z0-9_])#{Regexp.escape(method)}(?![A-Za-z0-9_])/
+      quoted = /[:"']#{Regexp.escape(method)}(?![A-Za-z0-9_])/
+      @source.ruby_paths.any? { (@checked.include?(_1) ? quoted : word).match?(@source.text(_1)) } ||
+        @source.template_paths.any? { word.match?(@source.text(_1)) }
+    end
+
+    # Whether the scope writes the local again, so a value read from
+    # elsewhere may be replaced.
+    # @rbs scope: Prism::Node
+    # @rbs name: Symbol
+    def written?(scope, name) #: bool
+      !scope.breadth_first_search do |n|
+        (n.is_a?(Prism::LocalVariableWriteNode) || n.is_a?(Prism::LocalVariableOperatorWriteNode) ||
+          n.is_a?(Prism::LocalVariableOrWriteNode) || n.is_a?(Prism::LocalVariableAndWriteNode) ||
+          n.is_a?(Prism::LocalVariableTargetNode)) && n.name == name && n.depth.zero?
+      end.nil?
+    end
+  end
+end

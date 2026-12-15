@@ -22,6 +22,7 @@ module Tydy
     # @rbs @class_body: Hash[String, Hash[Integer, [String, Symbol]]]
     # @rbs @private: bool?
     # @rbs @ordinary_try_cache: Hash[String, bool]
+    # @rbs @run_time_names: RunTimeName?
     # @rbs @templates: Templates?
     # @rbs @compiles: bool
 
@@ -545,6 +546,10 @@ module Tydy
       @private == true
     end
 
+    def run_time_names #: RunTimeName
+      @run_time_names ||= RunTimeName.new(@source, @calls, @hierarchy)
+    end
+
     def member? #: bool
       @member == true
     end
@@ -573,7 +578,8 @@ module Tydy
           end
         end
       end
-      if (Source::DISPATCH.include?(n.name) || n.name.to_s.start_with?("instance_variable")) && args.first && !args.first.is_a?(Prism::SymbolNode) && !args.first.is_a?(Prism::StringNode) && %i[send public_send __send__ try].include?(n.name) && !ordinary_try?(path, n)
+      if (Source::DISPATCH.include?(n.name) || n.name.to_s.start_with?("instance_variable")) && args.first && !args.first.is_a?(Prism::SymbolNode) && !args.first.is_a?(Prism::StringNode) && %i[send public_send __send__ try].include?(n.name) && !ordinary_try?(path, n) &&
+         run_time_names.may_reach?(path, v, n, spellings: names | [new_name, new_bare], owners: @owners, kind: target.kind, private: private?)
         assume(path, line, "#{n.name} names a method at run time")
       end
       keyword_labels(path, n) if member?

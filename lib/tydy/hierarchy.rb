@@ -158,6 +158,20 @@ module Tydy
       end
     end
 
+    # The names of the classes and modules a class answers through, as an
+    # instance or as a class.
+    # @rbs name: String
+    # @rbs kind: :instance | :singleton
+    def ancestors(name, kind) #: Array[String]
+      @ancestors["#{kind}:#{name}"] ||= begin
+        type = RBS::TypeName.parse(name)
+        list = kind == :singleton ? @builder.ancestor_builder.singleton_ancestors(type) : @builder.ancestor_builder.instance_ancestors(type)
+        list.ancestors.map { _1.name.to_s }
+      rescue RBS::BaseError, StandardError
+        [name]
+      end
+    end
+
     # Whether an instance of `name` is an instance of `ancestor`.
     # @rbs name: String
     # @rbs ancestor: String
@@ -224,17 +238,6 @@ module Tydy
       ancestors(a, kind).include?(b) || ancestors(b, kind).include?(a)
     end
 
-    # @rbs name: String
-    # @rbs kind: :instance | :singleton
-    def ancestors(name, kind) #: Array[String]
-      @ancestors["#{kind}:#{name}"] ||= begin
-        type = RBS::TypeName.parse(name)
-        list = kind == :singleton ? @builder.ancestor_builder.singleton_ancestors(type) : @builder.ancestor_builder.instance_ancestors(type)
-        list.ancestors.map { _1.name.to_s }
-      rescue RBS::BaseError, StandardError
-        [name]
-      end
-    end
 
     # @rbs owner: String
     # @rbs target: Target

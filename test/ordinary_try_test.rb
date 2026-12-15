@@ -55,16 +55,24 @@ class OrdinaryTryTest < Minitest::Test
     assert_equal 4, mod::Bench.new.inspect_power("abc")
   end
 
-  def test_refuses_when_try_body_dispatches_dynamically
+  # A try that dispatches at run time sends to its own receiver. A Bench
+  # cannot answer a class method of Lamp, so these do not block.
+  def test_try_that_dispatches_on_an_unrelated_receiver_does_not_block
     File.write(File.join(@copy, "lib/lamp.rb"), file("lib/lamp.rb").sub("tag.size", "public_send(tag).to_s.size"))
-    status, rows, _err = tydy("require-keyword", "Lamp.power", "bright")
-    assert_equal 1, status
-    assert_equal "refused", rows.last.dig("result", "verdict")
-    assert rows.any? { _1.dig("blocker", "reason").to_s.include?("try names a method at run time") }, rows.inspect
+    status, rows, err = tydy("require-keyword", "Lamp.power", "bright")
+    assert_equal 0, status, "#{err}\n#{rows.inspect}"
   end
 
-  def test_refuses_when_try_body_calls_super
+  def test_try_that_calls_super_on_an_unrelated_receiver_does_not_block
     File.write(File.join(@copy, "lib/lamp.rb"), file("lib/lamp.rb").sub("tag.size", "super(tag)"))
+    status, rows, err = tydy("require-keyword", "Lamp.power", "bright")
+    assert_equal 0, status, "#{err}\n#{rows.inspect}"
+  end
+
+  def test_refuses_when_try_body_dispatches_on_the_owner
+    lamp = file("lib/lamp.rb").sub("class Lamp\n", "class Lamp\n  def self.try(tag)\n    public_send(tag).to_s.size\n  end\n\n").sub("Bench.new.try(tag)", "Lamp.try(tag)")
+    File.write(File.join(@copy, "lib/lamp.rb"), lamp)
+    File.write(File.join(@copy, "sig/lamp.rbs"), file("sig/lamp.rbs").sub("class Lamp\n", "class Lamp\n  def self.try: (String tag) -> Integer\n"))
     status, rows, _err = tydy("require-keyword", "Lamp.power", "bright")
     assert_equal 1, status
     assert_equal "refused", rows.last.dig("result", "verdict")
