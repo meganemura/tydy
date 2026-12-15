@@ -198,6 +198,7 @@ module Tydy
     # @rbs program: String
     def find_locals(program) #: void
       result = Prism.parse(program.dup.force_encoding(Encoding::UTF_8), partial_script: true)
+      uncomment(result.comments, 0)
       return lexed(program, 0) unless result.errors.empty?
       TemplateText.locals(result.value).each { |loc, name| @locals[loc.start_offset] = name }
       parsed(result.value, 0)
@@ -208,13 +209,30 @@ module Tydy
     # read alone. A span that opens a block does not parse, and keeps its
     # operators code.
     def read_spans #: void
-      @code.each do |from, to|
+      @code.dup.each do |from, to|
         span = @text.byteslice(from, to - from).to_s
         result = Prism.parse(span.dup.force_encoding(Encoding::UTF_8), partial_script: true)
+        uncomment(result.comments, from)
         next lexed(span, from) unless result.errors.empty?
         parsed(result.value, from)
         @parsed << [from, to]
       end
+    end
+
+    # A comment of the Ruby (`<% # drill down %>`) is no code. It ends at
+    # the end of its line, and so past the tag in ERB; the compiler of
+    # another handler may end it at the tag. So the code is carved only up
+    # to the end of the span the comment starts in, and the Ruby of a later
+    # tag on the line stays code.
+    # @rbs comments: Array[Prism::Comment]
+    # @rbs shift: Integer
+    def uncomment(comments, shift) #: void
+      holes = comments.filter_map do |comment|
+        from = comment.location.start_offset + shift
+        span = @code.find { |a, b| from >= a && from < b } or next
+        [from, [comment.location.end_offset + shift, span[1]].min] #: [Integer, Integer]
+      end
+      @code = carve(@code, holes)
     end
 
     # The literals and the calls of a tree, at their places in the text.

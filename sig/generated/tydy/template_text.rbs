@@ -108,6 +108,15 @@ module Tydy
     # operators code.
     def read_spans: () -> void
 
+    # A comment of the Ruby (`<% # drill down %>`) is no code. It ends at
+    # the end of its line, and so past the tag in ERB; the compiler of
+    # another handler may end it at the tag. So the code is carved only up
+    # to the end of the span the comment starts in, and the Ruby of a later
+    # tag on the line stays code.
+    # @rbs comments: Array[Prism::Comment]
+    # @rbs shift: Integer
+    def uncomment: (Array[Prism::Comment] comments, Integer shift) -> void
+
     # The literals and the calls of a tree, at their places in the text.
     # @rbs node: Prism::Node
     # @rbs shift: Integer

@@ -57,4 +57,10 @@ class TemplateTextTest < Minitest::Test
     assert_equal [[3, :code], [4, :local], [4, :local]], kinds("a.html.erb", text, "deliver")
   end
 
+  def test_a_ruby_comment_in_a_tag_is_no_code_up_to_the_tag
+    text = "<% # deliver later %>\n<%= @order.deliver %><% # c %><%= deliver %>\n"
+    assert_equal [[1, :text], [2, :code], [2, :code]], kinds("a.html.erb", text, "deliver")
+    assert_equal [[1, :text], [2, :code], [2, :text]], kinds("a.html.slim", "- # deliver later\n= @order.deliver # deliver\n", "deliver")
+  end
+
 end
