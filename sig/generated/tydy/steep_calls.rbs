@@ -27,6 +27,12 @@ module Tydy
     # @rbs type_arguments: bool
     def calls: (?type_arguments: bool) -> Calls
 
+    # The core and each library the target loads, with the folder its
+    # signatures are read from. Hierarchy.load builds the environment from
+    # them when the JSON comes without one.
+    # @rbs target: untyped
+    def libraries: (untyped target) -> Array[Hash[String, String]]
+
     # The type of each local variable where a line and a column stand, as
     # Steep knows it there, after the flow before it narrowed it. Steep finds
     # it by checking the file again with a cursor, as its hover does.

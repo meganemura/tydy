@@ -499,6 +499,7 @@ module Tydy
     # @rbs plan: Rename
     # @rbs options: Hash[Symbol, untyped]
     def references(plan, options) #: Integer
+      plan.require_found
       plan.edits.reject { _1.why == "signature keyword" }.each { line(reference: { path: _1.path, line: line_of(options, _1), kind: _1.why }) }
       report(plan, false)
       line(result: { method: plan.target.to_s, family: plan.family, references: plan.edits.size, elsewhere: plan.left,

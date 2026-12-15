@@ -99,9 +99,18 @@ module Tydy
         refuse("", 0, "#{target} has no editable occurrence in the project",
           "choose a method defined in the project")
       else
-        refuse("", 0, "could not find #{target} in the project",
-          "check the owner, the method name and whether to use # or .")
+        require_found
       end
+    end
+
+    # refs of a method that nothing declares and nothing reaches would read
+    # as a complete answer with no reference, so a caller that asks refs
+    # before a rename would take a misspelled name as safe to rename.
+    def require_found #: void
+      return unless edits.empty? && blockers.empty?
+      return if @hierarchy.answers?(target.owner, target.kind, target.name)
+      refuse("", 0, "could not find #{target} in the project",
+        "check the owner, the method name and whether to use # or .")
     end
 
     def new_bare #: String

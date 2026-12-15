@@ -59,11 +59,12 @@ module Tydy
       files = sources.map { file(_1) }
       files.concat(signatures.map { signature_file(_1) })
       env = @project.targets.map { @service.signature_services.fetch(_1.name).latest_env }.first
-      # The environment comes with the calls, so the targets need no library paths.
+      # The environment comes with the calls, but the JSON a caller saves
+      # from them does not: name the libraries as scarp does, so the same
+      # JSON read with --calls builds the same environment.
       targets = @project.targets.map do |target|
         paths = signatures.select { target.possible_signature_file?(_1) }
-        libraries = [] #: Array[Hash[String, String]]
-        { "signature_files" => paths.map(&:to_s), "libraries" => libraries }
+        { "signature_files" => paths.map(&:to_s), "libraries" => libraries(target) }
       end
       attachment_sites = {} #: Hash[String, Array[[Integer, Integer, Integer]]]
       if type_arguments
@@ -73,6 +74,21 @@ module Tydy
         end
       end
       Calls.new({ "version" => 1, "files" => files, "targets" => targets }, env: env, type_argument_sites: attachment_sites)
+    end
+
+    # The core and each library the target loads, with the folder its
+    # signatures are read from. Hierarchy.load builds the environment from
+    # them when the JSON comes without one.
+    # @rbs target: untyped
+    def libraries(target) #: Array[Hash[String, String]]
+      found = [] #: Array[Hash[String, String]]
+      target.new_env_loader.each_dir do |source, dir|
+        case source
+        when :core then found << { "name" => "core", "path" => dir.to_s }
+        when ::RBS::EnvironmentLoader::Library then found << { "name" => source.name, "path" => dir.to_s }
+        end
+      end
+      found
     end
 
     # The type of each local variable where a line and a column stand, as

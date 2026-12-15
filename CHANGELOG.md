@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `tydy refs` refuses a method that no signature declares and nothing reaches, with the blocker `tydy rename` gives ("could not find ... in the project"), where it called it complete with no reference. The calls Steep gives in process name the core and the libraries the target loads, so the same calls saved as JSON and read with `--calls` give the same family; before, a saved file named no library, and a subclass lost its superclass there.
+
 - A `send`, `public_send`, `__send__`, or `try` whose name is made at run time adds its assumption to a rename only where it may reach the method: the name's spelled values match the old or the new name, the receiver's type is related to the owners, and a constant receiver is one the project opens.
 
 - `tydy rename` and `tydy refs` take compiled templates with `--templates DIR` (docs/templates.md), with the declarations a view forwards to the project's methods and the templates the caller could not compile: a call in a template's Ruby is renamed when the checker's calls over the compiled template say it reaches the method, and `--write` runs `--compile CMD` and checks the templates compiled after the write. Without the folder, a template's text, CSS classes and ids, comments, and the locals of its Ruby no longer block a rename; only its Ruby does.

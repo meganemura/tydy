@@ -168,7 +168,7 @@ Start with the row that matches the goal. Open just that group's guide for prere
 
 ## If the plan stops
 
-An empty `refs` result can be valid for an inherited method. A rename needs an editable occurrence, even when the method has no callers. Check the spelling before retrying. In the shop fixture, `tydy rename 'Item#totall' price_total` has an extra `l` and exits with status 1.
+An empty `refs` result can be valid for an inherited method. A rename needs an editable occurrence, even when the method has no callers. Check the spelling before retrying. In the shop fixture, `tydy rename 'Item#totall' price_total` has an extra `l` and exits with status 1. `tydy refs 'Item#totall'` refuses with the same blocker and `complete: false`.
 
 ```json
 {"blocker":{"path":"","line":0,"reason":"could not find ::Item#totall in the project","fix":"check the owner, the method name and whether to use # or ."}}
