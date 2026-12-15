@@ -1,0 +1,14 @@
+class Crate
+  def weight: () -> Integer
+  def tare: () -> Integer
+  alias heft weight
+end
+
+class Barrel
+  def tare: () -> Integer
+end
+
+class Dock
+  def load: (Crate) -> Array[untyped]
+  def stray: (Crate | Barrel, untyped) -> Array[untyped]
+end

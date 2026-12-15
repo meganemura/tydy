@@ -200,6 +200,24 @@ module Tydy
       true
     end
 
+    # The declaration a call of `name` reaches on a receiver of the type a
+    # checker printed, as `::Owner#name` or `::Owner.name`, or nil unless the
+    # type is one class or module, or its singleton, that answers the name.
+    # A union, an interface, a type variable, and untyped give nil.
+    # @rbs type: String
+    # @rbs name: String
+    def reached(type, name) #: String?
+      singleton = type[/\Asingleton\((::[\w:]+)\)\z/, 1]
+      owner = singleton || type[/\A(::[\w:]+)(?:\[.*\])?\z/, 1]
+      return unless owner && !owner.split("::").last.start_with?("_")
+      typename = RBS::TypeName.parse(owner)
+      definition = singleton ? @builder.build_singleton(typename) : @builder.build_instance(typename)
+      method = definition.methods[name.to_sym]
+      method && "#{method.defined_in}#{singleton ? "." : "#"}#{name}"
+    rescue RBS::BaseError, StandardError
+      nil
+    end
+
     # Whether the class's own declaration, not an ancestor's, has the method.
     # @rbs owner: String
     # @rbs target: Target

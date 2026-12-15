@@ -97,11 +97,33 @@ class RenameTest < Minitest::Test
     assert_equal original("lib/shop.rb"), file("lib/shop.rb")
   end
 
-  def test_refuses_a_name_the_class_already_answers_to_and_a_literal_send
+  def test_refuses_a_name_the_class_already_answers_to
     status, lines, = tydy("rename", "Cart#sum", "lines")
 
     assert_equal 1, status
-    assert_equal ["::Cart#lines already exists", "send(:sum) names the method by a literal"], kind(lines, "blocker").map { _1["reason"] }
+    assert_equal ["::Cart#lines already exists"], kind(lines, "blocker").map { _1["reason"] }
+  end
+
+  # The checker types the receiver of send, public_send, __send__, and
+  # method, and the RBS says which method the name reaches on that type.
+  # An alias in a class of the family names the method of that class.
+  def test_renames_a_literal_name_that_a_typed_receiver_or_an_alias_of_the_class_reaches
+    status, lines, = tydy("rename", "Crate#weight", "mass", "--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_equal({ "def" => 1, "alias" => 1, "named call" => 4, "signature" => 2 }, kind(lines, "edit").map { _1["kind"] }.tally)
+    assert_includes file("lib/crate.rb"), "[crate.send(:mass), crate.public_send(:mass), crate.__send__(:mass), crate.method(:mass)]"
+    assert_includes file("lib/crate.rb"), "alias heft mass"
+    assert_includes file("sig/crate.rbs"), "alias heft mass"
+  end
+
+  def test_refuses_a_literal_name_on_an_untyped_receiver_and_on_one_that_may_reach_another_method
+    status, lines, = tydy("rename", "Crate#tare", "mass", "--write")
+
+    assert_equal 1, status
+    assert_equal [[28, "send(:tare) names the method by a literal"], [29, "send(:tare) names the method by a literal"]],
+      kind(lines, "blocker").map { [_1["line"], _1["reason"]] }
+    assert_equal original("lib/crate.rb"), file("lib/crate.rb")
   end
 
   def test_refuses_a_name_on_a_descendant_that_inherits_the_old_method

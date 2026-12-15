@@ -106,6 +106,14 @@ module Tydy
     # @rbs base_owner: String
     def overrides?: (String owner, Symbol name, String base_owner) -> bool
 
+    # The declaration a call of `name` reaches on a receiver of the type a
+    # checker printed, as `::Owner#name` or `::Owner.name`, or nil unless the
+    # type is one class or module, or its singleton, that answers the name.
+    # A union, an interface, a type variable, and untyped give nil.
+    # @rbs type: String
+    # @rbs name: String
+    def reached: (String type, String name) -> String?
+
     # Whether the class's own declaration, not an ancestor's, has the method.
     # @rbs owner: String
     # @rbs target: Target

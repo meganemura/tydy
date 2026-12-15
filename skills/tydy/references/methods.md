@@ -33,6 +33,39 @@ tydy rename 'Item#total' price_total --write
 
 For `before_action :check` or another class-body callback, examine whether tydy proposes a callback edit and lists an assumption. A dynamic `send(name)` needs a runtime check. Inspect unchecked Ruby files, templates and library hooks too. A method hiding a Kernel method can affect library code running with this object as `self`.
 
+## When a literal names the method
+
+`send(:name)`, `public_send(:name)`, `__send__(:name)` and `method(:name)` are renamed when the checker types their receiver as one class or module and the RBS says the name reaches a method of the family there. An `alias` or `alias_method` in a class of the family, and an RBS `alias` there, are renamed with the method. In the shop fixture, `Dock#load` sends `:weight` to a `Crate`, and `Crate` aliases `heft` to `weight`:
+
+```sh
+tydy rename 'Crate#weight' mass --write
+```
+
+```jsonl
+{"edit":{"path":"lib/crate.rb","line":5,"kind":"def","text":"mass"}}
+{"edit":{"path":"lib/crate.rb","line":13,"kind":"alias","text":"mass"}}
+{"edit":{"path":"lib/crate.rb","line":24,"kind":"named call","text":"mass"}}
+{"edit":{"path":"lib/crate.rb","line":24,"kind":"named call","text":"mass"}}
+{"edit":{"path":"lib/crate.rb","line":24,"kind":"named call","text":"mass"}}
+{"edit":{"path":"lib/crate.rb","line":24,"kind":"named call","text":"mass"}}
+{"edit":{"path":"sig/crate.rbs","line":2,"kind":"signature","text":"mass"}}
+{"edit":{"path":"sig/crate.rbs","line":4,"kind":"signature","text":"mass"}}
+{"result":{"method":"::Crate#weight","to":"mass","family":["::Crate#weight"],"edits":8,"elsewhere":2,"blockers":0,"assumptions":0,"verdict":"written","proof":"proven","input":"127bf6a9b37c715d97e3c7d7d639fe5bc1e8b718a693e141b65c2cae0347b133","command":"tydy rename ::Crate#weight mass"}}
+```
+
+A receiver that is untyped, or whose type may be another class with a method of the same name, still blocks. `Dock#stray` sends `:tare` to a `Crate | Barrel` and to an untyped value:
+
+```sh
+tydy rename 'Crate#tare' empty
+```
+
+```jsonl
+{"blocker":{"path":"lib/crate.rb","line":28,"reason":"send(:tare) names the method by a literal","fix":"rename by hand, or call the method directly"}}
+{"blocker":{"path":"lib/crate.rb","line":29,"reason":"send(:tare) names the method by a literal","fix":"rename by hand, or call the method directly"}}
+```
+
+Give the receiver one class, or call the method directly. `&:name` still blocks, because the checker does not say which method the symbol reaches; use `tydy block` below.
+
 ## When a template calls the method
 
 The type checker does not read templates. Without more input, a spelling in a template's Ruby blocks; its text, CSS classes, comments and block locals do not. In the views fixture:

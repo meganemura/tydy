@@ -494,8 +494,17 @@ module Tydy
             "keep the method name or update the availability check by hand")
         end
       when Prism::AliasMethodNode
-        if [n.new_name, n.old_name].any? { _1.is_a?(Prism::SymbolNode) && names.include?(_1.unescaped.to_s) }
-          refuse(path, line, "alias names the method", "rename the alias by hand")
+        [n.new_name, n.old_name].each do |name|
+          next unless name.is_a?(Prism::SymbolNode) && names.include?(name.unescaped.to_s)
+          # In a class of the family the alias names the target there, so
+          # it is renamed with it; elsewhere it may name another method.
+          text = literal_text(name)
+          if text && target.kind == :instance && @owners.include?(v.owner) && name.value_loc
+            edit(path, name.value_loc, text, "alias")
+            note_member(path, name.location.start_offset)
+          else
+            refuse(path, line, "alias names the method", "rename the alias by hand")
+          end
         end
       when Prism::CallNode
         ruby_call(path, v, n, checked)
@@ -646,6 +655,9 @@ module Tydy
         loc = n.is_a?(Prism::SymbolNode) ? n.value_loc : n.content_loc
         edit(path, loc, new_bare, "callback") if loc
         assume_literal(path, line, "#{body[1]}(:#{n.unescaped}) in the body of #{body[0]} names the method, as a callback does; it is renamed with it")
+      elsif parent && (text = literal_text(n)) && (why = named_call(path, v, n, parent))
+        loc = n.is_a?(Prism::SymbolNode) ? n.value_loc : n.content_loc
+        edit(path, loc, text, why) if loc
       elsif parent
         refuse(path, line, "#{parent}(:#{n.unescaped}) names the method by a literal", "rename by hand, or call the method directly")
       elsif !checked && !private?
@@ -653,6 +665,57 @@ module Tydy
       else
         assume_literal(path, line, "a literal #{n.unescaped.inspect} spells the name")
       end
+    end
+
+    # The new spelling of a literal that names the target, or nil when it
+    # names another spelling of it, such as the writer of a reader.
+    # @rbs n: Prism::SymbolNode | Prism::StringNode
+    def literal_text(n) #: String?
+      return new_name if n.unescaped == target.name
+      new_bare if n.unescaped == target.bare && !target.name.end_with?("=")
+    end
+
+    # Calls that take a method's name as their first argument and reach
+    # that method on their receiver.
+    NAMED_CALLS = %i[send __send__ public_send method].freeze #: Array[Symbol]
+
+    # Why a literal names the target in a way the rename can follow, or nil.
+    # `alias_method` in the body of a class of the family names the method
+    # of that class. `send(:name)` and its kin name the method their typed
+    # receiver answers to, which the RBS says when the type is one class.
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs n: Prism::SymbolNode | Prism::StringNode
+    # @rbs parent: Symbol
+    def named_call(path, v, n, parent) #: String?
+      call = named_call_node(path, n)
+      return unless call
+      if parent == :alias_method
+        return "alias" if call.receiver.nil? && target.kind == :instance && @owners.include?(v.owner)
+        return
+      end
+      return unless NAMED_CALLS.include?(parent) && call.arguments&.arguments&.first.equal?(n)
+      typed = @calls.named(parent.to_s).find { _1.path == path && _1.line == call.location.start_line && @source.offset(path, _1.line, _1.column) == call.location.start_offset }
+      return unless typed && typed.kind == "typed"
+      reached = @hierarchy.reached(typed.receiver_type.to_s, target.name)
+      "named call" if reached && @family.include?(reached)
+    end
+
+    # The call whose argument a literal is.
+    # @rbs path: String
+    # @rbs n: Prism::SymbolNode | Prism::StringNode
+    def named_call_node(path, n) #: Prism::CallNode?
+      @named_calls ||= {} #: Hash[String, Hash[Integer, Prism::CallNode]]
+      @named_calls[path] ||= begin
+        map = {} #: Hash[Integer, Prism::CallNode]
+        @source.each_visit(path) do |v|
+          c = v.node
+          next unless c.is_a?(Prism::CallNode)
+          Array(c.arguments&.arguments).each { map[_1.location.start_offset] = c if _1.is_a?(Prism::SymbolNode) || _1.is_a?(Prism::StringNode) }
+        end
+        map
+      end
+      @named_calls[path][n.location.start_offset]
     end
 
     # The defs that follow a bare `module_function` in the same body.
@@ -842,8 +905,16 @@ module Tydy
           refuse(path, m.location&.start_line.to_i, "#{m.class.name.to_s.split("::").last} #{m.name} in RBS declares more than #{target.name}", "split the attribute")
         end
       when RBS::AST::Members::Alias
-        if [m.new_name.to_s, m.old_name.to_s].include?(target.name)
-          refuse(path, m.location&.start_line.to_i, "an RBS alias names the method", "rename the alias by hand")
+        # Only the classes of the family come here, so an alias of the same
+        # kind names the target in its class and is renamed with it.
+        { new_name: m.new_name, old_name: m.old_name }.each do |key, name|
+          next unless name.to_s == target.name
+          loc = m.location&.[](key)
+          if loc && m.kind == target.kind
+            @edits << Edit.new(path: path, from: byte(text, loc.start_pos), to: byte(text, loc.end_pos), text: new_name, why: "signature")
+          else
+            refuse(path, m.location&.start_line.to_i, "an RBS alias names the method", "rename the alias by hand")
+          end
         end
       end
     end

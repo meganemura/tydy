@@ -278,6 +278,30 @@ module Tydy
     # @rbs checked: bool
     def literal: (String path, Source::Visit v, Prism::SymbolNode | Prism::StringNode n, bool checked) -> void
 
+    # The new spelling of a literal that names the target, or nil when it
+    # names another spelling of it, such as the writer of a reader.
+    # @rbs n: Prism::SymbolNode | Prism::StringNode
+    def literal_text: (Prism::SymbolNode | Prism::StringNode n) -> String?
+
+    # Calls that take a method's name as their first argument and reach
+    # that method on their receiver.
+    NAMED_CALLS: Array[Symbol]
+
+    # Why a literal names the target in a way the rename can follow, or nil.
+    # `alias_method` in the body of a class of the family names the method
+    # of that class. `send(:name)` and its kin name the method their typed
+    # receiver answers to, which the RBS says when the type is one class.
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs n: Prism::SymbolNode | Prism::StringNode
+    # @rbs parent: Symbol
+    def named_call: (String path, Source::Visit v, Prism::SymbolNode | Prism::StringNode n, Symbol parent) -> String?
+
+    # The call whose argument a literal is.
+    # @rbs path: String
+    # @rbs n: Prism::SymbolNode | Prism::StringNode
+    def named_call_node: (String path, Prism::SymbolNode | Prism::StringNode n) -> Prism::CallNode?
+
     # The defs that follow a bare `module_function` in the same body.
     # @rbs path: String
     def module_functions: (String path) -> Array[Integer]
