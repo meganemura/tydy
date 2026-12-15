@@ -104,6 +104,21 @@ module Tydy
     # @rbs options: Hash[Symbol, untyped]
     def refs: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
 
+    # The lines of one method's references, and its exit status.
+    # @rbs plan: Rename
+    # @rbs options: Hash[Symbol, untyped]
+    def references: (Rename plan, Hash[Symbol, untyped] options) -> Integer
+
+    # `refs --each FILE` answers every method of FILE, one a line, or of
+    # stdin for `-`. A caller that asks about every def of an app ran one
+    # process a method, and each read the calls, the RBS, and the sources
+    # again; here they are read once. Each method gives one line, in the
+    # order asked: its exit status and the lines `refs METHOD` prints for
+    # it, so one that fails does not stop the others.
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def refs_each: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
+
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]
     def rename: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
@@ -262,6 +277,14 @@ module Tydy
     # @rbs options: Hash[Symbol, untyped]
     # @rbs calls: Calls?
     def plan: (Target target, String new_name, Hash[Symbol, untyped] options, ?Calls? calls) -> Rename
+
+    # @rbs target: Target
+    # @rbs new_name: String
+    # @rbs options: Hash[Symbol, untyped]
+    # @rbs calls: Calls
+    # @rbs hierarchy: Hierarchy
+    # @rbs source: Source
+    def rename_plan: (Target target, String new_name, Hash[Symbol, untyped] options, Calls calls, Hierarchy hierarchy, Source source) -> Rename
 
     # @rbs plan: Rename
     # @rbs renaming: bool

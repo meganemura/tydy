@@ -38,6 +38,13 @@ Running `tydy rename 'Item#total' price_total --checker steep` reports this bloc
 {"blocker":{"path":"","line":0,"reason":"::SaleItem#price_total already exists","fix":"choose another name"}}
 ```
 
+To ask about many methods, such as every def of an app, give `refs --each` a file with one method a line, or `-` to read stdin. One process reads the calls, the RBS and the sources once and prints one line a method, in the order asked: its exit status and the lines `refs METHOD` prints for it. A name that fails gets `error` and does not stop the others. The command exits 0 only when every method exits 0. In the shop fixture, `printf 'Box#total\ntotal\n' | tydy refs --each - --checker steep` prints this.
+
+```json
+{"method":"Box#total","exit":0,"lines":[{"reference":{"path":"lib/shop.rb","line":20,"kind":"def"}},{"reference":{"path":"lib/shop.rb","line":45,"kind":"call"}},{"reference":{"path":"sig/shop.rbs","line":12,"kind":"signature"}},{"result":{"method":"::Box#total","family":["::Box#total"],"references":3,"elsewhere":1,"blockers":0,"assumptions":0,"complete":true}}]}
+{"method":"total","exit":2,"error":"a method is Owner#name or Owner.name, not total","lines":[]}
+```
+
 If Ruby and RBS both declare an empty `SaleItem < Item` and only `extension.rb` reopens `SaleItem` to define `price_total` on line 2, the same command reports the Ruby definition. Keep the extension in the review even if the Steepfile skips it.
 
 ```json
@@ -66,6 +73,7 @@ Start with the row that matches the goal. Open just that group's guide for prere
 | When | Plan |
 | --- | --- |
 | Check who reaches a declaration, including overrides and uncertain sites | `tydy refs METHOD [--strict] [--members]` |
+| Check many methods in one process, such as every def of an app | `tydy refs --each FILE` |
 | Rename a method family. Use `--members` for a Data member only | `tydy rename METHOD NEW [--strict] [--members]` |
 | A symbol proc hides a call needed for a rename | `tydy block FILE:LINE NAME` |
 | Calls use only an implicit receiver or `self` and external access can end | `tydy private METHOD` |

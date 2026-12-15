@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `tydy refs --each FILE` answers many methods in one process (one a line, `-` reads stdin): it reads the calls, the RBS and the sources once and prints one JSON line a method with its exit status and the lines `refs METHOD` prints for it.
+
 - `Hierarchy#family` stops crossing `BasicObject#initialize` and `Object#initialize` so unrelated initializers are not merged into one family, and `rename` / parameter refactorings refuse `#initialize` directly with a single constructor blocker instead of listing every library `#initialize`.
 
 - `tydy cop` rejects subclasses of `Array`, `Hash`, or `Integer` only when a subclass overrides one of the cop's target methods, so unrelated framework subclasses no longer block `Style/ArrayFirstLast`, `Style/HashEachMethods`, `Performance/Count`, or `Style/NumericPredicate`.

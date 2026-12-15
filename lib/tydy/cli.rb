@@ -4,6 +4,7 @@
 require "json"
 require "optparse"
 require "shellwords"
+require "stringio"
 
 module Tydy
   # The `tydy` command. It prints JSON Lines, one object per edit,
@@ -17,6 +18,7 @@ module Tydy
     USAGE = <<~TEXT #: String
       Usage:
         tydy refs METHOD [options]          every place that reaches METHOD, and every place that might
+        tydy refs --each FILE [options]     refs for every method of FILE (one a line; - reads stdin), one JSON line each
         tydy fits FILE:LINE:COLUMN --keyword NAME   suggest locals for an existing keyword value
         tydy merge-when FILE:LINE          combine adjacent symbol branches with identical bodies, using Steep
         tydy extract-interface METHOD PARAM _NAME   suggest an RBS interface for the operations on a parameter
@@ -80,6 +82,7 @@ module Tydy
         --members        rename a Data member, though to_h, members, and inspect show the new name
         --write          write the change, then check that every call reaches what it reached
         --as NAME        the new name for a move or a proposed delegate
+        --each FILE      with refs: answer every method of FILE in one process
     TEXT
 
     # @rbs out: IO
@@ -95,6 +98,7 @@ module Tydy
       args = parser(options).parse(argv)
       command = args.shift
       raise ArgumentError, "--keyword is for fits" if options[:keyword] && command != "fits"
+      raise ArgumentError, "--each is for refs" if options[:each] && command != "refs"
       case command
       when "refs" then refs(args, options)
       when "fits" then fits(args, options)
@@ -179,6 +183,7 @@ module Tydy
         o.on("--as NAME") { options[:as] = _1 }
         o.on("--type TYPE") { options[:type] = _1 }
         o.on("--move-file") { options[:move_file] = true }
+        o.on("--each FILE") { options[:each] = _1 }
       end
     end
 
@@ -477,13 +482,58 @@ module Tydy
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]
     def refs(args, options) #: Integer
+      return refs_each(args, options) if options[:each]
       raise ArgumentError, "refs takes one METHOD" unless args.size == 1
-      plan = plan(Target.parse(args.first.to_s), placeholder(Target.parse(args.first.to_s), "refs"), options)
+      target = Target.parse(args.first.to_s)
+      references(plan(target, placeholder(target, "refs"), options), options)
+    end
+
+    # The lines of one method's references, and its exit status.
+    # @rbs plan: Rename
+    # @rbs options: Hash[Symbol, untyped]
+    def references(plan, options) #: Integer
       plan.edits.reject { _1.why == "signature keyword" }.each { line(reference: { path: _1.path, line: line_of(options, _1), kind: _1.why }) }
       report(plan, false)
       line(result: { method: plan.target.to_s, family: plan.family, references: plan.edits.size, elsewhere: plan.left,
                      blockers: plan.blockers.size, assumptions: plan.assumptions.size, complete: plan.renamable? })
       plan.renamable? ? 0 : 1
+    end
+
+    # `refs --each FILE` answers every method of FILE, one a line, or of
+    # stdin for `-`. A caller that asks about every def of an app ran one
+    # process a method, and each read the calls, the RBS, and the sources
+    # again; here they are read once. Each method gives one line, in the
+    # order asked: its exit status and the lines `refs METHOD` prints for
+    # it, so one that fails does not stop the others.
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def refs_each(args, options) #: Integer
+      raise ArgumentError, "refs --each reads the methods from FILE, so it takes no METHOD" unless args.empty?
+      file = options[:each].to_s
+      names = (file == "-" ? $stdin.read : File.read(file)).to_s.lines.map(&:strip).reject(&:empty?)
+      calls = load_calls(options)
+      root = options[:root].to_s
+      hierarchy = Hierarchy.load(calls, root)
+      source = Source.new(root, calls.ruby_paths)
+      out = @out
+      names.map do |name|
+        buffer = StringIO.new
+        @out = buffer
+        record = { method: name } #: Hash[Symbol, untyped]
+        begin
+          target = Target.parse(name)
+          record[:exit] = references(rename_plan(target, placeholder(target, "refs"), options, calls, hierarchy, source), options)
+        rescue ArgumentError, Error => e
+          record.merge!(exit: 2, error: e.message)
+        rescue StandardError => e
+          record.merge!(exit: 1, error: "#{e.class}: #{e.message}")
+        end
+        record[:lines] = buffer.string.lines.map { JSON.parse(_1) }
+        out.puts JSON.generate(record)
+        record[:exit].zero? ? 0 : 1
+      end.max || 0
+    ensure
+      @out = out if out
     end
 
     # @rbs args: Array[String]
@@ -1183,8 +1233,17 @@ module Tydy
     def plan(target, new_name, options, calls = nil) #: Rename
       calls ||= load_calls(options)
       root = options[:root].to_s
-      Rename.new(target, new_name, calls: calls, hierarchy: Hierarchy.load(calls, root),
-                 source: Source.new(root, calls.ruby_paths), strict: options[:strict] == true,
+      rename_plan(target, new_name, options, calls, Hierarchy.load(calls, root), Source.new(root, calls.ruby_paths))
+    end
+
+    # @rbs target: Target
+    # @rbs new_name: String
+    # @rbs options: Hash[Symbol, untyped]
+    # @rbs calls: Calls
+    # @rbs hierarchy: Hierarchy
+    # @rbs source: Source
+    def rename_plan(target, new_name, options, calls, hierarchy, source) #: Rename
+      Rename.new(target, new_name, calls: calls, hierarchy: hierarchy, source: source, strict: options[:strict] == true,
                  members: options[:members] == true)
     end
 
