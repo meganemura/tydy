@@ -73,7 +73,7 @@ module Tydy
     # no `[]`, and `[]` alone is an empty array. Where the Ruby parses,
     # its spellings are the calls of that name, at their message. Where it
     # does not, every place its first character is in the Ruby may be a
-    # call, and stays code, so the line is refused.
+    # call, and stays code, so the line is refused, but in a literal.
     # @rbs bare: String
     def operator_spellings(bare) #: Array[Spelling]
       name = bare.to_sym
@@ -81,11 +81,15 @@ module Tydy
         next unless called == name
         Spelling.new(from: at, to: at + bare.bytesize, line: line_at(at), kind: :code, literal: nil)
       end
+      @literals.each do |from, _, value|
+        found << Spelling.new(from: from, to: from + bare.bytesize, line: line_at(from), kind: :literal, literal: value) if value == bare
+      end
       probe = bare.byteslice(0, 1).to_s
       pos = 0
       while (at = @text.byteindex(probe, pos))
         pos = at + 1
         next if @parsed.any? { |from, to| at >= from && at < to }
+        next if @literals.any? { |from, to, _| at >= from && at < to }
         kind = if @code.any? { |from, to| at >= from && at < to } then :code
                elsif @unknown.any? { |from, to| at >= from && at < to } then :unknown
                end
@@ -186,12 +190,14 @@ module Tydy
       end
     end
 
+    # A template's Ruby is the body of a method, where `yield` is valid:
+    # Prism reads it as a partial script.
     # A program that does not parse says nothing about its locals or its
     # calls, so every spelling in it stays code but those in a literal,
     # which the lexer finds alone.
     # @rbs program: String
     def find_locals(program) #: void
-      result = Prism.parse(program.dup.force_encoding(Encoding::UTF_8))
+      result = Prism.parse(program.dup.force_encoding(Encoding::UTF_8), partial_script: true)
       return lexed(program, 0) unless result.errors.empty?
       TemplateText.locals(result.value).each { |loc, name| @locals[loc.start_offset] = name }
       parsed(result.value, 0)
@@ -204,7 +210,7 @@ module Tydy
     def read_spans #: void
       @code.each do |from, to|
         span = @text.byteslice(from, to - from).to_s
-        result = Prism.parse(span.dup.force_encoding(Encoding::UTF_8))
+        result = Prism.parse(span.dup.force_encoding(Encoding::UTF_8), partial_script: true)
         next lexed(span, from) unless result.errors.empty?
         parsed(result.value, from)
         @parsed << [from, to]

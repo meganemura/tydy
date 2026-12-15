@@ -43,12 +43,18 @@ class TemplateTextTest < Minitest::Test
 
   def test_an_operator_is_spelled_where_the_ruby_calls_it
     text = "<%= a / b %>\n<%= link_to \"/\", \"/x\" %>\n<% x = [] %>\n<p>1/2</p>\n"
-    assert_equal [[1, :code]], kinds("a.html.erb", text, "/")
+    assert_equal [[1, :code], [2, :literal]], kinds("a.html.erb", text, "/")
     assert_equal [[2, :code]], kinds("a.html.erb", "<% x = [] %>\n<%= y[1] %>\n<p>[x]</p>\n", "[]")
   end
 
   def test_an_operator_in_ruby_that_does_not_parse_stays_code
     assert_equal [[1, :code], [2, :code]], kinds("a.html.slim", "- @rows.each do |row| total = row / 2\n  = total / 2\np 1/2\n", "/")
+  end
+
+  def test_a_template_that_yields_is_ruby_that_parses
+    text = "<%= yield %>\n<%= link_to \"/\", \"/x\" %><%= a / b %>\n<%= deliver %>\n<% @orders.each do |deliver| %><%= deliver %><% end %>\n"
+    assert_equal [[2, :literal, "/"], [2, :code, nil]], kinds_and_literals("a.html.erb", text, "/")
+    assert_equal [[3, :code], [4, :local], [4, :local]], kinds("a.html.erb", text, "deliver")
   end
 
 end

@@ -65,7 +65,7 @@ module Tydy
     # no `[]`, and `[]` alone is an empty array. Where the Ruby parses,
     # its spellings are the calls of that name, at their message. Where it
     # does not, every place its first character is in the Ruby may be a
-    # call, and stays code, so the line is refused.
+    # call, and stays code, so the line is refused, but in a literal.
     # @rbs bare: String
     def operator_spellings: (String bare) -> Array[Spelling]
 
@@ -95,6 +95,8 @@ module Tydy
     # @rbs holes: Array[[Integer, Integer]]
     def carve: (Array[[ Integer, Integer ]] spans, Array[[ Integer, Integer ]] holes) -> Array[[ Integer, Integer ]]
 
+    # A template's Ruby is the body of a method, where `yield` is valid:
+    # Prism reads it as a partial script.
     # A program that does not parse says nothing about its locals or its
     # calls, so every spelling in it stays code but those in a literal,
     # which the lexer finds alone.
