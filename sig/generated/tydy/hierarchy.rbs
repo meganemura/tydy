@@ -6,6 +6,8 @@ module Tydy
   # are one method for a rename (the family) and whether a name is free.
   # It reads RBS only, never Ruby.
   class Hierarchy
+    @signatures: Hash[String, [ String, Array[untyped] ]]
+
     @classes: Array[String]
 
     @ancestors: Hash[String, Array[String]]
@@ -73,6 +75,13 @@ module Tydy
     # The own signature files that declare `owner`.
     # @rbs owner: String
     def own_files_of: (String owner) -> Array[String]
+
+    # The text and the declarations of one of the project's signature
+    # files, parsed once for every plan that reads it: `refs --each` plans
+    # many methods on one hierarchy, and a generated signature file of an
+    # app can hold thousands of lines.
+    # @rbs full: String
+    def signature: (String full) -> [ String, Array[untyped] ]
 
     # Whether an instance of `name` is an instance of `ancestor`.
     # @rbs name: String

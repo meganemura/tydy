@@ -14,6 +14,7 @@ module Tydy
     # @rbs @builder: RBS::DefinitionBuilder
     # @rbs @ancestors: Hash[String, Array[String]]
     # @rbs @classes: Array[String]
+    # @rbs @signatures: Hash[String, [String, Array[untyped]]]
 
     attr_reader :env #: RBS::Environment
 
@@ -42,6 +43,7 @@ module Tydy
       @own_files = own_files
       @builder = RBS::DefinitionBuilder.new(env: env)
       @ancestors = {} #: Hash[String, Array[String]]
+      @signatures = {} #: Hash[String, [String, Array[untyped]]]
     end
 
     # Every declaration that is one method with the target: the target, the
@@ -141,6 +143,19 @@ module Tydy
         files << File.expand_path(loc.buffer.name.to_s, @root) if loc
       end
       files.select { @own_files.include?(_1) }.uniq
+    end
+
+    # The text and the declarations of one of the project's signature
+    # files, parsed once for every plan that reads it: `refs --each` plans
+    # many methods on one hierarchy, and a generated signature file of an
+    # app can hold thousands of lines.
+    # @rbs full: String
+    def signature(full) #: [String, Array[untyped]]
+      @signatures[full] ||= begin
+        text = File.binread(full)
+        _, _, decls = RBS::Parser.parse_signature(RBS::Buffer.new(name: Pathname(full), content: text))
+        [text, decls]
+      end
     end
 
     # Whether an instance of `name` is an instance of `ancestor`.

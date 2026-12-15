@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- `tydy refs --each FILE` answers many methods in one process (one a line, `-` reads stdin): it reads the calls, the RBS and the sources once and prints one JSON line a method with its exit status and the lines `refs METHOD` prints for it.
+- `tydy refs --each FILE` answers many methods in one process (one a line, `-` reads stdin): it reads the calls, the RBS and the sources once and prints one JSON line a method with its exit status and the lines `refs METHOD` prints for it. A plan reads each signature file once for the whole process, and turns RBS character offsets into bytes in C, so a large generated signature file no longer slows every method.
 
 - `Hierarchy#family` stops crossing `BasicObject#initialize` and `Object#initialize` so unrelated initializers are not merged into one family, and `rename` / parameter refactorings refuse `#initialize` directly with a single constructor blocker instead of listing every library `#initialize`.
 

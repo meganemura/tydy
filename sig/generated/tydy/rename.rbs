@@ -312,6 +312,8 @@ module Tydy
     # @rbs m: untyped
     def keyword_signature: (String path, String text, untyped m) -> void
 
+    # RBS gives character offsets. Taking the characters one by one made
+    # each signature of a large file cost a pass over the file in Ruby.
     # @rbs text: String
     # @rbs char: Integer
     def byte: (String text, Integer char) -> Integer

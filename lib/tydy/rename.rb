@@ -761,8 +761,7 @@ module Tydy
     def plan_signatures #: void
       @owners.flat_map { @hierarchy.own_files_of(_1) }.uniq.each do |full|
         path = relative(full)
-        text = File.binread(full)
-        _, _, decls = RBS::Parser.parse_signature(RBS::Buffer.new(name: Pathname(full), content: text))
+        text, decls = @hierarchy.signature(full)
         each_class_decl(decls, nil) do |owner, decl|
           next unless @owners.include?(owner)
           decl.members.each { signature_member(path, text, _1) }
@@ -827,10 +826,13 @@ module Tydy
       end
     end
 
+    # RBS gives character offsets. Taking the characters one by one made
+    # each signature of a large file cost a pass over the file in Ruby.
     # @rbs text: String
     # @rbs char: Integer
     def byte(text, char) #: Integer
-      text.dup.force_encoding(Encoding::UTF_8).each_char.first(char).join.bytesize
+      utf8 = text.dup.force_encoding(Encoding::UTF_8)
+      utf8.ascii_only? ? [char, utf8.bytesize].min : utf8[0, char].to_s.bytesize
     end
 
     # @rbs full: String
