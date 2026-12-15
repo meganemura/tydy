@@ -897,6 +897,8 @@ module Tydy
     def plan_templates #: void
       @source.template_paths.each do |path|
         all = TemplateText.new(path, @source.text(path)).spellings(target.bare).reject { _1.kind == :text }
+        all.select { _1.kind == :literal }.each { template_literal(path, _1) }
+        all = all.reject { _1.kind == :literal }
         spellings = all.reject { _1.kind == :local }
         next if spellings.empty?
         entry = @templates&.entry(path)
@@ -918,6 +920,20 @@ module Tydy
         end
         lines = spellings.map(&:line).uniq
         all.select { lines.include?(_1.line) }.group_by(&:line).each { |line, on_line| plan_template_line(path, entry, line, on_line) }
+      end
+    end
+
+    # A literal in a template's Ruby is data, as in a Ruby file: it is
+    # assumed only when its whole value names the method, or names it as
+    # a route's action.
+    # @rbs path: String
+    # @rbs spelling: TemplateText::Spelling
+    def template_literal(path, spelling) #: void
+      value = spelling.literal.to_s
+      if (action = value[%r{\A[a-z0-9_/]+#([^#\s]+)\z}, 1]) && names.include?(action)
+        assume_literal(path, spelling.line, "the string #{value.inspect} names #{action} as an action, which a router calls by name")
+      elsif names.include?(value)
+        assume_literal(path, spelling.line, "a literal #{value.inspect} spells the name")
       end
     end
 

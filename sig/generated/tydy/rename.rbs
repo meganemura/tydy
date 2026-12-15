@@ -356,6 +356,13 @@ module Tydy
     # target: only the compiled templates can say which it reaches.
     def plan_templates: () -> void
 
+    # A literal in a template's Ruby is data, as in a Ruby file: it is
+    # assumed only when its whole value names the method, or names it as
+    # a route's action.
+    # @rbs path: String
+    # @rbs spelling: TemplateText::Spelling
+    def template_literal: (String path, TemplateText::Spelling spelling) -> void
+
     # A line is a place only when every spelling of the name in its Ruby
     # is a call, a local, or a parameter of the compiled text, the template and the compiled text agree on which are locals, and the calls
     # either all reach the target or none does. Columns of the compiled text

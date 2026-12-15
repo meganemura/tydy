@@ -8,6 +8,14 @@ class Shelf
   def weight
     2
   end
+
+  def label
+    "shelf"
+  end
+
+  def /(parts)
+    total / parts
+  end
 end
 
 class Crate

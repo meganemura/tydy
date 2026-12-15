@@ -8,6 +8,8 @@ A caller that can compile the templates, such as a tool that boots the app, hand
 
 tydy reads each template for its Ruby: inside ERB tags, after Slim's and Haml's `-` and `=`, after a tag's `=`, and inside `#{}`.
 A spelling of the name in the text, in a CSS class or id, in a comment, or as a local of the template's Ruby (a block's parameter) is no place.
+A spelling inside a string, symbol, or regexp of the template's Ruby is a literal, as in a Ruby file: it is an assumption when the literal's whole value is the name (or names it as a route's action), and it blocks under `--strict`.
+A name that is no word, such as `/` or `[]`, is spelled only where the template's Ruby calls it (`a / b`, `x[1]`); text, a path, and an empty array are no places. Where a span of Ruby does not parse alone (a Slim or Haml line that opens a block), each of its characters that can start the name blocks.
 Any other spelling, or one where tydy cannot tell code from text (an attribute list), blocks the rename.
 A template of another handler blocks on every spelling.
 

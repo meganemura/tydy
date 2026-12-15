@@ -7,8 +7,16 @@ module Tydy
   # only as far as it takes to find the Ruby, and nothing of the type
   # checker: what a call in the Ruby reaches comes from compiled templates
   # (Templates). An unknown handler or line is `unknown`, which a rename
-  # treats as Ruby.
+  # treats as Ruby. A spelling inside a string, symbol, or regexp of the
+  # Ruby is a `literal`, as it is in a Ruby file: the compiled text holds
+  # no call there.
   class TemplateText
+    @parsed: Array[[ Integer, Integer ]]
+
+    @calls: Hash[Integer, Symbol]
+
+    @literals: Array[[ Integer, Integer, String ]]
+
     @locals: Hash[Integer, Symbol]
 
     @unknown: Array[[ Integer, Integer ]]
@@ -19,6 +27,8 @@ module Tydy
 
     @path: String
 
+    # `literal` is the whole value of the literal a :literal spelling is
+    # in, and nil for any other kind.
     class Spelling < Data
       attr_reader from(): untyped
 
@@ -28,22 +38,39 @@ module Tydy
 
       attr_reader kind(): untyped
 
-      def self.new: (untyped from, untyped to, untyped line, untyped kind) -> instance
-                  | (from: untyped, to: untyped, line: untyped, kind: untyped) -> instance
+      attr_reader literal(): untyped
 
-      def self.members: () -> [ :from, :to, :line, :kind ]
+      def self.new: (untyped from, untyped to, untyped line, untyped kind, untyped literal) -> instance
+                  | (from: untyped, to: untyped, line: untyped, kind: untyped, literal: untyped) -> instance
 
-      def members: () -> [ :from, :to, :line, :kind ]
+      def self.members: () -> [ :from, :to, :line, :kind, :literal ]
+
+      def members: () -> [ :from, :to, :line, :kind, :literal ]
     end
+
+    # A name a method can have that is not an identifier, such as `/` or
+    # `[]`, also spells an operator or a literal (`a / b`, `[]`).
+    IDENTIFIER: ::Regexp
 
     # @rbs path: String
     # @rbs text: String
     def initialize: (String path, String text) -> void
 
     # Each spelling of the name, with its line and its kind: :text,
-    # :local, :code, or :unknown.
+    # :local, :literal, :code, or :unknown.
     # @rbs bare: String
     def spellings: (String bare) -> Array[Spelling]
+
+    # A name such as `/` or `[]` is no word: `x[1]` calls `[]` and spells
+    # no `[]`, and `[]` alone is an empty array. Where the Ruby parses,
+    # its spellings are the calls of that name, at their message. Where it
+    # does not, every place its first character is in the Ruby may be a
+    # call, and stays code, so the line is refused.
+    # @rbs bare: String
+    def operator_spellings: (String bare) -> Array[Spelling]
+
+    # @rbs at: Integer
+    def line_at: (Integer at) -> Integer
 
     # Every local and parameter a tree names, at the place of its name.
     # @rbs node: Prism::Node
@@ -54,7 +81,7 @@ module Tydy
 
     # @rbs at: Integer
     # @rbs bare: String
-    def kind_at: (Integer at, String bare) -> Symbol
+    def kind_at: (Integer at, String bare) -> [ Symbol, String? ]
 
     # ERB's Ruby is the inside of each tag but a comment. The tags joined
     # with `;` and the text blanked keep every offset, so Prism can say
@@ -68,10 +95,27 @@ module Tydy
     # @rbs holes: Array[[Integer, Integer]]
     def carve: (Array[[ Integer, Integer ]] spans, Array[[ Integer, Integer ]] holes) -> Array[[ Integer, Integer ]]
 
-    # A program that does not parse says nothing about its locals, so
-    # every spelling in it stays code.
+    # A program that does not parse says nothing about its locals or its
+    # calls, so every spelling in it stays code but those in a literal,
+    # which the lexer finds alone.
     # @rbs program: String
     def find_locals: (String program) -> void
+
+    # Slim and Haml have no program of their own: each span of Ruby is
+    # read alone. A span that opens a block does not parse, and keeps its
+    # operators code.
+    def read_spans: () -> void
+
+    # The literals and the calls of a tree, at their places in the text.
+    # @rbs node: Prism::Node
+    # @rbs shift: Integer
+    def parsed: (Prism::Node node, Integer shift) -> void
+
+    # The literals the lexer sees in Ruby that does not parse. A label
+    # (`index:`) is a symbol.
+    # @rbs code: String
+    # @rbs shift: Integer
+    def lexed: (String code, Integer shift) -> void
 
     # Slim and Haml put Ruby on lines that start with a marker, after a
     # tag's `=`, in attributes, and inside `#{}`. A tag line whose rest

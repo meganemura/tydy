@@ -10,15 +10,26 @@ module Tydy
   # only as far as it takes to find the Ruby, and nothing of the type
   # checker: what a call in the Ruby reaches comes from compiled templates
   # (Templates). An unknown handler or line is `unknown`, which a rename
-  # treats as Ruby.
+  # treats as Ruby. A spelling inside a string, symbol, or regexp of the
+  # Ruby is a `literal`, as it is in a Ruby file: the compiled text holds
+  # no call there.
   class TemplateText
     # @rbs @path: String
     # @rbs @text: String
     # @rbs @code: Array[[Integer, Integer]]
     # @rbs @unknown: Array[[Integer, Integer]]
     # @rbs @locals: Hash[Integer, Symbol]
+    # @rbs @literals: Array[[Integer, Integer, String]]
+    # @rbs @calls: Hash[Integer, Symbol]
+    # @rbs @parsed: Array[[Integer, Integer]]
 
-    Spelling = Data.define(:from, :to, :line, :kind)
+    # `literal` is the whole value of the literal a :literal spelling is
+    # in, and nil for any other kind.
+    Spelling = Data.define(:from, :to, :line, :kind, :literal)
+
+    # A name a method can have that is not an identifier, such as `/` or
+    # `[]`, also spells an operator or a literal (`a / b`, `[]`).
+    IDENTIFIER = /\A[A-Za-z_][A-Za-z0-9_]*[?!=]?\z/
 
     # @rbs path: String
     # @rbs text: String
@@ -28,27 +39,64 @@ module Tydy
       @code = []
       @unknown = []
       @locals = {}
+      @literals = []
+      @calls = {}
+      @parsed = []
       case File.extname(path).delete_prefix(".")
       when "erb" then read_erb
       when "jbuilder", "builder" then read_ruby
       when "slim" then read_indented(:slim)
+                       read_spans
       when "haml" then read_indented(:haml)
+                       read_spans
       else @unknown << [0, @text.bytesize]
       end
     end
 
     # Each spelling of the name, with its line and its kind: :text,
-    # :local, :code, or :unknown.
+    # :local, :literal, :code, or :unknown.
     # @rbs bare: String
     def spellings(bare) #: Array[Spelling]
+      return operator_spellings(bare) unless bare.match?(IDENTIFIER)
       word = /(?<![A-Za-z0-9_@$:])#{Regexp.escape(bare)}(?![A-Za-z0-9_])/n
       found = [] #: Array[Spelling]
       @text.scan(word) do
         md = Regexp.last_match or next
         from = md.begin(0).to_i
-        found << Spelling.new(from: from, to: from + bare.bytesize, line: @text.byteslice(0, from).to_s.count("\n") + 1, kind: kind_at(from, bare))
+        kind, literal = kind_at(from, bare)
+        found << Spelling.new(from: from, to: from + bare.bytesize, line: line_at(from), kind: kind, literal: literal)
       end
       found
+    end
+
+    # A name such as `/` or `[]` is no word: `x[1]` calls `[]` and spells
+    # no `[]`, and `[]` alone is an empty array. Where the Ruby parses,
+    # its spellings are the calls of that name, at their message. Where it
+    # does not, every place its first character is in the Ruby may be a
+    # call, and stays code, so the line is refused.
+    # @rbs bare: String
+    def operator_spellings(bare) #: Array[Spelling]
+      name = bare.to_sym
+      found = @calls.filter_map do |at, called|
+        next unless called == name
+        Spelling.new(from: at, to: at + bare.bytesize, line: line_at(at), kind: :code, literal: nil)
+      end
+      probe = bare.byteslice(0, 1).to_s
+      pos = 0
+      while (at = @text.byteindex(probe, pos))
+        pos = at + 1
+        next if @parsed.any? { |from, to| at >= from && at < to }
+        kind = if @code.any? { |from, to| at >= from && at < to } then :code
+               elsif @unknown.any? { |from, to| at >= from && at < to } then :unknown
+               end
+        found << Spelling.new(from: at, to: at + probe.bytesize, line: line_at(at), kind: kind, literal: nil) if kind
+      end
+      found.sort_by(&:from)
+    end
+
+    # @rbs at: Integer
+    def line_at(at) #: Integer
+      @text.byteslice(0, at).to_s.count("\n") + 1
     end
 
     # Every local and parameter a tree names, at the place of its name.
@@ -75,11 +123,16 @@ module Tydy
 
     # @rbs at: Integer
     # @rbs bare: String
-    def kind_at(at, bare) #: Symbol
-      return :local if @locals[at] == bare.to_sym
-      return :code if @code.any? { |from, to| at >= from && at < to }
-      return :unknown if @unknown.any? { |from, to| at >= from && at < to }
-      :text
+    def kind_at(at, bare) #: [Symbol, String?]
+      return [:local, nil] if @locals[at] == bare.to_sym
+      if @code.any? { |from, to| at >= from && at < to }
+        if (literal = @literals.find { |from, to, _| at >= from && at < to })
+          return [:literal, literal[2]]
+        end
+        return [:code, nil]
+      end
+      return [:unknown, nil] if @unknown.any? { |from, to| at >= from && at < to }
+      [:text, nil]
     end
 
     # ERB's Ruby is the inside of each tag but a comment. The tags joined
@@ -133,13 +186,61 @@ module Tydy
       end
     end
 
-    # A program that does not parse says nothing about its locals, so
-    # every spelling in it stays code.
+    # A program that does not parse says nothing about its locals or its
+    # calls, so every spelling in it stays code but those in a literal,
+    # which the lexer finds alone.
     # @rbs program: String
     def find_locals(program) #: void
       result = Prism.parse(program.dup.force_encoding(Encoding::UTF_8))
-      return unless result.errors.empty?
+      return lexed(program, 0) unless result.errors.empty?
       TemplateText.locals(result.value).each { |loc, name| @locals[loc.start_offset] = name }
+      parsed(result.value, 0)
+      @parsed << [0, program.bytesize]
+    end
+
+    # Slim and Haml have no program of their own: each span of Ruby is
+    # read alone. A span that opens a block does not parse, and keeps its
+    # operators code.
+    def read_spans #: void
+      @code.each do |from, to|
+        span = @text.byteslice(from, to - from).to_s
+        result = Prism.parse(span.dup.force_encoding(Encoding::UTF_8))
+        next lexed(span, from) unless result.errors.empty?
+        parsed(result.value, from)
+        @parsed << [from, to]
+      end
+    end
+
+    # The literals and the calls of a tree, at their places in the text.
+    # @rbs node: Prism::Node
+    # @rbs shift: Integer
+    def parsed(node, shift) #: void
+      case node
+      when Prism::StringNode, Prism::XStringNode, Prism::RegularExpressionNode
+        loc = node.content_loc
+        @literals << [loc.start_offset + shift, loc.end_offset + shift, node.unescaped]
+      when Prism::SymbolNode
+        loc = node.value_loc
+        @literals << [loc.start_offset + shift, loc.end_offset + shift, node.unescaped] if loc
+      when Prism::CallNode
+        loc = node.message_loc
+        @calls[loc.start_offset + shift] = node.name if loc
+      end
+      node.compact_child_nodes.each { parsed(_1, shift) }
+    end
+
+    # The literals the lexer sees in Ruby that does not parse. A label
+    # (`index:`) is a symbol.
+    # @rbs code: String
+    # @rbs shift: Integer
+    def lexed(code, shift) #: void
+      Prism.lex(code.dup.force_encoding(Encoding::UTF_8)).value.each do |token, _|
+        next unless %i[STRING_CONTENT LABEL].include?(token.type)
+        loc = token.location
+        value = token.value.to_s
+        value = value.delete_suffix(":") if token.type == :LABEL
+        @literals << [loc.start_offset + shift, loc.end_offset + shift, value]
+      end
     end
 
     # Slim and Haml put Ruby on lines that start with a marker, after a

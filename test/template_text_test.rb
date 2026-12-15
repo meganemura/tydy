@@ -30,4 +30,25 @@ class TemplateTextTest < Minitest::Test
   def test_jbuilder_is_ruby_but_its_comments
     assert_equal [[1, :text], [2, :code]], kinds("a.json.jbuilder", "# deliver\njson.deliver @order.deliver\n", "deliver").first(2)
   end
+  def kinds_and_literals(path, text, bare)
+    Tydy::TemplateText.new(path, text).spellings(bare).map { [_1.line, _1.kind, _1.literal] }
+  end
+
+  def test_a_spelling_in_a_string_or_a_symbol_of_the_ruby_is_a_literal
+    text = "<% if action_name == \"deliver\" %>x<% end %>\n<%= link_to \"x\", deliver: 1 %>\n<%= \"deliver now\" %><%= @order.deliver %>\n"
+    assert_equal [[1, :literal, "deliver"], [2, :literal, "deliver"], [3, :literal, "deliver now"], [3, :code, nil]],
+      kinds_and_literals("a.html.erb", text, "deliver")
+    assert_equal [[1, :literal, "deliver"], [2, :code, nil]], kinds_and_literals("a.html.slim", "- if action_name == \"deliver\"\n  p = @order.deliver\n", "deliver")
+  end
+
+  def test_an_operator_is_spelled_where_the_ruby_calls_it
+    text = "<%= a / b %>\n<%= link_to \"/\", \"/x\" %>\n<% x = [] %>\n<p>1/2</p>\n"
+    assert_equal [[1, :code]], kinds("a.html.erb", text, "/")
+    assert_equal [[2, :code]], kinds("a.html.erb", "<% x = [] %>\n<%= y[1] %>\n<p>[x]</p>\n", "[]")
+  end
+
+  def test_an_operator_in_ruby_that_does_not_parse_stays_code
+    assert_equal [[1, :code], [2, :code]], kinds("a.html.slim", "- @rows.each do |row| total = row / 2\n  = total / 2\np 1/2\n", "/")
+  end
+
 end

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- With `--templates`, a name inside a string, symbol, or regexp of a template's Ruby is a literal, as in a Ruby file, not a call that the compiled template must hold, and a name such as `/` or `[]` is spelled only where the template's Ruby calls it.
+
 - `tydy refs` refuses a method that no signature declares and nothing reaches, with the blocker `tydy rename` gives ("could not find ... in the project"), where it called it complete with no reference. The calls Steep gives in process name the core and the libraries the target loads, so the same calls saved as JSON and read with `--calls` give the same family; before, a saved file named no library, and a subclass lost its superclass there.
 
 - `tydy rename` refuses an action that a router calls by name and the type checker cannot see: a public method of a controller that a `resources` line reaches by convention, or whose name picks a template in the controller's view folder. Such a rename used to be written. The templates folder can hold the compiled routes (`routes`, `unsettled_routes`, and `default_render` on a template, docs/templates.md): a route that spells the action (`post :retry`, `to: "posts#retry"`) is renamed with it, keeping its path.

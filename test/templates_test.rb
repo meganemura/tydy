@@ -109,4 +109,38 @@ class TemplatesTest < Minitest::Test
     assert_equal [["views/shelves/new.html.erb", 1, "the compiled templates hold no text for this template, which names total"]],
       kind(lines, "blocker").map { [_1["path"], _1["line"], _1["reason"]] }
   end
+  def test_a_literal_in_a_template_is_data_as_in_a_ruby_file
+    compile
+    status, lines, = tydy("rename", "Shelf#label", "title", "--templates", @compiled, "--write", "--compile", compile_command, fixture: "views")
+
+    assert_equal 0, status, lines.inspect
+    assert_equal original("views/shelves/label.html.erb", fixture: "views").sub("@shelf.label", "@shelf.title"), file("views/shelves/label.html.erb")
+    assert_equal [["views/shelves/label.html.erb", 1, "a literal \"label\" spells the name"], ["views/shelves/label.html.erb", 2, "a literal \"label\" spells the name"],
+                  ["views/shelves/label.html.erb", 2, "a literal \"label\" spells the name"]],
+      kind(lines, "assumption").map { [_1["path"], _1["line"], _1["reason"]] }
+  end
+
+  def test_strict_blocks_a_literal_in_a_template
+    compile
+    status, lines, = tydy("rename", "Shelf#label", "title", "--templates", @compiled, "--strict", fixture: "views")
+
+    assert_equal 1, status
+    assert_equal [["views/shelves/label.html.erb", 1], ["views/shelves/label.html.erb", 2]],
+      kind(lines, "blocker").map { [_1["path"], _1["line"]] }
+  end
+
+  # `/` is a division only where the Ruby calls it, and `[]` alone is an
+  # empty array: text, an empty array, and a division of another class are
+  # no places.
+  def test_an_operator_is_spelled_only_where_the_template_calls_it
+    compile
+    status, lines, = tydy("refs", "Shelf#/", "--templates", @compiled, fixture: "views")
+
+    assert_equal 1, status
+    assert_equal [["lib/shelf.rb", 16, "def"], ["sig/shelf.rbs", 5, "signature"], ["views/shelves/label.html.erb", 3, "template call"]],
+      kind(lines, "reference").map { [_1["path"], _1["line"], _1["kind"]] }
+    assert_equal [""], kind(lines, "blocker").map { _1["path"] }
+    assert_equal 2, kind(lines, "result").first["elsewhere"]
+  end
+
 end

@@ -1,6 +1,8 @@
 class Shelf
   def total: () -> Integer
   def weight: () -> Integer
+  def label: () -> String
+  def /: (Integer parts) -> Integer
 end
 
 class Crate
