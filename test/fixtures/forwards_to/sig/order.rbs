@@ -1,0 +1,18 @@
+class Order
+  def self.recent: (Integer limit) -> Order::Relation
+
+  class Relation
+    def initialize: (Integer limit) -> void
+
+    # A generator that proved the relation calls the model's class method
+    # writes the mark.
+    %a{forwards_to: ::Order.recent}
+    def recent: (Integer limit) -> Order::Relation
+  end
+end
+
+class Report
+  def latest: (Order::Relation relation) -> Order::Relation
+  def either: (Order::Relation | singleton(Order) source) -> Order::Relation
+  def direct: () -> Order::Relation
+end

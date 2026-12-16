@@ -39,6 +39,8 @@ module Tydy
 
     @compiles: bool
 
+    @forwarders: Array[String]
+
     class Edit < Data
       attr_reader path(): untyped
 
@@ -188,6 +190,22 @@ module Tydy
     def names: () -> Array[String]
 
     def check_name: () -> void
+
+    # The family and the declarations marked as forwarding to one of its
+    # methods: a call that reaches either runs the family's def.
+    def one_method: () -> Array[String]
+
+    # A declaration marked `%a{forwards_to: ...}` with a source in the
+    # family joins it: the mark says it runs the source and nothing else, so
+    # a call that reaches it is renamed with the source, and so is its
+    # declaration. tydy trusts the mark as it trusts any RBS, but refuses
+    # one it can show is wrong, and one whose forwarder something else
+    # could answer for: an override above or below it, or a def of the
+    # name that the project's Ruby writes in its class.
+    def check_forwarders: () -> void
+
+    # The forwarders' own declarations, named with the family.
+    def plan_forwarder_signatures: () -> void
 
     # Calls the type checker saw.
     def plan_calls: () -> void
@@ -457,7 +475,8 @@ module Tydy
     # attribute, an alias, a delegation, or define_method with the name.
     # A nesting can name a class shorter than the RBS does, so each owner
     # is kept under every suffix of its path.
-    def written_owners: () -> Array[String]
+    # @rbs method: Target
+    def written_owners: (?Target method) -> Array[String]
 
     # @rbs n: Prism::CallNode
     def written_by_call?: (Prism::CallNode n) -> bool

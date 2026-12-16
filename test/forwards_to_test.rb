@@ -1,0 +1,94 @@
+# frozen_string_literal: true
+
+require_relative "test_helper"
+
+# A declaration marked `%a{forwards_to: ::Owner.name}` runs the source and
+# nothing else, so a rename of the source renames the forwarder's
+# declaration and every call that reaches either, on either receiver or on
+# a union of both. Without the mark, or with a mark tydy can show is wrong
+# or that something else could answer for, the rename keeps its refusal.
+class ForwardsToTest < Minitest::Test
+  include FixtureProject
+
+  FIXTURE = "forwards_to"
+  SIG = "sig/order.rbs"
+  RUBY = "lib/order.rb"
+  MARK = "    %a{forwards_to: ::Order.recent}\n"
+
+  def test_the_source_and_its_forwarder_are_renamed_as_one_method
+    status, lines, = tydy("rename", "Order.recent", "newest", "--write", fixture: FIXTURE)
+    assert_equal 0, status, lines.inspect
+    ruby = file(RUBY)
+    assert_includes ruby, "def self.newest(limit)"
+    assert_includes ruby, "relation.newest(5)"
+    assert_includes ruby, "source.newest(3)"
+    assert_includes ruby, "Order.newest(1)"
+    refute_includes ruby, "recent"
+    sig = file(SIG)
+    assert_includes sig, "def self.newest: (Integer limit)"
+    assert_includes sig, "%a{forwards_to: ::Order.recent}\n    def newest: (Integer limit)"
+  end
+
+  def test_without_the_mark_a_call_on_both_receivers_is_refused
+    edit(SIG) { _1.sub(MARK, "") }
+    assert_refused("Order.recent", "the call reaches ::Order.recent and also ::Order::Relation#recent")
+  end
+
+  def test_the_forwarder_is_renamed_through_its_source
+    assert_refused("Order::Relation#recent", "::Order::Relation#recent is marked as forwarding to ::Order.recent, which runs in its place")
+  end
+
+  def test_a_def_in_the_forwarders_class_is_refused
+    edit(RUBY) { _1.sub("      @limit = limit\n    end\n", "      @limit = limit\n    end\n\n    def recent(limit)\n      self\n    end\n") }
+    assert_refused("Order.recent",
+      "::Order::Relation#recent is marked as forwarding to ::Order.recent, and the project's Ruby writes recent in ::Order::Relation")
+  end
+
+def test_an_unmarked_override_of_the_forwarder_is_refused
+  edit(SIG) { _1 + "\nclass Order::Narrow < Order::Relation\n  def recent: (Integer limit) -> Order::Relation\nend\n" }
+  edit(RUBY) { _1 + "\nclass Order::Narrow < Order::Relation\n  def recent(limit)\n    self\n  end\nend\n" }
+  assert_refused("Order.recent",
+    "::Order::Relation#recent is marked as forwarding to ::Order.recent, and ::Order::Narrow#recent is one method with it as well")
+end
+
+def test_a_marked_override_of_the_forwarder_is_renamed_with_it
+  edit(SIG) { _1 + "\nclass Order::Narrow < Order::Relation\n  %a{forwards_to: ::Order.recent}\n  def recent: (Integer limit) -> Order::Relation\nend\n" }
+  edit(RUBY) { _1 + "\nclass Order::Narrow < Order::Relation\nend\n" }
+  status, lines, = tydy("rename", "Order.recent", "newest", "--write", fixture: FIXTURE)
+  assert_equal 0, status, lines.inspect
+  assert_equal 0, file(SIG).scan("def recent").size, file(SIG)
+end
+
+  def test_a_mark_with_another_name_is_refused
+    edit(SIG) { _1.sub("::Order.recent}", "::Order.recent}\n    def latest: () -> void\n    %a{forwards_to: ::Order.recent}") }
+    assert_refused("Order.recent", "::Order::Relation#latest forwards to ::Order.recent, which has another name")
+  end
+
+  def test_a_second_mark_is_refused
+    edit(SIG) { _1.sub(MARK, MARK + MARK) }
+    assert_refused("Order.recent", "::Order::Relation#recent has more than one forwards_to annotation")
+  end
+
+  def test_a_forwarder_that_already_answers_the_new_name_is_refused
+    edit(SIG) { _1.sub("    def initialize: (Integer limit) -> void\n", "    def initialize: (Integer limit) -> void\n    def newest: () -> void\n") }
+    edit(RUBY) { _1.sub("      @limit = limit\n    end\n", "      @limit = limit\n    end\n\n    def newest\n    end\n") }
+    assert_refused("Order.recent", "::Order::Relation#newest already exists")
+  end
+
+  private
+
+  def edit(path)
+    copy(FIXTURE)
+    full = File.join(@copy, path)
+    File.write(full, yield(File.read(full)))
+  end
+
+  def assert_refused(method, reason)
+    copy(FIXTURE)
+    before = [file(RUBY), file(SIG)]
+    status, lines, = tydy("rename", method, "newest", "--write", fixture: FIXTURE)
+    assert_equal 1, status, lines.inspect
+    assert_includes kind(lines, "blocker").map { _1["reason"] }, reason
+    assert_equal before, [file(RUBY), file(SIG)]
+  end
+end

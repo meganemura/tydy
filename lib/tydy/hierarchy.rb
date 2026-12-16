@@ -16,12 +16,22 @@ module Tydy
     # @rbs @classes: Array[String]
     # @rbs @signatures: Hash[String, [String, Array[untyped]]]
     # @rbs @implementers: Hash[String, Implementers?]
+    # @rbs @forwarders: Array[Forwarder]?
 
     # What an interface's `%a{implemented_by: ...}` annotation says: the
     # classes it names as the only objects behind a call through the
     # interface, where it is written, and the problem that keeps tydy from
     # trusting it, if any.
     Implementers = Data.define(:interface, :classes, :file, :line, :problem)
+
+    # A method member of the project's own RBS marked
+    # `%a{forwards_to: ::Owner.name}` (or `::Owner#name`): the method has no
+    # body of its own and only calls the named declaration with its
+    # arguments, as Active Record's relation does with a model's class
+    # method. A generator that proved the forwarding writes it, and tydy
+    # renames the two as one method. The problem is why tydy cannot trust
+    # the mark, if any.
+    Forwarder = Data.define(:decl, :source, :file, :line, :member, :problem)
 
     attr_reader :env #: RBS::Environment
 
@@ -66,6 +76,13 @@ module Tydy
     def implementers(interface) #: Implementers?
       return @implementers[interface] if @implementers.key?(interface)
       @implementers[interface] = read_implementers(interface)
+    end
+
+    # Every forwards_to mark in the project's own signature files. A mark in
+    # a library's file is not read: tydy changes no library, so it could not
+    # rename the forwarder with its source.
+    def forwarders #: Array[Forwarder]
+      @forwarders ||= read_forwarders
     end
 
     # The declarations a call of `name` through an annotated interface
@@ -303,6 +320,51 @@ module Tydy
     end
 
     private
+
+    def read_forwarders #: Array[Forwarder]
+      found = [] #: Array[[String, Array[String], String, Integer, untyped]]
+      env.class_decls.each do |type, entry|
+        entry.each_decl do |decl|
+          loc = decl.location or next
+          next unless decl.respond_to?(:members)
+          file = File.expand_path(loc.buffer.name.to_s, @root)
+          next unless @own_files.include?(file)
+          decl.members.each do |m|
+            next unless m.is_a?(RBS::AST::Members::MethodDefinition)
+            notes = m.annotations.filter_map { _1.string[/\Aforwards_to:(.*)\z/m, 1]&.strip }
+            next if notes.empty?
+            separator = m.kind == :singleton ? "." : "#"
+            found << ["#{type}#{separator}#{m.name}", notes, file, m.location&.start_line.to_i, m]
+          end
+        end
+      end
+      sources = found.to_h { [_1[0], _1[1].first.to_s] }
+      found.map do |decl, notes, file, line, member|
+        source = notes.first.to_s
+        source = "::#{source}" if source.match?(/\A[A-Z]/)
+        Forwarder.new(decl:, source:, file:, line:, member:, problem: forwarder_problem(decl, notes, source, member, sources))
+      end
+    rescue RBS::BaseError, StandardError
+      []
+    end
+
+    # @rbs decl: String
+    # @rbs notes: Array[String]
+    # @rbs source: String
+    # @rbs member: untyped
+    # @rbs sources: Hash[String, String]
+    def forwarder_problem(decl, notes, source, member, sources) #: String?
+      return "#{decl} has more than one forwards_to annotation" if notes.size > 1
+      return "#{decl} is a module function, and its forwards_to annotation cannot say which of the two forwards" if member.kind == :singleton_instance
+      parsed = source.match(/\A((?:::[A-Z]\w*)+)([#.])([^#.\s]+)\z/)
+      return "the forwards_to annotation of #{decl} names #{source.inspect}, which is not a method as ::Owner.name or ::Owner#name" unless parsed
+      owner, separator, name = parsed[1].to_s, parsed[2].to_s, parsed[3].to_s
+      return "#{decl} forwards to #{source}, which has another name" unless name == member.name.to_s
+      return "#{decl} forwards to itself" if source == decl
+      return "#{decl} forwards to #{source}, which no RBS declares" unless answers?(owner, separator == "." ? :singleton : :instance, name)
+      return "#{decl} forwards to #{source}, which forwards again; tydy follows one step only" if sources.key?(source)
+      nil
+    end
 
     # @rbs interface: String
     def read_implementers(interface) #: Implementers?

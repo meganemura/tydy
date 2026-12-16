@@ -25,6 +25,7 @@ module Tydy
     # @rbs @run_time_names: RunTimeName?
     # @rbs @templates: Templates?
     # @rbs @compiles: bool
+    # @rbs @forwarders: Array[String]
 
     Edit = Data.define(:path, :from, :to, :text, :why)
     Blocker = Data.define(:path, :line, :reason, :fix)
@@ -82,11 +83,14 @@ module Tydy
       @member_symbols = {} #: Hash[String, Array[Integer]]
       @singleton_defs = [] #: Array[String]
       @interface_members = [] #: Array[String]
+      @forwarders = [] #: Array[String]
       check_name
+      check_forwarders
       plan_calls
       plan_ruby
       plan_written_declarations
       plan_signatures
+      plan_forwarder_signatures
       plan_interfaces
       plan_templates
       plan_noted
@@ -132,7 +136,7 @@ module Tydy
     # family as the only ones behind it.
     # @rbs decl: String
     def renames?(decl) #: bool
-      family.include?(decl) || @interface_members.include?(decl)
+      one_method.include?(decl) || @interface_members.include?(decl)
     end
 
     # The decl a call reached before the rename, as it reads after it.
@@ -244,6 +248,59 @@ module Tydy
       end
     end
 
+    # The family and the declarations marked as forwarding to one of its
+    # methods: a call that reaches either runs the family's def.
+    def one_method #: Array[String]
+      @family | @forwarders
+    end
+
+    # A declaration marked `%a{forwards_to: ...}` with a source in the
+    # family joins it: the mark says it runs the source and nothing else, so
+    # a call that reaches it is renamed with the source, and so is its
+    # declaration. tydy trusts the mark as it trusts any RBS, but refuses
+    # one it can show is wrong, and one whose forwarder something else
+    # could answer for: an override above or below it, or a def of the
+    # name that the project's Ruby writes in its class.
+    def check_forwarders #: void
+      all = @hierarchy.forwarders
+      if (own = all.find { _1.decl == target.to_s })
+        return refuse(relative(own.file), own.line, "#{target} is marked as forwarding to #{own.source}, which runs in its place",
+          "rename #{own.source}, and #{target} is renamed with it")
+      end
+      all.each do |f|
+        next unless @family.include?(f.source)
+        next refuse(relative(f.file), f.line, f.problem.to_s, "correct the annotation") if f.problem
+        forwarder = Target.parse(f.decl)
+        # Two marked forwarders of one source may override each other: either runs the source.
+        twins = all.select { _1.source == f.source && _1.problem.nil? }.map(&:decl)
+        others = @hierarchy.family(forwarder) - [f.decl] - twins
+        if others.any?
+          next refuse(relative(f.file), f.line, "#{f.decl} is marked as forwarding to #{f.source}, and #{others.join(", ")} is one method with it as well",
+            "remove the mark, or rename by hand")
+        end
+        if written_owners(forwarder).include?(forwarder.owner)
+          next refuse(relative(f.file), f.line, "#{f.decl} is marked as forwarding to #{f.source}, and the project's Ruby writes #{forwarder.name} in #{forwarder.owner}",
+            "remove the mark, or rename by hand")
+        end
+        [forwarder.owner, *@hierarchy.below(forwarder.owner)].each do |owner|
+          next unless @hierarchy.answers?(owner, forwarder.kind, new_name)
+          refuse("", 0, "#{owner}#{forwarder.separator}#{new_name} already exists", "choose another name")
+        end
+        @forwarders << f.decl
+      end
+    end
+
+    # The forwarders' own declarations, named with the family.
+    def plan_forwarder_signatures #: void
+      @hierarchy.forwarders.each do |f|
+        next unless @forwarders.include?(f.decl)
+        path = relative(f.file)
+        text, = @hierarchy.signature(f.file)
+        loc = f.member.location&.[](:name) or next
+        @edits << Edit.new(path: path, from: byte(text, loc.start_pos), to: byte(text, loc.end_pos), text: new_name, why: "signature")
+      end
+    end
+
     # Calls the type checker saw.
     def plan_calls #: void
       typed_paths = @calls.ruby_paths - @calls.untyped_paths
@@ -289,7 +346,7 @@ module Tydy
 
     # @rbs decls: Array[String] -- what a typed call reaches
     def reached_verdict(decls) #: [Symbol, String?, String?]
-      inside = decls & family
+      inside = decls & one_method
       interface = decls.find { _1.split(/[#.]/).first.to_s.split("::").last.to_s.start_with?("_") }
       if inside.empty? && interface
         through_interface(interface)
@@ -357,7 +414,7 @@ module Tydy
     # @rbs name: String
     def implementers_verdict(found, name) #: [Symbol, String?, String?]
       reached = @hierarchy.reached_through(found, name)
-      inside = reached & family
+      inside = reached & one_method
       if inside.empty?
         [:left, nil, nil]
       elsif inside.size < reached.size
@@ -795,7 +852,7 @@ module Tydy
       typed = @calls.named(parent.to_s).find { _1.path == path && _1.line == call.location.start_line && @source.offset(path, _1.line, _1.column) == call.location.start_offset }
       return unless typed && typed.kind == "typed"
       reached = @hierarchy.reached(typed.receiver_type.to_s, target.name)
-      "named call" if reached && @family.include?(reached)
+      "named call" if reached && one_method.include?(reached)
     end
 
     # Mocha's calls that replace a method of their receiver, named by the
@@ -831,7 +888,7 @@ module Tydy
         end
       return unless subject
       reached = @hierarchy.reached_on_object(subject, target.name)
-      "test double" if reached && @family.include?(reached)
+      "test double" if reached && one_method.include?(reached)
     end
 
     # The checker's call at a node, when it is typed and reaches the
@@ -1138,9 +1195,10 @@ module Tydy
     # attribute, an alias, a delegation, or define_method with the name.
     # A nesting can name a class shorter than the RBS does, so each owner
     # is kept under every suffix of its path.
-    def written_owners #: Array[String]
+    # @rbs method: Target
+    def written_owners(method = target) #: Array[String]
       found = [] #: Array[String]
-      kind = target.kind
+      kind = method.kind
       @source.ruby_paths.each do |path|
         next unless @source.text(path).include?(target.bare)
         @source.each_visit(path) do |v|

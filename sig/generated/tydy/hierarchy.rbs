@@ -6,6 +6,8 @@ module Tydy
   # are one method for a rename (the family) and whether a name is free.
   # It reads RBS only, never Ruby.
   class Hierarchy
+    @forwarders: Array[Forwarder]?
+
     @implementers: Hash[String, Implementers?]
 
     @signatures: Hash[String, [ String, Array[untyped] ]]
@@ -43,6 +45,34 @@ module Tydy
       def members: () -> [ :interface, :classes, :file, :line, :problem ]
     end
 
+    # A method member of the project's own RBS marked
+    # `%a{forwards_to: ::Owner.name}` (or `::Owner#name`): the method has no
+    # body of its own and only calls the named declaration with its
+    # arguments, as Active Record's relation does with a model's class
+    # method. A generator that proved the forwarding writes it, and tydy
+    # renames the two as one method. The problem is why tydy cannot trust
+    # the mark, if any.
+    class Forwarder < Data
+      attr_reader decl(): untyped
+
+      attr_reader source(): untyped
+
+      attr_reader file(): untyped
+
+      attr_reader line(): untyped
+
+      attr_reader member(): untyped
+
+      attr_reader problem(): untyped
+
+      def self.new: (untyped decl, untyped source, untyped file, untyped line, untyped member, untyped problem) -> instance
+                  | (decl: untyped, source: untyped, file: untyped, line: untyped, member: untyped, problem: untyped) -> instance
+
+      def self.members: () -> [ :decl, :source, :file, :line, :member, :problem ]
+
+      def members: () -> [ :decl, :source, :file, :line, :member, :problem ]
+    end
+
     attr_reader env: RBS::Environment
 
     # @rbs calls: Calls
@@ -64,6 +94,11 @@ module Tydy
     # under a listed class.
     # @rbs interface: String
     def implementers: (String interface) -> Implementers?
+
+    # Every forwards_to mark in the project's own signature files. A mark in
+    # a library's file is not read: tydy changes no library, so it could not
+    # rename the forwarder with its source.
+    def forwarders: () -> Array[Forwarder]
 
     # The declarations a call of `name` through an annotated interface
     # reaches: one per listed class and per class below one, since an
@@ -184,6 +219,15 @@ module Tydy
     def interface_members: (String name) -> Array[[ String, String, untyped ]]
 
     private
+
+    def read_forwarders: () -> Array[Forwarder]
+
+    # @rbs decl: String
+    # @rbs notes: Array[String]
+    # @rbs source: String
+    # @rbs member: untyped
+    # @rbs sources: Hash[String, String]
+    def forwarder_problem: (String decl, Array[String] notes, String source, untyped member, Hash[String, String] sources) -> String?
 
     # @rbs interface: String
     def read_implementers: (String interface) -> Implementers?
