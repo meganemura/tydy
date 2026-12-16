@@ -79,6 +79,7 @@ module Tydy
       check_name
       plan_calls
       plan_ruby
+      plan_written_declarations
       plan_signatures
       plan_templates
       plan_routes
@@ -947,6 +948,65 @@ module Tydy
     # @rbs full: String
     def relative(full) #: String
       full.delete_prefix(File.expand_path(@source.root) + "/")
+    end
+
+    # A declaration in the project's own signature files is the project's
+    # only where its Ruby writes the method in that owner. A generator
+    # such as sigfactory writes a library's classes there too, and a
+    # project that reopens a library class to patch one method does not
+    # own its other methods. Taking an unwritten one for a library's only
+    # refuses more; it never lets a write through.
+    def plan_written_declarations #: void
+      written = written_owners
+      @family.each do |decl|
+        owner = decl.delete_suffix(target.separator + target.name)
+        next if owner == target.owner || written.include?(owner)
+        next if @hierarchy.own_files_of(owner).empty? || !@hierarchy.outside(target, [decl]).empty?
+        refuse("", 0, "#{decl} is declared by a library, which tydy does not change", "rename only methods the project declares")
+      end
+    end
+
+    # The owners the project's Ruby writes the target in: a def, an
+    # attribute, an alias, a delegation, or define_method with the name.
+    # A nesting can name a class shorter than the RBS does, so each owner
+    # is kept under every suffix of its path.
+    def written_owners #: Array[String]
+      found = [] #: Array[String]
+      kind = target.kind
+      @source.ruby_paths.each do |path|
+        next unless @source.text(path).include?(target.bare)
+        @source.each_visit(path) do |v|
+          n = v.node
+          own_kind = v.singleton ? :singleton : :instance
+          hit =
+            case n
+            when Prism::DefNode
+              n.name.to_s == target.name && ((v.singleton || n.receiver) ? :singleton : :instance) == kind
+            when Prism::AliasMethodNode
+              own_kind == kind && n.new_name.is_a?(Prism::SymbolNode) && n.new_name.unescaped == target.name
+            when Prism::CallNode
+              n.receiver.nil? && own_kind == kind && written_by_call?(n)
+            else false
+            end
+          next unless hit
+          parts = v.owner.delete_prefix("::").split("::")
+          parts.each_index { found << "::" + parts.drop(_1).join("::") }
+        end
+      end
+      found.uniq
+    end
+
+    # @rbs n: Prism::CallNode
+    def written_by_call?(n) #: bool
+      args = Array(n.arguments&.arguments)
+      symbol = ->(a) { (a.is_a?(Prism::SymbolNode) || a.is_a?(Prism::StringNode)) && a.unescaped == target.bare }
+      case n.name
+      when :attr_reader then !target.name.end_with?("=") && args.any?(&symbol)
+      when :attr_writer then target.name.end_with?("=") && args.any?(&symbol)
+      when :attr_accessor, :delegate, :delegate_missing_to then args.any?(&symbol)
+      when :alias_method, :define_method then args.first ? symbol.(args.first) : false
+      else false
+      end
     end
 
     # A gem that looks the method up by name may call it on the project's

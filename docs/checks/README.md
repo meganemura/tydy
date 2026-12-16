@@ -16,7 +16,7 @@
 - A def under a bare `module_function` whose RBS declares the module method and the instance method apart; `def self?.name` makes them one method.
 - A `self.method_missing` in the class or an ancestor, which may pass a class-level call to the instance method, as ActionMailer does, or an RBS that declares the class-level method of the same name with no def in the project, the sign that a library passes it on.
 - A def inside a block of the class body (`included do`, `Module.new do`), which may define the method on another class. A def in `class_methods do` is the method of the module `ClassMethods`, as ActiveSupport::Concern builds it.
-- A family member declared by a library, or a new name already available in the RBS on the class or a descendant that inherits the old method.
+- A family member declared by a library, or a new name already available in the RBS on the class or a descendant that inherits the old method. A member declared in the project's own signature files counts as a library's when no Ruby of the project writes the method in that owner (a `def`, an attribute, an alias, a delegation, or `define_method`), as when a generator writes a library's classes there.
 - A Ruby `def` for the destination on one of those receivers, even in a file outside the Steepfile. This check relies on the hierarchy known to RBS.
 - A direct read of `__method__` or `__callee__` in a definition being renamed.
 

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `tydy rename` refuses a method whose family holds a declaration in the project's own signature files that no Ruby of the project writes in that owner, such as a library class a generator declares there (`to_param` of a model, `perform` of a job): it is the library's. A method the project writes in the owner, by a `def`, an attribute, an alias, a delegation, or `define_method`, stays the project's.
+
 - With `--templates`, a name inside a string, symbol, or regexp of a template's Ruby is a literal, as in a Ruby file, not a call that the compiled template must hold, and a name such as `/` or `[]` is spelled only where the template's Ruby calls it.
 
 - `tydy refs` refuses a method that no signature declares and nothing reaches, with the blocker `tydy rename` gives ("could not find ... in the project"), where it called it complete with no reference. The calls Steep gives in process name the core and the libraries the target loads, so the same calls saved as JSON and read with `--calls` give the same family; before, a saved file named no library, and a subclass lost its superclass there.
