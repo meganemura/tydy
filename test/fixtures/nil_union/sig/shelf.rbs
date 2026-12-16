@@ -1,0 +1,19 @@
+class Shelf
+  def owner: () -> Owner?
+  def crate: () -> (Owner | Crate | nil)
+end
+
+class Owner
+  def label: () -> String
+end
+
+class Crate
+end
+
+class Badge
+  def label: () -> String
+end
+
+class Window
+  def show: (Shelf) -> String
+end

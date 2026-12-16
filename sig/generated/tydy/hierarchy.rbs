@@ -104,6 +104,12 @@ module Tydy
     # @rbs family: Array[String]
     def outside: (Target target, Array[String] family) -> Array[String]
 
+    # Whether nil answers `name`: NilClass or an ancestor declares it, or
+    # declares method_missing above BasicObject's, which only raises. When
+    # NilClass cannot be read, nil is taken to answer anything.
+    # @rbs name: String
+    def nil_answers?: (String name) -> bool
+
     # Whether a family owner already answers to `name`, declared or inherited.
     # @rbs owner: String
     # @rbs kind: :instance | :singleton

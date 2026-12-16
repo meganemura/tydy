@@ -46,6 +46,10 @@ module Tydy
     attr_reader :blockers #: Array[Blocker]
     attr_reader :assumptions #: Array[Assumption]
     attr_reader :left #: Integer
+    # The calls refused on a receiver that may be nil, by file, line, and name,
+    # with whether the rename rewrites them. The checker names no
+    # declaration for them, so the sameness check reads the rename from here.
+    attr_reader :past_nil_calls #: Hash[[String, Integer, String], bool]
 
     # @rbs target: Target
     # @rbs new_name: String
@@ -74,6 +78,7 @@ module Tydy
       @assumptions = []
       @spelled = []
       @left = 0
+      @past_nil_calls = {}
       @member_symbols = {} #: Hash[String, Array[Integer]]
       @singleton_defs = [] #: Array[String]
       @interface_members = [] #: Array[String]
@@ -263,24 +268,70 @@ module Tydy
     # @rbs decls: Array[String] -- what the call reaches, when that is not what the checker says
     def verdict(call, source: true, decls: call.decls) #: [Symbol, String?, String?]
       if call.kind == "typed" && decls.any?
-        inside = decls & family
-        interface = decls.find { _1.split(/[#.]/).first.to_s.split("::").last.to_s.start_with?("_") }
-        if inside.empty? && interface
-          through_interface(interface)
-        elsif inside.empty?
-          [:left, nil, nil]
-        elsif inside.size < decls.size
-          [:refused, "the call reaches #{inside.join(", ")} and also #{(decls - inside).join(", ")}", "narrow the receiver's type to one side"]
-        else
-          [:reaches, nil, nil]
-        end
+        reached_verdict(decls)
       elsif call.kind == "typed"
         [:left, nil, nil]
+      elsif call.kind == "no_method" && (reached = past_nil(call))
+        verdict = reached_verdict(reached)
+        @past_nil_calls[[call.path, call.line, call.name]] = verdict.first == :reaches
+        if verdict.first == :reaches && @hierarchy.nil_answers?(new_name)
+          [:refused, "the call runs on #{call.receiver_type}, and nil answers #{new_name}, so after the rename a nil receiver would not raise",
+           "choose a name nil does not answer"]
+        else
+          verdict
+        end
       elsif call.kind == "no_method" || call.kind == "error"
         [:refused, "the type checker could not resolve the call (#{call.kind}) on #{call.receiver_type}", "fix the type error first"]
       else
         [:refused, "the receiver is untyped, so the call may reach #{target}", source ? lost_hint(call) : "give the receiver a type"]
       end
+    end
+
+    # @rbs decls: Array[String] -- what a typed call reaches
+    def reached_verdict(decls) #: [Symbol, String?, String?]
+      inside = decls & family
+      interface = decls.find { _1.split(/[#.]/).first.to_s.split("::").last.to_s.start_with?("_") }
+      if inside.empty? && interface
+        through_interface(interface)
+      elsif inside.empty?
+        [:left, nil, nil]
+      elsif inside.size < decls.size
+        [:refused, "the call reaches #{inside.join(", ")} and also #{(decls - inside).join(", ")}", "narrow the receiver's type to one side"]
+      else
+        [:reaches, nil, nil]
+      end
+    end
+
+    # What a call the checker refused on a receiver that may be nil reaches
+    # when it runs. Nil would raise NoMethodError, so the call runs only
+    # on the other alternatives, and reaches what each of them, and each
+    # class below one, answers the name with. The checker refuses such a
+    # call and names no declaration, so without this every method of the
+    # name in the project was blocked by it. Nil when that is not sure: an
+    # alternative that is not one class, one that does not answer the name,
+    # or nil itself answering the name or anything through method_missing.
+    # @rbs call: Calls::Call
+    def past_nil(call) #: Array[String]?
+      alternatives = union_alternatives(call.receiver_type.to_s) or return
+      others = alternatives - ["nil"]
+      return if others.size != alternatives.size - 1 || others.empty?
+      return if @hierarchy.nil_answers?(call.name)
+      reached = others.map do |type|
+        owner = type[/\A(::[\w:]+)\z/, 1] or return
+        return if owner.split("::").last.to_s.start_with?("_")
+        [owner, *@hierarchy.below(owner)].map { @hierarchy.reached(_1, call.name) }
+      end.flatten
+      return if reached.empty? || reached.any?(&:nil?)
+      reached.compact.uniq.sort
+    end
+
+    # The alternatives of a union as the checker prints it, `(A | B)`, or
+    # nil when the type is not a union of plain names.
+    # @rbs type: String
+    def union_alternatives(type) #: Array[String]?
+      inner = type[/\A\((.*)\)\z/, 1] or return
+      parts = inner.split(" | ")
+      parts if parts.size > 1 && parts.all? { _1.match?(/\A(?:nil|::[\w:]+)\z/) }
     end
 
     # A call typed to an interface member. An interface is structural, so

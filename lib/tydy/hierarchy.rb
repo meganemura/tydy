@@ -141,6 +141,19 @@ module Tydy
       end
     end
 
+    # Whether nil answers `name`: NilClass or an ancestor declares it, or
+    # declares method_missing above BasicObject's, which only raises. When
+    # NilClass cannot be read, nil is taken to answer anything.
+    # @rbs name: String
+    def nil_answers?(name) #: bool
+      methods = @builder.build_instance(RBS::TypeName.parse("::NilClass")).methods
+      return true if methods.key?(name.to_sym)
+      missing = methods[:method_missing]
+      !missing.nil? && missing.defined_in.to_s != "::BasicObject"
+    rescue RBS::BaseError, StandardError
+      true
+    end
+
     # Whether a family owner already answers to `name`, declared or inherited.
     # @rbs owner: String
     # @rbs kind: :instance | :singleton
