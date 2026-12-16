@@ -23,7 +23,7 @@
 | `tydy merge-when FILE:LINE` | Joins adjacent single-symbol branches with identical bodies. Select the first `when`. Steep checks the finite set of symbols and the calls in both branches. |
 | `tydy rename METHOD NEW` | Plans the rename. Exit 0 when it can be written, 1 when it is refused. |
 | `tydy rename METHOD NEW --write` | Writes it and checks it. Exit 3 when the program changed, and the files are put back. |
-| `tydy rename METHOD NEW --templates DIR [--write --compile CMD]` | Reads the calls in compiled templates ([templates.md](../templates.md)), so a template's calls are renamed too; `--compile` writes DIR again after the write for the check. |
+| `tydy rename METHOD NEW --templates DIR [--write --compile CMD]` | Reads the calls in compiled templates and in noted texts ([templates.md](../templates.md)), so a template's calls, and calls that only a generator's notes resolve, are renamed too; `--compile` writes DIR again after the write for the check. |
 | `tydy extract FILE:FIRST-LAST NEW` | Plans a new private method from those lines, typed by Steep where the lines start. `--write` writes the method, the call, and the RBS line. |
 | `tydy inline METHOD` | Plans to put the body in place of every call and remove the method. `--write` writes it. |
 | `tydy inline-call METHOD FILE:LINE` | Bypass a public forwarding method at one implicit self call in its class. The wrapper must pass its required positional arguments once each in order. Its definition, signature and other callers stay in place. |

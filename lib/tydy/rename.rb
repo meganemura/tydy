@@ -84,6 +84,7 @@ module Tydy
       plan_signatures
       plan_interfaces
       plan_templates
+      plan_noted
       plan_routes
       plan_libraries
       @edits = @edits.uniq { [_1.path, _1.from] }.sort_by { [_1.path, _1.from] }
@@ -1091,7 +1092,27 @@ module Tydy
     # project. Its text, a CSS class, a comment, and a local of its Ruby
     # are no places. Any other spelling is a call that may reach the
     # target: only the compiled templates can say which it reaches.
+    # A noted text that does not stand for its file leaves the file with
+    # the plain checker's calls, which miss what the notes resolve. When
+    # the file spells the name, a call there may reach the target unseen.
+    # A write over noted calls is checked on the notes written again, so it
+    # needs the command that writes them.
+    def plan_noted #: void
+      templates = @templates or return
+      root = @source.root
+      templates.stale(root).each do |path, reason|
+        next if File.file?(File.join(root, path)) && !@source.text(path).include?(target.bare)
+        refuse(path, 1, "the checker reads this file with notes, and its noted text cannot be used: #{reason}",
+          "write the noted texts again with the command that writes the templates folder")
+      end
+      used = templates.usable(root).first
+      return if @compiles || used.nil?
+      refuse(used.path, 1, "the checker's calls of this file come from its noted text, and no command writes the noted texts after the write",
+        "pass --compile with the command that writes the templates folder")
+    end
+
     def plan_templates #: void
+
       @source.template_paths.each do |path|
         all = TemplateText.new(path, @source.text(path)).spellings(target.bare).reject { _1.kind == :text }
         all.select { _1.kind == :literal }.each { template_literal(path, _1) }

@@ -90,3 +90,38 @@ A verb's path that also names the action, as in `post :retry`, keeps the path an
 A name that `resources` fixes (`only: %i[show]`) refuses, and so does a line that reaches the method without spelling it, such as `resources :posts`.
 A routes file with no entry refuses.
 A write that changes a routes file needs `--compile`, as a template does, and the calls of the compiled routes are compared before and after.
+
+## Noted texts
+
+A generator of a project's RBS can hand its own checker more than the files hold: comments at the ends of lines, such as `# @type self: ::Host` on a module's `def`, which say what `self` is there.
+tydy runs the checker on the plain files, so a call that only the note resolves is a call tydy cannot follow, and the rename blocks.
+The same folder can hold those noted texts and the checker's calls over them:
+
+```json
+{"version": 1,
+ "templates": [],
+ "noted": [{"path": "lib/labelled.rb", "text": "noted/lib/labelled.rb",
+            "original": "<SHA-256 of the file's bytes>", "digest": "<SHA-256 of the noted text>"}]}
+```
+
+| Field | What tydy reads it for |
+| --- | --- |
+| `path` | The project file, relative to the project root. |
+| `text` | The noted Ruby, relative to DIR. It keeps every line and column of the file and only adds comments. |
+| `original` | The file's digest when the generator read it. tydy uses the noted text only while the file on disk has this digest. |
+| `digest` | The digest of the noted text as written. tydy does not read it. |
+
+`calls.json` holds the calls of each noted text, with `files[].path` the `text` path.
+tydy takes them in place of the file's own calls, at the file's path, so a call there is renamed, reached, or blocked by the same rule as any other, and the edits go to the file.
+A file with no entry is read as before.
+
+A noted text that cannot stand for its file is refused, never read as the plain file: when the file changed after the generator read it, when the file is gone, or when `calls.json` holds no calls for the text.
+The refusal is on line 1 of each such file that spells the method's name.
+
+A write over noted calls needs `--compile`, the command that writes DIR again.
+After the write, tydy runs it and compares the checker's calls with the noted texts written again in their files' places, before and after.
+A noted text that cannot stand for its file after the write is a difference, and the files are put back.
+
+```sh
+tydy rename 'Host#label' title --templates tmp/checked --write --compile 'sigfactory checked tmp/checked'
+```

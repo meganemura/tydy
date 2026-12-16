@@ -39,6 +39,10 @@ module Tydy
     # @rbs options: Hash[Symbol, untyped]
     def load_calls: (Hash[Symbol, untyped] options) -> Calls
 
+    # The templates folder, read once (docs/templates.md).
+    # @rbs options: Hash[Symbol, untyped]
+    def templates_of: (Hash[Symbol, untyped] options) -> Templates?
+
     # What a write that was put back prints: the first differences, or one
     # line when the signatures stopped loading, which turns every call into
     # a difference and hides the cause.
@@ -125,11 +129,14 @@ module Tydy
     # @rbs options: Hash[Symbol, untyped]
     def rename: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
 
-    # A write that changes a template is checked on the templates compiled
-    # again after it, the same way as the project's Ruby.
+    # A write that changes a template, or a file whose calls came from a
+    # noted text, is checked on the folder written again after it, the same
+    # way as the project's Ruby. The folder after the write is nil when it
+    # was not needed or could not be read; a failure is a difference, so
+    # the files go back, like any other.
     # @rbs plan: Rename
     # @rbs options: Hash[Symbol, untyped]
-    def compiled_differences: (Rename plan, Hash[Symbol, untyped] options) -> Array[[ String, Integer, Integer ]]
+    def compiled_again: (Rename plan, Hash[Symbol, untyped] options) -> [ Templates?, Array[[ String, Integer, Integer ]] ]
 
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]

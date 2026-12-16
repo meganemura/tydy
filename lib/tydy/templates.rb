@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 # rbs_inline: enabled
 
+require "digest"
 require "json"
 require "prism"
 
@@ -11,8 +12,15 @@ module Tydy
   # type checker does not read templates, so this is the one way tydy
   # learns what a call in a template reaches. It knows no template syntax
   # (TemplateText) and compiles nothing.
+  #
+  # The same folder can hold noted texts: a Ruby file of the project with
+  # the comments a generator hands its own checker (`@type self`,
+  # `@implements`), with every line and column kept. tydy reads that file's
+  # calls from the folder in place of the plain file's, so a call that the
+  # checker resolves only with a note is a call tydy can follow.
   class Templates
     # @rbs @dir: String
+    # @rbs @stale: Hash[String, String]?
     # @rbs @entries: Hash[String, Entry]
     # @rbs @locals: Hash[String, Hash[Integer, Array[Symbol]]]
 
@@ -32,6 +40,13 @@ module Tydy
     # location, or whose controller or action is not a literal. It may reach
     # a public method of each of `controllers` ("*" is any controller).
     Unsettled = Data.define(:path, :line, :reason, :controllers)
+
+    # A noted text: `text` is the noted Ruby of the project file `path`,
+    # relative to the folder, and `original` the SHA-256 of the file's bytes
+    # when the generator read it.
+    Noted = Data.define(:path, :text, :original)
+
+    attr_reader :noted #: Array[Noted]
 
     attr_reader :routes #: Array[Route]
 
@@ -68,7 +83,9 @@ module Tydy
       end
       given = json["forwards"] || {} #: Hash[String, Array[String]]
       forwards = given.to_h { |k, v| [k.to_s, v.map(&:to_s)] }
-      new(dir, entries, Calls.read(File.join(dir, "calls.json")), forwards: forwards, routes: routes, unsettled: unsettled)
+      noted_list = Array(json["noted"]) #: Array[Hash[String, untyped]]
+      noted = noted_list.map { Noted.new(path: _1.fetch("path").to_s, text: _1.fetch("text").to_s, original: _1.fetch("original").to_s) }
+      new(dir, entries, Calls.read(File.join(dir, "calls.json")), forwards: forwards, routes: routes, unsettled: unsettled, noted: noted)
     end
 
     # @rbs dir: String
@@ -77,7 +94,10 @@ module Tydy
     # @rbs forwards: Hash[String, Array[String]]
     # @rbs routes: Array[Route]
     # @rbs unsettled: Array[Unsettled]
-    def initialize(dir, entries, calls, forwards: {}, routes: [], unsettled: []) #: void
+    # @rbs noted: Array[Noted]
+    def initialize(dir, entries, calls, forwards: {}, routes: [], unsettled: [], noted: []) #: void
+      @noted = noted
+      @stale = nil
       @routes = routes
       @unsettled = unsettled
       @dir = dir
@@ -87,7 +107,54 @@ module Tydy
       @locals = {}
     end
 
+    # The noted texts tydy cannot use, by project file, with why: the file
+    # changed or went away after the generator read it, or the folder's
+    # calls hold none for the text. A plain file's calls stand for such a
+    # file, and those miss what the notes give, so a rename that may reach
+    # it refuses rather than read them.
+    # @rbs root: String
+    def stale(root) #: Hash[String, String]
+      if (kept = @stale)
+        return kept
+      end
+      out = {} #: Hash[String, String]
+
+      noted.each do |n|
+        file = File.join(root, n.path)
+        reason = if !File.file?(file)
+          "the file is gone"
+        elsif Digest::SHA256.file(file).hexdigest != n.original
+          "the file changed after the noted text was written"
+        elsif !calls.ruby_paths.include?(n.text)
+          "the folder's calls hold none for its noted text"
+        end
+        out[n.path] = reason if reason
+      end
+      @stale = out
+    end
+
+
+    # The noted texts that stand for their files.
+    # @rbs root: String
+    def usable(root) #: Array[Noted]
+      noted.reject { stale(root).key?(_1.path) }
+    end
+
+    # The project's calls with each usable noted text's calls in place of
+    # its file's, at the file's path. The noted text keeps every line and
+    # column, so a call there is a call of the file.
+    # @rbs project: Calls
+    # @rbs root: String
+    def merge(project, root) #: Calls
+      by_text = usable(root).to_h { [_1.text, _1.path] }
+      return project if by_text.empty?
+      noted = calls.files.filter_map { |f| (path = by_text[f["path"].to_s]) ? [path, f.merge("path" => path)] : nil }.to_h
+      files = project.files.map { noted.fetch(_1["path"].to_s, _1) }
+      Calls.new(project.json.merge("files" => files), env: project.env, type_argument_sites: project.type_argument_sites)
+    end
+
     # The declarations a call of a compiled template reaches, through the
+
     # forwards.
     # @rbs call: Calls::Call
     def decls(call) #: Array[String]

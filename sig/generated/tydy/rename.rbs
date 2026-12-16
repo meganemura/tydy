@@ -419,6 +419,13 @@ module Tydy
     # project. Its text, a CSS class, a comment, and a local of its Ruby
     # are no places. Any other spelling is a call that may reach the
     # target: only the compiled templates can say which it reaches.
+    # A noted text that does not stand for its file leaves the file with
+    # the plain checker's calls, which miss what the notes resolve. When
+    # the file spells the name, a call there may reach the target unseen.
+    # A write over noted calls is checked on the notes written again, so it
+    # needs the command that writes them.
+    def plan_noted: () -> void
+
     def plan_templates: () -> void
 
     # A literal in a template's Ruby is data, as in a Ruby file: it is

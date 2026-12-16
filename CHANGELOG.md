@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- With `--templates`, the folder can hold noted texts: a project file with the comments a generator hands its own checker, such as `# @type self:`, and the checker's calls over it (`noted` in `templates.json`, docs/templates.md). tydy reads those calls in place of the file's own, so a call that only a note resolves is renamed with the method. A noted text whose file changed after it was written is refused, and a write over noted calls needs `--compile`, which writes the folder again for the check.
+
+
 - `tydy rename` reads `%a{implemented_by: ::A, ::B}` on an interface as the only classes behind a call through it. When those classes and the classes below them answer the name with the family alone, the call and the interface member are renamed with it. When they reach another method of the name, the rename is refused. A list that names something other than a class, a class that no RBS declares or that lacks a method of the interface, or that leaves out a class that includes a module whose self type is the interface, is refused with its place. An interface with no list is refused as before.
 
 - `tydy rename` refuses a method whose family holds a declaration in the project's own signature files that no Ruby of the project writes in that owner, such as a library class a generator declares there (`to_param` of a model, `perform` of a job): it is the library's. A method the project writes in the owner, by a `def`, an attribute, an alias, a delegation, or `define_method`, stays the project's.

@@ -1,0 +1,8 @@
+module Labelled
+  def caption: () -> String
+end
+
+class Host
+  include Labelled
+  def label: () -> String
+end

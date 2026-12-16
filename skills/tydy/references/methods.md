@@ -91,6 +91,32 @@ tydy rename 'Shelf#total' amount --templates /tmp/vp-compiled --write --compile 
 
 A template line whose calls reach the method and another method, or whose Ruby spells the name more often than the compiled line calls it, still blocks: rename it by hand.
 
+## When only a generator's note resolves the call
+
+A generator of the project's RBS can give its own checker notes at the ends of lines, such as `# @type self: ::Host` on a module's `def`. tydy runs the checker on the plain file, so the call blocks. In the noted fixture:
+
+```sh
+tydy rename 'Host#label' title
+```
+
+```jsonl
+{"blocker":{"path":"lib/labelled.rb","line":3,"reason":"the type checker could not resolve the call (no_method) on self","fix":"fix the type error first"}}
+```
+
+When the generator writes the noted texts into the templates folder (`noted` in `templates.json`, docs/templates.md), pass it, and the command that writes it again after the write:
+
+```sh
+tydy rename 'Host#label' title --templates /tmp/t80noted --write --compile 'ruby -I lib note_files.rb . /tmp/t80noted'
+```
+
+```jsonl
+{"edit":{"path":"lib/labelled.rb","line":3,"kind":"call","text":"title"}}
+{"result":{"method":"::Host#label","to":"title","family":["::Host#label"],"edits":3,"elsewhere":0,"blockers":0,"assumptions":0,"verdict":"written","proof":"proven","input":"1d417a8248bcf967a7b1558036fd25df936089549202d83fa96860b59ce9d46c","command":"tydy rename ::Host#label title"}}
+```
+
+A file that changed after its noted text was written refuses on line 1 when it spells the name: write the folder again.
+
+
 ## When a route still needs the method
 
 These are three read-only plans for the same action. A route can be the only external caller even when `refs` lists only the definition and signature.

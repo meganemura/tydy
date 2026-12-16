@@ -7,10 +7,18 @@ module Tydy
   # type checker does not read templates, so this is the one way tydy
   # learns what a call in a template reaches. It knows no template syntax
   # (TemplateText) and compiles nothing.
+  #
+  # The same folder can hold noted texts: a Ruby file of the project with
+  # the comments a generator hands its own checker (`@type self`,
+  # `@implements`), with every line and column kept. tydy reads that file's
+  # calls from the folder in place of the plain file's, so a call that the
+  # checker resolves only with a note is a call tydy can follow.
   class Templates
     @locals: Hash[String, Hash[Integer, Array[Symbol]]]
 
     @entries: Hash[String, Entry]
+
+    @stale: Hash[String, String]?
 
     @dir: String
 
@@ -76,6 +84,26 @@ module Tydy
       def members: () -> [ :path, :line, :reason, :controllers ]
     end
 
+    # A noted text: `text` is the noted Ruby of the project file `path`,
+    # relative to the folder, and `original` the SHA-256 of the file's bytes
+    # when the generator read it.
+    class Noted < Data
+      attr_reader path(): untyped
+
+      attr_reader text(): untyped
+
+      attr_reader original(): untyped
+
+      def self.new: (untyped path, untyped text, untyped original) -> instance
+                  | (path: untyped, text: untyped, original: untyped) -> instance
+
+      def self.members: () -> [ :path, :text, :original ]
+
+      def members: () -> [ :path, :text, :original ]
+    end
+
+    attr_reader noted: Array[Noted]
+
     attr_reader routes: Array[Route]
 
     attr_reader unsettled: Array[Unsettled]
@@ -96,9 +124,28 @@ module Tydy
     # @rbs forwards: Hash[String, Array[String]]
     # @rbs routes: Array[Route]
     # @rbs unsettled: Array[Unsettled]
-    def initialize: (String dir, Array[Entry] entries, Calls calls, ?forwards: Hash[String, Array[String]], ?routes: Array[Route], ?unsettled: Array[Unsettled]) -> void
+    # @rbs noted: Array[Noted]
+    def initialize: (String dir, Array[Entry] entries, Calls calls, ?forwards: Hash[String, Array[String]], ?routes: Array[Route], ?unsettled: Array[Unsettled], ?noted: Array[Noted]) -> void
 
-    # The declarations a call of a compiled template reaches, through the
+    # The noted texts tydy cannot use, by project file, with why: the file
+    # changed or went away after the generator read it, or the folder's
+    # calls hold none for the text. A plain file's calls stand for such a
+    # file, and those miss what the notes give, so a rename that may reach
+    # it refuses rather than read them.
+    # @rbs root: String
+    def stale: (String root) -> Hash[String, String]
+
+    # The noted texts that stand for their files.
+    # @rbs root: String
+    def usable: (String root) -> Array[Noted]
+
+    # The project's calls with each usable noted text's calls in place of
+    # its file's, at the file's path. The noted text keeps every line and
+    # column, so a call there is a call of the file.
+    # @rbs project: Calls
+    # @rbs root: String
+    def merge: (Calls project, String root) -> Calls
+
     # forwards.
     # @rbs call: Calls::Call
     def decls: (Calls::Call call) -> Array[String]

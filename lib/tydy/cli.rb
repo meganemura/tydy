@@ -204,7 +204,14 @@ module Tydy
 
     # @rbs options: Hash[Symbol, untyped]
     def load_calls(options) #: Calls
-      options[:calls] ? Calls.read(options[:calls]) : Calls.check(options[:root], command: options[:checker])
+      calls = options[:calls] ? Calls.read(options[:calls]) : Calls.check(options[:root], command: options[:checker])
+      (templates = templates_of(options)) ? templates.merge(calls, options[:root].to_s) : calls
+    end
+
+    # The templates folder, read once (docs/templates.md).
+    # @rbs options: Hash[Symbol, untyped]
+    def templates_of(options) #: Templates?
+      options[:templates] ? (@templates ||= Templates.read(options[:templates])) : nil
     end
 
     # What a write that was put back prints: the first differences, or one
@@ -571,8 +578,20 @@ module Tydy
       input = plan.digest
       before = plan.write
       after_calls = Calls.check(options[:root], command: options[:checker])
-      differences = Sameness.new(before_calls, after_calls, plan).differences
-      differences += compiled_differences(plan, options)
+      after_templates, differences = compiled_again(plan, options)
+      if after_templates && (stale = after_templates.stale(options[:root].to_s)).any?
+        # The plain file's calls miss what the notes gave, so every call
+        # there would differ; the cause is the one line to print.
+        stale.each do |path, reason|
+          difference = ["the noted text of #{path} after the write: #{reason}", 1, 0] #: [String, Integer, Integer]
+          differences << difference
+        end
+
+
+      else
+        after_calls = after_templates.merge(after_calls, options[:root].to_s) if after_templates
+        differences += Sameness.new(before_calls, after_calls, plan).differences
+      end
       if differences.empty?
         line(result: result.merge(verdict: "written", proof: options[:members] ? "checked" : "proven", input: input,
                                   command: (["tydy", "rename", target.to_s, new_name] + (options[:members] ? ["--members"] : [])).join(" ")))
@@ -584,21 +603,27 @@ module Tydy
       end
     end
 
-    # A write that changes a template is checked on the templates compiled
-    # again after it, the same way as the project's Ruby.
+    # A write that changes a template, or a file whose calls came from a
+    # noted text, is checked on the folder written again after it, the same
+    # way as the project's Ruby. The folder after the write is nil when it
+    # was not needed or could not be read; a failure is a difference, so
+    # the files go back, like any other.
     # @rbs plan: Rename
     # @rbs options: Hash[Symbol, untyped]
-    def compiled_differences(plan, options) #: Array[[String, Integer, Integer]]
-      return [] unless (before = @templates) && plan.edits.any? { _1.why == "template call" }
-      # A failure leaves the write unchecked, so it is a difference and the
-      # files go back, like any other.
+    def compiled_again(plan, options) #: [Templates?, Array[[String, Integer, Integer]]]
+      before = @templates or return [nil, []]
+      templated = plan.edits.any? { _1.why == "template call" }
+      return [nil, []] unless templated || before.usable(options[:root].to_s).any?
       _, err, status = Open3.capture3(*options[:compile], chdir: options[:root].to_s)
-      return [["#{options[:compile].join(" ")} failed after the write: #{err.lines.last.to_s.strip}", 1, 0]] unless status.success?
+      return [nil, [["#{options[:compile].join(" ")} failed after the write: #{err.lines.last.to_s.strip}", 1, 0]]] unless status.success?
       after = Templates.read(options[:templates])
-      Sameness.new(before.calls, after.calls, plan, forwards: [before.forwards, after.forwards]).differences
+      return [after, []] unless templated
+      [after, Sameness.new(before.calls, after.calls, plan, forwards: [before.forwards, after.forwards]).differences]
     rescue Error => e
-      [["the templates folder after the write: #{e.message}", 1, 0]]
+      [nil, [["the templates folder after the write: #{e.message}", 1, 0]]]
     end
+
+
 
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]
@@ -1268,7 +1293,7 @@ module Tydy
     # @rbs hierarchy: Hierarchy
     # @rbs source: Source
     def rename_plan(target, new_name, options, calls, hierarchy, source) #: Rename
-      templates = options[:templates] ? (@templates ||= Templates.read(options[:templates])) : nil
+      templates = templates_of(options)
       Rename.new(target, new_name, calls: calls, hierarchy: hierarchy, source: source, strict: options[:strict] == true,
                  members: options[:members] == true, templates: templates, compiles: !options[:write] || !options[:compile].nil?)
     end
