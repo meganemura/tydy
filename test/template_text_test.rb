@@ -63,4 +63,10 @@ class TemplateTextTest < Minitest::Test
     assert_equal [[1, :text], [2, :code], [2, :text]], kinds("a.html.slim", "- # deliver later\n= @order.deliver # deliver\n", "deliver")
   end
 
+  def test_a_name_with_a_question_mark_is_another_method
+    text = "<% if @order.deliver? %><%= @order.deliver %><% end %>\n<%= @order.deliver!=1 %>\n"
+    assert_equal [[1, :code], [2, :code]], kinds("a.html.erb", text, "deliver")
+    assert_equal [[1, :code]], kinds("a.html.erb", text, "deliver?")
+  end
+
 end

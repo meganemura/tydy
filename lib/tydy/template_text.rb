@@ -58,7 +58,9 @@ module Tydy
     # @rbs bare: String
     def spellings(bare) #: Array[Spelling]
       return operator_spellings(bare) unless bare.match?(IDENTIFIER)
-      word = /(?<![A-Za-z0-9_@$:])#{Regexp.escape(bare)}(?![A-Za-z0-9_])/n
+      # `empty?` is another method than `empty`, as Ruby reads a name: a
+      # `?` or `!` that no `=` follows ends the name.
+      word = /(?<![A-Za-z0-9_@$:])#{Regexp.escape(bare)}(?![A-Za-z0-9_]|[?!](?!=))/n
       found = [] #: Array[Spelling]
       @text.scan(word) do
         md = Regexp.last_match or next
