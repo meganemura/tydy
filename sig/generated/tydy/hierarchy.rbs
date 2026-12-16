@@ -73,6 +73,34 @@ module Tydy
       def members: () -> [ :decl, :source, :file, :line, :member, :problem ]
     end
 
+    # What a class method's `%a{mailer_action: PREFIX ...}` annotation says:
+    # Action Mailer answers the class-level call `Owner.name` from its own
+    # method_missing by running the instance action `Owner#name`, and Rails
+    # looks for the action's template under the view prefixes listed, the
+    # mailer's own first. A generator that booted the app, such as
+    # sigfactory, writes it; tydy never pairs the two from equal names
+    # alone. problem is why tydy cannot trust it, nil when it can.
+    class MailerAction < Data
+      attr_reader owner(): untyped
+
+      attr_reader name(): untyped
+
+      attr_reader prefixes(): untyped
+
+      attr_reader file(): untyped
+
+      attr_reader line(): untyped
+
+      attr_reader problem(): untyped
+
+      def self.new: (untyped owner, untyped name, untyped prefixes, untyped file, untyped line, untyped problem) -> instance
+                  | (owner: untyped, name: untyped, prefixes: untyped, file: untyped, line: untyped, problem: untyped) -> instance
+
+      def self.members: () -> [ :owner, :name, :prefixes, :file, :line, :problem ]
+
+      def members: () -> [ :owner, :name, :prefixes, :file, :line, :problem ]
+    end
+
     attr_reader env: RBS::Environment
 
     # @rbs calls: Calls
@@ -83,6 +111,12 @@ module Tydy
     # @rbs own_files: Array[String]
     # @rbs root: String
     def initialize: (RBS::Environment env, Array[String] own_files, String root) -> void
+
+    # The `%a{mailer_action: ...}` annotation on the class method `name` of
+    # `owner`, or nil when no declaration of it has one.
+    # @rbs owner: String
+    # @rbs name: String
+    def mailer_action: (String owner, String name) -> MailerAction?
 
     # The annotation `%a{implemented_by: ::A, ::B}` on an interface, or nil
     # when the interface has none. A generator that knows every class behind

@@ -1,0 +1,126 @@
+# frozen_string_literal: true
+
+require_relative "test_helper"
+
+# Action Mailer answers `Notifier.welcome(...)` from its method_missing by
+# running the action `Notifier#welcome`, and Rails renders the action's
+# template by its name. Where the signature says so with
+# `%a{mailer_action: ...}`, the class-level method is renamed with the
+# action and the action's views move with it; whatever else finds them by
+# the name stops the rename.
+class MailerActionTest < Minitest::Test
+  include FixtureProject
+
+  FIXTURE = "mailer_action"
+  RUBY = "lib/notifier.rb"
+  SIG = "sig/notifier.rbs"
+  VIEWS = %w[app/views/notifier/welcome.html.erb app/views/notifier/welcome.text.erb].freeze
+
+  def test_the_action_its_class_level_calls_and_its_views_are_renamed_together
+    status, lines, = tydy("rename", "Notifier#welcome", "greet_guest", "--write", fixture: FIXTURE)
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file(RUBY), "  def greet_guest(name)\n"
+    assert_includes file(RUBY), "    Notifier.greet_guest(name)\n"
+    assert_includes file(SIG), "  def self.greet_guest: (String name) -> String\n"
+    assert_includes file(SIG), "  def greet_guest: (String name) -> String\n"
+    assert_equal [{ "from" => VIEWS[0], "to" => "app/views/notifier/greet_guest.html.erb" },
+                  { "from" => VIEWS[1], "to" => "app/views/notifier/greet_guest.text.erb" }], kind(lines, "move")
+    assert_equal ["app/views/notifier/greet_guest.html.erb", "app/views/notifier/greet_guest.text.erb"], views
+    assert_equal ["::Notifier#welcome", "::Notifier.welcome"], kind(lines, "result").first["family"]
+  end
+
+  def test_an_action_with_no_template_moves_nothing
+    status, lines, = tydy("rename", "Notifier#receipt", "bill", "--write", fixture: FIXTURE)
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file(RUBY), "    Notifier.bill(3)\n"
+    assert_empty kind(lines, "move")
+    assert_equal VIEWS, views
+  end
+
+  def test_a_private_helper_is_no_action_and_moves_nothing
+    status, lines, = tydy("rename", "Notifier#greeting", "salute", "--write", fixture: FIXTURE)
+
+    assert_equal 0, status, lines.inspect
+    assert_empty kind(lines, "move")
+    assert_equal VIEWS, views
+  end
+
+  def test_an_unmarked_pair_keeps_the_refusal
+    edit(SIG) { _1.sub("  %a{mailer_action: notifier application_mailer}\n  def self.welcome", "  def self.welcome") }
+    assert_refused("Notifier#welcome", "the RBS declares ::Notifier.welcome and no def in the project makes it, so a library may pass it to the instance method")
+  end
+
+  def test_a_view_of_the_new_name_is_refused
+    edit("app/views/notifier/greet_guest.text.erb") { "Hello" }
+    assert_refused("Notifier#welcome", "app/views/notifier/greet_guest.text.erb already exists, and Rails would render it for the renamed action")
+  end
+
+  def test_a_template_found_through_the_parent_views_is_refused
+    edit("app/views/application_mailer/receipt.text.erb") { "Total" }
+    assert_refused("Notifier#receipt", "app/views/application_mailer/receipt.text.erb is the template of receipt for every mailer that inherits the application_mailer views",
+                   method_name: "bill")
+  end
+
+  def test_a_locale_key_under_the_action_is_refused
+    edit("config/locales/en.yml") { "en:\n  notifier:\n    welcome:\n      subject: \"Welcome\"\n" }
+    assert_refused("Notifier#welcome", "config/locales/en.yml may hold keys under notifier.welcome (the mail's subject or a lazy key of its template), which Rails reads by the action's name")
+  end
+
+  def test_a_file_that_names_the_template_by_its_path_is_refused
+    edit("lib/notifier.rb") { _1.sub("  def receipt(total)\n", "  def receipt(total)\n    _ = \"notifier/welcome\"\n") }
+    assert_refused("Notifier#welcome", "lib/notifier.rb names the template notifier/welcome by its path")
+  end
+
+  def test_a_def_of_the_class_level_method_is_refused
+    edit(RUBY) { _1.sub("  def receipt(total)\n", "  def self.welcome(name) = new.welcome(name)\n\n  def receipt(total)\n") }
+    assert_refused("Notifier#welcome", "the project defines ::Notifier.welcome with a def, so Action Mailer does not answer the class-level call")
+  end
+
+  def test_the_class_level_method_alone_is_refused
+    status, lines, = tydy("rename", "Notifier.welcome", "greet_guest", fixture: FIXTURE)
+
+    assert_equal 1, status
+    assert_equal ["::Notifier.welcome is the class-level call of the mailer action ::Notifier#welcome"], kind(lines, "blocker").map { _1["reason"] }
+  end
+
+  def test_an_annotation_on_a_class_with_no_such_action_is_refused
+    edit(SIG) { _1.sub("  def receipt: (Integer total) -> String\n", "") }
+    edit(RUBY) { _1.sub("  def receipt(total)\n    \"Total \#{total}\"\n  end\n", "").sub("    Notifier.receipt(3)\n", "    \"\"\n") }
+    status, lines, = tydy("rename", "Notifier#welcome", "greet_guest", fixture: FIXTURE)
+    assert_equal 0, status, lines.inspect
+  end
+
+  def test_a_mailer_that_overrides_the_action_moves_its_own_views
+    edit(RUBY) { _1 + "\nclass ShopNotifier < Notifier\n  def welcome(name)\n    \"Shop: \#{name}\"\n  end\nend\n" }
+    edit(SIG) { _1 + "\nclass ShopNotifier < Notifier\n  %a{mailer_action: shop_notifier notifier application_mailer}\n  def self.welcome: (String name) -> String\n\n  def welcome: (String name) -> String\nend\n" }
+    edit("app/views/shop_notifier/welcome.text.erb") { "Shop" }
+    status, lines, = tydy("rename", "Notifier#welcome", "greet_guest", "--write", fixture: FIXTURE)
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file(SIG), "  %a{mailer_action: shop_notifier notifier application_mailer}\n  def self.greet_guest: (String name) -> String\n"
+    assert_includes views, "app/views/shop_notifier/greet_guest.text.erb"
+  end
+
+  private
+
+  def views
+    Dir.glob("app/views/**/*.erb", base: @copy).sort
+  end
+
+  def edit(path)
+    copy(FIXTURE)
+    full = File.join(@copy, path)
+    FileUtils.mkdir_p(File.dirname(full))
+    File.write(full, yield(File.exist?(full) ? File.read(full) : ""))
+  end
+
+  def assert_refused(method, reason, method_name: "greet_guest")
+    before = [file(RUBY), file(SIG), views]
+    status, lines, = tydy("rename", method, method_name, "--write", fixture: FIXTURE)
+    assert_equal 1, status, lines.inspect
+    assert_includes kind(lines, "blocker").map { _1["reason"] }, reason
+    assert_equal before, [file(RUBY), file(SIG), views]
+  end
+end

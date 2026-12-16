@@ -26,6 +26,8 @@ module Tydy
     # @rbs @templates: Templates?
     # @rbs @compiles: bool
     # @rbs @forwarders: Array[String]
+    # @rbs @mailer_actions: bool
+    # @rbs @twins: Hash[String, Hierarchy::MailerAction]
 
     Edit = Data.define(:path, :from, :to, :text, :why)
     Blocker = Data.define(:path, :line, :reason, :fix)
@@ -61,7 +63,9 @@ module Tydy
     # @rbs members: bool
     # @rbs templates: Templates?
     # @rbs compiles: bool -- whether templates are compiled again after a write
-    def initialize(target, new_name, calls:, hierarchy:, source:, strict: false, members: false, templates: nil, compiles: false) #: void
+    # @rbs mailer_actions: bool -- whether a mailer action's class-level twin and views are renamed with it
+    def initialize(target, new_name, calls:, hierarchy:, source:, strict: false, members: false, templates: nil, compiles: false, mailer_actions: false) #: void
+      @mailer_actions = mailer_actions
       @members = members
       @templates = templates
       @compiles = compiles
@@ -84,8 +88,11 @@ module Tydy
       @singleton_defs = [] #: Array[String]
       @interface_members = [] #: Array[String]
       @forwarders = [] #: Array[String]
+      @twins = {}
+      @moves = []
       check_name
       check_forwarders
+      plan_mailer_actions
       plan_calls
       plan_ruby
       plan_written_declarations
@@ -96,6 +103,7 @@ module Tydy
       plan_noted
       plan_routes
       plan_libraries
+      plan_mailer_views
       @edits = @edits.uniq { [_1.path, _1.from] }.sort_by { [_1.path, _1.from] }
       @blockers = @blockers.uniq
     end
@@ -136,7 +144,7 @@ module Tydy
     # family as the only ones behind it.
     # @rbs decl: String
     def renames?(decl) #: bool
-      one_method.include?(decl) || @interface_members.include?(decl)
+      one_method.include?(decl) || @interface_members.include?(decl) || @twins.key?(decl)
     end
 
     # The decl a call reached before the rename, as it reads after it.
@@ -145,7 +153,24 @@ module Tydy
       renames?(decl) ? decl.delete_suffix(target.name) + new_name : decl
     end
 
-    # Writes the edits and returns the paths and their texts before.
+    # The class-level twins of the family's actions that the rename
+    # changes with it (`::Mailer.name`).
+    def twins #: Array[String]
+      @twins.keys
+    end
+
+    # The files the rename moves, from and to, relative to the root: the
+    # views Rails finds by a mailer action's name.
+    attr_reader :moves #: Array[[String, String]]
+
+    # Where a file of the project is after the rename.
+    # @rbs path: String
+    def moved(path) #: String
+      @moves.to_h.fetch(path, path)
+    end
+
+    # Writes the edits and the moves, and returns the paths and their texts
+    # before, as put_back takes them.
     def write #: Hash[String, String]
       before = {} #: Hash[String, String]
       edits.group_by(&:path).each do |path, list|
@@ -156,7 +181,18 @@ module Tydy
         list.sort_by { -_1.from }.each { |e| out[e.from...e.to] = e.text }
         File.binwrite(full, out)
       end
+      @moves.each { |from, to| File.rename(File.join(@source.root, from), File.join(@source.root, to)) }
       before
+    end
+
+    # Undoes a write: the moved files go back, then the texts.
+    # @rbs before: Hash[String, String]
+    def put_back(before) #: void
+      @moves.each do |from, to|
+        moved = File.join(@source.root, to)
+        File.rename(moved, File.join(@source.root, from)) if File.exist?(moved)
+      end
+      before.each { |path, text| File.binwrite(File.join(@source.root, path), text) }
     end
 
     def digest #: String
@@ -346,7 +382,7 @@ module Tydy
 
     # @rbs decls: Array[String] -- what a typed call reaches
     def reached_verdict(decls) #: [Symbol, String?, String?]
-      inside = decls & one_method
+      inside = decls & (one_method + @twins.keys)
       interface = decls.find { _1.split(/[#.]/).first.to_s.split("::").last.to_s.start_with?("_") }
       if inside.empty? && interface
         through_interface(interface)
@@ -587,9 +623,102 @@ module Tydy
       return unless target.kind == :instance
       @owners.each do |owner|
         singleton = Target.parse("#{owner}.#{target.name}")
-        next if @family.include?(singleton.to_s) || @singleton_defs.include?(owner)
+        next if @family.include?(singleton.to_s) || @twins.key?(singleton.to_s) || @singleton_defs.include?(owner)
         next unless @hierarchy.declares_itself?(owner, singleton)
         refuse("", 0, "the RBS declares #{singleton} and no def in the project makes it, so a library may pass it to the instance method", "change it by hand, with the class-level calls")
+      end
+    end
+
+    # Action Mailer answers the class-level call `Mailer.name` from its own
+    # method_missing by running the action `Mailer#name`, so the two are
+    # one method for a rename. tydy takes them as one only where the
+    # signature says so with `%a{mailer_action: ...}`, never from equal
+    # names alone; the class-level method is then renamed with the action.
+    def plan_mailer_actions #: void
+      if target.kind == :singleton
+        if @hierarchy.mailer_action(target.owner, target.name)
+          refuse("", 0, "#{target} is the class-level call of the mailer action #{target.owner}##{target.name}",
+            "rename #{target.owner}##{target.name}, and the class-level calls follow it")
+        end
+        return
+      end
+      return unless @mailer_actions
+      @receivers.each do |owner|
+        found = @hierarchy.mailer_action(owner, target.name) or next
+        problem = found.problem
+        next refuse(relative(found.file), found.line, problem, "correct the annotation") if problem
+        @twins["#{owner}.#{target.name}"] = found
+      end
+    end
+
+    # Rails renders a mailer action's template by the action's name, from
+    # the first view prefix that holds one, and reads the mail's subject
+    # and the lazy keys of its templates under `<mailer scope>.<action>`.
+    # A rename that left them would raise MissingTemplate or change the
+    # mail, so the action's own views move with it, and whatever else
+    # finds them by the action's name stops the rename.
+    def plan_mailer_views #: void
+      # A parent mailer whose action is renamed too moves its own views.
+      renamed = @twins.values.map { _1.prefixes.first }
+      @twins.each_value do |action|
+        if @singleton_defs.include?(action.owner)
+          refuse(relative(action.file), action.line, "the project defines #{action.owner}.#{target.name} with a def, so Action Mailer does not answer the class-level call",
+            "remove the def or the annotation")
+        end
+        own, *inherited = action.prefixes
+        (inherited - renamed).each do |prefix|
+          view = views(prefix, target.name).first or next
+          refuse(view, 0, "#{view} is the template of #{target.name} for every mailer that inherits the #{prefix} views", "move it by hand")
+        end
+        views(own.to_s, target.name).each do |from|
+          @moves << [from, File.join(File.dirname(from), new_name + File.basename(from).delete_prefix(target.name))]
+        end
+        taken = views(own.to_s, new_name).first
+        refuse(taken, 0, "#{taken} already exists, and Rails would render it for the renamed action", "choose another name") if taken
+        locale_keys(own.to_s)
+        named_views(own.to_s)
+      end
+      @moves.uniq!
+    end
+
+    # The views of the action `name` under one prefix, as Rails names them
+    # (`welcome.text.erb`, `welcome.html+phone.erb`).
+    # @rbs prefix: String
+    # @rbs name: String
+    def views(prefix, name) #: Array[String]
+      Dir.glob(File.join(File.expand_path(@source.root), "app/views", prefix, "*")).filter_map do |full|
+        relative(full) if File.file?(full) && File.basename(full).start_with?("#{name}.")
+      end.sort
+    end
+
+    # A locale file that may hold the subject of the mail, or a lazy key of
+    # its template, under the mailer's scope and the action's name.
+    # @rbs prefix: String
+    def locale_keys(prefix) #: void
+      scope = prefix.split("/").last.to_s
+      key = ->(name) { /^\s*["']?#{Regexp.escape(name)}["']?\s*:/ }
+      Dir.glob(File.join(File.expand_path(@source.root), "config/locales/**/*.{yml,yaml,rb}")).sort.each do |full|
+        text = File.read(full, encoding: "UTF-8").scrub
+        next unless text.match?(key.(scope)) && text.match?(key.(target.name))
+        refuse(relative(full), 0, "#{relative(full)} may hold keys under #{prefix.tr("/", ".")}.#{target.name} (the mail's subject or a lazy key of its template), which Rails reads by the action's name",
+          "move the keys by hand")
+      end
+    end
+
+    # A file that names the action's template by its path, or chooses
+    # templates or view paths by name, which tydy does not follow.
+    # @rbs prefix: String
+    def named_views(prefix) #: void
+      path = /["':]#{Regexp.escape(prefix)}\/#{Regexp.escape(target.name)}\b/
+      chooser = /\b(?:template_name|template_path|prepend_view_path|append_view_path|view_paths\s*=)/
+      files = @source.ruby_paths | Dir.glob(File.join(File.expand_path(@source.root), "app/views/**/*")).select { File.file?(_1) }.map { relative(_1) }
+      files.sort.each do |file|
+        text = File.read(File.join(@source.root, file), encoding: "UTF-8").scrub
+        if text.match?(path)
+          refuse(file, 0, "#{file} names the template #{prefix}/#{target.name} by its path", "change it by hand")
+        elsif text.match?(chooser)
+          refuse(file, 0, "#{file} chooses a template or a view path by name, which tydy does not follow", "rename the action by hand")
+        end
       end
     end
 
@@ -1063,12 +1192,13 @@ module Tydy
 
     # RBS the project owns.
     def plan_signatures #: void
-      @owners.flat_map { @hierarchy.own_files_of(_1) }.uniq.each do |full|
+      owners = @owners | @twins.values.map(&:owner)
+      owners.flat_map { @hierarchy.own_files_of(_1) }.uniq.each do |full|
         path = relative(full)
         text, decls = @hierarchy.signature(full)
         each_class_decl(decls, nil) do |owner, decl|
-          next unless @owners.include?(owner)
-          decl.members.each { signature_member(path, text, _1) }
+          next unless owners.include?(owner)
+          decl.members.each { signature_member(path, text, _1, owner) }
         end
       end
     end
@@ -1112,9 +1242,15 @@ module Tydy
     # @rbs path: String
     # @rbs text: String
     # @rbs m: untyped
-    def signature_member(path, text, m) #: void
+    # @rbs owner: String
+    def signature_member(path, text, m, owner) #: void
       case m
       when RBS::AST::Members::MethodDefinition
+        if m.kind == :singleton && m.name.to_s == target.name && @twins.key?("#{owner}.#{target.name}")
+          loc = m.location&.[](:name)
+          @edits << Edit.new(path: path, from: byte(text, loc.start_pos), to: byte(text, loc.end_pos), text: new_name, why: "signature") if loc
+          return
+        end
         kinds = m.kind == :singleton_instance ? %i[instance singleton] : [m.kind]
         if m.name.to_s == target.name && kinds.include?(target.kind)
           loc = m.location&.[](:name)

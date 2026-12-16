@@ -561,9 +561,11 @@ module Tydy
       plan = plan(target, new_name, options, before_calls)
       plan.require_edits
       plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
+      plan.moves.each { |from, to| line(move: { from: from, to: to }) }
       report(plan, true)
-      result = { method: target.to_s, to: new_name, family: plan.family, edits: plan.edits.size, elsewhere: plan.left,
+      result = { method: target.to_s, to: new_name, family: plan.family + plan.twins, edits: plan.edits.size, elsewhere: plan.left,
                  blockers: plan.blockers.size, assumptions: plan.assumptions.size } #: Hash[Symbol, untyped]
+      result[:moves] = plan.moves.size unless plan.moves.empty?
       unless plan.renamable?
         line(result: result.merge(verdict: "refused"))
         return 1
@@ -597,7 +599,7 @@ module Tydy
                                   command: (["tydy", "rename", target.to_s, new_name] + (options[:members] ? ["--members"] : [])).join(" ")))
         0
       else
-        before.each { |path, text| File.binwrite(File.join(options[:root], path), text) }
+        plan.put_back(before)
         put_back_report(result, differences, before_calls, after_calls)
         3
       end
@@ -1295,7 +1297,7 @@ module Tydy
     def rename_plan(target, new_name, options, calls, hierarchy, source) #: Rename
       templates = templates_of(options)
       Rename.new(target, new_name, calls: calls, hierarchy: hierarchy, source: source, strict: options[:strict] == true,
-                 members: options[:members] == true, templates: templates, compiles: !options[:write] || !options[:compile].nil?)
+                 members: options[:members] == true, templates: templates, compiles: !options[:write] || !options[:compile].nil?, mailer_actions: true)
     end
 
     # @rbs plan: Rename

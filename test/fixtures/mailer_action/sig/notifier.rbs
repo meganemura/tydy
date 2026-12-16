@@ -1,0 +1,18 @@
+class Notifier
+  %a{mailer_action: notifier application_mailer}
+  def self.welcome: (String name) -> String
+  %a{mailer_action: notifier application_mailer}
+  def self.receipt: (Integer total) -> String
+
+  def welcome: (String name) -> String
+  def receipt: (Integer total) -> String
+
+  private
+
+  def greeting: (String name) -> String
+end
+
+class Counter
+  def open: (String name) -> String
+  def close: () -> String
+end

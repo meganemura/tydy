@@ -41,6 +41,10 @@ module Tydy
 
     @forwarders: Array[String]
 
+    @mailer_actions: bool
+
+    @twins: Hash[String, Hierarchy::MailerAction]
+
     class Edit < Data
       attr_reader path(): untyped
 
@@ -129,7 +133,8 @@ module Tydy
     # @rbs members: bool
     # @rbs templates: Templates?
     # @rbs compiles: bool -- whether templates are compiled again after a write
-    def initialize: (Target target, String new_name, calls: Calls, hierarchy: Hierarchy, source: Source, ?strict: bool, ?members: bool, ?templates: Templates?, ?compiles: bool) -> void
+    # @rbs mailer_actions: bool -- whether a mailer action's class-level twin and views are renamed with it
+    def initialize: (Target target, String new_name, calls: Calls, hierarchy: Hierarchy, source: Source, ?strict: bool, ?members: bool, ?templates: Templates?, ?compiles: bool, ?mailer_actions: bool) -> void
 
     def renamable?: () -> bool
 
@@ -154,8 +159,25 @@ module Tydy
     # @rbs decl: String
     def renamed: (String decl) -> String
 
-    # Writes the edits and returns the paths and their texts before.
+    # The class-level twins of the family's actions that the rename
+    # changes with it (`::Mailer.name`).
+    def twins: () -> Array[String]
+
+    # The files the rename moves, from and to, relative to the root: the
+    # views Rails finds by a mailer action's name.
+    attr_reader moves: Array[[ String, String ]]
+
+    # Where a file of the project is after the rename.
+    # @rbs path: String
+    def moved: (String path) -> String
+
+    # Writes the edits and the moves, and returns the paths and their texts
+    # before, as put_back takes them.
     def write: () -> Hash[String, String]
+
+    # Undoes a write: the moved files go back, then the texts.
+    # @rbs before: Hash[String, String]
+    def put_back: (Hash[String, String] before) -> void
 
     def digest: () -> String
 
@@ -291,6 +313,37 @@ module Tydy
     # hold. The sign left in the project is an RBS that declares the
     # class-level method with no def behind it.
     def forwarded: () -> void
+
+    # Action Mailer answers the class-level call `Mailer.name` from its own
+    # method_missing by running the action `Mailer#name`, so the two are
+    # one method for a rename. tydy takes them as one only where the
+    # signature says so with `%a{mailer_action: ...}`, never from equal
+    # names alone; the class-level method is then renamed with the action.
+    def plan_mailer_actions: () -> void
+
+    # Rails renders a mailer action's template by the action's name, from
+    # the first view prefix that holds one, and reads the mail's subject
+    # and the lazy keys of its templates under `<mailer scope>.<action>`.
+    # A rename that left them would raise MissingTemplate or change the
+    # mail, so the action's own views move with it, and whatever else
+    # finds them by the action's name stops the rename.
+    def plan_mailer_views: () -> void
+
+    # The views of the action `name` under one prefix, as Rails names them
+    # (`welcome.text.erb`, `welcome.html+phone.erb`).
+    # @rbs prefix: String
+    # @rbs name: String
+    def views: (String prefix, String name) -> Array[String]
+
+    # A locale file that may hold the subject of the mail, or a lazy key of
+    # its template, under the mailer's scope and the action's name.
+    # @rbs prefix: String
+    def locale_keys: (String prefix) -> void
+
+    # A file that names the action's template by its path, or chooses
+    # templates or view paths by name, which tydy does not follow.
+    # @rbs prefix: String
+    def named_views: (String prefix) -> void
 
     # @rbs path: String
     # @rbs v: Source::Visit
@@ -445,7 +498,8 @@ module Tydy
     # @rbs path: String
     # @rbs text: String
     # @rbs m: untyped
-    def signature_member: (String path, String text, untyped m) -> void
+    # @rbs owner: String
+    def signature_member: (String path, String text, untyped m, String owner) -> void
 
     # A Data member's name in `new`, `[]`, `initialize`, `with`, and
     # `members`: as a keyword, a parameter name, and a symbol.

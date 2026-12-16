@@ -33,6 +33,15 @@ module Tydy
     # the mark, if any.
     Forwarder = Data.define(:decl, :source, :file, :line, :member, :problem)
 
+    # What a class method's `%a{mailer_action: PREFIX ...}` annotation says:
+    # Action Mailer answers the class-level call `Owner.name` from its own
+    # method_missing by running the instance action `Owner#name`, and Rails
+    # looks for the action's template under the view prefixes listed, the
+    # mailer's own first. A generator that booted the app, such as
+    # sigfactory, writes it; tydy never pairs the two from equal names
+    # alone. problem is why tydy cannot trust it, nil when it can.
+    MailerAction = Data.define(:owner, :name, :prefixes, :file, :line, :problem)
+
     attr_reader :env #: RBS::Environment
 
     # @rbs calls: Calls
@@ -62,6 +71,41 @@ module Tydy
       @ancestors = {} #: Hash[String, Array[String]]
       @signatures = {} #: Hash[String, [String, Array[untyped]]]
       @implementers = {} #: Hash[String, Implementers?]
+    end
+
+    # The `%a{mailer_action: ...}` annotation on the class method `name` of
+    # `owner`, or nil when no declaration of it has one.
+    # @rbs owner: String
+    # @rbs name: String
+    def mailer_action(owner, name) #: MailerAction?
+      entry = env.class_decls[RBS::TypeName.parse(owner)] or return nil
+      found = [] #: Array[[untyped, String, Array[String]]]
+      entry.each_decl do |decl|
+        loc = decl.location
+        next unless decl.respond_to?(:members) && loc
+        file = File.expand_path(loc.buffer.name.to_s, @root)
+        decl.members.each do |m|
+          next unless m.is_a?(RBS::AST::Members::MethodDefinition) && m.name.to_s == name && %i[singleton singleton_instance].include?(m.kind)
+          notes = m.annotations.filter_map { _1.string[/\Amailer_action:(.*)\z/m, 1] }
+          found << [m, file, notes] unless notes.empty?
+        end
+      end
+      return nil if found.empty?
+      member, file, notes = found.first
+      line = member.location&.start_line.to_i
+      prefixes = notes.first.to_s.split
+      at = "the mailer_action annotation of #{owner}.#{name}"
+      odd = prefixes.find { !_1.match?(%r{\A[a-z0-9_]+(/[a-z0-9_]+)*\z}) }
+      problem = if found.size > 1 || notes.size > 1 then "#{owner}.#{name} has more than one mailer_action annotation"
+                elsif !@own_files.include?(file) then "#{at} is in a library's signature"
+                elsif member.kind == :singleton_instance then "#{at} is on def self?.#{name}, which declares the instance method with it"
+                elsif prefixes.empty? then "#{at} names no view prefix"
+                elsif odd then "#{at} names #{odd.inspect}, which is not a view prefix"
+                elsif !declares?(owner, Target.parse("#{owner}##{name}")) then "#{at} names an action, but #{owner} declares no instance method #{name}"
+                end
+      MailerAction.new(owner:, name:, prefixes:, file:, line:, problem:)
+    rescue RBS::BaseError, StandardError => e
+      MailerAction.new(owner:, name:, prefixes: [], file: "", line: 0, problem: "tydy could not read #{owner}.#{name}: #{e.message}")
     end
 
     # The annotation `%a{implemented_by: ::A, ::B}` on an interface, or nil

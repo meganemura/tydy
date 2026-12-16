@@ -47,7 +47,8 @@ module Tydy
         hit = renamed && (reached.any? { @rename.renames?(_1) } || @rename.past_nil_calls[[c.path, c.line, c.name]] == true)
         name = hit ? @rename.new_name : c.name
         name = @rename.new_bare if hit && name == @rename.target.bare
-        [c.path, c.line, name, c.kind, fresh(c.receiver_type), fresh(c.data["return_type"]), decls.sort].to_s
+        path = renamed ? @rename.moved(c.path) : c.path
+        [path, c.line, name, c.kind, fresh(c.receiver_type), fresh(c.data["return_type"]), decls.sort].to_s
       end
       list += calls.diagnostics.map do |path, d|
         message = d["message"].to_s
@@ -55,7 +56,7 @@ module Tydy
         # so does the checker's refusal of it.
         left = @rename.past_nil_calls[[path, d.dig("start", "line"), @rename.target.name]] == false
         message = message.gsub(/(?<=[`#.])#{Regexp.escape(@rename.target.name)}(?=[`(\s]|\z)/, @rename.new_name) if renamed && !left
-        [path, d.dig("start", "line"), d["code"], fresh(message)].to_s
+        [renamed ? @rename.moved(path) : path, d.dig("start", "line"), d["code"], fresh(message)].to_s
       end
       list.tally
     end
