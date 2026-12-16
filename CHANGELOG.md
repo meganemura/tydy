@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `tydy rename` reads `%a{implemented_by: ::A, ::B}` on an interface as the only classes behind a call through it. When those classes and the classes below them answer the name with the family alone, the call and the interface member are renamed with it. When they reach another method of the name, the rename is refused. A list that names something other than a class, a class that no RBS declares or that lacks a method of the interface, or that leaves out a class that includes a module whose self type is the interface, is refused with its place. An interface with no list is refused as before.
+
 - `tydy rename` refuses a method whose family holds a declaration in the project's own signature files that no Ruby of the project writes in that owner, such as a library class a generator declares there (`to_param` of a model, `perform` of a job): it is the library's. A method the project writes in the owner, by a `def`, an attribute, an alias, a delegation, or `define_method`, stays the project's.
 
 - With `--templates`, a name inside a string, symbol, or regexp of a template's Ruby is a literal, as in a Ruby file, not a call that the compiled template must hold, and a name such as `/` or `[]` is spelled only where the template's Ruby calls it.

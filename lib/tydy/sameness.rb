@@ -44,8 +44,9 @@ module Tydy
       list = calls.each_call.map do |c|
         reached = c.decls.flat_map { forwards.fetch(_1, [_1]) }.uniq
         decls = renamed ? reached.map { @rename.renamed(_1) } : reached
-        name = renamed && (reached & @rename.family).any? ? @rename.new_name : c.name
-        name = @rename.new_bare if renamed && name == @rename.target.bare && (reached & @rename.family).any?
+        hit = renamed && reached.any? { @rename.renames?(_1) }
+        name = hit ? @rename.new_name : c.name
+        name = @rename.new_bare if hit && name == @rename.target.bare
         [c.path, c.line, name, c.kind, fresh(c.receiver_type), fresh(c.data["return_type"]), decls.sort].to_s
       end
       list += calls.diagnostics.map do |path, d|

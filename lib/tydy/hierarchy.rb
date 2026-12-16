@@ -15,6 +15,13 @@ module Tydy
     # @rbs @ancestors: Hash[String, Array[String]]
     # @rbs @classes: Array[String]
     # @rbs @signatures: Hash[String, [String, Array[untyped]]]
+    # @rbs @implementers: Hash[String, Implementers?]
+
+    # What an interface's `%a{implemented_by: ...}` annotation says: the
+    # classes it names as the only objects behind a call through the
+    # interface, where it is written, and the problem that keeps tydy from
+    # trusting it, if any.
+    Implementers = Data.define(:interface, :classes, :file, :line, :problem)
 
     attr_reader :env #: RBS::Environment
 
@@ -44,6 +51,30 @@ module Tydy
       @builder = RBS::DefinitionBuilder.new(env: env)
       @ancestors = {} #: Hash[String, Array[String]]
       @signatures = {} #: Hash[String, [String, Array[untyped]]]
+      @implementers = {} #: Hash[String, Implementers?]
+    end
+
+    # The annotation `%a{implemented_by: ::A, ::B}` on an interface, or nil
+    # when the interface has none. A generator that knows every class behind
+    # a generated interface, such as the includers of a module whose self
+    # type it is, writes it. tydy trusts it as it trusts any other RBS, but
+    # refuses one it can show is wrong: a name that is not a class, a class
+    # no RBS declares or that lacks a method of the interface, and a class
+    # that includes a module whose self type is the interface and is not
+    # under a listed class.
+    # @rbs interface: String
+    def implementers(interface) #: Implementers?
+      return @implementers[interface] if @implementers.key?(interface)
+      @implementers[interface] = read_implementers(interface)
+    end
+
+    # The declarations a call of `name` through an annotated interface
+    # reaches: one per listed class and per class below one, since an
+    # object of a subclass stands behind the interface as well.
+    # @rbs implementers: Implementers
+    # @rbs name: String
+    def reached_through(implementers, name) #: Array[String]
+      implementers.classes.flat_map { [_1, *below(_1)] }.uniq.filter_map { reached(_1, name) }.uniq.sort
     end
 
     # Every declaration that is one method with the target: the target, the
@@ -225,7 +256,67 @@ module Tydy
       declares?(owner, target)
     end
 
+    # Each interface of the project's own signature files that declares the
+    # instance method `name`: the interface, its file, and the member.
+    # @rbs name: String
+    def interface_members(name) #: Array[[String, String, untyped]]
+      env.interface_decls.filter_map do |type, entry|
+        decl = entry.decl
+        loc = decl.location or next
+        file = File.expand_path(loc.buffer.name.to_s, @root)
+        next unless @own_files.include?(file)
+        member = decl.members.find { _1.is_a?(RBS::AST::Members::MethodDefinition) && _1.name.to_s == name } or next
+        [type.to_s, file, member]
+      end
+    end
+
     private
+
+    # @rbs interface: String
+    def read_implementers(interface) #: Implementers?
+      entry = env.interface_decls[RBS::TypeName.parse(interface)] or return nil
+      decl = entry.decl
+      notes = decl.annotations.filter_map { _1.string[/\Aimplemented_by:(.*)\z/m, 1] }
+      return nil if notes.empty?
+      file = decl.location ? File.expand_path(decl.location.buffer.name.to_s, @root) : ""
+      line = decl.location&.start_line.to_i
+      found = ->(classes, problem) { Implementers.new(interface:, classes:, file:, line:, problem:) }
+      return found.([], "#{interface} has more than one implemented_by annotation") if notes.size > 1
+      names = notes.first.to_s.split(",").map(&:strip)
+      odd = names.find { !_1.match?(/\A(::)?[A-Z]\w*(::[A-Z]\w*)*\z/) }
+      return found.([], "the implemented_by annotation of #{interface} names #{odd.inspect}, which is not a class name") if odd
+      return found.([], "the implemented_by annotation of #{interface} names no class") if names.empty?
+      classes = names.map { _1.start_with?("::") ? _1 : "::#{_1}" }.uniq
+      found.(classes, implementers_problem(interface, classes))
+    rescue RBS::BaseError, StandardError => e
+      Implementers.new(interface:, classes: [], file: "", line: 0, problem: "tydy could not read the interface #{interface}: #{e.message}")
+    end
+
+    # @rbs interface: String
+    # @rbs classes: Array[String]
+    def implementers_problem(interface, classes) #: String?
+      classes.each do |c|
+        entry = env.class_decls[RBS::TypeName.parse(c)]
+        return "the implemented_by annotation of #{interface} lists #{c}, which no RBS declares as a class" unless entry.is_a?(RBS::Environment::ClassEntry)
+      end
+      members = @builder.build_interface(RBS::TypeName.parse(interface)).methods.keys.map(&:to_s).sort
+      classes.each do |c|
+        missing = members.find { !answers?(c, :instance, _1) }
+        return "the implemented_by annotation of #{interface} lists #{c}, which has no method #{missing} that #{interface} declares" if missing
+      end
+      self_typed = env.class_decls.filter_map do |name, entry|
+        next unless entry.is_a?(RBS::Environment::ModuleEntry)
+        name.to_s if entry.each_decl.any? { |d| d.respond_to?(:self_types) && d.self_types.any? { _1.name.to_s == interface } }
+      end
+      env.class_decls.each do |name, entry|
+        next unless entry.is_a?(RBS::Environment::ClassEntry)
+        c = name.to_s
+        next if classes.any? { c == _1 || under?(c, _1) }
+        mod = self_typed.find { under?(c, _1) } or next
+        return "#{c} includes #{mod}, whose self type is #{interface}, and the implemented_by annotation does not list it"
+      end
+      nil
+    end
 
     HIDDEN_BY = ["::Kernel"].freeze #: Array[String]
     INITIALIZE_ROOTS = ["::BasicObject", "::Object"].freeze #: Array[String]

@@ -6,6 +6,8 @@ module Tydy
   # are one method for a rename (the family) and whether a name is free.
   # It reads RBS only, never Ruby.
   class Hierarchy
+    @implementers: Hash[String, Implementers?]
+
     @signatures: Hash[String, [ String, Array[untyped] ]]
 
     @classes: Array[String]
@@ -18,6 +20,29 @@ module Tydy
 
     @own_files: Array[String]
 
+    # What an interface's `%a{implemented_by: ...}` annotation says: the
+    # classes it names as the only objects behind a call through the
+    # interface, where it is written, and the problem that keeps tydy from
+    # trusting it, if any.
+    class Implementers < Data
+      attr_reader interface(): untyped
+
+      attr_reader classes(): untyped
+
+      attr_reader file(): untyped
+
+      attr_reader line(): untyped
+
+      attr_reader problem(): untyped
+
+      def self.new: (untyped interface, untyped classes, untyped file, untyped line, untyped problem) -> instance
+                  | (interface: untyped, classes: untyped, file: untyped, line: untyped, problem: untyped) -> instance
+
+      def self.members: () -> [ :interface, :classes, :file, :line, :problem ]
+
+      def members: () -> [ :interface, :classes, :file, :line, :problem ]
+    end
+
     attr_reader env: RBS::Environment
 
     # @rbs calls: Calls
@@ -28,6 +53,24 @@ module Tydy
     # @rbs own_files: Array[String]
     # @rbs root: String
     def initialize: (RBS::Environment env, Array[String] own_files, String root) -> void
+
+    # The annotation `%a{implemented_by: ::A, ::B}` on an interface, or nil
+    # when the interface has none. A generator that knows every class behind
+    # a generated interface, such as the includers of a module whose self
+    # type it is, writes it. tydy trusts it as it trusts any other RBS, but
+    # refuses one it can show is wrong: a name that is not a class, a class
+    # no RBS declares or that lacks a method of the interface, and a class
+    # that includes a module whose self type is the interface and is not
+    # under a listed class.
+    # @rbs interface: String
+    def implementers: (String interface) -> Implementers?
+
+    # The declarations a call of `name` through an annotated interface
+    # reaches: one per listed class and per class below one, since an
+    # object of a subclass stands behind the interface as well.
+    # @rbs implementers: Implementers
+    # @rbs name: String
+    def reached_through: (Implementers implementers, String name) -> Array[String]
 
     # Every declaration that is one method with the target: the target, the
     # declarations it overrides and the ones that override it, closed over
@@ -119,7 +162,19 @@ module Tydy
     # @rbs target: Target
     def declares_itself?: (String owner, Target target) -> bool
 
+    # Each interface of the project's own signature files that declares the
+    # instance method `name`: the interface, its file, and the member.
+    # @rbs name: String
+    def interface_members: (String name) -> Array[[ String, String, untyped ]]
+
     private
+
+    # @rbs interface: String
+    def read_implementers: (String interface) -> Implementers?
+
+    # @rbs interface: String
+    # @rbs classes: Array[String]
+    def implementers_problem: (String interface, Array[String] classes) -> String?
 
     HIDDEN_BY: Array[String]
 

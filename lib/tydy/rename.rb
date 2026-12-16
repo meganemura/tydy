@@ -76,11 +76,13 @@ module Tydy
       @left = 0
       @member_symbols = {} #: Hash[String, Array[Integer]]
       @singleton_defs = [] #: Array[String]
+      @interface_members = [] #: Array[String]
       check_name
       plan_calls
       plan_ruby
       plan_written_declarations
       plan_signatures
+      plan_interfaces
       plan_templates
       plan_routes
       plan_libraries
@@ -119,10 +121,18 @@ module Tydy
       new_name.delete_suffix("=")
     end
 
+    # Whether the rename changes the name of a declaration: one of the
+    # family, or the member of an interface that lists the classes of the
+    # family as the only ones behind it.
+    # @rbs decl: String
+    def renames?(decl) #: bool
+      family.include?(decl) || @interface_members.include?(decl)
+    end
+
     # The decl a call reached before the rename, as it reads after it.
     # @rbs decl: String
     def renamed(decl) #: String
-      family.include?(decl) ? decl.delete_suffix(target.name) + new_name : decl
+      renames?(decl) ? decl.delete_suffix(target.name) + new_name : decl
     end
 
     # Writes the edits and returns the paths and their texts before.
@@ -255,8 +265,7 @@ module Tydy
         inside = decls & family
         interface = decls.find { _1.split(/[#.]/).first.to_s.split("::").last.to_s.start_with?("_") }
         if inside.empty? && interface
-          [:refused, "the call goes through the interface #{interface}, and an object of #{target.owner} may stand behind it",
-           "give the receiver a class type, or rename the interface member too"]
+          through_interface(interface)
         elsif inside.empty?
           [:left, nil, nil]
         elsif inside.size < decls.size
@@ -270,6 +279,40 @@ module Tydy
         [:refused, "the type checker could not resolve the call (#{call.kind}) on #{call.receiver_type}", "fix the type error first"]
       else
         [:refused, "the receiver is untyped, so the call may reach #{target}", source ? lost_hint(call) : "give the receiver a type"]
+      end
+    end
+
+    # A call typed to an interface member. An interface is structural, so
+    # any object may stand behind it, unless the interface lists the
+    # classes behind it (`%a{implemented_by: ...}`): then the call reaches
+    # what those classes, and the classes below them, answer the name with,
+    # as a call on a union of them would.
+    # @rbs decl: String -- the interface member, as `::_Interface#name`
+    def through_interface(decl) #: [Symbol, String?, String?]
+      interface, name = decl.split("#", 2)
+      found = @hierarchy.implementers(interface.to_s)
+      unless found
+        return [:refused, "the call goes through the interface #{decl}, and an object of #{target.owner} may stand behind it",
+          "give the receiver a class type, or rename the interface member too"]
+      end
+      if (problem = found.problem)
+        return [:refused, problem, "correct the annotation at #{relative(found.file)}:#{found.line}"]
+      end
+      implementers_verdict(found, name.to_s)
+    end
+
+    # @rbs found: Hierarchy::Implementers
+    # @rbs name: String
+    def implementers_verdict(found, name) #: [Symbol, String?, String?]
+      reached = @hierarchy.reached_through(found, name)
+      inside = reached & family
+      if inside.empty?
+        [:left, nil, nil]
+      elsif inside.size < reached.size
+        [:refused, "the interface #{found.interface} lists #{found.classes.join(", ")}, and a call through it reaches #{inside.join(", ")} and also #{(reached - inside).join(", ")}",
+         "rename the method in every class the annotation lists, or give the receiver a class type"]
+      else
+        [:reaches, nil, nil]
       end
     end
 
@@ -868,6 +911,29 @@ module Tydy
           next unless @owners.include?(owner)
           decl.members.each { signature_member(path, text, _1) }
         end
+      end
+    end
+
+    # The member of an interface that lists the classes behind it, when
+    # those classes answer the name with the family alone: the classes keep
+    # satisfying the interface only if its member is renamed with them. An
+    # interface with no list is not one method with the family.
+    def plan_interfaces #: void
+      return unless target.kind == :instance
+      @hierarchy.interface_members(target.name).each do |interface, full, member|
+        found = @hierarchy.implementers(interface)
+        next unless found
+        path = relative(full)
+        line = member.location&.start_line.to_i
+        verdict, reason, fix = implementers_verdict(found, target.name)
+        # A wrong list says nothing about a rename of a class it does not name.
+        verdict, reason, fix = :refused, found.problem, "correct the annotation at #{relative(found.file)}:#{found.line}" if found.problem && verdict != :left
+        next if verdict == :left
+        next refuse(path, line, reason.to_s, fix) if verdict == :refused
+        @interface_members << "#{interface}##{target.name}"
+        text, = @hierarchy.signature(full)
+        loc = member.location&.[](:name)
+        @edits << Edit.new(path: path, from: byte(text, loc.start_pos), to: byte(text, loc.end_pos), text: new_name, why: "signature") if loc
       end
     end
 

@@ -1,0 +1,27 @@
+# The classes that include Headed, as a generator that knows them writes
+# them: the only objects that stand behind a call through _Titled.
+%a{implemented_by: ::Page, ::Section}
+interface _Titled
+  def title: () -> String
+end
+
+module Headed : _Titled
+  def heading: () -> String
+end
+
+class Article
+  def title: () -> String
+end
+
+class Page < Article
+  include Headed
+end
+
+class Section < Article
+  include Headed
+  def title: () -> String
+end
+
+class Note
+  def title: () -> String
+end

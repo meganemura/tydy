@@ -137,6 +137,12 @@ module Tydy
 
     def new_bare: () -> String
 
+    # Whether the rename changes the name of a declaration: one of the
+    # family, or the member of an interface that lists the classes of the
+    # family as the only ones behind it.
+    # @rbs decl: String
+    def renames?: (String decl) -> bool
+
     # The decl a call reached before the rename, as it reads after it.
     # @rbs decl: String
     def renamed: (String decl) -> String
@@ -188,6 +194,18 @@ module Tydy
     # @rbs source: bool -- whether the call's file is one of the project's, where a lost type can be traced
     # @rbs decls: Array[String] -- what the call reaches, when that is not what the checker says
     def verdict: (Calls::Call call, ?source: bool, ?decls: Array[String]) -> [ Symbol, String?, String? ]
+
+    # A call typed to an interface member. An interface is structural, so
+    # any object may stand behind it, unless the interface lists the
+    # classes behind it (`%a{implemented_by: ...}`): then the call reaches
+    # what those classes, and the classes below them, answer the name with,
+    # as a call on a union of them would.
+    # @rbs decl: String -- the interface member, as `::_Interface#name`
+    def through_interface: (String decl) -> [ Symbol, String?, String? ]
+
+    # @rbs found: Hierarchy::Implementers
+    # @rbs name: String
+    def implementers_verdict: (Hierarchy::Implementers found, String name) -> [ Symbol, String?, String? ]
 
     # @rbs call: Calls::Call
     def lost_hint: (Calls::Call call) -> String
@@ -341,6 +359,12 @@ module Tydy
 
     # RBS the project owns.
     def plan_signatures: () -> void
+
+    # The member of an interface that lists the classes behind it, when
+    # those classes answer the name with the family alone: the classes keep
+    # satisfying the interface only if its member is renamed with them. An
+    # interface with no list is not one method with the family.
+    def plan_interfaces: () -> void
 
     # @rbs decls: Array[untyped]
     # @rbs outer: String?
