@@ -114,6 +114,7 @@ The same folder can hold those noted texts and the checker's calls over them:
 `calls.json` holds the calls of each noted text, with `files[].path` the `text` path.
 tydy takes them in place of the file's own calls, at the file's path, so a call there is renamed, reached, or blocked by the same rule as any other, and the edits go to the file.
 A file with no entry is read as before.
+A folder whose `templates` and `routes` are both empty holds noted texts alone: tydy reads the templates and the routes file as it does without `--templates`, since the generator compiled none of them.
 
 A noted text that cannot stand for its file is refused, never read as the plain file: when the file changed after the generator read it, when the file is gone, or when `calls.json` holds no calls for the text.
 The refusal is on line 1 of each such file that spells the method's name.

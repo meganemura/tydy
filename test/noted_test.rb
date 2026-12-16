@@ -48,7 +48,21 @@ class NotedTest < Minitest::Test
     refute_includes file("lib/labelled.rb"), "@type self"
   end
 
+  # A folder that holds noted texts alone compiled no template, so a
+  # template that names the method is read as without a folder.
+  def test_a_folder_of_noted_texts_alone_leaves_the_templates_unread
+    FileUtils.mkdir_p(File.join(copy("noted"), "app/views/hosts"))
+    File.write(File.join(copy("noted"), "app/views/hosts/show.html.erb"), "<%= Host.new.label %>\n")
+    write_noted
+    status, lines, = tydy("rename", "Host#label", "title", "--templates", @folder, fixture: "noted")
+
+    assert_equal 1, status, lines.inspect
+    assert_equal [["app/views/hosts/show.html.erb", 1, "a template names label in its Ruby, and the type checker does not read templates"]],
+                 kind(lines, "blocker").map { [_1["path"], _1["line"], _1["reason"]] }
+  end
+
   def test_refs_reads_the_noted_text
+
     write_noted
     status, lines, = tydy("refs", "Host#label", "--templates", @folder, fixture: "noted")
 

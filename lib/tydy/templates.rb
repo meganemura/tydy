@@ -107,6 +107,11 @@ module Tydy
       @locals = {}
     end
 
+    # Whether the folder compiled any template or routes file. A generator
+    # that checks no template writes a folder with its noted texts alone,
+    # and then a template or a routes file is read as without a folder.
+    def compiled? = !@entries.empty? || !@routes.empty? #: bool
+
     # The noted texts tydy cannot use, by project file, with why: the file
     # changed or went away after the generator read it, or the folder's
     # calls hold none for the text. A plain file's calls stand for such a

@@ -1119,10 +1119,11 @@ module Tydy
         all = all.reject { _1.kind == :literal }
         spellings = all.reject { _1.kind == :local }
         next if spellings.empty?
-        entry = @templates&.entry(path)
-        unless @templates && entry
+        compiled = @templates if @templates&.compiled?
+        entry = compiled&.entry(path)
+        unless compiled && entry
           spellings.map(&:line).uniq.each do |line|
-            if @templates
+            if compiled
               refuse(path, line, "the compiled templates hold no text for this template, which names #{target.bare}",
                 "compile every template the project has into the templates folder")
             else
@@ -1208,7 +1209,9 @@ module Tydy
     # name picks a template file, is refused.
     def plan_routes #: void
       return unless target.kind == :instance && !private? && controller?
-      if (templates = @templates)
+      # A folder with noted texts alone compiled no template and no
+      # routes file, so the routes are read as without one.
+      if (templates = @templates) && templates.compiled?
         templates.rendered_by_default(family).each do |entry|
           refuse(entry.path, 1, "Rails renders this template by default for #{target.bare}, so its file name follows the action's name",
             "render the template by name in the action, or keep the name")

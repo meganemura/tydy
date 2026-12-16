@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A `--templates` folder that holds noted texts and no compiled template or routes file leaves the templates and the routes file read as without the folder. Before, every name a template or the routes file spells was refused with "the compiled templates hold no text".
+
 - With `--templates`, the folder can hold noted texts: a project file with the comments a generator hands its own checker, such as `# @type self:`, and the checker's calls over it (`noted` in `templates.json`, docs/templates.md). tydy reads those calls in place of the file's own, so a call that only a note resolves is renamed with the method. A noted text whose file changed after it was written is refused, and a write over noted calls needs `--compile`, which writes the folder again for the check.
 
 
