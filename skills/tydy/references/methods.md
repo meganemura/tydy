@@ -66,6 +66,27 @@ tydy rename 'Crate#tare' empty
 
 Give the receiver one class, or call the method directly. `&:name` still blocks, because the checker does not say which method the symbol reaches; use `tydy block` below.
 
+## When a test double names the method
+
+Mocha's `obj.stubs(:name)`, `obj.expects(:name)`, and `C.any_instance.stubs(:name)` are renamed when the checker says the call reaches Mocha's own declaration (`Mocha::ObjectMethods#stubs` or `#expects`, and `Mocha::ClassMethods#any_instance`) and the subject is of one class, or one class with interfaces that do not declare the name, whose method of that name is in the family. In the doubles fixture:
+
+```sh
+tydy rename 'Lamp#glow' shine
+```
+
+```jsonl
+{"edit":{"path":"lib/lamp.rb","line":22,"kind":"test double","text":"shine"}}
+{"edit":{"path":"lib/lamp.rb","line":23,"kind":"test double","text":"shine"}}
+{"edit":{"path":"lib/lamp.rb","line":24,"kind":"test double","text":"shine"}}
+{"edit":{"path":"lib/lamp.rb","line":25,"kind":"test double","text":"shine"}}
+{"blocker":{"path":"lib/lamp.rb","line":30,"reason":"stubs(:glow) names the method by a literal","fix":"rename by hand, or call the method directly"}}
+{"blocker":{"path":"lib/lamp.rb","line":31,"reason":"stubs(:glow) names the method by a literal","fix":"rename by hand, or call the method directly"}}
+{"blocker":{"path":"lib/lamp.rb","line":32,"reason":"stubs(:glow) names the method by a literal","fix":"rename by hand, or call the method directly"}}
+{"blocker":{"path":"lib/lamp.rb","line":33,"reason":"stubs(:glow) names the method by a literal","fix":"rename by hand, or call the method directly"}}
+```
+
+The blockers are a subject of `Lamp | Torch`, an untyped one, the hash form `stubs(glow: 3)`, and `Lamp & _Bright`, whose interface also declares `glow`. A `stubs` that the checker does not resolve to Mocha, as when the project reads no signature for Mocha, also blocks. RSpec's `receive(:name)` blocks too: its subject is an argument of `expect` or `allow`, and the calls JSON gives no argument types.
+
 ## When a template calls the method
 
 The type checker does not read templates. Without more input, a spelling in a template's Ruby blocks; its text, CSS classes, comments and block locals do not. In the views fixture:

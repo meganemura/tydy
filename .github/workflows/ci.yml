@@ -107,4 +107,5 @@ jobs:
           export TYDY_TEST_CHECKER
           bundle exec bin/test test/rename_test.rb test/require_keyword_test.rb \
             test/data_keywords_test.rb test/definition_test.rb \
-            test/signature_diagnostics_test.rb test/controller_test.rb
+            test/signature_diagnostics_test.rb test/controller_test.rb \
+            test/doubles_test.rb

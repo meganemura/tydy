@@ -790,11 +790,61 @@ module Tydy
         return "alias" if call.receiver.nil? && target.kind == :instance && @owners.include?(v.owner)
         return
       end
+      return test_double(path, call, n, parent) if MOCHA_DOUBLES.key?(parent)
       return unless NAMED_CALLS.include?(parent) && call.arguments&.arguments&.first.equal?(n)
       typed = @calls.named(parent.to_s).find { _1.path == path && _1.line == call.location.start_line && @source.offset(path, _1.line, _1.column) == call.location.start_offset }
       return unless typed && typed.kind == "typed"
       reached = @hierarchy.reached(typed.receiver_type.to_s, target.name)
       "named call" if reached && @family.include?(reached)
+    end
+
+    # Mocha's calls that replace a method of their receiver, named by the
+    # literal they take, with the declaration each must reach. A call that
+    # only shares the name, such as a stubs of the app's own, names nothing.
+    MOCHA_DOUBLES = { stubs: "::Mocha::ObjectMethods#stubs", expects: "::Mocha::ObjectMethods#expects" }.freeze #: Hash[Symbol, String]
+
+    # The call that makes `C.any_instance` stand for every instance of C.
+    MOCHA_ANY_INSTANCE = "::Mocha::ClassMethods#any_instance" #: String
+
+    # Why a Mocha double names the target, or nil. `obj.stubs(:name)` and
+    # `obj.expects(:name)` replace the method obj answers for the name, and
+    # `C.any_instance.stubs(:name)` the one every instance of C answers.
+    # Both count only when the checker says the calls reach Mocha's own
+    # declarations and the subject is of one class whose method of that
+    # name is in the family. RSpec's `receive` is not followed: its subject
+    # is an argument of another call, and the calls JSON gives no argument
+    # types.
+    # @rbs path: String
+    # @rbs call: Prism::CallNode
+    # @rbs n: Prism::SymbolNode | Prism::StringNode
+    # @rbs parent: Symbol
+    def test_double(path, call, n, parent) #: String?
+      return unless call.arguments&.arguments&.size == 1 && call.block.nil?
+      double = reaching(path, call, MOCHA_DOUBLES.fetch(parent)) or return
+      receiver = call.receiver
+      subject =
+        if receiver.is_a?(Prism::CallNode) && receiver.name == :any_instance && receiver.arguments.nil? && receiver.block.nil?
+          any = reaching(path, receiver, MOCHA_ANY_INSTANCE) or return
+          any.receiver_type.to_s[/\Asingleton\((::[\w:]+)\)\z/, 1]
+        else
+          double.receiver_type
+        end
+      return unless subject
+      reached = @hierarchy.reached_on_object(subject, target.name)
+      "test double" if reached && @family.include?(reached)
+    end
+
+    # The checker's call at a node, when it is typed and reaches the
+    # declaration.
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    # @rbs declaration: String
+    def reaching(path, node, declaration) #: Calls::Call?
+      at = node.message_loc || node.location
+      @calls.named(node.name.to_s).find do |c|
+        c.path == path && c.kind == "typed" && c.decls.include?(declaration) &&
+          [node.location.start_offset, at.start_offset].include?(@source.offset(path, c.line, c.column))
+      end
     end
 
     # The call whose argument a literal is.

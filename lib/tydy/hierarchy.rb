@@ -262,6 +262,25 @@ module Tydy
       nil
     end
 
+    # The declaration a call of `name` reaches on an object of the type a
+    # checker printed, as #reached gives it, and also through an
+    # intersection of one class with interfaces, such as `(::Order &
+    # ::Order::_Unsaved)`: the object is an instance of that class, so the
+    # class answers the name. When an interface of the intersection also
+    # declares the name, the checker could mean either, so nil.
+    # @rbs type: String
+    # @rbs name: String
+    def reached_on_object(type, name) #: String?
+      parts = type.delete_prefix("(").delete_suffix(")").split(" & ")
+      return reached(type, name) if parts.size == 1 || type.match?(/[|\[\]]/)
+      interfaces, classes = parts.partition { _1.split("::").last.to_s.start_with?("_") }
+      return unless classes.size == 1 && parts.all? { _1.match?(/\A(::[A-Z_]\w*)+\z/) }
+      return if interfaces.any? { @builder.build_interface(RBS::TypeName.parse(_1)).methods.key?(name.to_sym) }
+      reached(classes.fetch(0), name)
+    rescue RBS::BaseError, StandardError
+      nil
+    end
+
     # Whether the class's own declaration, not an ancestor's, has the method.
     # @rbs owner: String
     # @rbs target: Target

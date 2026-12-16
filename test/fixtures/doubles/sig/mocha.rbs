@@ -1,0 +1,25 @@
+# Stands in for the signatures a project reads for Mocha: the rename needs
+# the calls to reach Mocha's own declarations. `any_instance` returns
+# Mocha's AnyInstance, a plain object, whose stubs and expects are those of
+# every object.
+module Mocha
+  module ObjectMethods : BasicObject
+    def stubs: (untyped) -> untyped
+    def expects: (untyped) -> untyped
+  end
+
+  module ClassMethods : BasicObject
+    class AnyInstance
+    end
+
+    def any_instance: () -> AnyInstance
+  end
+end
+
+class Object
+  include Mocha::ObjectMethods
+end
+
+class Class
+  include Mocha::ClassMethods
+end

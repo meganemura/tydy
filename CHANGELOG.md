@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `tydy rename` renames the literal of a Mocha double, `obj.stubs(:name)`, `obj.expects(:name)`, and `C.any_instance.stubs(:name)`, when the checker says the call reaches Mocha's own declaration and the subject is of one class whose method of the name is in the family. A subject of one class and interfaces counts when no interface declares the name. Any other double, a hash of names, and RSpec's `receive` still block.
+
 - `tydy rename` reads a call the checker refuses on a receiver that may be nil, such as `(::Owner | nil)`, as a call on the other alternatives, since nil would raise. When each of them, and each class below one, answers the name, the call reaches those declarations: it is renamed with the family, or left when they are another method of the name. Before, such a call refused every method of the name in the project. A receiver that is not a union of class names, an alternative that does not answer the name, or nil answering the name or declaring its own `method_missing` is refused as before. A rename whose new name nil answers is refused where such a call reaches the family.
 
 - A `--templates` folder that holds noted texts and no compiled template or routes file leaves the templates and the routes file read as without the folder. Before, every name a template or the routes file spells was refused with "the compiled templates hold no text".

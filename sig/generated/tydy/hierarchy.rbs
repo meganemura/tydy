@@ -163,6 +163,16 @@ module Tydy
     # @rbs name: String
     def reached: (String type, String name) -> String?
 
+    # The declaration a call of `name` reaches on an object of the type a
+    # checker printed, as #reached gives it, and also through an
+    # intersection of one class with interfaces, such as `(::Order &
+    # ::Order::_Unsaved)`: the object is an instance of that class, so the
+    # class answers the name. When an interface of the intersection also
+    # declares the name, the checker could mean either, so nil.
+    # @rbs type: String
+    # @rbs name: String
+    def reached_on_object: (String type, String name) -> String?
+
     # Whether the class's own declaration, not an ancestor's, has the method.
     # @rbs owner: String
     # @rbs target: Target

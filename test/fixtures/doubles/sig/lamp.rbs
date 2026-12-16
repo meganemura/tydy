@@ -1,0 +1,21 @@
+class Lamp
+  def glow: () -> Integer
+  def self.make: () -> Lamp
+end
+
+class Torch
+  def glow: () -> Integer
+end
+
+interface _Lit
+  def lit?: () -> bool
+end
+
+interface _Bright
+  def glow: () -> Integer
+end
+
+class LampTest
+  def doubles: (Lamp, Lamp & _Lit) -> untyped
+  def strays: (Lamp | Torch, untyped, Lamp, Lamp & _Bright) -> untyped
+end

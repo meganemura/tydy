@@ -339,6 +339,35 @@ module Tydy
     # @rbs parent: Symbol
     def named_call: (String path, Source::Visit v, Prism::SymbolNode | Prism::StringNode n, Symbol parent) -> String?
 
+    # Mocha's calls that replace a method of their receiver, named by the
+    # literal they take, with the declaration each must reach. A call that
+    # only shares the name, such as a stubs of the app's own, names nothing.
+    MOCHA_DOUBLES: Hash[Symbol, String]
+
+    # The call that makes `C.any_instance` stand for every instance of C.
+    MOCHA_ANY_INSTANCE: String
+
+    # Why a Mocha double names the target, or nil. `obj.stubs(:name)` and
+    # `obj.expects(:name)` replace the method obj answers for the name, and
+    # `C.any_instance.stubs(:name)` the one every instance of C answers.
+    # Both count only when the checker says the calls reach Mocha's own
+    # declarations and the subject is of one class whose method of that
+    # name is in the family. RSpec's `receive` is not followed: its subject
+    # is an argument of another call, and the calls JSON gives no argument
+    # types.
+    # @rbs path: String
+    # @rbs call: Prism::CallNode
+    # @rbs n: Prism::SymbolNode | Prism::StringNode
+    # @rbs parent: Symbol
+    def test_double: (String path, Prism::CallNode call, Prism::SymbolNode | Prism::StringNode n, Symbol parent) -> String?
+
+    # The checker's call at a node, when it is typed and reaches the
+    # declaration.
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    # @rbs declaration: String
+    def reaching: (String path, Prism::CallNode node, String declaration) -> Calls::Call?
+
     # The call whose argument a literal is.
     # @rbs path: String
     # @rbs n: Prism::SymbolNode | Prism::StringNode
