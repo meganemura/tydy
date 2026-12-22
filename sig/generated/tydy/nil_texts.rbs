@@ -1,0 +1,72 @@
+# Generated from lib/tydy/nil_texts.rb with RBS::Inline
+
+module Tydy
+  # What the project's Ruby may make nil answer. A call on `Owner | nil` is
+  # read as a call on Owner because nil raises, and the signatures say what
+  # nil answers only where someone wrote it there: a class may be reopened
+  # in a file no signature follows. It says no only from what the texts
+  # show. Anything that may give nil a method it cannot name counts.
+  class NilTexts
+    @found: Array[[ String?, String ]]?
+
+    @hierarchy: Hierarchy
+
+    @source: Source
+
+    # Where nil finds a method, beside the modules that a text mixes in.
+    ANCESTORS: Array[String]
+
+    # The calls that take a class only to compare it with one, or to read it.
+    READS: Array[Symbol]
+
+    # The calls that give a class or an object a method, by a name or by a module.
+    MAKES: Array[Symbol]
+
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    def initialize: (Source source, Hierarchy hierarchy) -> void
+
+    # The place of a text that may make nil answer the name, or nil.
+    # @rbs name: String
+    def answers: (String name) -> String?
+
+    private
+
+    # Each method that a text gives nil, with its place. The name is nil
+    # where the text may give any.
+    def found: () -> Array[[ String?, String ]]
+
+    # @rbs v: Source::Visit
+    # @rbs rows: Array[[String?, Integer]]
+    def read: (Source::Visit v, Array[[ String?, Integer ]] rows) -> void
+
+    # @rbs v: Source::Visit
+    # @rbs node: Prism::CallNode
+    # @rbs rows: Array[[String?, Integer]]
+    def read_call: (Source::Visit v, Prism::CallNode node, Array[[ String?, Integer ]] rows) -> void
+
+    # The names that a call gives, or nil for one that may give any.
+    # @rbs node: Prism::CallNode
+    # @rbs arguments: Array[Prism::Node]
+    def made: (Prism::CallNode node, Array[Prism::Node] arguments) -> Array[String?]
+
+    # The names that a module mixed into nil gives it, or nil for any name
+    # where no signature declares the module. A script of an old Rails app
+    # starts with `include FileUtils`, so a module that any name could come
+    # from would take the answer away from every call.
+    # @rbs node: Prism::Node
+    def mixed: (Prism::Node node) -> Array[String?]
+
+    # @rbs node: Prism::Node?
+    def literal: (Prism::Node? node) -> String?
+
+    # @rbs node: Prism::Node?
+    def nil_class?: (Prism::Node? node) -> bool
+
+    # @rbs node: Prism::Node?
+    def ancestor?: (Prism::Node? node) -> bool
+
+    # @rbs node: Prism::Node?
+    def constant: (Prism::Node? node) -> String?
+  end
+end
