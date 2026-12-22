@@ -179,6 +179,18 @@ module Tydy
     # @rbs name: String
     def nil_answers?: (String name) -> bool
 
+    # The public methods that a module gives a class that includes it, and
+    # method_missing, or nil when no signature declares the module. Where
+    # the project loads none for a library of Ruby's own, the ones that
+    # RBS ships say it.
+    # @rbs name: String
+    def module_names: (String name) -> Array[String]?
+
+    # The signatures RBS ships for the library of Ruby's own whose name is
+    # the module's, such as `fileutils`.
+    # @rbs name: String
+    def shipped: (String name) -> RBS::DefinitionBuilder?
+
     # Whether a family owner already answers to `name`, declared or inherited.
     # @rbs owner: String
     # @rbs kind: :instance | :singleton

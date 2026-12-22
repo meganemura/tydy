@@ -215,6 +215,32 @@ module Tydy
       true
     end
 
+    # The public methods that a module gives a class that includes it, and
+    # method_missing, or nil when no signature declares the module. Where
+    # the project loads none for a library of Ruby's own, the ones that
+    # RBS ships say it.
+    # @rbs name: String
+    def module_names(name) #: Array[String]?
+      type = RBS::TypeName.parse("::#{name}")
+      builder = [@builder, shipped(name)].compact.find { _1.env.module_decl?(type) } or return
+      builder.build_instance(type).methods.filter_map do |method, found|
+        next if %w[::Object ::Kernel ::BasicObject].include?(found.defined_in.to_s)
+        method.to_s if found.public? || method == :method_missing
+      end
+    rescue RBS::BaseError, StandardError
+      nil
+    end
+
+    # The signatures RBS ships for the library of Ruby's own whose name is
+    # the module's, such as `fileutils`.
+    # @rbs name: String
+    def shipped(name) #: RBS::DefinitionBuilder?
+      loader = RBS::EnvironmentLoader.new
+      return unless loader.has_library?(library: name.downcase, version: nil)
+      loader.add(library: name.downcase, version: nil)
+      RBS::DefinitionBuilder.new(env: RBS::Environment.from_loader(loader).resolve_type_names)
+    end
+
     # Whether a family owner already answers to `name`, declared or inherited.
     # @rbs owner: String
     # @rbs kind: :instance | :singleton

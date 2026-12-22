@@ -35,6 +35,8 @@ module Tydy
 
     @run_time_names: RunTimeName?
 
+    @nil_texts: NilTexts?
+
     @templates: Templates?
 
     @compiles: bool
@@ -250,14 +252,21 @@ module Tydy
     # call and names no declaration, so without this every method of the
     # name in the project was blocked by it. Nil when that is not sure: an
     # alternative that is not one class, one that does not answer the name,
-    # or nil itself answering the name or anything through method_missing.
+    # or nil itself answering the name or anything through method_missing,
+    # by a signature or by a text of the project.
+    # An intersection of a class with interfaces is an object of the class,
+    # as long as no interface of it declares the name.
     # @rbs call: Calls::Call
     def past_nil: (Calls::Call call) -> Array[String]?
 
     # The alternatives of a union as the checker prints it, `(A | B)`, or
-    # nil when the type is not a union of plain names.
+    # nil when the type is not a union of names and of intersections of
+    # names, `(A & _B)`.
     # @rbs type: String
     def union_alternatives: (String type) -> Array[String]?
+
+    # @rbs return: NilTexts
+    def nil_texts: () -> NilTexts
 
     # A call typed to an interface member. An interface is structural, so
     # any object may stand behind it, unless the interface lists the
