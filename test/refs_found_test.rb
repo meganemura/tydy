@@ -39,4 +39,24 @@ class RefsFoundTest < Minitest::Test
     libraries = JSON.parse(File.read(File.join(@copy, "calls.json"))).fetch("targets").flat_map { _1["libraries"] }
     assert_includes libraries.map { _1["name"] }, "core"
   end
+
+  # The checker may run in another bundle, whose rbs gem is another copy of
+  # the files tydy's own reads.
+  def test_calls_from_a_checker_with_its_own_copy_of_rbs_read_each_library_once
+    path = copy && saved_calls
+    own = Gem.loaded_specs.fetch("rbs").full_gem_path
+    Dir.mktmpdir do |other|
+      %w[core stdlib].each { FileUtils.cp_r(File.join(own, _1), other) }
+      saved = JSON.parse(File.read(path))
+      saved["targets"].each do |target|
+        target["libraries"].each { _1["path"] = _1["path"]&.sub(own, other) }
+        target["libraries"] |= [{ "name" => "stringio", "version" => nil, "path" => File.join(other, "stdlib/stringio/0") }]
+      end
+      File.write(path, JSON.generate(saved))
+      status, lines = refs("Item#total", "--calls", path)
+
+      assert_equal 0, status
+      assert_equal ["::Item#total", "::Gift#total"], kind(lines, "result").first["family"]
+    end
+  end
 end

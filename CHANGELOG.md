@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `--calls` works with a checker that ran in another bundle, where the rbs gem is another copy. Before, tydy added its own `stringio` signatures to the checker's, and stopped with "Duplicated declaration: ::StringIO::VERSION".
+
 - `tydy rename` reads `%a{forwards_to: ::Owner.name}` (or `::Owner#name`) on a method member of the project's own RBS as a method that only calls the named one, as a relation calls a model's class method (docs/decisions/0003-forwards-to.md). When the source is in the family, calls that reach the forwarder, alone or in a union with the source, are renamed with it, and so is the forwarder's declaration. A rename of the forwarder itself is refused and names the source. A second mark, a source with another name or that no RBS declares, a chain of marks, an override of the forwarder, and a def of the name in the forwarder's class are refused with their place.
 
 - `tydy rename` and `tydy refs` read `%a{mailer_action: PREFIX ...}` on a class method, the class-level call Action Mailer answers with the instance action of the name. The class method joins the action's family, its calls are renamed with it, and the action's views under the first prefix move to the new name (`move` lines, and `moves` in the result). A view under a parent's prefix, a view of the new name, a locale key under the action, a file that names the template path or chooses templates or view paths, and a def of the class method are refused. Without the annotation, a class-level call refuses the rename as before.

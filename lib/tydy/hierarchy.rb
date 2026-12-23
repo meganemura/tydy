@@ -50,10 +50,13 @@ module Tydy
       own = calls.signature_paths.map { File.expand_path(_1, root) }
       return new(calls.env, own, root) if calls.env
       libs = calls.targets.flat_map { Array(_1["libraries"]) }
-      core = libs.find { _1["name"] == "core" }&.dig("path")
-      loader = RBS::EnvironmentLoader.new(core_root: core ? Pathname(core) : nil)
+      # The core comes by its path like the others: with a core_root, rbs adds
+      # a stringio of its own unless a library was added under that name, and
+      # the checker's stringio, from another copy of the gem, then declares
+      # each constant twice.
+      loader = RBS::EnvironmentLoader.new(core_root: nil)
       libs.each do |lib|
-        next if lib["name"] == "core" || lib["path"].nil?
+        next if lib["path"].nil?
         loader.add(path: Pathname(lib["path"]))
       end
       own.each { loader.add(path: Pathname(_1)) }
