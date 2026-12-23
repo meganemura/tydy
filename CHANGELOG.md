@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `tydy move-file FILE... FOLDER` moves files of a project that requires them by hand to another folder, with the requires, the paths built on `__dir__`, the generated signatures of rbs-inline, and the mentions of the path from the root in any text. A computed require, a file that reads its own place in another form, a pattern with a folder that would lose a file, and a project with an autoloader refuse the move.
+
 - `--calls` works with a checker that ran in another bundle, where the rbs gem is another copy. Before, tydy added its own `stringio` signatures to the checker's, and stopped with "Duplicated declaration: ::StringIO::VERSION".
 
 - `tydy rename` reads `%a{forwards_to: ::Owner.name}` (or `::Owner#name`) on a method member of the project's own RBS as a method that only calls the named one, as a relation calls a model's class method (docs/decisions/0003-forwards-to.md). When the source is in the family, calls that reach the forwarder, alone or in a union with the source, are renamed with it, and so is the forwarder's declaration. A rename of the forwarder itself is refused and names the source. A second mark, a source with another name or that no RBS declares, a chain of marks, an override of the forwarder, and a def of the name in the forwarder's class are refused with their place.

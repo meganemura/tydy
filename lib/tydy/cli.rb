@@ -56,6 +56,7 @@ module Tydy
         tydy rename-ivar CLASS @OLD @NEW [options] rename an instance variable and its handwritten declaration
         tydy encapsulate CLASS @NAME [options] read an instance variable through a private reader in the class's methods
         tydy class OLD NEW [--move-file] [options] rename a class or a module, its RBS types, and with --move-file its files
+        tydy move-file FILE... FOLDER [options]  move files a project requires to another folder, with every path that reaches them
         tydy delete-class NAME [options]  remove a class or a module that nothing names, and a file that holds nothing else
         tydy inline-constant CONSTANT [options] put a constant's literal value in place of every reference, and remove it
         tydy unify-overloads METHOD        merge two private RBS overloads that differ at one argument
@@ -146,6 +147,7 @@ module Tydy
       when "extract-constant" then extract_constant(args, options)
       when "constant" then constant(args, options)
       when "class" then rename_class(args, options)
+      when "move-file" then move_file(args, options)
       when "delete-class" then delete_class(args, options)
       when "extract-module" then extract_module(args, options)
       when "drop-assertion" then drop_assertion(args, options)
@@ -1049,6 +1051,41 @@ module Tydy
       if differences.empty?
         command = ["tydy", "class", *args] + (options[:move_file] ? ["--move-file"] : [])
         line(result: result.merge(verdict: "written", proof: "proven", command: command.join(" ")))
+        0
+      else
+        plan.put_back(before)
+        put_back_report(result, differences, before_calls, after_calls)
+        3
+      end
+    end
+
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def move_file(args, options) #: Integer
+      raise ArgumentError, "move-file takes FILE... and FOLDER" if args.size < 2
+      root = options[:root].to_s
+      before_calls = load_calls(options)
+      *files, folder = args
+      plan = MoveFile.new(before_calls, Source.new(root, before_calls.ruby_paths), files: files, folder: folder.to_s)
+      plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
+      plan.moves.each { |from, to| line(move: { from: from, to: to }) }
+      plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
+      plan.assumptions.each { line(assumption: { path: _1.path, line: _1.line, reason: _1.reason }) }
+      result = { folder: folder, edits: plan.edits.size, moves: plan.moves.size, blockers: plan.blockers.size, assumptions: plan.assumptions.size } #: Hash[Symbol, untyped]
+      unless plan.ok? && (!options[:strict] || plan.assumptions.empty?)
+        line(result: result.merge(verdict: "refused"))
+        return 1
+      end
+      unless options[:write]
+        line(result: result.merge(verdict: "possible"))
+        return 0
+      end
+      raise ArgumentError, "--write runs the checker again after the write, so it does not take --calls" if options[:calls]
+      before = plan.write
+      after_calls = Calls.check(root, command: options[:checker])
+      differences = plan.differences(before_calls, after_calls)
+      if differences.empty?
+        line(result: result.merge(verdict: "written", proof: "checked", command: ["tydy", "move-file", *args].join(" ")))
         0
       else
         plan.put_back(before)

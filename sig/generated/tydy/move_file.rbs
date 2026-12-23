@@ -1,0 +1,190 @@
+# Generated from lib/tydy/move_file.rb with RBS::Inline
+
+module Tydy
+  # Files moved to another folder of the project, with every path that
+  # reaches them: requires, the paths a file builds on its own place, and
+  # the paths other files spell from the project's root. The classes keep
+  # their names, so this is for a project that requires its files: where an
+  # autoloader reads the constant from the path, `tydy class --move-file` is
+  # the step. A path that Ruby computes is not guessed, it refuses.
+  class MoveFile
+    @files: Array[String]
+
+    @features: Hash[String, String]
+
+    @folder: String
+
+    @source: Source
+
+    @calls: Calls
+
+    # The folders a gem or its tests put on the load path.
+    LOAD_ROOTS: Array[String]
+
+    # Calls that take a feature or a path looked up on the load path.
+    FEATURES: Array[Symbol]
+
+    # `__FILE__` handed to one of these reads the file's own text, wherever
+    # it lies.
+    OWN_TEXT: Array[Symbol]
+
+    attr_reader edits: Array[Rename::Edit]
+
+    attr_reader blockers: Array[Rename::Blocker]
+
+    attr_reader assumptions: Array[Rename::Assumption]
+
+    # Each moved file, by its path before.
+    attr_reader moves: Hash[String, String]
+
+    # @rbs calls: Calls
+    # @rbs source: Source
+    # @rbs files: Array[String]
+    # @rbs folder: String
+    def initialize: (Calls calls, Source source, files: Array[String], folder: String) -> void
+
+    def ok?: () -> bool
+
+    # Writes the edits, then moves the files, and gives back each file's
+    # text before, by its path before.
+    def write: () -> Hash[String, String]
+
+    # @rbs before: Hash[String, String]
+    def put_back: (Hash[String, String] before) -> void
+
+    # Each call and each diagnostic after the write against the ones before,
+    # with a moved file read at its new path. No edit adds or removes a line.
+    # @rbs before: Calls
+    # @rbs after: Calls
+    def differences: (Calls before, Calls after) -> Array[[ String, Integer, Integer ]]
+
+    private
+
+    # @rbs path: String
+    def clean: (String path) -> String
+
+    # @rbs path: String
+    def full: (String path) -> String
+
+    # @rbs calls: Calls
+    # @rbs paths: Hash[String, String]
+    def keys: (Calls calls, Hash[String, String] paths) -> Hash[String, Integer]
+
+    # A checker numbers the type variables it makes, and the numbers go on
+    # counting in a second run of the same process.
+    # @rbs text: String?
+    def fresh: (String? text) -> String?
+
+    # @rbs path: String
+    def move: (String path) -> void
+
+    # @rbs from: String
+    # @rbs to: String
+    def add: (String from, String to) -> void
+
+    # rbs-inline writes the signatures of lib/a/b.rb to a/b.rbs under its
+    # output folder and names its source in the first line. The next run
+    # writes the new path, so the file at the old one would declare the
+    # same names a second time.
+    # @rbs path: String
+    def generated: (String path) -> void
+
+    def plan: () -> void
+
+    # An autoloader reads the constant from the path, so a file that moves
+    # must rename its class.
+    def autoloaded?: () -> bool
+
+    # Whether the project makes a Zeitwerk loader of its own. A tool that
+    # only asks another program's loader does not.
+    def loader?: () -> bool
+
+    # @rbs path: String
+    def ruby: (String path) -> void
+
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    # @rbs around: Array[Prism::Node]
+    def walk: (String path, Prism::Node node, Array[Prism::Node] around) -> void
+
+    # Reads a call that takes a path. True where the call was read whole.
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    def call: (String path, Prism::CallNode node) -> bool
+
+    # `File.expand_path("x", __dir__)`, the same with `__FILE__` as the
+    # base, and `File.join(__dir__, "x")`.
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    # @rbs given: Array[Prism::Node]
+    def joined: (String path, Prism::CallNode node, Array[Prism::Node] given) -> bool
+
+    # `__dir__`, `__dir__ || "."`, and `File.dirname(__FILE__)`.
+    # @rbs node: Prism::Node
+    def own_folder?: (Prism::Node node) -> bool
+
+    # A literal path from a base: the file it reaches or the file it is
+    # written in may move.
+    # @rbs path: String
+    # @rbs literal: Prism::StringNode
+    # @rbs base: String
+    # @rbs new_base: String
+    # @rbs feature: bool
+    def relative: (String path, Prism::StringNode literal, String base, String new_base, ?feature: bool) -> void
+
+    # @rbs path: String
+    # @rbs literal: Prism::StringNode
+    def feature: (String path, Prism::StringNode literal) -> void
+
+    # A require_relative of a computed path. It stays where the text before
+    # the computed part shows a folder that no moved file is in.
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    # @rbs value: Prism::Node?
+    # @rbs base: String
+    def computed: (String path, Prism::CallNode node, Prism::Node? value, String base) -> void
+
+    # A moved file that reads its own place in a form tydy does not read
+    # would find another folder.
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    # @rbs around: Array[Prism::Node]
+    def own_place: (String path, Prism::Node node, Array[Prism::Node] around) -> void
+
+    # A glob that finds the file now and would not find it after the move.
+    # @rbs path: String
+    # @rbs node: Prism::StringNode
+    def pattern: (String path, Prism::StringNode node) -> void
+
+    # Each folder a path lies in, from the project's root down.
+    # @rbs path: String
+    def roots: (String path) -> Array[String]
+
+    # The path from the root in any text: a comment, a document, a workflow,
+    # or a string that joins it to the root.
+    # @rbs path: String
+    def mentions: (String path) -> void
+
+    # Whether a path at an offset starts at the root: nothing of a path is
+    # in front of it, or only `./` and `../`, as in a document's link.
+    # @rbs text: String
+    # @rbs at: Integer
+    def from_root?: (String text, Integer at) -> bool
+
+    # @rbs path: String
+    # @rbs literal: Prism::StringNode
+    # @rbs text: String
+    def replace: (String path, Prism::StringNode literal, String text) -> void
+
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    # @rbs reason: String
+    def assume: (String path, Prism::Node node, String reason) -> void
+
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs reason: String
+    # @rbs fix: String?
+    def refuse: (String path, Integer line, String reason, ?String? fix) -> void
+  end
+end
