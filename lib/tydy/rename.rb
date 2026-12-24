@@ -34,6 +34,8 @@ module Tydy
     # @rbs @forwarders: Array[String]
     # @rbs @mailer_actions: bool
     # @rbs @twins: Hash[String, Hierarchy::MailerAction]
+    # @rbs @interface: String?
+    # @rbs @interface_members: Array[String]
 
     Edit = Data.define(:path, :from, :to, :text, :why)
     Blocker = Data.define(:path, :line, :reason, :fix)
@@ -75,17 +77,20 @@ module Tydy
       @members = members
       @templates = templates
       @compiles = compiles
+      @interface = nil
+      @interface_members = [] #: Array[String]
       @target = target
       @new_name = new_name
       @calls = calls
       @hierarchy = hierarchy
       @source = source
       @strict = strict
-      @family = hierarchy.family(target)
+      @blockers = []
+      seeds = hierarchy.interface?(target.owner) ? behind_interface : [target]
+      @family = seeds.flat_map { hierarchy.family(_1) }.uniq
       @owners = @family.map { _1.delete_suffix(target.separator + target.name) }
       @receivers = @owners | @owners.flat_map { @hierarchy.below(_1) }.sort
       @edits = []
-      @blockers = []
       @assumptions = []
       @spelled = []
       @left = 0
@@ -93,10 +98,10 @@ module Tydy
       @member_symbols = {} #: Hash[String, Array[Integer]]
       @reader_lines = {} #: Hash[String, Hash[Integer, Integer]]
       @singleton_defs = [] #: Array[String]
-      @interface_members = [] #: Array[String]
       @forwarders = [] #: Array[String]
       @twins = {}
       @moves = []
+      return if seeds.empty?
       check_name
       check_forwarders
       plan_mailer_actions
@@ -111,8 +116,10 @@ module Tydy
       plan_routes
       plan_libraries
       plan_mailer_views
+      check_unknown_writers
       @edits = @edits.uniq { [_1.path, _1.from] }.sort_by { [_1.path, _1.from] }
       @blockers = @blockers.uniq
+      @assumptions = @assumptions.uniq if @interface
     end
 
     # The line of the renamed file that a line of the file before is on. A
@@ -126,6 +133,16 @@ module Tydy
         next 0 unless e.path == path && e.from <= start
         e.text.count("\n") - @source.text(path).byteslice(e.from, e.to - e.from).to_s.count("\n")
       end
+    end
+
+    # Whether the method asked for is an interface's, so the classes behind
+    # it come from the RBS and not from the calls.
+    def by_interface? = !@interface.nil? #: bool
+
+    # The method the caller named, which is not the target when it is an
+    # interface's.
+    def asked #: String
+      @interface ? "#{@interface}##{target.name}" : target.to_s
     end
 
     # Whether an attribute becomes a def.
@@ -322,6 +339,42 @@ module Tydy
       end
     end
 
+    # A method of an interface is one method with that of every class that
+    # may stand behind the interface: the ones it lists, or else the classes
+    # of the RBS that have all its methods. The first stands for the target.
+    # Empty, with the reason refused, when the RBS does not say which.
+    def behind_interface #: Array[Target]
+      @interface = target.owner
+      asked = target
+      decls = [] #: Array[String]
+      unless asked.kind == :instance && @hierarchy.interface_answers?(asked.owner, asked.name)
+        refuse("", 0, "the interface #{asked.owner} has no method #{asked.name}", "check the interface and the method name")
+        return []
+      end
+      if (listed = @hierarchy.implementers(asked.owner))
+        refuse(relative(listed.file), listed.line, listed.problem, "correct the annotation") if listed.problem
+        decls = @hierarchy.reached_through(listed, asked.name)
+      elsif (found = fitting(asked.owner))
+        decls = @hierarchy.reached_through(found, asked.name)
+      else
+        refuse("", 0, "every object has the methods of #{asked.owner}, so it does not say which classes stand behind it", "rename the method of one class")
+      end
+      itself = decls.find { _1.include?(".") }
+      refuse("", 0, "#{itself} fits #{asked.owner} as well, and tydy renames the methods of objects or of classes, not both", "rename by hand, or change what #{asked.owner} asks for") if itself
+      refuse("", 0, "no class of the RBS has every method of #{asked.owner}, #{asked.name} included", "check the interface and the method name") if decls.empty? && @blockers.empty?
+      return [] if @blockers.any?
+      seeds = decls.map { Target.parse(_1) }
+      @target = seeds.fetch(0)
+      seeds
+    end
+
+    # What the RBS says stands behind an interface with no list.
+    # @rbs interface: String
+    def fitting(interface) #: Hierarchy::Implementers?
+      classes = @hierarchy.fitting(interface) or return
+      Hierarchy::Implementers.new(interface: interface, classes: classes, file: "", line: 0, problem: nil)
+    end
+
     # The family and the declarations marked as forwarding to one of its
     # methods: a call that reaches either runs the family's def.
     def one_method #: Array[String]
@@ -471,12 +524,25 @@ module Tydy
       return if others.size != alternatives.size - 1 || others.empty?
       return if @hierarchy.nil_answers?(call.name) || nil_texts.answers(call.name)
       reached = others.map do |type|
+        next behind_alternative(type, call.name) if @interface && type.match?(/\A[^&]*::_\w+\z/)
         first = @hierarchy.reached_on_object(type, call.name) or return
         owner = type.delete_prefix("(").delete_suffix(")").split(" & ").find { !_1.split("::").last.to_s.start_with?("_") } or return
         [first, *@hierarchy.below(owner).map { @hierarchy.reached(_1, call.name) }]
       end.flatten
       return if reached.empty? || reached.any?(&:nil?)
       reached.compact.uniq.sort
+    end
+
+    # What a call reaches on the alternative that is an interface.
+    # @rbs type: String
+    # @rbs name: String
+    def behind_alternative(type, name) #: Array[String]?
+      return unless @hierarchy.interface?(type) && @hierarchy.interface_answers?(type, name)
+      found = @hierarchy.implementers(type)
+      return @hierarchy.reached_through(found, name) if found && found.problem.nil?
+      found = fitting(type) or return
+      assume_fitting(found)
+      @hierarchy.reached_through(found, name)
     end
 
     # The alternatives of a union as the checker prints it, `(A | B)`, or
@@ -508,14 +574,24 @@ module Tydy
     def through_interface(decl) #: [Symbol, String?, String?]
       interface, name = decl.split("#", 2)
       found = @hierarchy.implementers(interface.to_s)
+      if found.nil? && @interface
+        found = fitting(interface.to_s)
+        return [:refused, "the call goes through the interface #{decl}, whose methods every object has", "give the receiver a class type"] unless found
+        assume_fitting(found)
+      end
       unless found
         return [:refused, "the call goes through the interface #{decl}, and an object of #{target.owner} may stand behind it",
-          "give the receiver a class type, or rename the interface member too"]
+          "give the receiver a class type, or rename #{decl}, which renames the method of every class that has all the methods of #{interface}"]
       end
       if (problem = found.problem)
         return [:refused, problem, "correct the annotation at #{relative(found.file)}:#{found.line}"]
       end
       implementers_verdict(found, name.to_s)
+    end
+
+    # @rbs found: Hierarchy::Implementers
+    def assume_fitting(found) #: void
+      assume("", 0, "every value typed #{found.interface} is taken to be of #{found.classes.join(" or ")}, since the RBS gives no other class all its methods; an object of a class the RBS does not know, passed in from untyped code, would still have the old name")
     end
 
     # @rbs found: Hierarchy::Implementers
@@ -526,8 +602,8 @@ module Tydy
       if inside.empty?
         [:left, nil, nil]
       elsif inside.size < reached.size
-        [:refused, "the interface #{found.interface} lists #{found.classes.join(", ")}, and a call through it reaches #{inside.join(", ")} and also #{(reached - inside).join(", ")}",
-         "rename the method in every class the annotation lists, or give the receiver a class type"]
+        [:refused, "the interface #{found.interface} #{found.file.empty? ? "fits" : "lists"} #{found.classes.join(", ")}, and a call through it reaches #{inside.join(", ")} and also #{(reached - inside).join(", ")}",
+         found.file.empty? ? "rename #{found.interface}##{name}, which renames the method of all of them, or give the receiver a class type" : "rename the method in every class the annotation lists, or give the receiver a class type"]
       else
         [:reaches, nil, nil]
       end
@@ -1466,6 +1542,10 @@ module Tydy
       return unless target.kind == :instance
       @hierarchy.interface_members(target.name).each do |interface, full, member|
         found = @hierarchy.implementers(interface)
+        if found.nil? && @interface
+          found = fitting(interface)
+          assume_fitting(found) if found && !(@hierarchy.reached_through(found, target.name) & one_method).empty?
+        end
         next unless found
         path = relative(full)
         line = member.location&.start_line.to_i
@@ -1474,11 +1554,29 @@ module Tydy
         verdict, reason, fix = :refused, found.problem, "correct the annotation at #{relative(found.file)}:#{found.line}" if found.problem && verdict != :left
         next if verdict == :left
         next refuse(path, line, reason.to_s, fix) if verdict == :refused
+        if @hierarchy.interface_answers?(interface, new_name)
+          next refuse(path, line, "the interface #{interface} has a method #{new_name} already", "choose another name")
+        end
+        if (written = interface_comment(interface))
+          next refuse(written[0], written[1], "the interface #{interface} is written in a comment of the Ruby, which tydy does not change", "rename #{target.name} there and in its classes by hand")
+        end
         @interface_members << "#{interface}##{target.name}"
         text, = @hierarchy.signature(full)
         loc = member.location&.[](:name)
         @edits << Edit.new(path: path, from: byte(text, loc.start_pos), to: byte(text, loc.end_pos), text: new_name, why: "signature") if loc
       end
+    end
+
+    # Where rbs-inline reads an interface from (`# @rbs!`). The signature
+    # file it writes would take the old name again.
+    # @rbs interface: String
+    def interface_comment(interface) #: [String, Integer]?
+      pattern = /^\s*#\s+interface\s+(?:\S+::)?#{Regexp.escape(interface.split("::").last.to_s)}\b/
+      @source.ruby_paths.each do |path|
+        at = @source.text(path).b =~ pattern or next
+        return [path, @source.text(path).byteslice(0, at).to_s.count("\n") + 1]
+      end
+      nil
     end
 
     # @rbs decls: Array[untyped]
@@ -1609,7 +1707,7 @@ module Tydy
       written = written_owners
       @family.each do |decl|
         owner = decl.delete_suffix(target.separator + target.name)
-        next if owner == target.owner || written.include?(owner)
+        next if (owner == target.owner && @interface.nil?) || written.include?(owner)
         next if @hierarchy.own_files_of(owner).empty? || !@hierarchy.outside(target, [decl]).empty?
         refuse("", 0, "#{decl} is declared by a library, which tydy does not change", "rename only methods the project declares")
       end
@@ -1621,38 +1719,125 @@ module Tydy
     # is kept under every suffix of its path.
     # @rbs method: Target
     def written_owners(method = target) #: Array[String]
-      found = [] #: Array[String]
+      writers(method).flat_map { |_, v| suffixes(v.owner) }.uniq
+    end
+
+    # @rbs owner: String
+    def suffixes(owner) #: Array[String]
+      parts = owner.delete_prefix("::").split("::")
+      parts.each_index.map { "::" + parts.drop(_1).join("::") }.to_a
+    end
+
+    # Where the project's Ruby writes the method, whatever the class.
+    # @rbs method: Target
+    def writers(method) #: Array[[String, Source::Visit]]
+      found = [] #: Array[[String, Source::Visit]]
       kind = method.kind
       @source.ruby_paths.each do |path|
-        next unless @source.text(path).include?(target.bare)
+        next unless @source.text(path).include?(method.bare)
         @source.each_visit(path) do |v|
           n = v.node
           own_kind = v.singleton ? :singleton : :instance
           hit =
             case n
             when Prism::DefNode
-              n.name.to_s == target.name && ((v.singleton || n.receiver) ? :singleton : :instance) == kind
+              n.name.to_s == method.name && ((v.singleton || n.receiver) ? :singleton : :instance) == kind
             when Prism::AliasMethodNode
-              own_kind == kind && n.new_name.is_a?(Prism::SymbolNode) && n.new_name.unescaped == target.name
+              own_kind == kind && n.new_name.is_a?(Prism::SymbolNode) && n.new_name.unescaped == method.name
             when Prism::CallNode
-              n.receiver.nil? && own_kind == kind && written_by_call?(n)
+              n.receiver.nil? && own_kind == kind && written_by_call?(n, method)
             else false
             end
-          next unless hit
-          parts = v.owner.delete_prefix("::").split("::")
-          parts.each_index { found << "::" + parts.drop(_1).join("::") }
+          found << [path, v] if hit
         end
       end
-      found.uniq
+      found
+    end
+
+    # The RBS says which classes stand behind an interface only as far as it
+    # knows them. A class of the project that writes the method and that the
+    # RBS does not give it could be passed in from untyped code.
+    def check_unknown_writers #: void
+      return unless @interface
+      kinds = %i[instance singleton] #: Array[:instance | :singleton]
+      kinds.each do |kind|
+        writers(Target.new(target.owner, target.name, kind)).each do |path, v|
+          next if suffixes(v.owner).any? { @hierarchy.answers?(_1, kind, target.name) }
+          unknown_writer(path, v)
+        end
+        check_hidden_fits(kind)
+      end
+      @source.ruby_paths.each do |path|
+        next unless @source.text(path).include?(target.bare)
+        @source.each_visit(path) { |v| unknown_writer(path, v) if makes_member?(path, v) }
+      end
+    end
+
+    # A class that has the target in the RBS, and another method of the
+    # interface only in the Ruby, fits though the RBS does not say so.
+    # @rbs kind: :instance | :singleton
+    def check_hidden_fits(kind) #: void
+      (@hierarchy.interface_methods(@interface.to_s) - [target.name]).each do |name|
+        writers(Target.new(target.owner, name, kind)).each do |path, v|
+          owner = suffixes(v.owner).find { @hierarchy.answers?(_1, kind, target.name) } or next
+          next if @receivers.include?(owner) || @hierarchy.answers?(owner, kind, name)
+          refuse(path, v.node.location.start_line, "#{owner} has #{name}, which the RBS does not declare, so it may stand behind #{@interface}",
+            "declare #{name} in the RBS of #{owner}, or rename by hand")
+        end
+      end
+    end
+
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    def unknown_writer(path, v) #: void
+      refuse(path, v.node.location.start_line, "this gives an object the method #{target.name}, and the RBS does not know its class, so it may stand behind #{@interface}",
+        "declare the class in the RBS, or rename by hand")
+    end
+
+    # `Struct.new(:total)` and `OpenStruct.new(total: 1)`, unless the RBS
+    # gives the constant it is assigned to the method.
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    def makes_member?(path, v) #: bool
+      n = v.node
+      return false unless n.is_a?(Prism::CallNode) && %i[new define].include?(n.name)
+      maker = n.receiver&.slice.to_s.delete_prefix("::")
+      return false unless %w[Struct Data OpenStruct].include?(maker)
+      named = Array(n.arguments&.arguments).any? do |a|
+        case a
+        when Prism::SymbolNode, Prism::StringNode then a.unescaped == target.bare
+        when Prism::KeywordHashNode, Prism::HashNode
+          a.elements.any? { |e| e.is_a?(Prism::AssocNode) && (k = e.key) && (k.is_a?(Prism::SymbolNode) || k.is_a?(Prism::StringNode)) && k.unescaped == target.bare }
+        else false
+        end
+      end
+      return named if maker == "OpenStruct" || !named
+      name = member_class(path, n) or return true
+      suffixes("#{v.owner == "::Object" ? "" : v.owner}::#{name}").none? { @hierarchy.answers?(_1, :instance, target.name) }
+    end
+
+    # The constant or the class that `Struct.new(...)` defines.
+    # @rbs path: String
+    # @rbs call: Prism::CallNode
+    def member_class(path, call) #: String?
+      found = nil #: String?
+      @source.each_visit(path) do |visit|
+        case (n = visit.node)
+        when Prism::ConstantWriteNode then found = n.name.to_s if n.value.equal?(call)
+        when Prism::ClassNode then found = n.constant_path.slice if n.superclass.equal?(call)
+        end
+      end
+      found
     end
 
     # @rbs n: Prism::CallNode
-    def written_by_call?(n) #: bool
+    # @rbs method: Target
+    def written_by_call?(n, method) #: bool
       args = Array(n.arguments&.arguments)
-      symbol = ->(a) { (a.is_a?(Prism::SymbolNode) || a.is_a?(Prism::StringNode)) && a.unescaped == target.bare }
+      symbol = ->(a) { (a.is_a?(Prism::SymbolNode) || a.is_a?(Prism::StringNode)) && a.unescaped == method.bare }
       case n.name
-      when :attr_reader then !target.name.end_with?("=") && args.any?(&symbol)
-      when :attr_writer then target.name.end_with?("=") && args.any?(&symbol)
+      when :attr_reader then !method.name.end_with?("=") && args.any?(&symbol)
+      when :attr_writer then method.name.end_with?("=") && args.any?(&symbol)
       when :attr_accessor, :delegate, :delegate_missing_to then args.any?(&symbol)
       when :alias_method, :define_method then args.first ? symbol.(args.first) : false
       else false

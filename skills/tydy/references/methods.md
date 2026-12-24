@@ -76,6 +76,28 @@ Give the receiver one class, or call the method directly.
 
 `items.map(&:name)` and Active Support's `item.try(:name)` are renamed too, with the kinds `block symbol` and `named call`. The RBS of `map` on the receiver's type says which classes the name is sent to. A symbol that reaches a method of another class stays as it is. `&:name` still blocks when the block takes more than one value (`inject(&:name)`), or when an element may be nil, is `untyped`, or may be of an unrelated class. Use `tydy block` below there, or give the elements a type.
 
+## When a value is typed only by an interface
+
+A call through `(_Paper paper)` names no class, so it refuses a rename of `Order#total` and gives `_Paper#total` as the method to rename. Name that one, and the family is every class that the RBS gives all the methods of `_Paper`. In the behind_interface fixture, `Shelf` has a `total` too and no `receipt`, so it stays:
+
+```sh
+tydy rename '_Paper#total' amount --write
+```
+
+```jsonl
+{"edit":{"path":"lib/desk.rb","line":2,"kind":"attr","text":"  def amount = @total"}}
+{"edit":{"path":"lib/desk.rb","line":14,"kind":"def","text":"amount"}}
+{"edit":{"path":"lib/desk.rb","line":31,"kind":"call","text":"amount"}}
+{"edit":{"path":"lib/desk.rb","line":35,"kind":"call","text":"amount"}}
+{"edit":{"path":"sig/desk.rbs","line":3,"kind":"signature","text":"amount"}}
+{"edit":{"path":"sig/desk.rbs","line":8,"kind":"signature","text":"amount (@total)"}}
+{"edit":{"path":"sig/desk.rbs","line":14,"kind":"signature","text":"amount"}}
+{"assumption":{"path":"","line":0,"reason":"every value typed ::_Paper is taken to be of ::Order or ::Refund, since the RBS gives no other class all its methods; an object of a class the RBS does not know, passed in from untyped code, would still have the old name"}}
+{"result":{"method":"::_Paper#total","to":"amount","family":["::Order#total","::Refund#total"],"edits":7,"elsewhere":1,"blockers":0,"assumptions":1,"verdict":"written","proof":"checked","input":"73be18cb9045a0c9ff4b11d59d07b9115f3870a0446f4d27aec1df92c06c3711","command":"tydy rename ::_Paper#total amount"}}
+```
+
+Read `family` before the write: it may hold classes you did not think of. Then ask whether another object can arrive there, such as one of a gem's class or a test double. An interface whose methods every object has, such as `to_s`, refuses. `--strict` refuses the assumption. `tydy refs '_Paper#total'` lists the same places.
+
 ## When a file outside the Steepfile spells the name
 
 The checker did not read such a file, often a test, so a spelling there refuses unless its syntax settles it. `Shop::Item.total(rows)` follows the class the constant names. A call on self in a class that defines `total` itself is left; in a block it is an assumption, as is that def. A key such as `row.fetch("total")` is an assumption. Read these assumptions, and run the tests after the write. A call on a local or on the result of another call still refuses: rename those by hand, or add the file to the Steepfile.

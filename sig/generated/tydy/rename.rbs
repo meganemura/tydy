@@ -57,6 +57,10 @@ module Tydy
 
     @twins: Hash[String, Hierarchy::MailerAction]
 
+    @interface: String?
+
+    @interface_members: Array[String]
+
     class Edit < Data
       attr_reader path(): untyped
 
@@ -154,6 +158,14 @@ module Tydy
     # @rbs line: Integer?
     def line_after: (String path, Integer? line) -> Integer?
 
+    # Whether the method asked for is an interface's, so the classes behind
+    # it come from the RBS and not from the calls.
+    def by_interface?: () -> bool
+
+    # The method the caller named, which is not the target when it is an
+    # interface's.
+    def asked: () -> String
+
     # Whether an attribute becomes a def.
     def reader?: () -> bool
 
@@ -240,6 +252,16 @@ module Tydy
 
     def check_name: () -> void
 
+    # A method of an interface is one method with that of every class that
+    # may stand behind the interface: the ones it lists, or else the classes
+    # of the RBS that have all its methods. The first stands for the target.
+    # Empty, with the reason refused, when the RBS does not say which.
+    def behind_interface: () -> Array[Target]
+
+    # What the RBS says stands behind an interface with no list.
+    # @rbs interface: String
+    def fitting: (String interface) -> Hierarchy::Implementers?
+
     # The family and the declarations marked as forwarding to one of its
     # methods: a call that reaches either runs the family's def.
     def one_method: () -> Array[String]
@@ -289,6 +311,11 @@ module Tydy
     # @rbs call: Calls::Call
     def past_nil: (Calls::Call call) -> Array[String]?
 
+    # What a call reaches on the alternative that is an interface.
+    # @rbs type: String
+    # @rbs name: String
+    def behind_alternative: (String type, String name) -> Array[String]?
+
     # The alternatives of a union as the checker prints it, `(A | B)`, or
     # nil when the type is not a union of names and of intersections of
     # names, `(A & _B)`.
@@ -309,6 +336,9 @@ module Tydy
     # as a call on a union of them would.
     # @rbs decl: String -- the interface member, as `::_Interface#name`
     def through_interface: (String decl) -> [ Symbol, String?, String? ]
+
+    # @rbs found: Hierarchy::Implementers
+    def assume_fitting: (Hierarchy::Implementers found) -> void
 
     # @rbs found: Hierarchy::Implementers
     # @rbs name: String
@@ -604,6 +634,11 @@ module Tydy
     # interface with no list is not one method with the family.
     def plan_interfaces: () -> void
 
+    # Where rbs-inline reads an interface from (`# @rbs!`). The signature
+    # file it writes would take the old name again.
+    # @rbs interface: String
+    def interface_comment: (String interface) -> [ String, Integer ]?
+
     # @rbs decls: Array[untyped]
     # @rbs outer: String?
     # @rbs &block: (String, untyped) -> void
@@ -657,8 +692,41 @@ module Tydy
     # @rbs method: Target
     def written_owners: (?Target method) -> Array[String]
 
+    # @rbs owner: String
+    def suffixes: (String owner) -> Array[String]
+
+    # Where the project's Ruby writes the method, whatever the class.
+    # @rbs method: Target
+    def writers: (Target method) -> Array[[ String, Source::Visit ]]
+
+    # The RBS says which classes stand behind an interface only as far as it
+    # knows them. A class of the project that writes the method and that the
+    # RBS does not give it could be passed in from untyped code.
+    def check_unknown_writers: () -> void
+
+    # A class that has the target in the RBS, and another method of the
+    # interface only in the Ruby, fits though the RBS does not say so.
+    # @rbs kind: :instance | :singleton
+    def check_hidden_fits: (:instance | :singleton kind) -> void
+
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    def unknown_writer: (String path, Source::Visit v) -> void
+
+    # `Struct.new(:total)` and `OpenStruct.new(total: 1)`, unless the RBS
+    # gives the constant it is assigned to the method.
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    def makes_member?: (String path, Source::Visit v) -> bool
+
+    # The constant or the class that `Struct.new(...)` defines.
+    # @rbs path: String
+    # @rbs call: Prism::CallNode
+    def member_class: (String path, Prism::CallNode call) -> String?
+
     # @rbs n: Prism::CallNode
-    def written_by_call?: (Prism::CallNode n) -> bool
+    # @rbs method: Target
+    def written_by_call?: (Prism::CallNode n, Target method) -> bool
 
     # A gem that looks the method up by name may call it on the project's
     # objects as a hook: ActionText asks `respond_to?(:attachable_...)`.

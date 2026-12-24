@@ -1,0 +1,26 @@
+interface _Paper
+  def receipt: () -> String
+  def total: () -> Integer
+end
+
+class Order
+  @total: Integer
+  attr_reader total: Integer
+  def initialize: (Integer total) -> void
+  def receipt: () -> String
+end
+
+class Refund
+  def total: () -> Integer
+  def receipt: () -> String
+end
+
+class Shelf
+  def total: () -> Integer
+end
+
+class Printer
+  def print: (_Paper paper) -> String
+  def reprint: (_Paper? paper) -> String
+  def count: (Shelf shelf) -> Integer
+end

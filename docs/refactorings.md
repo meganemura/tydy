@@ -11,6 +11,7 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 | Refactoring | Found in | tydy | Proof |
 | --- | --- | --- | --- |
 | Rename a method, its overrides, and its signatures | all | `rename` | proven |
+| Rename an interface's method with every class that fits the interface | IntelliJ (implementations of an interface) | `rename '_Name#method'` | checked |
 | Rename a Data member and its keyword arguments | TS (rename property) | `rename --members` | checked |
 | Find references | all | `refs` | |
 | Make an optional keyword required | Rope (inline parameter) | `require-keyword` (supply a literal default where omitted) | checked |

@@ -6,7 +6,7 @@
 
 | Command | What it does |
 | --- | --- |
-| `tydy refs METHOD` | Every place that reaches METHOD. `complete` is true when nothing else might. |
+| `tydy refs METHOD` | Every place that reaches METHOD. `complete` is true when nothing else might. METHOD may be an interface's, as for `rename`. |
 | `tydy require-keyword METHOD PARAM` | Makes a keyword mandatory and passes its former literal default wherever it was omitted. Preserves nullable types. |
 | `tydy omit-default METHOD PARAM` | Removes an optional keyword only at calls that repeat its literal default. The method and RBS stay unchanged. Edited calls follow future changes to the default. |
 | `tydy split-flag METHOD POSITION TRUE_NAME FALSE_NAME` | Suggests two public wrappers when a required `bool` receives both literals. Count positions from 1. Steep checks the wrappers and calls in memory, keeping the original method for variable arguments. No files change. |
