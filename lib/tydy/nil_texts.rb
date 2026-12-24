@@ -6,11 +6,14 @@ module Tydy
   # read as a call on Owner because nil raises, and the signatures say what
   # nil answers only where someone wrote it there: a class may be reopened
   # in a file no signature follows. It says no only from what the texts
-  # show. Anything that may give nil a method it cannot name counts.
+  # show. Anything that may give nil a method it cannot name counts, but for
+  # a script that never runs with the project's code, which counts for the
+  # calls in it alone (OwnScripts).
   class NilTexts
     # @rbs @source: Source
     # @rbs @hierarchy: Hierarchy
-    # @rbs @found: Array[[String?, String]]?
+    # @rbs @found: Array[[String?, String, String]]?
+    # @rbs @scripts: OwnScripts
 
     # Where nil finds a method, beside the modules that a text mixes in.
     ANCESTORS = %w[::NilClass ::Object ::Kernel ::BasicObject].freeze #: Array[String]
@@ -26,25 +29,28 @@ module Tydy
     def initialize(source, hierarchy) #: void
       @source = source
       @hierarchy = hierarchy
+      @scripts = OwnScripts.new(source)
     end
 
-    # The place of a text that may make nil answer the name, or nil.
+    # The place of a text that may make nil answer the name at a call in the
+    # file, or nil.
     # @rbs name: String
-    def answers(name) #: String?
-      found.find { |given, _| given.nil? || given == name || given == "method_missing" }&.last
+    # @rbs path: String
+    def answers(name, path) #: String?
+      found.find { |given, file, _| (given.nil? || given == name || given == "method_missing") && (file == path || !@scripts.include?(file)) }&.last
     end
 
     private
 
-    # Each method that a text gives nil, with its place. The name is nil
+    # Each method that a text gives nil, with its file and place. The name is nil
     # where the text may give any.
-    def found #: Array[[String?, String]]
+    def found #: Array[[String?, String, String]]
       @found ||= @source.ruby_paths.flat_map do |path|
-        found = [] #: Array[[String?, String]]
+        found = [] #: Array[[String?, String, String]]
         next found unless @source.text(path).match?(/\b(?:NilClass|Object|Kernel|nil)\b|^\s*(?:def|include|extend|prepend)\b/)
         rows = [] #: Array[[String?, Integer]]
         @source.each_visit(path) { |v| read(v, rows) }
-        rows.each { |name, line| found << [name, "#{path}:#{line}"] }
+        rows.each { |name, line| found << [name, path, "#{path}:#{line}"] }
         found
       end
     end

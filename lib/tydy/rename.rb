@@ -485,7 +485,7 @@ module Tydy
         if verdict.first == :reaches && @hierarchy.nil_answers?(new_name)
           [:refused, "the call runs on #{call.receiver_type}, and nil answers #{new_name}, so after the rename a nil receiver would not raise",
            "choose a name nil does not answer"]
-        elsif verdict.first == :reaches && (place = nil_texts.answers(new_name))
+        elsif verdict.first == :reaches && (place = nil_texts.answers(new_name, call.path))
           [:refused, "the call runs on #{call.receiver_type}, and #{place} may make nil answer #{new_name}, so after the rename a nil receiver may not raise",
            "choose a name nil does not answer"]
         else
@@ -550,7 +550,7 @@ module Tydy
       alternatives = union_alternatives(call.receiver_type.to_s) or return
       others = alternatives - ["nil"]
       return if others.size != alternatives.size - 1 || others.empty?
-      return if @hierarchy.nil_answers?(call.name) || nil_texts.answers(call.name)
+      return if @hierarchy.nil_answers?(call.name) || nil_texts.answers(call.name, call.path)
       reached = others.map do |type|
         next behind_alternative(type, call.name) if @interface && type.match?(/\A[^&]*::_\w+\z/)
         first = @hierarchy.reached_on_object(type, call.name) or return

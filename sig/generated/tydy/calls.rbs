@@ -117,7 +117,8 @@ module Tydy
     # numbered again in the order it appears, so distinct ones stay distinct.
     # scarp prints the members of a union in an order that follows the order
     # of the files, which a moved file changes: they are sorted, innermost
-    # first, by their text without those numbers.
+    # first, by their text without those numbers, and then by the numbers, as
+    # numbers: as text, `T(10)` would come before `T(9)`.
     # @rbs text: String
     def self.comparable: (String text) -> String
   end

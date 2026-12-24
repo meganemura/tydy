@@ -68,6 +68,9 @@ class CallsDifferencesTest < Minitest::Test
     same = ->(a, b) { Tydy::Calls.comparable(a) == Tydy::Calls.comparable(b) }
     assert same.("::Array[(::A | ::Array[(::B | nil)])]", "::Array[(::Array[(nil | ::B)] | ::A)]")
     assert same.("(T(1) | ::A | U(2))", "(U(9) | T(7) | ::A)")
+    # The numbers go on from one run to the next, and may gain a digit.
+    assert same.("[T(8), T(9)] () -> (::A | T(8) | T(9))", "[T(9), T(10)] () -> (::A | T(9) | T(10))")
+    refute same.("[T(8), T(9)] () -> (T(8) | nil)", "[T(8), T(9)] () -> (T(9) | nil)")
     assert same.("^((::A | ::B)) -> (::C | ::D)", "^((::B | ::A)) -> (::D | ::C)")
     refute same.("^((::A | ::B)) -> (::C | ::D)", "^((::A | ::C)) -> (::B | ::D)")
     refute same.("((::A | ::B) & ::C)", "((::A | ::C) & ::B)")
