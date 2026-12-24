@@ -19,6 +19,7 @@ The design records are in `docs/decisions/`. Read them before you change the sha
 - `lib/tydy/extract.rb` plans an extract from Prism (which locals cross the cut) and Steep (their types at the cut); `kept.rb` checks the calls after it. `inline.rb` plans an inline on top of a rename plan, which finds every place the name occurs.
 - `lib/tydy/inline_call.rb` follows a public forwarding method at one implicit self call and keeps the wrapper for other clients.
 - `lib/tydy/use_method.rb` matches a private helper to a statement by its calls and checks the replacement against the original result.
+- `lib/tydy/unread.rb` says what the syntax alone settles about a name in a file the type checker did not read.
 - `lib/tydy/plan.rb` is what a change of one method's shape shares on top of a rename plan; `delete.rb`, `privatize.rb`, `drop.rb`, `keyword.rb`, `param.rb`, `reorder.rb`, `group.rb`, `add.rb` (on top of `param.rb`), and `annotate.rb` are such changes.
 - `lib/tydy/constant.rb` plans a constant's rename on its own: the calls JSON holds no constants, so it resolves each reference through the nesting and the RBS. `rename_class.rb` is the same for a class or a module, with the type names of the RBS and of rbs-inline comments, and the file an autoloader reads.
 - `lib/tydy/inline_constant.rb` plans an inline of a constant that holds a literal, on top of a constant plan, which finds every reference.

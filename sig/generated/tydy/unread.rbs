@@ -1,0 +1,86 @@
+# Generated from lib/tydy/unread.rb with RBS::Inline
+
+module Tydy
+  # What the syntax alone settles about a name in a file the type checker
+  # did not read, such as a test or a script: a call on a constant that
+  # names one class of the RBS, a call on self in a class that defines the
+  # name itself, and a key of a hash. Every other spelling there is unknown,
+  # and the rename refuses.
+  class Unread
+    @keys: Hash[String, Set[Integer]]
+
+    @defs: Hash[String, Hash[String, Array[Source::Visit]]]
+
+    @constants: Hash[String, Array[[ String, Source::Visit ]]]?
+
+    @hierarchy: Hierarchy
+
+    @source: Source
+
+    # Calls that read one entry of a hash.
+    READERS: Array[Symbol]
+
+    # Calls whose keywords become methods of a stand-in object.
+    FAKES: Array[Symbol]
+
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    def initialize: (Source source, Hierarchy hierarchy) -> void
+
+    # The class of the RBS that a constant names at a place, or nil. The
+    # first name of a path is looked up in the bodies around the place, as
+    # Ruby does, and `Uses = Shop::Uses` is followed. A constant that Ruby
+    # finds in an ancestor comes before one at the top level, and the
+    # source does not show every ancestor: so a name that the project gives
+    # to two constants is not settled from inside a class.
+    # @rbs v: Source::Visit
+    # @rbs node: Prism::Node?
+    # @rbs depth: Integer
+    def constant: (Source::Visit v, Prism::Node? node, ?Integer depth) -> String?
+
+    # Whether a call on self reaches a def that its own class has in the
+    # same file: `:own` in a method, `:block` in a block, which may run on
+    # another object, and nil otherwise.
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs name: String
+    def own: (String path, Source::Visit v, String name) -> (:own | :block)?
+
+    # Whether the class of a def calls it on self in the same file, as a
+    # test calls its helper. A stand-in for an object of the project, which
+    # must keep the project's names, is called by others.
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    def helper?: (String path, Source::Visit v) -> bool
+
+    # Whether a literal is a key of a hash, written in one or read from one.
+    # @rbs path: String
+    # @rbs literal: Prism::Node
+    def key?: (String path, Prism::Node literal) -> bool
+
+    private
+
+    # What a full name holds: a class of the RBS, what a constant the
+    # project writes once stands for, "" where that is not known, or nil
+    # where nothing has the name.
+    # @rbs full: String
+    # @rbs depth: Integer
+    def settled: (String full, Integer depth) -> String?
+
+    # @rbs full: String
+    def known_class?: (String full) -> bool
+
+    # Each constant, class, and module that the project's Ruby writes.
+    def constants: () -> Hash[String, Array[[ String, Source::Visit ]]]
+
+    # @rbs path: String
+    def defs: (String path) -> Hash[String, Array[Source::Visit]]
+
+    # @rbs v: Source::Visit
+    def singleton?: (Source::Visit v) -> bool
+
+    # A prepended module answers before the class's own def.
+    # @rbs owner: String
+    def prepends?: (String owner) -> bool
+  end
+end

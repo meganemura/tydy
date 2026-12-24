@@ -31,6 +31,8 @@ module Tydy
 
     @names: Array[String]?
 
+    @unread: Unread?
+
     @dispatch: Hash[String, Hash[Integer, Symbol]]
 
     @module_functions: Hash[String, Array[Integer]]
@@ -450,6 +452,16 @@ module Tydy
     # @rbs args: Array[Prism::Node]
     # @rbs name: Prism::Node
     def plan_reader: (String path, Prism::CallNode n, Array[Prism::Node] args, Prism::Node name) -> void
+
+    # A call of the name that the checker did not read. A constant that
+    # names a class of the RBS says what the call reaches as well as the
+    # checker would, and so does a def of the caller's own class.
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs n: Prism::CallNode
+    def unread_call: (String path, Source::Visit v, Prism::CallNode n) -> void
+
+    def unread: () -> Unread
 
     # Keyword labels of a call that builds or copies a member's object.
     # @rbs path: String

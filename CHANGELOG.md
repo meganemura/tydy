@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- `tydy rename` settles more names in a file the type checker did not read, such as a test, from its syntax. `Shop::Item.total(rows)` is renamed or left by the class its constant names, through `Item = Shop::Item` too. A call on self in a class that defines the name itself is left, and in a block of that class it is listed as an assumption, as is the def. A key of a hash (`{ total: 1 }`, `row.fetch("total")`) is an assumption, as it is in a checked file. Every other spelling there still refuses.
+
 ## [0.3.0]
 
 - `tydy rename` renames the name in `private_class_method :total`, `private :total`, `protected :total`, and the public ones, a list such as `private %i[total raw]` included, where the call is in the body of a class whose method of the name is the renamed one. Where it is another method, the line is left. Before, the first form refused the rename, and a list was only listed as an assumption though the old name in it raises NameError.

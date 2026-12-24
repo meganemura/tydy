@@ -76,6 +76,10 @@ Give the receiver one class, or call the method directly.
 
 `items.map(&:name)` and Active Support's `item.try(:name)` are renamed too, with the kinds `block symbol` and `named call`. The RBS of `map` on the receiver's type says which classes the name is sent to. A symbol that reaches a method of another class stays as it is. `&:name` still blocks when the block takes more than one value (`inject(&:name)`), or when an element may be nil, is `untyped`, or may be of an unrelated class. Use `tydy block` below there, or give the elements a type.
 
+## When a file outside the Steepfile spells the name
+
+The checker did not read such a file, often a test, so a spelling there refuses unless its syntax settles it. `Shop::Item.total(rows)` follows the class the constant names. A call on self in a class that defines `total` itself is left; in a block it is an assumption, as is that def. A key such as `row.fetch("total")` is an assumption. Read these assumptions, and run the tests after the write. A call on a local or on the result of another call still refuses: rename those by hand, or add the file to the Steepfile.
+
 ## When a test double names the method
 
 Mocha's `obj.stubs(:name)`, `obj.expects(:name)`, and `C.any_instance.stubs(:name)` are renamed when the checker says the call reaches Mocha's own declaration (`Mocha::ObjectMethods#stubs` or `#expects`, and `Mocha::ClassMethods#any_instance`) and the subject is of one class, or one class with interfaces that do not declare the name, whose method of that name is in the family. In the doubles fixture:
