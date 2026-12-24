@@ -7,7 +7,7 @@
 - A call on an `untyped` receiver with the same name. The fix says where the type was lost.
 - A call on a value of which one part is `untyped`: `(flag ? card : given).fee`, a hash or a list with an untyped value, a `rescue` that gives one.
 - A call that reaches the method and another declaration together.
-- A call through an interface.
+- A call through an interface that does not list its classes. `tydy rename '_Paper#total' amount` starts from the interface instead: it renames the method in every class that the RBS gives all the interface's methods ([0004](../decisions/0004-behind-an-interface.md)).
 - `send(:name)`, `respond_to?(:name)`, `alias`, `method_missing`.
 - `private :name`, `private_class_method :name`, and their kin in a block, where the class is not known. In the body of a class they are renamed with the method.
 - `&:name` and Active Support's `try(:name)`, unless every class the name is sent to is known: `items.map(&:total)` follows what the RBS says `map` yields on the receiver's type. A block of more than one value, an element that may be nil, and an `untyped` one refuse.

@@ -101,6 +101,10 @@ module Tydy
       def members: () -> [ :owner, :name, :prefixes, :file, :line, :problem ]
     end
 
+    @declaring_owners: Hash[[ Symbol, String ], Array[String]]?
+
+    @fitting: Hash[String, Array[String]?]
+
     attr_reader env: RBS::Environment
 
     # @rbs calls: Calls
@@ -128,6 +132,27 @@ module Tydy
     # under a listed class.
     # @rbs interface: String
     def implementers: (String interface) -> Implementers?
+
+    # Whether the RBS declares an interface of the name.
+    # @rbs name: String
+    def interface?: (String name) -> bool
+
+    # Whether an interface has the method, by itself or through an interface
+    # it includes.
+    # @rbs interface: String
+    # @rbs name: String
+    def interface_answers?: (String interface, String name) -> bool
+
+    # @rbs interface: String
+    def interface_methods: (String interface) -> Array[String]
+
+    # The classes whose objects answer every method of an interface, and the
+    # classes and modules that answer them all themselves, as
+    # `singleton(::Shop)`. The checker lets no other declared type stand
+    # behind the interface. Nil when some method is one every object has, so
+    # the interface says nothing of the class.
+    # @rbs interface: String
+    def fitting: (String interface) -> Array[String]?
 
     # Every forwards_to mark in the project's own signature files. A mark in
     # a library's file is not read: tydy changes no library, so it could not
@@ -279,6 +304,24 @@ module Tydy
     def interface_members: (String name) -> Array[[ String, String, untyped ]]
 
     private
+
+    # Building the definition of every class of a Rails app takes 8 to 25
+    # seconds, so the declarations pick the few that can fit first.
+    # @rbs interface: String
+    def find_fitting: (String interface) -> Array[String]?
+
+    # @rbs name: String
+    def class?: (String name) -> bool
+
+    # @rbs name: String
+    # @rbs kind: :instance | :singleton
+    def declaring_owners: (String name, :instance | :singleton kind) -> Array[String]
+
+    # A class meets an interface only through its public methods.
+    # @rbs owner: String
+    # @rbs kind: :instance | :singleton
+    # @rbs names: Array[String]
+    def fits?: (String owner, :instance | :singleton kind, Array[String] names) -> bool
 
     def read_forwarders: () -> Array[Forwarder]
 

@@ -42,6 +42,9 @@ module Tydy
     # alone. problem is why tydy cannot trust it, nil when it can.
     MailerAction = Data.define(:owner, :name, :prefixes, :file, :line, :problem)
 
+    # @rbs @fitting: Hash[String, Array[String]?]
+    # @rbs @declaring_owners: Hash[[Symbol, String], Array[String]]?
+
     attr_reader :env #: RBS::Environment
 
     # @rbs calls: Calls
@@ -73,6 +76,7 @@ module Tydy
       @builder = RBS::DefinitionBuilder.new(env: env)
       @ancestors = {} #: Hash[String, Array[String]]
       @signatures = {} #: Hash[String, [String, Array[untyped]]]
+      @fitting = {} #: Hash[String, Array[String]?]
       @implementers = {} #: Hash[String, Implementers?]
     end
 
@@ -123,6 +127,36 @@ module Tydy
     def implementers(interface) #: Implementers?
       return @implementers[interface] if @implementers.key?(interface)
       @implementers[interface] = read_implementers(interface)
+    end
+
+    # Whether the RBS declares an interface of the name.
+    # @rbs name: String
+    def interface?(name) #: bool
+      env.interface_decls.key?(RBS::TypeName.parse(name))
+    end
+
+    # Whether an interface has the method, by itself or through an interface
+    # it includes.
+    # @rbs interface: String
+    # @rbs name: String
+    def interface_answers?(interface, name) #: bool
+      interface_methods(interface).include?(name)
+    end
+
+    # @rbs interface: String
+    def interface_methods(interface) #: Array[String]
+      @builder.build_interface(RBS::TypeName.parse(interface)).methods.keys.map(&:to_s)
+    end
+
+    # The classes whose objects answer every method of an interface, and the
+    # classes and modules that answer them all themselves, as
+    # `singleton(::Shop)`. The checker lets no other declared type stand
+    # behind the interface. Nil when some method is one every object has, so
+    # the interface says nothing of the class.
+    # @rbs interface: String
+    def fitting(interface) #: Array[String]?
+      return @fitting[interface] if @fitting.key?(interface)
+      @fitting[interface] = find_fitting(interface)
     end
 
     # Every forwards_to mark in the project's own signature files. A mark in
@@ -433,6 +467,56 @@ module Tydy
     end
 
     private
+
+    # Building the definition of every class of a Rails app takes 8 to 25
+    # seconds, so the declarations pick the few that can fit first.
+    # @rbs interface: String
+    def find_fitting(interface) #: Array[String]?
+      names = @builder.build_interface(RBS::TypeName.parse(interface)).methods.keys.map(&:to_s)
+      return if names.empty? || names.all? { answers?("::Object", :instance, _1) }
+      wanted = names.reject { answers?("::Object", :instance, _1) }
+      owners = wanted.map { declaring_owners(_1, :instance) }.min_by(&:size) || []
+      objects = owners.flat_map { [_1, *below(_1)] }.uniq.select { class?(_1) && fits?(_1, :instance, names) }
+      own = wanted.reject { answers?("::Class", :instance, _1) }
+      return objects.sort if own.empty?
+      holders = own.map { declaring_owners(_1, :singleton) | declaring_owners(_1, :instance) }.min_by(&:size) || []
+      themselves = classes.select { |c| holders.include?(c) || ancestors(c, :singleton).any? { holders.include?(_1) } }
+      objects.sort + themselves.select { fits?(_1, :singleton, names) }.sort.map { "singleton(#{_1})" }
+    end
+
+    # @rbs name: String
+    def class?(name) #: bool
+      env.class_decls[RBS::TypeName.parse(name)].is_a?(RBS::Environment::ClassEntry)
+    end
+
+    # @rbs name: String
+    # @rbs kind: :instance | :singleton
+    def declaring_owners(name, kind) #: Array[String]
+      index = @declaring_owners ||= begin
+        kinds = %i[instance singleton] #: Array[:instance | :singleton]
+        found = {} #: Hash[[Symbol, String], Array[String]]
+        env.class_decls.each do |type, entry|
+          entry.each_decl do |decl|
+            next unless decl.respond_to?(:members)
+            kinds.each do |k|
+              decl.members.each { |m| member_names(m, k).each { |n| (found[[k, n]] ||= []) << type.to_s } }
+            end
+          end
+        end
+        found.transform_values(&:uniq)
+      end
+      index.fetch([kind, name], [])
+    end
+
+    # A class meets an interface only through its public methods.
+    # @rbs owner: String
+    # @rbs kind: :instance | :singleton
+    # @rbs names: Array[String]
+    def fits?(owner, kind, names) #: bool
+      type = RBS::TypeName.parse(owner)
+      methods = (kind == :singleton ? @builder.build_singleton(type) : @builder.build_instance(type)).methods
+      names.all? { methods[_1.to_sym]&.accessibility == :public }
+    end
 
     def read_forwarders #: Array[Forwarder]
       found = [] #: Array[[String, Array[String], String, Integer, untyped]]

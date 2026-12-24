@@ -515,7 +515,7 @@ module Tydy
       plan.require_found
       plan.edits.reject { _1.why == "signature keyword" }.each { line(reference: { path: _1.path, line: line_of(options, _1), kind: _1.why }) }
       report(plan, false)
-      line(result: { method: plan.target.to_s, family: plan.family, references: plan.edits.size, elsewhere: plan.left,
+      line(result: { method: plan.asked, family: plan.family, references: plan.edits.size, elsewhere: plan.left,
                      blockers: plan.blockers.size, assumptions: plan.assumptions.size, complete: plan.renamable? })
       plan.renamable? ? 0 : 1
     end
@@ -601,7 +601,7 @@ module Tydy
         differences += Sameness.new(before_calls, after_calls, plan).differences
       end
       if differences.empty?
-        line(result: result.merge(verdict: "written", proof: options[:members] ? "checked" : "proven", input: input,
+        line(result: result.merge(verdict: "written", proof: options[:members] || plan.by_interface? ? "checked" : "proven", input: input,
                                   command: (["tydy", "rename", target.to_s, new_name] + (options[:members] ? ["--members"] : [])).join(" ")))
         0
       else
