@@ -33,6 +33,12 @@ tydy rename 'Item#total' price_total --write
 
 For `before_action :check` or another class-body callback, examine whether tydy proposes a callback edit and lists an assumption. A dynamic `send(name)` needs a runtime check. Inspect unchecked Ruby files, templates and library hooks too. A method hiding a Kernel method can affect library code running with this object as `self`.
 
+## When an attribute or one object defines the method
+
+An `attr_reader` names the method and its instance variable together. A rename changes only the method: `attr_reader :price` becomes `def cost = @price`, and the RBS `attr_reader cost (@price): Integer`. Run `tydy rename-ivar` after it when the variable should change too. An `attr_accessor` or `attr_writer` refuses; write the writer as a def first.
+
+`def card.fee`, `class << card`, `card.define_singleton_method(:fee)`, and `card.extend(Extra)` give one object a method that hides the one of its class. They refuse the old and the new name unless the type of `card` is an unrelated class. Rename the object's method by hand first, or type the receiver.
+
 ## When a literal names the method
 
 `send(:name)`, `public_send(:name)`, `__send__(:name)` and `method(:name)` are renamed when the checker types their receiver as one class or module and the RBS says the name reaches a method of the family there. An `alias` or `alias_method` in a class of the family, and an RBS `alias` there, are renamed with the method. In the shop fixture, `Dock#load` sends `:weight` to a `Crate`, and `Crate` aliases `heft` to `weight`:

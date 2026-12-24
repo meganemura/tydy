@@ -15,6 +15,9 @@ module Tydy
     # @rbs @owners: Array[String]
     # @rbs @receivers: Array[String]
     # @rbs @member_symbols: Hash[String, Array[Integer]]
+    # @rbs @reader_lines: Hash[String, Hash[Integer, Integer]]
+    # @rbs @names_variable: bool?
+    # @rbs @object_methods: ObjectMethods?
     # @rbs @singleton_defs: Array[String]
     # @rbs @member: bool
     # @rbs @dispatch: Hash[String, Hash[Integer, Symbol]]
@@ -86,6 +89,7 @@ module Tydy
       @left = 0
       @past_nil_calls = {}
       @member_symbols = {} #: Hash[String, Array[Integer]]
+      @reader_lines = {} #: Hash[String, Hash[Integer, Integer]]
       @singleton_defs = [] #: Array[String]
       @interface_members = [] #: Array[String]
       @forwarders = [] #: Array[String]
@@ -107,6 +111,37 @@ module Tydy
       plan_mailer_views
       @edits = @edits.uniq { [_1.path, _1.from] }.sort_by { [_1.path, _1.from] }
       @blockers = @blockers.uniq
+    end
+
+    # The line of the renamed file that a line of the file before is on. A
+    # reader that becomes a def can take a line more.
+    # @rbs path: String
+    # @rbs line: Integer?
+    def line_after(path, line) #: Integer?
+      return line unless line && @reader_lines.key?(path)
+      start = @source.offset(path, line, 0)
+      line + @edits.sum do |e|
+        next 0 unless e.path == path && e.from <= start
+        e.text.count("\n") - @source.text(path).byteslice(e.from, e.to - e.from).to_s.count("\n")
+      end
+    end
+
+    # Whether an attr_reader becomes a def.
+    def reader? #: bool
+      !@reader_lines.empty?
+    end
+
+    # The lines of the attr_reader calls that become a def, before the
+    # write or after it, with every line the def takes.
+    # @rbs path: String
+    # @rbs after: bool
+    def reader_lines(path, after:) #: Array[Integer]
+      lines = @reader_lines[path] or return []
+      return lines.keys unless after
+      lines.flat_map do |line, more|
+        last = line_after(path, line) || line
+        (last - more..last).to_a
+      end
     end
 
     def renamable? #: bool
@@ -179,7 +214,7 @@ module Tydy
         text = File.binread(full)
         before[path] = text
         out = text.dup
-        list.sort_by { -_1.from }.each { |e| out[e.from...e.to] = e.text }
+        list.sort_by { -_1.from }.each { |e| out[e.from...e.to] = e.text.b }
         File.binwrite(full, out)
       end
       @moves.each { |from, to| File.rename(File.join(@source.root, from), File.join(@source.root, to)) }
@@ -739,6 +774,7 @@ module Tydy
     def ruby_node(path, v, checked) #: void
       n = v.node
       line = n.location.start_line
+      object_methods.find(path, v).each { |f| f.fix ? refuse(path, f.line, f.reason, f.fix) : assume(path, f.line, f.reason) }
       case n
       when Prism::DefNode
         if n.name.to_s == "method_missing" && @owners.include?(v.owner)
@@ -862,6 +898,10 @@ module Tydy
       @run_time_names ||= RunTimeName.new(@source, @calls, @hierarchy)
     end
 
+    def object_methods #: ObjectMethods
+      @object_methods ||= ObjectMethods.new(@source, @hierarchy, run_time_names, family: @family, target: target, new_name: new_name)
+    end
+
     def member? #: bool
       @member == true
     end
@@ -878,15 +918,18 @@ module Tydy
       args = Array(n.arguments&.arguments)
       if %i[attr_reader attr_writer attr_accessor].include?(n.name) && n.receiver.nil?
         args.each do |a|
-          next unless a.is_a?(Prism::SymbolNode) && a.unescaped == target.bare
+          next unless (a.is_a?(Prism::SymbolNode) || a.is_a?(Prism::StringNode)) && a.unescaped == target.bare
           note_member(path, a.location.start_offset)
           next unless @owners.include?(v.owner) && (v.singleton ? :singleton : :instance) == target.kind
-          fits = (n.name == :attr_reader && !target.name.end_with?("=")) || (n.name == :attr_writer && target.name.end_with?("="))
-          if fits
-            loc = a.value_loc
-            edit(path, loc, new_bare, "attr") if loc
+          writer = target.name.end_with?("=")
+          # The other half of a pair written as two calls is another method.
+          next if n.name == (writer ? :attr_reader : :attr_writer)
+          if n.name == :attr_accessor
+            refuse(path, line, "attr_accessor :#{target.bare} declares more than #{target.name}", "split the attribute, or rename by hand")
+          elsif writer
+            refuse(path, line, "attr_writer :#{target.bare} also names @#{target.bare}, which keeps its name", "write def #{target.name}(value) with @#{target.bare} = value in its body first")
           else
-            refuse(path, line, "#{n.name} :#{target.bare} declares more than #{target.name}", "split the attribute, or rename by hand")
+            plan_reader(path, n, args, a)
           end
         end
       end
@@ -898,6 +941,55 @@ module Tydy
       if n.block.is_a?(Prism::BlockArgumentNode) && n.block.expression.is_a?(Prism::SymbolNode) && names.include?(n.block.expression.unescaped)
         refuse(path, line, "&:#{target.bare} calls the method by name", "run tydy block #{path}:#{line} #{target.bare}, which writes the block out so the type checker sees the call")
       end
+    end
+
+    # `attr_reader :price` names the method and the instance variable at
+    # once, and only the method gets the new name: the values written to
+    # @price must still be what it reads. So the reader becomes a def that
+    # reads the old variable. Renaming the variable too was refused: a
+    # subclass, a template, or a library may name it, which is what
+    # `tydy rename-ivar` checks.
+    # @rbs path: String
+    # @rbs n: Prism::CallNode
+    # @rbs args: Array[Prism::Node]
+    # @rbs name: Prism::Node
+    def plan_reader(path, n, args, name) #: void
+      text = @source.text(path)
+      from = n.location.start_offset
+      stop = n.location.end_offset
+      start = (text.byterindex("\n", from - 1) || -1) + 1 if from.positive?
+      start ||= 0
+      lead = text.byteslice(start, from - start).to_s
+      tail = text.byteslice(stop, (text.byteindex("\n", stop) || text.bytesize) - stop).to_s
+      indent = lead[/\A\s*/].to_s
+      unless lead.match?(/\A\s*(?:(?:private|protected|public) )?\z/) && tail.match?(/\A\s*(?:#.*)?\z/)
+        return refuse(path, n.location.start_line, "attr_reader :#{target.bare} is part of a longer line, and the reader becomes a def that reads @#{target.bare}", "put the attr_reader on a line of its own")
+      end
+      type = tail[/\A\s*#:\s*(.+?)\s*\z/, 1]
+      modified = !lead.strip.empty?
+      # Steep reads the comment after `private def x = @y` as a claim about
+      # what `private` returns, so such a def keeps it on its first line.
+      apart = modified && type
+      definition = apart ? "def #{new_name}" : "def #{new_name} = @#{target.bare}"
+      ending = apart ? "\n#{indent}  @#{target.bare}\n#{indent}end" : ""
+      rest = args.reject { _1.equal?(name) }
+      stop += tail.bytesize
+      written = "#{definition}#{tail}#{ending}"
+      written += "\n#{lead}attr_reader #{rest.map(&:slice).join(", ")}#{tail}" unless rest.empty?
+      (@reader_lines[path] ||= {})[n.location.start_line] = written.count("\n")
+      # rbs-inline declares the variable from the attr_reader's comment,
+      # and a def's comment declares only the method.
+      declared = text.match?(/^\s*#\s*@rbs\s+@#{Regexp.escape(target.bare)}\s*:/)
+      noted = type && !declared
+      at = start
+      while noted && at.positive?
+        above = (at > 1 ? text.byterindex("\n", at - 2) || -1 : -1) + 1
+        break unless text.byteslice(above, at - above).to_s.match?(/\A\s*#/)
+        at = above
+      end
+      note = noted ? "#{indent}# @rbs @#{target.bare}: #{type}\n\n" : ""
+      replaced = "#{note}#{text.byteslice(at, from - at)}#{written}".force_encoding(Encoding::UTF_8)
+      @edits << Edit.new(path: path, from: at, to: stop, text: replaced, why: "attr")
     end
 
     # Keyword labels of a call that builds or copies a member's object.
@@ -1270,11 +1362,14 @@ module Tydy
         keyword_signature(path, text, m) if member? && %i[new initialize [] with members].include?(m.name)
       when RBS::AST::Members::AttrReader, RBS::AST::Members::AttrWriter, RBS::AST::Members::AttrAccessor
         return unless m.name.to_s == target.bare && (m.kind == :singleton) == (target.kind == :singleton)
-        fits = (m.is_a?(RBS::AST::Members::AttrReader) && !target.name.end_with?("=")) || (m.is_a?(RBS::AST::Members::AttrWriter) && target.name.end_with?("="))
-        if fits
+        half = target.name.end_with?("=") ? RBS::AST::Members::AttrWriter : RBS::AST::Members::AttrReader
+        if m.is_a?(half)
           loc = m.location&.[](:name)
-          @edits << Edit.new(path: path, from: byte(text, loc.start_pos), to: byte(text, loc.end_pos), text: new_bare, why: "signature") if loc
-        else
+          # An attribute with no variable written declares the one of its
+          # name, which the Ruby still reads and writes.
+          variable = m.ivar_name.nil? && names_variable? ? " (@#{target.bare})" : ""
+          @edits << Edit.new(path: path, from: byte(text, loc.start_pos), to: byte(text, loc.end_pos), text: "#{new_bare}#{variable}", why: "signature") if loc
+        elsif m.is_a?(RBS::AST::Members::AttrAccessor)
           refuse(path, m.location&.start_line.to_i, "#{m.class.name.to_s.split("::").last} #{m.name} in RBS declares more than #{target.name}", "split the attribute")
         end
       when RBS::AST::Members::Alias
@@ -1306,6 +1401,14 @@ module Tydy
         start = from + span.byteslice(0, md.begin(0).to_i).to_s.bytesize
         @edits << Edit.new(path: path, from: start, to: start + target.bare.bytesize, text: new_bare, why: "signature keyword")
       end
+    end
+
+    # Whether the project's code names the instance variable of the
+    # method's name, as an attribute does without writing it.
+    def names_variable? #: bool
+      return @names_variable == true unless @names_variable.nil?
+      variable = /@#{Regexp.escape(target.bare)}(?!\w)|\battr_\w+\b.*[:"']#{Regexp.escape(target.bare)}(?!\w)/
+      @names_variable = @source.ruby_paths.any? { @source.text(_1).match?(variable) }
     end
 
     # RBS gives character offsets. Taking the characters one by one made

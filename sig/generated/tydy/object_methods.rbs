@@ -1,0 +1,167 @@
+# Generated from lib/tydy/object_methods.rb with RBS::Inline
+
+module Tydy
+  # The methods the project's Ruby gives one object, or a class by a name
+  # made at run time: `def card.fee`, `class << card`,
+  # `card.define_singleton_method(:fee)`, `card.extend(Extra)`, and
+  # `alias_method` or `define_method` with a computed name. The type
+  # checker reads a call on such an object as a call of its class's method,
+  # so a rename would leave the object's own method behind and nothing
+  # would report it. It says no only where the receiver is shown to be no
+  # object of the family.
+  class ObjectMethods
+    @defined: Hash[String, Array[String]]?
+
+    @new_name: String
+
+    @old: Array[String]
+
+    @target: Target
+
+    @owners: Array[String]
+
+    @family: Array[String]
+
+    @names: RunTimeName
+
+    @hierarchy: Hierarchy
+
+    @source: Source
+
+    # What was found: a blocker, or an assumption when there is no fix.
+    class Found < Data
+      attr_reader line(): Integer
+
+      attr_reader reason(): String
+
+      attr_reader fix(): String?
+
+      def self.new: (Integer line, String reason, String? fix) -> instance
+                  | (line: Integer, reason: String, fix: String?) -> instance
+
+      def self.members: () -> [ :line, :reason, :fix ]
+
+      def members: () -> [ :line, :reason, :fix ]
+    end
+
+    # The calls that define a method by the name they are given first.
+    DEFINERS: Array[Symbol]
+
+    DIRECT: String
+
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs names: RunTimeName
+    # @rbs family: Array[String]
+    # @rbs target: Target
+    # @rbs new_name: String
+    def initialize: (Source source, Hierarchy hierarchy, RunTimeName names, family: Array[String], target: Target, new_name: String) -> void
+
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    def find: (String path, Source::Visit v) -> Array[Found]
+
+    private
+
+    # @rbs name: String
+    def spelled?: (String name) -> bool
+
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs n: Prism::SingletonClassNode
+    def opened: (String path, Source::Visit v, Prism::SingletonClassNode n) -> Array[Found]
+
+    # A statement of a class related to the family that defines the new
+    # name where no RBS says so. When the RBS declares it, the rename has
+    # refused the name before it reads the Ruby.
+    # @rbs v: Source::Visit
+    def taken: (Source::Visit v) -> Array[Found]
+
+    # The calls that run a block as the body of a class.
+    CLASS_BODIES: Array[Symbol]
+
+    # Defs in a block that runs as the body of another class, or of one
+    # object: `card.singleton_class.class_eval { def fee = 9 }`.
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs n: Prism::CallNode
+    def evaluated: (String path, Source::Visit v, Prism::CallNode n) -> Array[Found]
+
+    # The names a statement of a class body defines, with their lines.
+    # @rbs n: Prism::Node
+    def defined_by: (Prism::Node n) -> Array[[ String, Integer ]]
+
+    # The names `delegate :fresh, to: :items, prefix: true` defines.
+    # @rbs args: Array[Prism::Node]
+    def delegated: (Array[Prism::Node] args) -> Array[String]
+
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs n: Prism::CallNode
+    def called: (String path, Source::Visit v, Prism::CallNode n) -> Array[Found]
+
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs n: Prism::CallNode
+    # @rbs args: Array[Prism::Node]
+    def extended: (String path, Source::Visit v, Prism::CallNode n, Array[Prism::Node] args) -> Array[Found]
+
+    # The name the module gives an object it extends that hides the family's
+    # method, or nil. Its own method may be one of the family, which is
+    # renamed with it.
+    # @rbs mod: String
+    def answered: (String mod) -> String?
+
+    # @rbs mod: String
+    # @rbs name: String
+    def answers?: (String mod, String name) -> bool
+
+    # The instance methods the project's Ruby writes in a module, which its
+    # RBS may leave out.
+    # @rbs mod: String
+    def written: (String mod) -> Array[String]
+
+    # Whether the call's receiver is an object, not the class whose body
+    # the call is written in.
+    # @rbs v: Source::Visit
+    # @rbs n: Prism::CallNode
+    def one_object?: (Source::Visit v, Prism::CallNode n) -> bool
+
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs n: Prism::CallNode
+    def call_may_reach?: (String path, Source::Visit v, Prism::CallNode n) -> bool
+
+    # Whether the object an expression gives may be one of the family's.
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs receiver: Prism::Node
+    def may_be_ours?: (String path, Source::Visit v, Prism::Node receiver) -> bool
+
+    # Self is the class in its body and an object in a def.
+    # @rbs v: Source::Visit
+    def own?: (Source::Visit v) -> bool
+
+    # Whether a class body the visit is in is a class of the family.
+    # @rbs v: Source::Visit
+    def in_family?: (Source::Visit v) -> bool
+
+    # @rbs name: String
+    # @rbs singleton: bool
+    def related?: (String name, bool singleton) -> bool
+
+    # @rbs node: Prism::Node
+    def word: (Prism::Node node) -> String?
+
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs node: Prism::Node
+    def computed?: (String path, Source::Visit v, Prism::Node node) -> bool
+
+    # The class or module a constant names in the nesting it is read in, or
+    # nil for any other expression, or for a constant that holds an object.
+    # @rbs v: Source::Visit
+    # @rbs node: Prism::Node
+    def module_name: (Source::Visit v, Prism::Node node) -> String?
+  end
+end

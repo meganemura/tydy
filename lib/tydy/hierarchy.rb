@@ -306,6 +306,12 @@ module Tydy
       end
     end
 
+    # Whether the RBS declares a class or a module of the name.
+    # @rbs name: String
+    def known?(name) #: bool
+      classes.include?(name)
+    end
+
     # Whether an instance of `name` is an instance of `ancestor`.
     # @rbs name: String
     # @rbs ancestor: String

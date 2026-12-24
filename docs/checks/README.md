@@ -9,6 +9,9 @@
 - A call through an interface.
 - `send(:name)`, `respond_to?(:name)`, `&:name`, `alias`, `method_missing`.
 - In the unreleased version, `defined?` can block a rename if it checks for the old or proposed method name, even when the type checker records no call.
+- A method that one object has of its own under the old or the new name: `def card.fee`, `class << card`, `card.define_singleton_method(:fee)`, `card.singleton_class.class_eval`, `card.instance_eval`, or `card.extend(Extra)` where `Extra` answers the name. It hides the method of the class, and the type checker does not say so. It does not block when the receiver is typed, or is a constant, of an unrelated class.
+- `alias_method :kept, computed_name` in a class of the family, where the source does not show that the name is another one.
+- `attr_accessor`, which declares two methods, and `attr_writer`, which also writes the variable of its name.
 - The name in a Ruby file the Steepfile does not check, a script without an extension whose first line runs Ruby included.
 - The name in a template's Ruby. Its text, a CSS class or id, a comment, and a local of its Ruby do not block. With compiled templates (`--templates`, [docs/templates.md](../templates.md)), a template's calls are renamed like the project's.
 - An action of a controller that a route reaches without spelling it, such as `show` under `resources :posts`, or whose name picks a template file. With compiled routes, a route that spells the action is renamed ([docs/templates.md](../templates.md#routes)).

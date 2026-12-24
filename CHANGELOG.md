@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+- `tydy rename` of an `attr_reader` keeps the instance variable: `attr_reader :price` becomes `def cost = @price`, and the RBS `attr_reader cost (@price): Integer`. Names listed beside it stay in their `attr_reader`, and the type comment of rbs-inline is kept with a `# @rbs @price` line. Before, the new reader read `@cost`, which nothing wrote, and a class whose RBS declares `@price` got nil with the verdict "proven".
+
+- `tydy rename` refuses where one object may have a method of the old or the new name of its own: `def card.fee`, `class << card`, `card.define_singleton_method(:fee)`, a def in `card.singleton_class.class_eval` or `card.instance_eval`, and `card.extend(Extra)` where `Extra` answers the name. A receiver of an unrelated class, by its type or as a constant, does not block. Before, some of these renames were written, and the object answered with another method.
+
+- `tydy rename` refuses `alias_method :kept, computed_name` in a class of the family unless the source shows that the name is another one, and a new name that only the Ruby defines there by an attribute, an alias, `define_method`, or `delegate` with its prefix. A `define_method`, a `define_singleton_method`, or an attribute with a computed name is listed as an assumption.
+
+- `tydy rename` of a writer such as `price=` leaves an `attr_reader :price` beside it, and a rename of a reader an `attr_writer`. Before, the other half refused the rename.
+
 ## [0.2.0]
 
 - `tydy split CLASS NEW_FILE MEMBERS [--in FILE]` moves members of a class or a module that grew too long, byte for byte, to a new file that opens the same class again. Private sections and lines such as `private_constant :NAME` go with what they name, and the first file requires the new one after its class. A member that code reaches while the class loads refuses, as does one that reads `__FILE__`, one defined twice, and a project with an autoloader. The checker then compares every call at the line its text went to.
