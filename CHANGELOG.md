@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `tydy move-file FILE... FOLDER` moves files of a project that requires them by hand to another folder, with the requires, the paths built on `__dir__`, the generated signatures of rbs-inline, and the mentions of the path from the root in any text. A computed require, a file that reads its own place in another form, a pattern with a folder that would lose a file, and a project with an autoloader refuse the move.
+
 - `--calls` works with a checker that ran in another bundle, where the rbs gem is another copy. Before, tydy added its own `stringio` signatures to the checker's, and stopped with "Duplicated declaration: ::StringIO::VERSION".
 
 - `tydy rename` reads a call on `((::Owner & ::Owner::_Unsaved) | nil)` as it reads one on `(::Owner | nil)`: an intersection of a class with interfaces is an object of the class, as long as no interface of it declares the name. Before, such a call refused every method of the name in the project.
