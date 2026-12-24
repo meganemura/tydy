@@ -142,18 +142,7 @@ module Tydy
     def opened?(name) #: bool
       last = name.split("::").last.to_s
       touch = /\b#{Regexp.escape(name)}\.(?:include|extend|prepend|class_eval|class_exec|module_eval|module_exec|instance_eval|instance_exec|define_singleton_method|singleton_class|send|public_send|__send__)\b|class\s*<<\s*#{Regexp.escape(name)}\b|def\s+#{Regexp.escape(name)}\./
-      @source.ruby_paths.any? do |path|
-        text = @source.text(path)
-        next true if text.match?(touch)
-        next false unless text.include?(last)
-        found = false
-        @source.each_visit(path) do |v|
-          node = v.node
-          next unless node.is_a?(Prism::ClassNode) || node.is_a?(Prism::ModuleNode)
-          found = true if node.constant_path.slice.delete_prefix("::").split("::").last == last
-        end
-        found
-      end
+      @source.opened.include?(last) || @source.ruby_paths.any? { @source.text(_1).match?(touch) }
     end
 
     # The literal values a local can hold at a read, or nil.

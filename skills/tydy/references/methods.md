@@ -59,6 +59,8 @@ tydy rename 'Crate#weight' mass --write
 {"result":{"method":"::Crate#weight","to":"mass","family":["::Crate#weight"],"edits":8,"elsewhere":2,"blockers":0,"assumptions":0,"verdict":"written","proof":"proven","input":"127bf6a9b37c715d97e3c7d7d639fe5bc1e8b718a693e141b65c2cae0347b133","command":"tydy rename ::Crate#weight mass"}}
 ```
 
+The name in `private_class_method :weight`, `private :weight`, or `private %i[weight heft]` in the body of the class is renamed too, with the kind `visibility`.
+
 A receiver that is untyped, or whose type may be another class with a method of the same name, still blocks. `Dock#stray` sends `:tare` to a `Crate | Barrel` and to an untyped value:
 
 ```sh
@@ -70,7 +72,9 @@ tydy rename 'Crate#tare' empty
 {"blocker":{"path":"lib/crate.rb","line":29,"reason":"send(:tare) names the method by a literal","fix":"rename by hand, or call the method directly"}}
 ```
 
-Give the receiver one class, or call the method directly. `&:name` still blocks, because the checker does not say which method the symbol reaches; use `tydy block` below.
+Give the receiver one class, or call the method directly.
+
+`items.map(&:name)` and Active Support's `item.try(:name)` are renamed too, with the kinds `block symbol` and `named call`. The RBS of `map` on the receiver's type says which classes the name is sent to. A symbol that reaches a method of another class stays as it is. `&:name` still blocks when the block takes more than one value (`inject(&:name)`), or when an element may be nil, is `untyped`, or may be of an unrelated class. Use `tydy block` below there, or give the elements a type.
 
 ## When a test double names the method
 

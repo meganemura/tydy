@@ -29,6 +29,8 @@ module Tydy
 
     @member: bool
 
+    @names: Array[String]?
+
     @dispatch: Hash[String, Hash[Integer, Symbol]]
 
     @module_functions: Hash[String, Array[Integer]]
@@ -286,6 +288,10 @@ module Tydy
     # @rbs type: String
     def union_alternatives: (String type) -> Array[String]?
 
+    # The alternatives of a type, and the type itself when it is no union.
+    # @rbs type: String
+    def alternatives_of: (String type) -> Array[String]
+
     # @rbs return: NilTexts
     def nil_texts: () -> NilTexts
 
@@ -412,6 +418,27 @@ module Tydy
     # @rbs checked: bool
     def ruby_call: (String path, Source::Visit v, Prism::CallNode n, bool checked) -> void
 
+    # Follows `items.map(&:total)`, whose proc sends the name to each value
+    # the method yields, and says whether it could. The checker records the
+    # call of `map` alone, so the RBS of `map` on the receiver's type says
+    # what it yields. A symbol that reaches another method is left.
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    # @rbs symbol: Prism::SymbolNode
+    def block_symbol: (String path, Prism::CallNode node, Prism::SymbolNode symbol) -> bool
+
+    # What a name sent to an object of one of the classes reaches: the
+    # target, another method on each of them, or not one of the two.
+    # @rbs classes: Array[String]
+    # @rbs name: String
+    def sent_to: (Array[String] classes, String name) -> (:target | :other | :unknown)
+
+    # The checker's typed call at a node, told from the others of its chain
+    # by where it ends.
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    def recorded: (String path, Prism::CallNode node) -> Calls::Call?
+
     # `attr_reader :price` names the method and the instance variable at
     # once, and only the method gets the new name: the values written to
     # @price must still be what it reads. So the reader becomes a def that
@@ -454,6 +481,26 @@ module Tydy
     # @rbs parent: Symbol
     def named_call: (String path, Source::Visit v, Prism::SymbolNode | Prism::StringNode n, Symbol parent) -> String?
 
+    # Calls of a class body that change who may call the methods they name.
+    VISIBILITY: Array[Symbol]
+
+    # What a name that `private_class_method :name` or `private :name` takes
+    # reaches in the class whose body the call is in. In a block the class is
+    # not known.
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs n: Prism::SymbolNode | Prism::StringNode
+    def shown: (String path, Source::Visit v, Prism::SymbolNode | Prism::StringNode n) -> (:target | :other | :unknown)
+
+    # Active Support's `try`, which sends the name when the object answers
+    # it, and gives nil for nil.
+    TRIES: Array[String]
+
+    # What the name that a `try` takes first reaches on its receiver.
+    # @rbs path: String
+    # @rbs n: Prism::SymbolNode | Prism::StringNode
+    def tried: (String path, Prism::SymbolNode | Prism::StringNode n) -> (:target | :other | :unknown)
+
     # Mocha's calls that replace a method of their receiver, named by the
     # literal they take, with the declaration each must reach. A call that
     # only shares the name, such as a stubs of the app's own, names nothing.
@@ -482,6 +529,11 @@ module Tydy
     # @rbs node: Prism::CallNode
     # @rbs declaration: String
     def reaching: (String path, Prism::CallNode node, String declaration) -> Calls::Call?
+
+    # The arguments of a call, with the names in the list that
+    # `private %i[total raw]` takes.
+    # @rbs call: Prism::CallNode
+    def named_arguments: (Prism::CallNode call) -> Array[Prism::Node]
 
     # The call whose argument a literal is.
     # @rbs path: String

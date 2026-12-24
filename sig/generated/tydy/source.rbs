@@ -5,6 +5,10 @@ module Tydy
   # which class or module body a node is written in. It knows nothing of
   # types: the calls JSON and the hierarchy give those.
   class Source
+    @opened: Set[String]?
+
+    @marks: Hash[String, Array[Visit]]
+
     @index: Hash[String, Hash[Integer, Array[Visit]]]
 
     @starts: Hash[String, Array[Integer]]
@@ -48,6 +52,9 @@ module Tydy
 
       def members: () -> [ :node, :owner, :singleton, :scopes ]
     end
+
+    # The nodes that can define, call, or spell a method, or open a class.
+    MARKS: Set[Class]
 
     # A path like factory::Product::NAME runs factory. Classifying only the
     # outer node would allow argument edits to skip, repeat or move that call.
@@ -119,6 +126,15 @@ module Tydy
     # @rbs path: String
     # @rbs &block: (Visit) -> void
     def each_visit: (String path) { (Visit) -> void } -> void
+
+    # The visits of the nodes in MARKS, in the order of #each_visit. They are
+    # kept, because a plan reads every file more than once, and `refs --each`
+    # plans thousands of methods on one source.
+    # @rbs path: String
+    def marks: (String path) -> Array[Visit]
+
+    # The last names of the classes and modules that the project's Ruby opens.
+    def opened: () -> Set[String]
 
     # The visits of the nodes that start at a byte offset, outermost first.
     # @rbs path: String

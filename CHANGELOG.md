@@ -1,6 +1,12 @@
 # Changelog
 
-## [Unreleased]
+## [0.3.0]
+
+- `tydy rename` renames the name in `private_class_method :total`, `private :total`, `protected :total`, and the public ones, a list such as `private %i[total raw]` included, where the call is in the body of a class whose method of the name is the renamed one. Where it is another method, the line is left. Before, the first form refused the rename, and a list was only listed as an assumption though the old name in it raises NameError.
+
+- `tydy refs --each` keeps what it read of the project's Ruby between methods. On a project of 2,484 Ruby files each method after the first takes about 2 seconds in place of 10.
+
+- `tydy rename` follows `items.map(&:total)` and Active Support's `item.try(:total)`. The RBS of `map` says what it yields, and where every class of that reaches the method, the symbol is renamed. Where each reaches another method, the symbol is left and does not block. A block that takes more than one value, an element that may be nil or is `untyped`, and a mix of the two still refuse, and `tydy block` still writes the block out.
 
 - A call on a value that may be `untyped`, such as `(flag ? card : given).fee` with an untyped `given`, refuses a rename. Steep and scarp leave the untyped part out when they join types, so before the rename was written with the verdict "proven", and the call on the other object kept the wrong name. tydy now needs scarp 0.4.0 or later, for its `--exact-joins`; it stops with an older one and names the update. `--checker steep` works as before.
 
@@ -11,8 +17,6 @@
 - `tydy rename` refuses `alias_method :kept, computed_name` in a class of the family unless the source shows that the name is another one, and a new name that only the Ruby defines there by an attribute, an alias, `define_method`, or `delegate` with its prefix. A `define_method`, a `define_singleton_method`, or an attribute with a computed name is listed as an assumption.
 
 - `tydy rename` of a writer such as `price=` leaves an `attr_reader :price` beside it, and a rename of a reader an `attr_writer`. Before, the other half refused the rename.
-
-## [0.2.0]
 
 - `tydy split CLASS NEW_FILE MEMBERS [--in FILE]` moves members of a class or a module that grew too long, byte for byte, to a new file that opens the same class again. Private sections and lines such as `private_constant :NAME` go with what they name, and the first file requires the new one after its class. A member that code reaches while the class loads refuses, as does one that reads `__FILE__`, one defined twice, and a project with an autoloader. The checker then compares every call at the line its text went to.
 

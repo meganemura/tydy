@@ -14,6 +14,8 @@ module Tydy
     # @rbs @trees: Hash[String, Prism::ParseResult]
     # @rbs @starts: Hash[String, Array[Integer]]
     # @rbs @index: Hash[String, Hash[Integer, Array[Visit]]]
+    # @rbs @marks: Hash[String, Array[Visit]]
+    # @rbs @opened: Set[String]?
 
     # Even a public-only lookup can distinguish a missing method from a
     # private one by the reason for its exception.
@@ -32,6 +34,10 @@ module Tydy
 
     # A node with the class or module body it is written in.
     Visit = Data.define(:node, :owner, :singleton, :scopes)
+
+    # The nodes that can define, call, or spell a method, or open a class.
+    MARKS = [Prism::DefNode, Prism::DefinedNode, Prism::AliasMethodNode, Prism::CallNode, Prism::HashPatternNode, Prism::SymbolNode,
+             Prism::StringNode, Prism::SingletonClassNode, Prism::ClassNode, Prism::ModuleNode, Prism::ConstantWriteNode].to_set.compare_by_identity.freeze #: Set[Class]
 
     # A path like factory::Product::NAME runs factory. Classifying only the
     # outer node would allow argument edits to skip, repeat or move that call.
@@ -115,6 +121,7 @@ module Tydy
       @trees = {} #: Hash[String, Prism::ParseResult]
       @starts = {} #: Hash[String, Array[Integer]]
       @index = {} #: Hash[String, Hash[Integer, Array[Visit]]]
+      @marks = {} #: Hash[String, Array[Visit]]
     end
 
     def ruby_paths #: Array[String]
@@ -194,6 +201,28 @@ module Tydy
     # @rbs &block: (Visit) -> void
     def each_visit(path, &block) #: void
       visit(tree(path).value, [], false, [], &block)
+    end
+
+    # The visits of the nodes in MARKS, in the order of #each_visit. They are
+    # kept, because a plan reads every file more than once, and `refs --each`
+    # plans thousands of methods on one source.
+    # @rbs path: String
+    def marks(path) #: Array[Visit]
+      @marks[path] ||= begin
+        found = [] #: Array[Visit]
+        each_visit(path) { found << _1 if MARKS.include?(_1.node.class) }
+        found
+      end
+    end
+
+    # The last names of the classes and modules that the project's Ruby opens.
+    def opened #: Set[String]
+      @opened ||= ruby_paths.flat_map do |path|
+        marks(path).filter_map do |v|
+          node = v.node
+          node.constant_path.slice.split("::").last if node.is_a?(Prism::ClassNode) || node.is_a?(Prism::ModuleNode)
+        end
+      end.to_set
     end
 
     # The visits of the nodes that start at a byte offset, outermost first.

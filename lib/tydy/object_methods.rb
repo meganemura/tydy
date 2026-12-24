@@ -170,6 +170,7 @@ module Tydy
     # @rbs v: Source::Visit
     # @rbs n: Prism::CallNode
     def called(path, v, n) #: Array[Found]
+      return [] unless n.name == :define_singleton_method || n.name == :extend || DEFINERS.include?(n.name)
       line = n.location.start_line
       args = Array(n.arguments&.arguments)
       first = args.first or return []

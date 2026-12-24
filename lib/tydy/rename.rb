@@ -20,6 +20,7 @@ module Tydy
     # @rbs @object_methods: ObjectMethods?
     # @rbs @singleton_defs: Array[String]
     # @rbs @member: bool
+    # @rbs @names: Array[String]?
     # @rbs @dispatch: Hash[String, Hash[Integer, Symbol]]
     # @rbs @module_functions: Hash[String, Array[Integer]]
     # @rbs @class_body: Hash[String, Hash[Integer, [String, Symbol]]]
@@ -290,7 +291,7 @@ module Tydy
     end
 
     def names #: Array[String]
-      [target.name, target.bare, "#{target.bare}="].uniq
+      @names ||= [target.name, target.bare, "#{target.bare}="].uniq
     end
 
     def check_name #: void
@@ -470,6 +471,13 @@ module Tydy
       parts if parts.size > 1 && parts.all? { _1.match?(/\A(?:nil|::[\w:]+|\(::[\w:]+(?: & ::[\w:]+)+\))\z/) }
     end
 
+    # The alternatives of a type, and the type itself when it is no union.
+    # @rbs type: String
+    def alternatives_of(type) #: Array[String]
+      one = type[/\A\((.*) \| nil\)\z/, 1]
+      union_alternatives(type) || (one && !one.include?("|") ? [one, "nil"] : [type])
+    end
+
     # @rbs return: NilTexts
     def nil_texts = @nil_texts ||= NilTexts.new(@source, @hierarchy)
 
@@ -611,7 +619,7 @@ module Tydy
       unread = @source.ruby_paths - @calls.ruby_paths
       # Members first: a file read earlier may build the object by keyword.
       @source.ruby_paths.each do |path|
-        @source.each_visit(path) do |v|
+        @source.marks(path).each do |v|
           n = v.node
           if n.is_a?(Prism::ClassNode)
             owner = qualify(v, n.constant_path.slice)
@@ -623,7 +631,7 @@ module Tydy
       end
       @source.ruby_paths.each do |path|
         checked = !untyped.include?(path) && !unread.include?(path)
-        @source.each_visit(path) { ruby_node(path, _1, checked) }
+        @source.marks(path).each { ruby_node(path, _1, checked) }
       end
       forwarded
     end
@@ -773,10 +781,10 @@ module Tydy
     # @rbs checked: bool
     def ruby_node(path, v, checked) #: void
       n = v.node
-      line = n.location.start_line
       object_methods.find(path, v).each { |f| f.fix ? refuse(path, f.line, f.reason, f.fix) : assume(path, f.line, f.reason) }
       case n
       when Prism::DefNode
+        line = n.location.start_line
         if n.name.to_s == "method_missing" && @owners.include?(v.owner)
           refuse(path, line, "#{v.owner} defines method_missing, which may answer the old name", "rename by hand")
         end
@@ -823,6 +831,7 @@ module Tydy
             "keep the method name or update the availability check by hand")
         end
       when Prism::AliasMethodNode
+        line = n.location.start_line
         [n.new_name, n.old_name].each do |name|
           next unless name.is_a?(Prism::SymbolNode) && names.include?(name.unescaped.to_s)
           # In a class of the family the alias names the target there, so
@@ -911,9 +920,8 @@ module Tydy
     # @rbs n: Prism::CallNode
     # @rbs checked: bool
     def ruby_call(path, v, n, checked) #: void
-      line = n.location.start_line
       if !checked && names.include?(n.name.to_s) && !(private? && n.receiver && !n.receiver.is_a?(Prism::SelfNode))
-        refuse(path, line, "a call of #{n.name} in a file the type checker did not read", "add the file to the Steepfile's check")
+        refuse(path, n.location.start_line, "a call of #{n.name} in a file the type checker did not read", "add the file to the Steepfile's check")
       end
       args = Array(n.arguments&.arguments)
       if %i[attr_reader attr_writer attr_accessor].include?(n.name) && n.receiver.nil?
@@ -925,9 +933,9 @@ module Tydy
           # The other half of a pair written as two calls is another method.
           next if n.name == (writer ? :attr_reader : :attr_writer)
           if n.name == :attr_accessor
-            refuse(path, line, "attr_accessor :#{target.bare} declares more than #{target.name}", "split the attribute, or rename by hand")
+            refuse(path, n.location.start_line, "attr_accessor :#{target.bare} declares more than #{target.name}", "split the attribute, or rename by hand")
           elsif writer
-            refuse(path, line, "attr_writer :#{target.bare} also names @#{target.bare}, which keeps its name", "write def #{target.name}(value) with @#{target.bare} = value in its body first")
+            refuse(path, n.location.start_line, "attr_writer :#{target.bare} also names @#{target.bare}, which keeps its name", "write def #{target.name}(value) with @#{target.bare} = value in its body first")
           else
             plan_reader(path, n, args, a)
           end
@@ -935,12 +943,60 @@ module Tydy
       end
       if (Source::DISPATCH.include?(n.name) || n.name.to_s.start_with?("instance_variable")) && args.first && !args.first.is_a?(Prism::SymbolNode) && !args.first.is_a?(Prism::StringNode) && %i[send public_send __send__ try].include?(n.name) && !ordinary_try?(path, n) &&
          run_time_names.may_reach?(path, v, n, spellings: names | [new_name, new_bare], owners: @owners, kind: target.kind, private: private?)
-        assume(path, line, "#{n.name} names a method at run time")
+        assume(path, n.location.start_line, "#{n.name} names a method at run time")
       end
       keyword_labels(path, n) if member?
       if n.block.is_a?(Prism::BlockArgumentNode) && n.block.expression.is_a?(Prism::SymbolNode) && names.include?(n.block.expression.unescaped)
-        refuse(path, line, "&:#{target.bare} calls the method by name", "run tydy block #{path}:#{line} #{target.bare}, which writes the block out so the type checker sees the call")
+        block_symbol(path, n, n.block.expression) ||
+          refuse(path, n.location.start_line, "&:#{target.bare} calls the method by name", "run tydy block #{path}:#{n.location.start_line} #{target.bare}, which writes the block out so the type checker sees the call")
       end
+    end
+
+    # Follows `items.map(&:total)`, whose proc sends the name to each value
+    # the method yields, and says whether it could. The checker records the
+    # call of `map` alone, so the RBS of `map` on the receiver's type says
+    # what it yields. A symbol that reaches another method is left.
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    # @rbs symbol: Prism::SymbolNode
+    def block_symbol(path, node, symbol) #: bool
+      call = recorded(path, node) or return false
+      type = call.receiver_type.to_s
+      # `&.` calls nothing on nil.
+      type = (alternatives_of(type) - ["nil"]).then { _1.size == 1 ? _1.fetch(0) : type } if node.safe_navigation?
+      return false unless call.decls == [@hierarchy.reached(type, call.name)]
+      classes = @hierarchy.yielded(type, call.name) or return false
+      sent = sent_to(classes, symbol.unescaped)
+      return false if sent == :unknown || (sent == :target && private?)
+      note_member(path, symbol.location.start_offset)
+      loc = symbol.value_loc
+      edit(path, loc, new_name, "block symbol") if sent == :target && loc
+      true
+    end
+
+    # What a name sent to an object of one of the classes reaches: the
+    # target, another method on each of them, or not one of the two.
+    # @rbs classes: Array[String]
+    # @rbs name: String
+    def sent_to(classes, name) #: :target | :other | :unknown
+      reached = classes.map { @hierarchy.reached_on_object(_1, name) }
+      return :unknown if reached.empty? || reached.any?(&:nil?)
+      hits = reached.count { one_method.include?(_1) }
+      return :other if hits.zero?
+      hits == reached.size ? :target : :unknown
+    end
+
+    # The checker's typed call at a node, told from the others of its chain
+    # by where it ends.
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    def recorded(path, node) #: Calls::Call?
+      found = @calls.named(node.name.to_s).select do |c|
+        next false unless c.path == path && c.kind == "typed" && @source.offset(path, c.line, c.column) == node.location.start_offset
+        finish = c.data["end"]
+        finish.nil? || @source.offset(path, finish["line"].to_i, finish["column"].to_i) == node.location.end_offset
+      end
+      found.first if found.size == 1
     end
 
     # `attr_reader :price` names the method and the instance variable at
@@ -1040,6 +1096,12 @@ module Tydy
         loc = n.is_a?(Prism::SymbolNode) ? n.value_loc : n.content_loc
         edit(path, loc, new_bare, "callback") if loc
         assume_literal(path, line, "#{body[1]}(:#{n.unescaped}) in the body of #{body[0]} names the method, as a callback does; it is renamed with it")
+      elsif parent && VISIBILITY.include?(parent) && (sent = shown(path, v, n)) != :unknown
+        loc = n.is_a?(Prism::SymbolNode) ? n.value_loc : n.content_loc
+        edit(path, loc, new_name, "visibility") if sent == :target && loc
+      elsif parent && %i[try try!].include?(parent) && (sent = tried(path, n)) != :unknown
+        loc = n.is_a?(Prism::SymbolNode) ? n.value_loc : n.content_loc
+        edit(path, loc, new_name, "named call") if sent == :target && loc
       elsif parent && (text = literal_text(n)) && (why = named_call(path, v, n, parent))
         loc = n.is_a?(Prism::SymbolNode) ? n.value_loc : n.content_loc
         edit(path, loc, text, why) if loc
@@ -1085,6 +1147,39 @@ module Tydy
       return unless typed && typed.kind == "typed"
       reached = @hierarchy.reached(typed.receiver_type.to_s, target.name)
       "named call" if reached && one_method.include?(reached)
+    end
+
+    # Calls of a class body that change who may call the methods they name.
+    VISIBILITY = %i[private public protected private_class_method public_class_method].freeze #: Array[Symbol]
+
+    # What a name that `private_class_method :name` or `private :name` takes
+    # reaches in the class whose body the call is in. In a block the class is
+    # not known.
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs n: Prism::SymbolNode | Prism::StringNode
+    def shown(path, v, n) #: :target | :other | :unknown
+      node = named_call_node(path, n)
+      return :unknown unless node && v.scopes.empty? && (node.receiver.nil? || node.receiver.is_a?(Prism::SelfNode))
+      of_class = node.name.end_with?("_class_method")
+      return :unknown if of_class && v.singleton
+      sent_to([of_class || v.singleton ? "singleton(#{v.owner})" : v.owner], n.unescaped)
+    end
+
+    # Active Support's `try`, which sends the name when the object answers
+    # it, and gives nil for nil.
+    TRIES = %w[::Object#try ::Object#try! ::NilClass#try ::NilClass#try!].freeze #: Array[String]
+
+    # What the name that a `try` takes first reaches on its receiver.
+    # @rbs path: String
+    # @rbs n: Prism::SymbolNode | Prism::StringNode
+    def tried(path, n) #: :target | :other | :unknown
+      node = named_call_node(path, n)
+      return :unknown unless node && node.arguments&.arguments&.first.equal?(n)
+      call = recorded(path, node)
+      return :unknown unless call && call.decls.any? && (call.decls - TRIES).empty?
+      sent = sent_to(alternatives_of(call.receiver_type.to_s) - ["nil"], n.unescaped)
+      sent == :target && private? ? :unknown : sent
     end
 
     # Mocha's calls that replace a method of their receiver, named by the
@@ -1136,6 +1231,14 @@ module Tydy
       end
     end
 
+    # The arguments of a call, with the names in the list that
+    # `private %i[total raw]` takes.
+    # @rbs call: Prism::CallNode
+    def named_arguments(call) #: Array[Prism::Node]
+      args = Array(call.arguments&.arguments)
+      VISIBILITY.include?(call.name) ? args.flat_map { _1.is_a?(Prism::ArrayNode) ? _1.elements : [_1] } : args
+    end
+
     # The call whose argument a literal is.
     # @rbs path: String
     # @rbs n: Prism::SymbolNode | Prism::StringNode
@@ -1143,10 +1246,10 @@ module Tydy
       @named_calls ||= {} #: Hash[String, Hash[Integer, Prism::CallNode]]
       @named_calls[path] ||= begin
         map = {} #: Hash[Integer, Prism::CallNode]
-        @source.each_visit(path) do |v|
+        @source.marks(path).each do |v|
           c = v.node
           next unless c.is_a?(Prism::CallNode)
-          Array(c.arguments&.arguments).each { map[_1.location.start_offset] = c if _1.is_a?(Prism::SymbolNode) || _1.is_a?(Prism::StringNode) }
+          named_arguments(c).each { map[_1.location.start_offset] = c if _1.is_a?(Prism::SymbolNode) || _1.is_a?(Prism::StringNode) }
         end
         map
       end
@@ -1184,7 +1287,7 @@ module Tydy
       @class_body ||= {} #: Hash[String, Hash[Integer, [String, Symbol]]]
       @class_body[path] ||= begin
         map = {} #: Hash[Integer, [String, Symbol]]
-        @source.each_visit(path) do |v|
+        @source.marks(path).each do |v|
           c = v.node
           # A block in the body, such as `included do` or `configure do`, runs its
           # calls on the class too; a def or a lambda is code that runs later.
@@ -1208,11 +1311,11 @@ module Tydy
       @dispatch ||= {} #: Hash[String, Hash[Integer, Symbol]]
       @dispatch[path] ||= begin
         map = {} #: Hash[Integer, Symbol]
-        @source.each_visit(path) do |v|
+        @source.marks(path).each do |v|
           c = v.node
           next unless c.is_a?(Prism::CallNode) && Source::DISPATCH.include?(c.name)
           next if ordinary_try?(path, c)
-          Array(c.arguments&.arguments).each do |a|
+          named_arguments(c).each do |a|
             map[a.location.start_offset] = c.name if a.is_a?(Prism::SymbolNode) || a.is_a?(Prism::StringNode)
             next unless a.is_a?(Prism::KeywordHashNode) || (a.is_a?(Prism::HashNode) && Source::STUB_DISPATCH.include?(c.name))
             a.elements.each do |e|
