@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.3.0]
 
 - `tydy rename` renames the name in `private_class_method :total`, `private :total`, `protected :total`, and the public ones, a list such as `private %i[total raw]` included, where the call is in the body of a class whose method of the name is the renamed one. Where it is another method, the line is left. Before, the first form refused the rename, and a list was only listed as an assumption though the old name in it raises NameError.
 
@@ -17,8 +17,6 @@
 - `tydy rename` refuses `alias_method :kept, computed_name` in a class of the family unless the source shows that the name is another one, and a new name that only the Ruby defines there by an attribute, an alias, `define_method`, or `delegate` with its prefix. A `define_method`, a `define_singleton_method`, or an attribute with a computed name is listed as an assumption.
 
 - `tydy rename` of a writer such as `price=` leaves an `attr_reader :price` beside it, and a rename of a reader an `attr_writer`. Before, the other half refused the rename.
-
-## [0.2.0]
 
 - `tydy split CLASS NEW_FILE MEMBERS [--in FILE]` moves members of a class or a module that grew too long, byte for byte, to a new file that opens the same class again. Private sections and lines such as `private_constant :NAME` go with what they name, and the first file requires the new one after its class. A member that code reaches while the class loads refuses, as does one that reads `__FILE__`, one defined twice, and a project with an autoloader. The checker then compares every call at the line its text went to.
 
