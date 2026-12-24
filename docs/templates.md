@@ -87,6 +87,7 @@ The folder can also hold the routes, compiled from the booted router, in the sam
 A line of a routes file whose calls reach the method is a place only when it spells the name once for each of those calls, and every call on it reaches the method.
 `action: :retry` and `to: "posts#retry"` are renamed in place.
 A verb's path that also names the action, as in `post :retry`, keeps the path and names the action: `post :retry, action: :redo`, so the URL and the route helper stay as they were.
+The value of `as:` names the route helper, so it does not count as a spelling of the action, and it stays.
 A name that `resources` fixes (`only: %i[show]`) refuses, and so does a line that reaches the method without spelling it, such as `resources :posts`.
 A routes file with no entry refuses.
 A write that changes a routes file needs `--compile`, as a template does, and the calls of the compiled routes are compared before and after.

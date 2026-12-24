@@ -95,6 +95,22 @@ class RoutesTest < Minitest::Test
     assert_includes file("config/routes.rb"), %(  get "old", to: "posts#stash"\n)
   end
 
+  def test_the_name_of_a_routes_helper_is_no_spelling_of_the_action
+    routes = File.join(copy("routes"), "config/routes.rb")
+    File.write(routes, File.read(routes).sub(%(to: "posts#archive"), %(to: "posts#archive", :as => "archive")).sub("post :retry", "post :retry, as: :retry"))
+    compile
+    status, lines, = tydy("rename", "PostsController#archive", "stash", "--templates", @compiled, "--write", "--compile", compile_command, fixture: "routes")
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file("config/routes.rb"), %(  get "old", to: "posts#stash", :as => "archive"\n)
+
+    compile
+    status, lines, = tydy("rename", "PostsController#retry", "redo", "--templates", @compiled, "--write", "--compile", compile_command, fixture: "routes")
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file("config/routes.rb"), "      post :retry, action: :redo, as: :retry\n"
+  end
+
   def test_a_route_write_needs_a_command_that_compiles_it_again
     compile
     status, lines, = tydy("rename", "PostsController#retry", "redo", "--templates", @compiled, "--write", fixture: "routes")

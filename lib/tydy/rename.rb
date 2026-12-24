@@ -2063,6 +2063,9 @@ module Tydy
     # @rbs call: Prism::CallNode?
     # @rbs found: Hash[Integer, Array[[Integer, Integer, Symbol, String]]]
     def route_literal_walk(node, call, found) #: void
+      # `as:` names the route's helper (`top_path`), never the action.
+      return if node.is_a?(Prism::AssocNode) && (key = node.key).is_a?(Prism::SymbolNode) && key.unescaped == "as"
+
       if node.is_a?(Prism::CallNode) && (ROUTE_VERBS.include?(node.name) || %i[resources resource].include?(node.name))
         call = node
       elsif call && (node.is_a?(Prism::SymbolNode) || node.is_a?(Prism::StringNode))
