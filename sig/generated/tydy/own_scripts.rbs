@@ -1,0 +1,93 @@
+# Generated from lib/tydy/own_scripts.rb with RBS::Inline
+
+module Tydy
+  # The scripts that run in a process of their own and never with the rest of
+  # the project's code, such as a `bin/release` that builds an image. What one
+  # does to a class of Ruby's own reaches no other file, so its
+  # `include SSHKit::DSL` gives nil a method in that script alone (NilTexts).
+  #
+  # A script is one whose first line names Ruby and whose name has no ending,
+  # so `require` never finds it. The rest is asked of the spelling, whichever
+  # call may read it: the script spells no path of another Ruby file and names
+  # no constant of the project, and no other file spells the script. The
+  # constants count since `rails runner bin/release` runs any script with the
+  # app, and no file says so. A script that looks into folders, that hands a
+  # path it computes to a call that runs a file, or that takes a constant by a
+  # name, is none, and there is none where another file loads a computed path.
+  # Notes and stylesheets are not asked, since they run nothing.
+  class OwnScripts
+    @found: Array[String]?
+
+    @source: Source
+
+    # A first line with no option, since `-I` and `-r` name code as well.
+    FIRST: Regexp
+
+    # Ruby's load path. With it as it stands, a name with no folder finds a library.
+    PATHS: Array[Symbol]
+
+    # The calls that run a file, or code, by what they are given.
+    RUNS: Array[Symbol]
+
+    # The calls that run or give a method by its name.
+    SENDS: Array[Symbol]
+
+    # What looks into folders, and what holds every class that Ruby loaded.
+    FOLDERS: Array[Symbol]
+
+    # What gives a constant by a name, or every class below one.
+    NAMING: Regexp
+
+    # @rbs source: Source
+    def initialize: (Source source) -> void
+
+    # @rbs path: String
+    def include?: (String path) -> bool
+
+    private
+
+    def found: () -> Array[String]
+
+    # @rbs path: String
+    def nodes: (String path) -> Array[Prism::Node]
+
+    # What the file spells in strings and symbols.
+    # @rbs path: String
+    def strings: (String path) -> Array[String]
+
+    # `load` takes a file of any name. One that ends in a literal with an
+    # ending, as `load Rails.root.join("db/seeds.rb")`, takes no script.
+    # @rbs path: String
+    def loads_computed?: (String path) -> bool
+
+    # The ways to end a path with the file's, with and without `.rb`. The name
+    # alone is one with `.rb`: without it, it is any word.
+    # @rbs path: String
+    def endings: (String path) -> Array[String]
+
+    # Whether a word is the path of a file, from any folder above it, with `.`
+    # and `..` on the way.
+    # @rbs word: String
+    # @rbs endings: Array[String]
+    def path?: (String word, Array[String] endings) -> bool
+
+    # Whether the script names no file of the project, and hands no call that
+    # runs one a value that it computes.
+    # @rbs path: String
+    # @rbs endings: Array[String]
+    def alone?: (String path, Array[String] endings) -> bool
+
+    # The last names of the classes, modules, and constants a file writes.
+    # @rbs path: String
+    def opened: (String path) -> Array[Symbol]
+
+    # Whether the script names one of the constants, in its code or in a
+    # string that calls it. `Net::HTTP` names `Net`.
+    # @rbs path: String
+    # @rbs constants: Array[Symbol]
+    def names?: (String path, Array[Symbol] constants) -> bool
+
+    # @rbs path: String
+    def spelled_elsewhere?: (String path) -> bool
+  end
+end

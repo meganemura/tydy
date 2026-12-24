@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- `tydy rename` no longer takes a script such as `bin/release`, which runs in a process of its own and names no code of the project, for one that may give nil a method. Before, an `include SSHKit::DSL` at its top refused every rename that a call on a value or nil reaches.
+
 ## [0.6.0]
 
 - `tydy rename` leaves a route that names an action its controller does not have, as `resource :profile` names `new`, when it renames that action of another controller. Before, each such route refused it.

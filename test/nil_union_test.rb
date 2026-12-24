@@ -105,6 +105,53 @@ class NilUnionTest < Minitest::Test
         .sub("class Owner\n", "class Owner\n  interface _Fresh\n    #{member}\n  end\n\n")
   end
 
+  RELEASE = "#!/usr/bin/env ruby\nrequire \"yaml\"\ninclude Quiet::DSL\n"
+
+  # `bin/release` runs in a process of its own, so what it mixes into Object
+  # is not there when the project's code runs.
+  def release(script = RELEASE, others = {})
+    copy(FIXTURE)
+    { "bin/release" => script, **others }.each do |path, text|
+      FileUtils.mkdir_p(File.dirname(File.join(@copy, path)))
+      File.write(File.join(@copy, path), text)
+    end
+    tydy("rename", "Owner#label", "title", fixture: FIXTURE).first
+  end
+
+  def test_a_script_that_never_runs_with_the_project_gives_nil_nothing
+    assert_equal 0, release
+    assert_equal 0, release(RELEASE, "README.md" => "Run bin/release.", ".github/workflows/a.yml" => "run: bin/release", "lib/tasks.rake" => "load Rails.root.join(\"db/seeds.rb\")")
+  end
+
+  def test_a_script_that_may_run_with_the_project_counts
+    { "names a file" => "require_relative \"../lib/shelf\"\n", "names a file by its folder" => "system \"ruby lib/shelf.rb\"\n", "names a class" => "puts Owner\n", "names a class in a string" => "`rails runner 'Owner.first'`\n",
+      "computes a path" => "load ARGV[0]\n", "sends a computed name" => "public_send(ARGV[0])\n", "looks into folders" => "Dir[\"*\"].each { puts _1 }\n",
+      "takes a constant by its name" => "Object.const_get(ARGV[0])\n", "has the path of its folder" => "puts __dir__\n" }.each do |what, line|
+      assert_equal 1, release(RELEASE + line), what
+    end
+    assert_equal 1, release(RELEASE.sub("ruby", "ruby -Ilib")), "an option of Ruby may load a file"
+  end
+
+  def test_a_script_that_another_file_spells_counts
+    { "lib/run.rb" => "load \"bin/release\"\n", "lib/join.rb" => "load File.join(\"bin\", \"release\")\n", "lib/all.rb" => "Dir[\"bin/*\"].each { |one| eval(File.read(one)) }\n", "lib/any.rb" => "load ENV[\"FILE\"]\n",
+      "config/run.yml" => "script: bin/release\n", "app/views/a.html.erb" => "<% load \"bin/release\" %>\n" }.each do |path, text|
+      assert_equal 1, release(RELEASE, path => text), path
+      FileUtils.rm(File.join(@copy, path))
+    end
+  end
+
+  # The script's own calls still run with what it mixes in.
+  def test_a_call_in_the_script_itself_counts
+    texts = { "bin/release" => RELEASE, "lib/a.rb" => "class A; end\n" }
+    Dir.mktmpdir do |dir|
+      texts.each { |path, text| FileUtils.mkdir_p(File.dirname(File.join(dir, path))) && File.write(File.join(dir, path), text) }
+      found = Tydy::NilTexts.new(Tydy::Source.new(dir, texts.keys), Class.new { def module_names(_) = nil }.new)
+
+      assert_nil found.answers("label", "lib/a.rb")
+      assert_equal "bin/release:3", found.answers("label", "bin/release")
+    end
+  end
+
   def with_text(text)
     copy(FIXTURE)
     full = File.join(@copy, "script/quiet.rb")

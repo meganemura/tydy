@@ -10,6 +10,7 @@ module Tydy
   class Source
     # @rbs @ruby: Array[String]
     # @rbs @templates: Array[String]
+    # @rbs @data: Array[String]
     # @rbs @text: Hash[String, String]
     # @rbs @trees: Hash[String, Prism::ParseResult]
     # @rbs @starts: Hash[String, Array[Integer]]
@@ -31,6 +32,7 @@ module Tydy
       private_class_method public_class_method]).freeze #: Array[Symbol]
 
     TEMPLATES = %w[erb haml slim jbuilder builder].freeze #: Array[String]
+    DATA = %w[.yml .yaml .json].freeze #: Array[String]
 
     # A node with the class or module body it is written in.
     Visit = Data.define(:node, :owner, :singleton, :scopes)
@@ -117,6 +119,7 @@ module Tydy
       listed = project_files
       @ruby = (ruby_paths + listed.select { ruby?(_1) }).uniq.select { File.file?(File.join(root, _1)) }.sort
       @templates = listed.select { TEMPLATES.include?(File.extname(_1).delete_prefix(".")) }.sort
+      @data = listed.select { DATA.include?(File.extname(_1)) && !_1.start_with?(".") && File.file?(File.join(root, _1)) }.sort
       @text = {} #: Hash[String, String]
       @trees = {} #: Hash[String, Prism::ParseResult]
       @starts = {} #: Hash[String, Array[Integer]]
@@ -139,6 +142,12 @@ module Tydy
 
     def template_paths #: Array[String]
       @templates
+    end
+
+    # The files the project's Ruby may read as data. A folder such as
+    # `.github` holds the settings of other programs.
+    def data_paths #: Array[String]
+      @data
     end
 
     # @rbs path: String

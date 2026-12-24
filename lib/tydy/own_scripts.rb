@@ -1,0 +1,167 @@
+# frozen_string_literal: true
+# rbs_inline: enabled
+
+module Tydy
+  # The scripts that run in a process of their own and never with the rest of
+  # the project's code, such as a `bin/release` that builds an image. What one
+  # does to a class of Ruby's own reaches no other file, so its
+  # `include SSHKit::DSL` gives nil a method in that script alone (NilTexts).
+  #
+  # A script is one whose first line names Ruby and whose name has no ending,
+  # so `require` never finds it. The rest is asked of the spelling, whichever
+  # call may read it: the script spells no path of another Ruby file and names
+  # no constant of the project, and no other file spells the script. The
+  # constants count since `rails runner bin/release` runs any script with the
+  # app, and no file says so. A script that looks into folders, that hands a
+  # path it computes to a call that runs a file, or that takes a constant by a
+  # name, is none, and there is none where another file loads a computed path.
+  # Notes and stylesheets are not asked, since they run nothing.
+  class OwnScripts
+    # @rbs @source: Source
+    # @rbs @found: Array[String]?
+
+    # A first line with no option, since `-I` and `-r` name code as well.
+    FIRST = %r{\A\#!(?:\S*/env[ \t]+ruby|\S*/ruby)[ \t]*$}n #: Regexp
+    # Ruby's load path. With it as it stands, a name with no folder finds a library.
+    PATHS = %i[$: $LOAD_PATH $-I].freeze #: Array[Symbol]
+    # The calls that run a file, or code, by what they are given.
+    RUNS = %i[require require_relative load autoload import load_rakefile eval_gemfile apply gemspec path git_source eval class_eval module_eval instance_eval].freeze #: Array[Symbol]
+    # The calls that run or give a method by its name.
+    SENDS = %i[send public_send __send__ method public_method instance_method public_instance_method singleton_method].freeze #: Array[Symbol]
+    # What looks into folders, and what holds every class that Ruby loaded.
+    FOLDERS = %i[Dir Find Pathname FileList Rake ObjectSpace].freeze #: Array[Symbol]
+    # What gives a constant by a name, or every class below one.
+    NAMING = /\b(?:const_get|const_set|constants|constantize|safe_constantize|subclasses|descendants)\b/n #: Regexp
+
+    # @rbs source: Source
+    def initialize(source) #: void
+      @source = source
+    end
+
+    # @rbs path: String
+    def include?(path) = found.include?(path) #: bool
+
+    private
+
+    def found #: Array[String]
+      @found ||= begin
+        scripts, others = @source.ruby_paths.partition { File.extname(_1).empty? && @source.text(_1).b.match?(FIRST) }
+        asked = scripts.reject { @source.text(_1).b.match?(NAMING) }
+        if asked.empty? || others.any? { loads_computed?(_1) }
+          []
+        else
+          endings = @source.ruby_paths.to_h { [_1, endings(_1)] }
+          constants = others.flat_map { opened(_1) }.uniq
+          asked = asked.select { |path| alone?(path, endings.except(path).values.flatten.uniq) && !names?(path, constants) }
+          asked.reject { spelled_elsewhere?(_1) }
+        end
+      end
+    end
+
+    # @rbs path: String
+    def nodes(path) #: Array[Prism::Node]
+      found = [@source.tree(path).value] #: Array[Prism::Node]
+      found.each { found.concat(_1.compact_child_nodes) }
+      found
+    end
+
+    # What the file spells in strings and symbols.
+    # @rbs path: String
+    def strings(path) #: Array[String]
+      nodes(path).filter_map { _1.unescaped.b if _1.is_a?(Prism::StringNode) || _1.is_a?(Prism::SymbolNode) || _1.is_a?(Prism::XStringNode) }.uniq
+    end
+
+    # `load` takes a file of any name. One that ends in a literal with an
+    # ending, as `load Rails.root.join("db/seeds.rb")`, takes no script.
+    # @rbs path: String
+    def loads_computed?(path) #: bool
+      return false unless @source.text(path).b.match?(/\bload\b/n)
+      nodes(path).any? do |node|
+        next false unless node.is_a?(Prism::CallNode) && node.name == :load && (node.receiver.nil? || node.receiver&.slice == "Kernel")
+        given = node.arguments&.arguments&.first or next false
+        last = given
+        while last.is_a?(Prism::CallNode) || last.is_a?(Prism::InterpolatedStringNode)
+          last = last.is_a?(Prism::CallNode) ? last.arguments&.arguments&.first : last.parts.last
+        end
+        !(last.is_a?(Prism::StringNode) && (given.equal?(last) || !File.extname(last.unescaped).empty?))
+      end
+    end
+
+    # The ways to end a path with the file's, with and without `.rb`. The name
+    # alone is one with `.rb`: without it, it is any word.
+    # @rbs path: String
+    def endings(path) #: Array[String]
+      parts = path.delete_suffix(".rb").split("/")
+      found = parts.each_index.map { |i| parts[i..].to_a.join("/") }
+      path.end_with?(".rb") ? found[0...-1].to_a + found.map { "#{_1}.rb" } : found
+    end
+
+    # Whether a word is the path of a file, from any folder above it, with `.`
+    # and `..` on the way.
+    # @rbs word: String
+    # @rbs endings: Array[String]
+    def path?(word, endings) #: bool
+      parts = File.expand_path(word, "/").split("/").drop(1)
+      parts.each_index.any? { |i| (i.zero? || i < parts.size - 1) && endings.include?(parts[i..].to_a.join("/")) }
+    end
+
+    # Whether the script names no file of the project, and hands no call that
+    # runs one a value that it computes.
+    # @rbs path: String
+    # @rbs endings: Array[String]
+    def alone?(path, endings) #: bool
+      return false if strings(path).flat_map { _1.split(%r{[^\w./]+}n) }.any? { path?(_1, endings) }
+      nodes(path).none? do |node|
+        case node
+        when Prism::ConstantReadNode then FOLDERS.include?(node.name)
+        when Prism::GlobalVariableReadNode then PATHS.include?(node.name)
+        when Prism::SourceFileNode, Prism::BlockArgumentNode then true
+        when Prism::AssocNode then (key = node.key).is_a?(Prism::SymbolNode) && %w[path gemspec].include?(key.unescaped)
+        when Prism::CallNode
+          arguments = node.arguments&.arguments || []
+          sent = arguments.first if SENDS.include?(node.name)
+          named = sent.is_a?(Prism::SymbolNode) ? sent.unescaped : nil
+          given = SENDS.include?(node.name) ? arguments.drop(1) : arguments
+          runs = RUNS.any? { _1 == node.name || _1.to_s == named }
+          node.name == :__dir__ || (runs && !given.all?(Prism::StringNode)) || (SENDS.include?(node.name) && (node.receiver.nil? || named.nil?))
+        else false
+        end
+      end
+    end
+
+    # The last names of the classes, modules, and constants a file writes.
+    # @rbs path: String
+    def opened(path) #: Array[Symbol]
+      nodes(path).filter_map do |node|
+        case node
+        when Prism::ClassNode, Prism::ModuleNode, Prism::ConstantWriteNode, Prism::ConstantOrWriteNode then node.name
+        when Prism::ConstantPathWriteNode, Prism::ConstantPathOrWriteNode then node.target.name
+        end
+      end
+    end
+
+    # Whether the script names one of the constants, in its code or in a
+    # string that calls it. `Net::HTTP` names `Net`.
+    # @rbs path: String
+    # @rbs constants: Array[Symbol]
+    def names?(path, constants) #: bool
+      return true if strings(path).any? { |text| text.scan(/([A-Z]\w*)\s*(?:&?\.|::)/n).flatten.any? { constants.include?(_1.to_s.to_sym) } }
+      nodes(path).any? do |node|
+        case node
+        when Prism::ConstantReadNode then constants.include?(node.name)
+        # On a value, or from the top, the name stands for itself.
+        when Prism::ConstantPathNode then !(node.parent.is_a?(Prism::ConstantReadNode) || node.parent.is_a?(Prism::ConstantPathNode)) && constants.include?(node.name)
+        else false
+        end
+      end
+    end
+
+    # @rbs path: String
+    def spelled_elsewhere?(path) #: bool
+      folder, name = File.split(path)
+      said = %r{(?:\A|/)#{Regexp.escape(name)}\z|#{Regexp.escape("#{folder}/")}(?:#{Regexp.escape(name)}\b|[*?\[\{]|\z)}n
+      (@source.ruby_paths - [path]).any? { |other| strings(other).any? { _1.match?(said) } } ||
+        (@source.template_paths + @source.data_paths).any? { @source.text(_1).b.include?(path.b) }
+    end
+  end
+end

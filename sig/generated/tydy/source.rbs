@@ -17,6 +17,8 @@ module Tydy
 
     @text: Hash[String, String]
 
+    @data: Array[String]
+
     @templates: Array[String]
 
     @ruby: Array[String]
@@ -34,6 +36,8 @@ module Tydy
     DISPATCH: Array[Symbol]
 
     TEMPLATES: Array[String]
+
+    DATA: Array[String]
 
     # A node with the class or module body it is written in.
     class Visit < Data
@@ -100,6 +104,10 @@ module Tydy
     def ruby_paths_with: (String path) -> Array[String]
 
     def template_paths: () -> Array[String]
+
+    # The files the project's Ruby may read as data. A folder such as
+    # `.github` holds the settings of other programs.
+    def data_paths: () -> Array[String]
 
     # @rbs path: String
     def text: (String path) -> String
