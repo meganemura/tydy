@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.4.0]
 
 - `tydy rename` renames an `attr_writer`, which becomes `def cost=(value)` that sets the old variable, and each half of an `attr_accessor`, whose other half stays an attribute. A line such as `item.price += 1` refuses with a way to write it out.
 
