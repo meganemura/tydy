@@ -128,12 +128,12 @@ module Tydy
       end
     end
 
-    # Whether an attr_reader becomes a def.
+    # Whether an attribute becomes a def.
     def reader? #: bool
       !@reader_lines.empty?
     end
 
-    # The lines of the attr_reader calls that become a def, before the
+    # The lines of the attribute calls that become a def, before the
     # write or after it, with every line the def takes.
     # @rbs path: String
     # @rbs after: bool
@@ -385,10 +385,27 @@ module Tydy
           case verdict
           when :left then @left += 1
           when :refused then refuse(call.path, call.line, reason.to_s, fix)
-          when :reaches then rewrite_call(call) unless %w[super zsuper].include?(call.node) || call.built?
+          when :reaches
+            next if both_halves?(call) || %w[super zsuper].include?(call.node) || call.built?
+            rewrite_call(call)
           end
         end
       end
+    end
+
+    # `item.price += 1` calls the reader and the writer by one name, so it
+    # cannot give one of them another. scarp marks the writer's call as built.
+    # @rbs call: Calls::Call
+    def both_halves?(call) #: bool
+      found = @source.visits_at(call.path, @source.offset(call.path, call.line, call.column)).map(&:node).find do |n|
+        case n
+        when Prism::CallOperatorWriteNode, Prism::CallOrWriteNode, Prism::CallAndWriteNode then n.read_name.to_s == target.bare
+        else false
+        end
+      end or return false
+      refuse(call.path, call.line, "#{found.slice.lines.first.to_s.strip} calls #{target.bare} and #{target.bare}= by one name",
+        "write the read and the write out first, as in `item.#{target.bare} = item.#{target.bare} + 1`")
+      true
     end
 
     # What a call does with the target: reaches it, leaves it (another
@@ -935,13 +952,7 @@ module Tydy
           writer = target.name.end_with?("=")
           # The other half of a pair written as two calls is another method.
           next if n.name == (writer ? :attr_reader : :attr_writer)
-          if n.name == :attr_accessor
-            refuse(path, n.location.start_line, "attr_accessor :#{target.bare} declares more than #{target.name}", "split the attribute, or rename by hand")
-          elsif writer
-            refuse(path, n.location.start_line, "attr_writer :#{target.bare} also names @#{target.bare}, which keeps its name", "write def #{target.name}(value) with @#{target.bare} = value in its body first")
-          else
-            plan_reader(path, n, args, a)
-          end
+          plan_attribute(path, n, args, a)
         end
       end
       if (Source::DISPATCH.include?(n.name) || n.name.to_s.start_with?("instance_variable")) && args.first && !args.first.is_a?(Prism::SymbolNode) && !args.first.is_a?(Prism::StringNode) && %i[send public_send __send__ try].include?(n.name) && !ordinary_try?(path, n) &&
@@ -1005,15 +1016,17 @@ module Tydy
     # `attr_reader :price` names the method and the instance variable at
     # once, and only the method gets the new name: the values written to
     # @price must still be what it reads. So the reader becomes a def that
-    # reads the old variable. Renaming the variable too was refused: a
+    # reads the old variable, a writer one that sets it, and the half of an
+    # attr_accessor that keeps its name stays an attribute. Renaming the variable too was refused: a
     # subclass, a template, or a library may name it, which is what
     # `tydy rename-ivar` checks.
     # @rbs path: String
     # @rbs n: Prism::CallNode
     # @rbs args: Array[Prism::Node]
     # @rbs name: Prism::Node
-    def plan_reader(path, n, args, name) #: void
+    def plan_attribute(path, n, args, name) #: void
       text = @source.text(path)
+      writer = target.name.end_with?("=")
       from = n.location.start_offset
       stop = n.location.end_offset
       start = (text.byterindex("\n", from - 1) || -1) + 1 if from.positive?
@@ -1022,7 +1035,7 @@ module Tydy
       tail = text.byteslice(stop, (text.byteindex("\n", stop) || text.bytesize) - stop).to_s
       indent = lead[/\A\s*/].to_s
       unless lead.match?(/\A\s*(?:(?:private|protected|public) )?\z/) && tail.match?(/\A\s*(?:#.*)?\z/)
-        return refuse(path, n.location.start_line, "attr_reader :#{target.bare} is part of a longer line, and the reader becomes a def that reads @#{target.bare}", "put the attr_reader on a line of its own")
+        return refuse(path, n.location.start_line, "#{n.name} :#{target.bare} is part of a longer line, and the #{writer ? "writer" : "reader"} becomes a def that #{writer ? "sets" : "reads"} @#{target.bare}", "put the #{n.name} on a line of its own")
       end
       type = tail[/\A\s*#:\s*(.+?)\s*\z/, 1]
       modified = !lead.strip.empty?
@@ -1033,13 +1046,15 @@ module Tydy
       ending = apart ? "\n#{indent}  @#{target.bare}\n#{indent}end" : ""
       rest = args.reject { _1.equal?(name) }
       stop += tail.bytesize
-      written = "#{definition}#{tail}#{ending}"
-      written += "\n#{lead}attr_reader #{rest.map(&:slice).join(", ")}#{tail}" unless rest.empty?
+      written = writer ? "def #{new_name}(value)\n#{indent}  @#{target.bare} = value\n#{indent}end" : "#{definition}#{tail}#{ending}"
+      paired = n.name == :attr_accessor
+      written += "\n#{lead}#{writer ? "attr_reader" : "attr_writer"} #{name.slice}#{tail}" if paired
+      written += "\n#{lead}#{n.name} #{rest.map(&:slice).join(", ")}#{tail}" unless rest.empty?
       (@reader_lines[path] ||= {})[n.location.start_line] = written.count("\n")
-      # rbs-inline declares the variable from the attr_reader's comment,
-      # and a def's comment declares only the method.
+      # rbs-inline declares the variable from the attribute's comment, and a
+      # def's comment declares only the method.
       declared = text.match?(/^\s*#\s*@rbs\s+@#{Regexp.escape(target.bare)}\s*:/)
-      noted = type && !declared
+      noted = type && !declared && !paired
       at = start
       while noted && at.positive?
         above = (at > 1 ? text.byterindex("\n", at - 2) || -1 : -1) + 1
@@ -1047,7 +1062,12 @@ module Tydy
         at = above
       end
       note = noted ? "#{indent}# @rbs @#{target.bare}: #{type}\n\n" : ""
-      replaced = "#{note}#{text.byteslice(at, from - at)}#{written}".force_encoding(Encoding::UTF_8)
+      above = text.byteslice(at, start - at).to_s
+      # The type of an attr_writer is its value's; a def states both.
+      stated = type&.match?(/[|&]|->/) ? "(#{type})" : type
+      above += "#{indent}#: (#{stated} value) -> #{stated}\n" if writer && type
+      above += "#{indent}#{tail.strip}\n" if writer && !type && !tail.strip.empty? && rest.empty? && !paired
+      replaced = "#{note}#{above}#{lead}#{written}".force_encoding(Encoding::UTF_8)
       @edits << Edit.new(path: path, from: at, to: stop, text: replaced, why: "attr")
     end
 
@@ -1502,7 +1522,7 @@ module Tydy
           variable = m.ivar_name.nil? && names_variable? ? " (@#{target.bare})" : ""
           @edits << Edit.new(path: path, from: byte(text, loc.start_pos), to: byte(text, loc.end_pos), text: "#{new_bare}#{variable}", why: "signature") if loc
         elsif m.is_a?(RBS::AST::Members::AttrAccessor)
-          refuse(path, m.location&.start_line.to_i, "#{m.class.name.to_s.split("::").last} #{m.name} in RBS declares more than #{target.name}", "split the attribute")
+          split_accessor(path, text, m)
         end
       when RBS::AST::Members::Alias
         # Only the classes of the family come here, so an alias of the same
@@ -1517,6 +1537,28 @@ module Tydy
           end
         end
       end
+    end
+
+    # The half that takes the new name still uses the variable of the old
+    # one, and the other half stays as it is.
+    # @rbs path: String
+    # @rbs text: String
+    # @rbs m: RBS::AST::Members::AttrAccessor
+    def split_accessor(path, text, m) #: void
+      loc = m.location
+      name = loc&.[](:name)
+      keyword = loc&.[](:keyword)
+      return refuse(path, 0, "attr_accessor #{m.name} has no place in the RBS", "split the attribute") unless loc && name && keyword
+      from = byte(text, loc.start_pos)
+      to = byte(text, loc.end_pos)
+      lead = text.byteslice(from, byte(text, keyword.start_pos) - from).to_s
+      after = text.byteslice(byte(text, name.end_pos), to - byte(text, name.end_pos)).to_s
+      variable = m.ivar_name.nil? && names_variable? ? " (@#{target.bare})" : ""
+      line = (text.byterindex("\n", from) || -1) + 1
+      indent = text.byteslice(line, from - line).to_s[/\A\s*/]
+      halves = target.name.end_with?("=") ? %w[attr_writer attr_reader] : %w[attr_reader attr_writer]
+      both = "#{lead}#{halves[0]} #{new_bare}#{variable}#{after}\n#{indent}#{lead}#{halves[1]} #{target.bare}#{after}"
+      @edits << Edit.new(path: path, from: from, to: to, text: both, why: "signature")
     end
 
     # A Data member's name in `new`, `[]`, `initialize`, `with`, and

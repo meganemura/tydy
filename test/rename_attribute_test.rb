@@ -141,13 +141,92 @@ class Item
     assert_equal "3", run_ruby("print Item.new.fill")
   end
 
-  def test_an_attr_writer_is_refused_because_it_writes_the_variable
-    project(RUBY.sub("attr_reader :price", "attr_reader :price\n  attr_writer :price"), RBS.sub("attr_reader price: Integer", "attr_reader price: Integer\n  attr_writer price: Integer"))
-    status, rows, = tydy("rename", "Item#price=", "cost=", "--write")
+  PAIR = <<~CODE
+    # rbs_inline: enabled
 
-    assert_equal 1, status
-    blocker = kind(rows, "blocker").fetch(0)
-    assert_equal 3, blocker["line"]
-    assert_equal "attr_writer :price also names @price, which keeps its name", blocker["reason"]
+    class Item
+      # What it costs
+      attr_accessor :name, :price #: Integer
+
+      def initialize #: void
+        @name = @price = 1
+      end
+
+      def fill #: Integer
+        self.price = 3
+        self.price += 1
+        price + name
+      end
+    end
+  CODE
+
+  PAIR_SIG = <<~CODE
+    class Item
+      attr_accessor name: Integer
+      # What it costs
+      attr_accessor price: Integer
+      def initialize: () -> void
+      def fill: () -> Integer
+    end
+  CODE
+
+  def test_each_half_of_a_pair_is_renamed_in_its_own_run
+    ruby = PAIR.sub("self.price += 1", "self.price = price + 1")
+    project(ruby, PAIR_SIG)
+    status, rows, = tydy("rename", "Item#price", "cost", "--write")
+    assert_equal 0, status, rows.inspect
+    assert_includes file("lib/item.rb"), "  # What it costs\n  def cost = @price #: Integer\n  attr_writer :price #: Integer\n  attr_accessor :name #: Integer\n"
+    assert_includes file("lib/item.rb"), "self.price = cost + 1\n    cost + name\n"
+    assert_includes file("sig/item.rbs"), "  # What it costs\n  attr_reader cost (@price): Integer\n  attr_writer price: Integer\n"
+    assert_equal "5", run_ruby("print Item.new.fill")
+
+    status, rows, = tydy("rename", "Item#price=", "cost=", "--write")
+    assert_equal 0, status, rows.inspect
+    assert_includes file("lib/item.rb"), "  #: (Integer value) -> Integer\n  def cost=(value)\n    @price = value\n  end\n"
+    refute_match(/attr_\w+ .*:price/, file("lib/item.rb"))
+    assert_includes file("lib/item.rb"), "self.cost = cost + 1\n"
+    assert_includes file("sig/item.rbs"), "  attr_writer cost (@price): Integer\n"
+    assert_equal "5", run_ruby("print Item.new.fill")
+  end
+
+  def test_a_line_that_reads_and_writes_both_halves_refuses
+    project(PAIR, PAIR_SIG)
+    ["price", "price="].each do |name|
+      status, rows, = tydy("rename", "Item##{name}", name.sub("price", "cost"), "--write")
+      assert_equal 1, status, rows.inspect
+      assert_equal ["self.price += 1 calls price and price= by one name"], kind(rows, "blocker").map { _1["reason"] }
+      assert_equal PAIR, file("lib/item.rb")
+    end
+  end
+
+  def test_the_type_of_a_writer_that_is_a_union_is_grouped
+    project("# rbs_inline: enabled\n\nclass Item\n  attr_writer :price #: Integer | String\nend\n", "class Item\n  attr_writer price: Integer | String\nend\n")
+    status, rows, = tydy("rename", "Item#price=", "cost=", "--write")
+    assert_equal 0, status, rows.inspect
+    assert_includes file("lib/item.rb"), "  # @rbs @price: Integer | String\n\n  #: ((Integer | String) value) -> (Integer | String)\n  def cost=(value)\n"
+  end
+
+  def test_a_private_writer_with_a_plain_comment
+    project(<<~CODE, <<~SIG)
+      class Item
+        private attr_writer :price # in cents
+
+        def fill
+          self.price = 3
+          @price
+        end
+      end
+    CODE
+      class Item
+        private attr_writer price: Integer
+        def fill: () -> Integer
+      end
+    SIG
+    status, rows, = tydy("rename", "Item#price=", "cost=", "--write")
+    assert_equal 0, status, rows.inspect
+    assert_includes file("lib/item.rb"), "  # in cents\n  private def cost=(value)\n    @price = value\n  end\n"
+    assert_includes file("sig/item.rbs"), "  private attr_writer cost (@price): Integer\n"
+    assert_equal "3", run_ruby("print Item.new.fill")
+    assert_match(/private method/, Open3.capture2e(RbConfig.ruby, "-r", File.join(@copy, "lib/item.rb"), "-e", "Item.new.cost = 1").first)
   end
 end

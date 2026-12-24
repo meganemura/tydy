@@ -154,10 +154,10 @@ module Tydy
     # @rbs line: Integer?
     def line_after: (String path, Integer? line) -> Integer?
 
-    # Whether an attr_reader becomes a def.
+    # Whether an attribute becomes a def.
     def reader?: () -> bool
 
-    # The lines of the attr_reader calls that become a def, before the
+    # The lines of the attribute calls that become a def, before the
     # write or after it, with every line the def takes.
     # @rbs path: String
     # @rbs after: bool
@@ -258,6 +258,11 @@ module Tydy
 
     # Calls the type checker saw.
     def plan_calls: () -> void
+
+    # `item.price += 1` calls the reader and the writer by one name, so it
+    # cannot give one of them another. scarp marks the writer's call as built.
+    # @rbs call: Calls::Call
+    def both_halves?: (Calls::Call call) -> bool
 
     # What a call does with the target: reaches it, leaves it (another
     # method of the name), or is refused with a reason and a fix. Calls in
@@ -444,14 +449,15 @@ module Tydy
     # `attr_reader :price` names the method and the instance variable at
     # once, and only the method gets the new name: the values written to
     # @price must still be what it reads. So the reader becomes a def that
-    # reads the old variable. Renaming the variable too was refused: a
+    # reads the old variable, a writer one that sets it, and the half of an
+    # attr_accessor that keeps its name stays an attribute. Renaming the variable too was refused: a
     # subclass, a template, or a library may name it, which is what
     # `tydy rename-ivar` checks.
     # @rbs path: String
     # @rbs n: Prism::CallNode
     # @rbs args: Array[Prism::Node]
     # @rbs name: Prism::Node
-    def plan_reader: (String path, Prism::CallNode n, Array[Prism::Node] args, Prism::Node name) -> void
+    def plan_attribute: (String path, Prism::CallNode n, Array[Prism::Node] args, Prism::Node name) -> void
 
     # A call of the name that the checker did not read. A constant that
     # names a class of the RBS says what the call reaches as well as the
@@ -608,6 +614,13 @@ module Tydy
     # @rbs m: untyped
     # @rbs owner: String
     def signature_member: (String path, String text, untyped m, String owner) -> void
+
+    # The half that takes the new name still uses the variable of the old
+    # one, and the other half stays as it is.
+    # @rbs path: String
+    # @rbs text: String
+    # @rbs m: RBS::AST::Members::AttrAccessor
+    def split_accessor: (String path, String text, RBS::AST::Members::AttrAccessor m) -> void
 
     # A Data member's name in `new`, `[]`, `initialize`, `with`, and
     # `members`: as a keyword, a parameter name, and a symbol.

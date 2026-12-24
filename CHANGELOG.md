@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `tydy rename` renames an `attr_writer`, which becomes `def cost=(value)` that sets the old variable, and each half of an `attr_accessor`, whose other half stays an attribute. A line such as `item.price += 1` refuses with a way to write it out.
+
 - `tydy class A::B A::C::B` puts a class or a module into a namespace below its own. The class keeps the nesting of its body, each reference takes the new part of the name, and a new module is opened before the class and declared in the RBS.
 
 - `tydy class` renames the references in a Ruby file the type checker did not read, such as a test, where the syntax settles what the constant names. Before, any mention of the name there refused the rename, one in a comment included. A name that the syntax does not settle still refuses.

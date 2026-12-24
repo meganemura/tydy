@@ -35,7 +35,7 @@ For `before_action :check` or another class-body callback, examine whether tydy 
 
 ## When an attribute or one object defines the method
 
-An `attr_reader` names the method and its instance variable together. A rename changes only the method: `attr_reader :price` becomes `def cost = @price`, and the RBS `attr_reader cost (@price): Integer`. Run `tydy rename-ivar` after it when the variable should change too. An `attr_accessor` or `attr_writer` refuses; write the writer as a def first.
+An `attr_reader` names the method and its instance variable together. A rename changes only the method: `attr_reader :price` becomes `def cost = @price`, and the RBS `attr_reader cost (@price): Integer`. Run `tydy rename-ivar` after it when the variable should change too. An `attr_writer` becomes `def cost=(value)`, which sets `@price`. Rename the two halves of an `attr_accessor` in two runs, `Item#price` and then `Item#price=`; the half that is left stays an `attr_reader` or `attr_writer`. A line such as `item.price += 1` calls both by one name and refuses, so write it as `item.price = item.price + 1` first.
 
 `def card.fee`, `class << card`, `card.define_singleton_method(:fee)`, and `card.extend(Extra)` give one object a method that hides the one of its class. They refuse the old and the new name unless the type of `card` is an unrelated class. Rename the object's method by hand first, or type the receiver.
 
