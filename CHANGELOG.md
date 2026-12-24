@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.5.0]
 
 - `tydy rename '_Paper#total' amount` and `tydy refs '_Paper#total'` take a method of an interface. The rename covers every class that the RBS gives all the methods of the interface, the calls through it, and the interface itself, and lists those classes as an assumption. It refuses where the project's Ruby shows another class that may fit, where every object fits, and where a library's class does. A rename of one class's method that stops at a call through an interface now names the interface's method to rename.
 
