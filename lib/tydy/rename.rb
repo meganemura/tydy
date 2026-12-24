@@ -1096,6 +1096,9 @@ module Tydy
         loc = n.is_a?(Prism::SymbolNode) ? n.value_loc : n.content_loc
         edit(path, loc, new_bare, "callback") if loc
         assume_literal(path, line, "#{body[1]}(:#{n.unescaped}) in the body of #{body[0]} names the method, as a callback does; it is renamed with it")
+      elsif parent && VISIBILITY.include?(parent) && (sent = shown(path, v, n)) != :unknown
+        loc = n.is_a?(Prism::SymbolNode) ? n.value_loc : n.content_loc
+        edit(path, loc, new_name, "visibility") if sent == :target && loc
       elsif parent && %i[try try!].include?(parent) && (sent = tried(path, n)) != :unknown
         loc = n.is_a?(Prism::SymbolNode) ? n.value_loc : n.content_loc
         edit(path, loc, new_name, "named call") if sent == :target && loc
@@ -1144,6 +1147,23 @@ module Tydy
       return unless typed && typed.kind == "typed"
       reached = @hierarchy.reached(typed.receiver_type.to_s, target.name)
       "named call" if reached && one_method.include?(reached)
+    end
+
+    # Calls of a class body that change who may call the methods they name.
+    VISIBILITY = %i[private public protected private_class_method public_class_method].freeze #: Array[Symbol]
+
+    # What a name that `private_class_method :name` or `private :name` takes
+    # reaches in the class whose body the call is in. In a block the class is
+    # not known.
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs n: Prism::SymbolNode | Prism::StringNode
+    def shown(path, v, n) #: :target | :other | :unknown
+      node = named_call_node(path, n)
+      return :unknown unless node && v.scopes.empty? && (node.receiver.nil? || node.receiver.is_a?(Prism::SelfNode))
+      of_class = node.name.end_with?("_class_method")
+      return :unknown if of_class && v.singleton
+      sent_to([of_class || v.singleton ? "singleton(#{v.owner})" : v.owner], n.unescaped)
     end
 
     # Active Support's `try`, which sends the name when the object answers
@@ -1211,6 +1231,14 @@ module Tydy
       end
     end
 
+    # The arguments of a call, with the names in the list that
+    # `private %i[total raw]` takes.
+    # @rbs call: Prism::CallNode
+    def named_arguments(call) #: Array[Prism::Node]
+      args = Array(call.arguments&.arguments)
+      VISIBILITY.include?(call.name) ? args.flat_map { _1.is_a?(Prism::ArrayNode) ? _1.elements : [_1] } : args
+    end
+
     # The call whose argument a literal is.
     # @rbs path: String
     # @rbs n: Prism::SymbolNode | Prism::StringNode
@@ -1221,7 +1249,7 @@ module Tydy
         @source.marks(path).each do |v|
           c = v.node
           next unless c.is_a?(Prism::CallNode)
-          Array(c.arguments&.arguments).each { map[_1.location.start_offset] = c if _1.is_a?(Prism::SymbolNode) || _1.is_a?(Prism::StringNode) }
+          named_arguments(c).each { map[_1.location.start_offset] = c if _1.is_a?(Prism::SymbolNode) || _1.is_a?(Prism::StringNode) }
         end
         map
       end
@@ -1287,7 +1315,7 @@ module Tydy
           c = v.node
           next unless c.is_a?(Prism::CallNode) && Source::DISPATCH.include?(c.name)
           next if ordinary_try?(path, c)
-          Array(c.arguments&.arguments).each do |a|
+          named_arguments(c).each do |a|
             map[a.location.start_offset] = c.name if a.is_a?(Prism::SymbolNode) || a.is_a?(Prism::StringNode)
             next unless a.is_a?(Prism::KeywordHashNode) || (a.is_a?(Prism::HashNode) && Source::STUB_DISPATCH.include?(c.name))
             a.elements.each do |e|

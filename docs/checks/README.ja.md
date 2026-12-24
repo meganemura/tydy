@@ -9,6 +9,8 @@
 - そのメソッドとほかの宣言の両方に届く呼び出し。
 - インターフェース越しの呼び出し。
 - `send(:name)`、`respond_to?(:name)`、`alias`、`method_missing`。
+- クラスが分からないブロックの中の `private :name` や `private_class_method :name` など。
+  クラスの本体にあるときは、メソッドと一緒に名前を変えます。
 - `&:name` と Active Support の `try(:name)`。ただし、名前が送られる相手のクラスがすべて分かるときは止めません。
   `items.map(&:total)` では、受け手の型で `map` が渡す値を RBS から読みます。
   値を 2 つ以上渡すブロック、nil になりうる要素、型のない要素のときは止めます。

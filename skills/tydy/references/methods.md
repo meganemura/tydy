@@ -59,6 +59,8 @@ tydy rename 'Crate#weight' mass --write
 {"result":{"method":"::Crate#weight","to":"mass","family":["::Crate#weight"],"edits":8,"elsewhere":2,"blockers":0,"assumptions":0,"verdict":"written","proof":"proven","input":"127bf6a9b37c715d97e3c7d7d639fe5bc1e8b718a693e141b65c2cae0347b133","command":"tydy rename ::Crate#weight mass"}}
 ```
 
+The name in `private_class_method :weight`, `private :weight`, or `private %i[weight heft]` in the body of the class is renamed too, with the kind `visibility`.
+
 A receiver that is untyped, or whose type may be another class with a method of the same name, still blocks. `Dock#stray` sends `:tare` to a `Crate | Barrel` and to an untyped value:
 
 ```sh

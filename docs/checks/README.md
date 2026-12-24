@@ -9,6 +9,7 @@
 - A call that reaches the method and another declaration together.
 - A call through an interface.
 - `send(:name)`, `respond_to?(:name)`, `alias`, `method_missing`.
+- `private :name`, `private_class_method :name`, and their kin in a block, where the class is not known. In the body of a class they are renamed with the method.
 - `&:name` and Active Support's `try(:name)`, unless every class the name is sent to is known: `items.map(&:total)` follows what the RBS says `map` yields on the receiver's type. A block of more than one value, an element that may be nil, and an `untyped` one refuse.
 - In the unreleased version, `defined?` can block a rename if it checks for the old or proposed method name, even when the type checker records no call.
 - A method that one object has of its own under the old or the new name: `def card.fee`, `class << card`, `card.define_singleton_method(:fee)`, `card.singleton_class.class_eval`, `card.instance_eval`, or `card.extend(Extra)` where `Extra` answers the name. It hides the method of the class, and the type checker does not say so. It does not block when the receiver is typed, or is a constant, of an unrelated class.

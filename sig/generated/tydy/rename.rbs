@@ -481,6 +481,17 @@ module Tydy
     # @rbs parent: Symbol
     def named_call: (String path, Source::Visit v, Prism::SymbolNode | Prism::StringNode n, Symbol parent) -> String?
 
+    # Calls of a class body that change who may call the methods they name.
+    VISIBILITY: Array[Symbol]
+
+    # What a name that `private_class_method :name` or `private :name` takes
+    # reaches in the class whose body the call is in. In a block the class is
+    # not known.
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs n: Prism::SymbolNode | Prism::StringNode
+    def shown: (String path, Source::Visit v, Prism::SymbolNode | Prism::StringNode n) -> (:target | :other | :unknown)
+
     # Active Support's `try`, which sends the name when the object answers
     # it, and gives nil for nil.
     TRIES: Array[String]
@@ -518,6 +529,11 @@ module Tydy
     # @rbs node: Prism::CallNode
     # @rbs declaration: String
     def reaching: (String path, Prism::CallNode node, String declaration) -> Calls::Call?
+
+    # The arguments of a call, with the names in the list that
+    # `private %i[total raw]` takes.
+    # @rbs call: Prism::CallNode
+    def named_arguments: (Prism::CallNode call) -> Array[Prism::Node]
 
     # The call whose argument a literal is.
     # @rbs path: String
