@@ -409,7 +409,11 @@ module Tydy
         node.superclass && visit(node.superclass, nesting, singleton, scopes, &block) if node.is_a?(Prism::ClassNode)
         node.body && visit(node.body, inner, false, [], &block)
       when Prism::SingletonClassNode
-        node.body && visit(node.body, nesting, true, [], &block)
+        # `class << card` opens one object, not the class around it. No
+        # class has a name like this, so no owner matches it.
+        inner = node.expression.is_a?(Prism::SelfNode) && scopes.empty? ? nesting : nesting + ["(object)"]
+        visit(node.expression, nesting, singleton, scopes, &block)
+        node.body && visit(node.body, inner, true, [], &block)
       when Prism::DefNode
         node.compact_child_nodes.each { visit(_1, nesting, singleton || !node.receiver.nil?, [node], &block) }
       when Prism::CallNode

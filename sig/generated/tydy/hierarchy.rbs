@@ -219,6 +219,10 @@ module Tydy
     # @rbs kind: :instance | :singleton
     def ancestors: (String name, :instance | :singleton kind) -> Array[String]
 
+    # Whether the RBS declares a class or a module of the name.
+    # @rbs name: String
+    def known?: (String name) -> bool
+
     # Whether an instance of `name` is an instance of `ancestor`.
     # @rbs name: String
     # @rbs ancestor: String

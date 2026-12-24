@@ -19,6 +19,12 @@ module Tydy
 
     @member_symbols: Hash[String, Array[Integer]]
 
+    @reader_lines: Hash[String, Hash[Integer, Integer]]
+
+    @names_variable: bool?
+
+    @object_methods: ObjectMethods?
+
     @singleton_defs: Array[String]
 
     @member: bool
@@ -137,6 +143,21 @@ module Tydy
     # @rbs compiles: bool -- whether templates are compiled again after a write
     # @rbs mailer_actions: bool -- whether a mailer action's class-level twin and views are renamed with it
     def initialize: (Target target, String new_name, calls: Calls, hierarchy: Hierarchy, source: Source, ?strict: bool, ?members: bool, ?templates: Templates?, ?compiles: bool, ?mailer_actions: bool) -> void
+
+    # The line of the renamed file that a line of the file before is on. A
+    # reader that becomes a def can take a line more.
+    # @rbs path: String
+    # @rbs line: Integer?
+    def line_after: (String path, Integer? line) -> Integer?
+
+    # Whether an attr_reader becomes a def.
+    def reader?: () -> bool
+
+    # The lines of the attr_reader calls that become a def, before the
+    # write or after it, with every line the def takes.
+    # @rbs path: String
+    # @rbs after: bool
+    def reader_lines: (String path, after: bool) -> Array[Integer]
 
     def renamable?: () -> bool
 
@@ -381,6 +402,8 @@ module Tydy
 
     def run_time_names: () -> RunTimeName
 
+    def object_methods: () -> ObjectMethods
+
     def member?: () -> bool
 
     # @rbs path: String
@@ -388,6 +411,18 @@ module Tydy
     # @rbs n: Prism::CallNode
     # @rbs checked: bool
     def ruby_call: (String path, Source::Visit v, Prism::CallNode n, bool checked) -> void
+
+    # `attr_reader :price` names the method and the instance variable at
+    # once, and only the method gets the new name: the values written to
+    # @price must still be what it reads. So the reader becomes a def that
+    # reads the old variable. Renaming the variable too was refused: a
+    # subclass, a template, or a library may name it, which is what
+    # `tydy rename-ivar` checks.
+    # @rbs path: String
+    # @rbs n: Prism::CallNode
+    # @rbs args: Array[Prism::Node]
+    # @rbs name: Prism::Node
+    def plan_reader: (String path, Prism::CallNode n, Array[Prism::Node] args, Prism::Node name) -> void
 
     # Keyword labels of a call that builds or copies a member's object.
     # @rbs path: String
@@ -516,6 +551,10 @@ module Tydy
     # @rbs text: String
     # @rbs m: untyped
     def keyword_signature: (String path, String text, untyped m) -> void
+
+    # Whether the project's code names the instance variable of the
+    # method's name, as an attribute does without writing it.
+    def names_variable?: () -> bool
 
     # RBS gives character offsets. Taking the characters one by one made
     # each signature of a large file cost a pass over the file in Ruby.

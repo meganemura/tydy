@@ -40,18 +40,16 @@ module Tydy
       return false if call.name == :public_send && private
       return false if (patterns = values(path, visit, Array(call.arguments&.arguments).first)) && spellings.none? { |s| patterns.any? { _1.match?(s) } }
       return false if foreign_constant?(call.receiver)
-      receivers = receiver_types(path, visit, call) or return true
-      receivers.any? { |name, singleton| related?(name, singleton, owners, kind) }
+      found = receivers(path, visit, call) or return true
+      found.any? { |name, singleton| related?(name, singleton, owners, kind) }
     end
-
-    private
 
     # The types the calls JSON gives the receiver, as class names with
     # whether each is a singleton, or nil when one is anything else.
     # @rbs path: String
     # @rbs visit: Source::Visit
     # @rbs call: Prism::CallNode
-    def receiver_types(path, visit, call) #: Array[[String, bool]]?
+    def receivers(path, visit, call) #: Array[[String, bool]]?
       return unless @checked.include?(path)
       found = @calls.named(call.name.to_s).find do |c|
         c.path == path && c.line == call.location.start_line && @source.offset(path, c.line, c.column) == call.location.start_offset
@@ -71,6 +69,47 @@ module Tydy
       parsed.empty? ? nil : parsed
     end
 
+    # An object of the receiver's type may be an object that answers the
+    # method: the receiver is below an owner, or above one.
+    # @rbs name: String
+    # @rbs singleton: bool
+    # @rbs owners: Array[String]
+    # @rbs kind: :instance | :singleton
+    def related?(name, singleton, owners, kind) #: bool
+      side = singleton ? :singleton : :instance #: :instance | :singleton
+      return true if owners.any? { @hierarchy.ancestors(name, side).include?(_1) }
+      return false if singleton != (kind == :singleton)
+      owners.any? { @hierarchy.ancestors(_1, side).include?(name) }
+    end
+
+    # The values a name argument can hold, each as a pattern, or nil when
+    # one of them is not known.
+    # @rbs path: String
+    # @rbs visit: Source::Visit
+    # @rbs node: Prism::Node?
+    def values(path, visit, node) #: Array[Regexp]?
+      case node
+      when Prism::SymbolNode, Prism::StringNode
+        [/\A#{Regexp.escape(node.unescaped)}\z/]
+      when Prism::InterpolatedSymbolNode, Prism::InterpolatedStringNode
+        parts = node.parts.map do |part|
+          case part
+          when Prism::StringNode then Regexp.escape(part.unescaped)
+          when Prism::EmbeddedStatementsNode
+            inner = part.statements&.body
+            known = inner&.one? ? local_values(path, visit, inner.first) : nil
+            known ? "(?:#{known.map { Regexp.escape(_1) }.join("|")})" : ".*"
+          else ".*"
+          end
+        end
+        [/\A#{parts.join}\z/m]
+      when Prism::LocalVariableReadNode
+        local_values(path, visit, node)&.map { /\A#{Regexp.escape(_1)}\z/ }
+      end
+    end
+
+    private
+
     # The members of a union at its top level.
     # @rbs type: String
     def split(type) #: Array[String]
@@ -86,19 +125,6 @@ module Tydy
         end
       end
       parts.map(&:strip).reject(&:empty?)
-    end
-
-    # An object of the receiver's type may be an object that answers the
-    # method: the receiver is below an owner, or above one.
-    # @rbs name: String
-    # @rbs singleton: bool
-    # @rbs owners: Array[String]
-    # @rbs kind: :instance | :singleton
-    def related?(name, singleton, owners, kind) #: bool
-      side = singleton ? :singleton : :instance #: :instance | :singleton
-      return true if owners.any? { @hierarchy.ancestors(name, side).include?(_1) }
-      return false if singleton != (kind == :singleton)
-      owners.any? { @hierarchy.ancestors(_1, side).include?(name) }
     end
 
     # A constant receiver that names no class or module the project opens,
@@ -127,32 +153,6 @@ module Tydy
           found = true if node.constant_path.slice.delete_prefix("::").split("::").last == last
         end
         found
-      end
-    end
-
-    # The values a name argument can hold, each as a pattern, or nil when
-    # one of them is not known.
-    # @rbs path: String
-    # @rbs visit: Source::Visit
-    # @rbs node: Prism::Node?
-    def values(path, visit, node) #: Array[Regexp]?
-      case node
-      when Prism::SymbolNode, Prism::StringNode
-        [/\A#{Regexp.escape(node.unescaped)}\z/]
-      when Prism::InterpolatedSymbolNode, Prism::InterpolatedStringNode
-        parts = node.parts.map do |part|
-          case part
-          when Prism::StringNode then Regexp.escape(part.unescaped)
-          when Prism::EmbeddedStatementsNode
-            inner = part.statements&.body
-            known = inner&.one? ? local_values(path, visit, inner.first) : nil
-            known ? "(?:#{known.map { Regexp.escape(_1) }.join("|")})" : ".*"
-          else ".*"
-          end
-        end
-        [/\A#{parts.join}\z/m]
-      when Prism::LocalVariableReadNode
-        local_values(path, visit, node)&.map { /\A#{Regexp.escape(_1)}\z/ }
       end
     end
 
