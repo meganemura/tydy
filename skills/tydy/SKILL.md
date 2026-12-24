@@ -130,6 +130,7 @@ Start with the row that matches the goal. Open just that group's guide for prere
 | When | Plan |
 | --- | --- |
 | Rename a class or module, optionally moving autoload paths | `tydy class OLD NEW [--move-file]` |
+| Put a class or module into a namespace below its own | `tydy class A::B A::C::B` |
 | Remove an unused class or module and files left empty | `tydy delete-class NAME` |
 | Rename a constant holding a value | `tydy constant OLD NEW` |
 | Give a literal a constant name in its class | `tydy extract-constant FILE:LINE TEXT NAME` |

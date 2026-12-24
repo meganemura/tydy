@@ -13,7 +13,7 @@ module Tydy
 
     @constants: Hash[String, Array[[ String, Source::Visit ]]]?
 
-    @hierarchy: Hierarchy
+    @env: RBS::Environment
 
     @source: Source
 
@@ -24,8 +24,8 @@ module Tydy
     FAKES: Array[Symbol]
 
     # @rbs source: Source
-    # @rbs hierarchy: Hierarchy
-    def initialize: (Source source, Hierarchy hierarchy) -> void
+    # @rbs env: RBS::Environment
+    def initialize: (Source source, RBS::Environment env) -> void
 
     # The class of the RBS that a constant names at a place, or nil. The
     # first name of a path is looked up in the bodies around the place, as

@@ -9,7 +9,7 @@ module Tydy
   # and the rename refuses.
   class Unread
     # @rbs @source: Source
-    # @rbs @hierarchy: Hierarchy
+    # @rbs @env: RBS::Environment
     # @rbs @constants: Hash[String, Array[[String, Source::Visit]]]?
     # @rbs @defs: Hash[String, Hash[String, Array[Source::Visit]]]
     # @rbs @keys: Hash[String, Set[Integer]]
@@ -21,10 +21,10 @@ module Tydy
     FAKES = (Source::STUB_DISPATCH + %i[double instance_double class_double object_double spy mock stub_everything]).freeze #: Array[Symbol]
 
     # @rbs source: Source
-    # @rbs hierarchy: Hierarchy
-    def initialize(source, hierarchy) #: void
+    # @rbs env: RBS::Environment
+    def initialize(source, env) #: void
       @source = source
-      @hierarchy = hierarchy
+      @env = env
       @defs = {}
       @keys = {}
     end
@@ -140,7 +140,7 @@ module Tydy
 
     # @rbs full: String
     def known_class?(full) #: bool
-      @hierarchy.env.class_decls.key?(RBS::TypeName.parse(full))
+      @env.class_decls.key?(RBS::TypeName.parse(full))
     end
 
     # Each constant, class, and module that the project's Ruby writes.

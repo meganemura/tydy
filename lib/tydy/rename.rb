@@ -1074,7 +1074,7 @@ module Tydy
     end
 
     def unread #: Unread
-      @unread ||= Unread.new(@source, @hierarchy)
+      @unread ||= Unread.new(@source, @hierarchy.env)
     end
 
     # Keyword labels of a call that builds or copies a member's object.

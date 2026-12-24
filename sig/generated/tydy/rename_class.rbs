@@ -54,6 +54,11 @@ module Tydy
     # @rbs renamed: bool
     def keys: (Calls calls, bool renamed) -> Hash[String, Integer]
 
+    # The line that a line of the code before is on after the write.
+    # @rbs _path: String
+    # @rbs line: Integer?
+    def line_after: (untyped _path, Integer? line) -> Integer?
+
     # @rbs text: String?
     def fresh: (String? text) -> String?
 
@@ -63,6 +68,8 @@ module Tydy
     def rename_destination: () -> RBS::TypeName?
 
     def plan: () -> void
+
+    def valid_name?: () -> bool
 
     # Every type name in a signature file that resolves to the class.
     # @rbs path: String
@@ -201,6 +208,15 @@ module Tydy
     # @rbs path: String
     # @rbs offset: Integer
     def nesting_at: (String path, Integer offset) -> [ RBS::Resolver::context ]?
+
+    # A file the checker did not read, such as a test, names the class by a
+    # path that its syntax settles, or refuses. A constant of its own with the
+    # class's name refuses too, since it may stand for the class or hide it.
+    def unread: () -> void
+
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    def unread_name: (String path, Prism::Node node) -> void
 
     # A file named after the class, which an autoloader reads by its name.
     def files: () -> void

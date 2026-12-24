@@ -82,12 +82,21 @@ module Tydy
       read = ->(text) { renamed ? renamed(text) : fresh(text) }
       list = calls.each_call.map do |c|
         path = renamed ? paths.fetch(c.path, c.path) : c.path
-        [path, c.line, c.name, c.kind, read.(c.receiver_type), read.(c.data["return_type"]), c.decls.map { read.(_1) }.sort].to_s
+        line = renamed ? line_after(c.path, c.line) : c.line
+        [path, line, c.name, c.kind, read.(c.receiver_type), read.(c.data["return_type"]), c.decls.map { read.(_1) }.sort].to_s
       end
       list += calls.diagnostics.map do |path, d|
-        [renamed ? paths.fetch(path, path) : path, d.dig("start", "line"), d["code"], read.(d["message"].to_s)].to_s
+        line = d.dig("start", "line")
+        [renamed ? paths.fetch(path, path) : path, renamed ? line_after(path, line) : line, d["code"], read.(d["message"].to_s)].to_s
       end
       list.tally
+    end
+
+    # The line that a line of the code before is on after the write.
+    # @rbs _path: String
+    # @rbs line: Integer?
+    def line_after(_path, line) #: Integer?
+      line
     end
 
     # @rbs text: String?
@@ -106,7 +115,7 @@ module Tydy
     end
 
     def plan #: void
-      return refuse("", 0, "#{@new} is not a constant name") unless @new.match?(/\A[A-Z][A-Za-z0-9_]*\z/)
+      return unless valid_name?
       entry = @env.class_decls[@old] or return refuse("", 0, "#{@old} is not a class or a module in the RBS")
       own = @own_sig.map { File.expand_path(_1, @source.root) }
       entry.each_decl do |decl|
@@ -126,6 +135,11 @@ module Tydy
       comments
       unread
       files
+    end
+
+    def valid_name? #: bool
+      return true if @new.match?(/\A[A-Z][A-Za-z0-9_]*\z/)
+      !!refuse("", 0, "#{@new} is not a constant name")
     end
 
     # Every type name in a signature file that resolves to the class.
@@ -634,6 +648,44 @@ module Tydy
         node = inner
       end
       [context]
+    end
+
+    # A file the checker did not read, such as a test, names the class by a
+    # path that its syntax settles, or refuses. A constant of its own with the
+    # class's name refuses too, since it may stand for the class or hide it.
+    def unread #: void
+      settle = Unread.new(@source, @env)
+      (@source.ruby_paths - @read).each do |path|
+        next unless @source.text(path).b.match?(/\b#{Regexp.escape(name)}\b/n)
+        paths = Set[] #: Set[Integer]
+        @source.each_visit(path) do |v|
+          node = v.node
+          case node
+          when Prism::ClassNode, Prism::ModuleNode
+            next unless node.constant_path.slice.split("::").last == name
+            paths << node.constant_path.location.start_offset
+            unread_name(path, node)
+          when Prism::ConstantReadNode, Prism::ConstantPathNode
+            next if node.name.to_s != name || paths.include?(node.location.start_offset)
+            found = settle.constant(v, node)
+            next unread_name(path, node) unless found
+            at = node.is_a?(Prism::ConstantPathNode) ? node.name_loc : node.location
+            edit(path, at.start_offset, at.end_offset, "reference") if found == @old.to_s
+          when Prism::ConstantWriteNode, Prism::ConstantOrWriteNode, Prism::ConstantAndWriteNode, Prism::ConstantOperatorWriteNode,
+               Prism::ConstantTargetNode, Prism::ConstantPathTargetNode
+            unread_name(path, node) if node.name.to_s == name
+          when Prism::SymbolNode, Prism::StringNode
+            unread_name(path, node) if names?(node.unescaped)
+          end
+        end
+      end
+      unread_text(@source.template_paths)
+    end
+
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    def unread_name(path, node) #: void
+      refuse(path, node.location.start_line, "#{name} in a file the type checker did not read", "rename it there by hand, or check the file")
     end
 
     # A file named after the class, which an autoloader reads by its name.

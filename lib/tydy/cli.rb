@@ -56,6 +56,7 @@ module Tydy
         tydy rename-ivar CLASS @OLD @NEW [options] rename an instance variable and its handwritten declaration
         tydy encapsulate CLASS @NAME [options] read an instance variable through a private reader in the class's methods
         tydy class OLD NEW [--move-file] [options] rename a class or a module, its RBS types, and with --move-file its files
+        tydy class A::B A::C::B [options]   put a class or a module into a namespace below its own
         tydy move-file FILE... FOLDER [options]  move files a project requires to another folder, with every path that reaches them
         tydy delete-class NAME [options]  remove a class or a module that nothing names, and a file that holds nothing else
         tydy inline-constant CONSTANT [options] put a constant's literal value in place of every reference, and remove it
@@ -1074,8 +1075,15 @@ module Tydy
       raise ArgumentError, "class takes OLD and NEW" unless args.size == 2
       root = options[:root].to_s
       before_calls = load_calls(options)
-      plan = RenameClass.new(before_calls, Source.new(root, before_calls.ruby_paths), Hierarchy.load(before_calls, root),
-                             old: args.fetch(0), new: args.fetch(1), move: options[:move_file] == true)
+      old = args.fetch(0).delete_prefix("::")
+      new = args.fetch(1).delete_prefix("::")
+      new = new.split("::").last.to_s if new.rpartition("::").first == old.rpartition("::").first
+      source = Source.new(root, before_calls.ruby_paths)
+      hierarchy = Hierarchy.load(before_calls, root)
+      nested = new.include?("::")
+      raise ArgumentError, "a class goes into a namespace with move-file for its files, not with --move-file" if nested && options[:move_file]
+      plan = nested ? NestClass.new(before_calls, source, hierarchy, old: old, new: new) :
+        RenameClass.new(before_calls, source, hierarchy, old: old, new: new, move: options[:move_file] == true)
       plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
       plan.renames.each { |from, to| line(move: { from: from, to: to }) }
       plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
@@ -1094,7 +1102,7 @@ module Tydy
       differences = plan.differences(before_calls, after_calls)
       if differences.empty?
         command = ["tydy", "class", *args] + (options[:move_file] ? ["--move-file"] : [])
-        line(result: result.merge(verdict: "written", proof: "proven", command: command.join(" ")))
+        line(result: result.merge(verdict: "written", proof: nested ? "checked" : "proven", command: command.join(" ")))
         0
       else
         plan.put_back(before)

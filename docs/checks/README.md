@@ -47,6 +47,10 @@ A `send`, `public_send`, `__send__`, or `try` whose name is made at run time add
 
 `class` and `delete-class` check how RBS `use` directives resolve names. If a wildcard would redirect a reference, a rename qualifies the name to keep its original target and a deletion stops. A rename retargets direct imports and keeps their local names. Before deleting a class, update or remove direct imports of it, including unused imports.
 
+In a Ruby file the Steepfile does not check, such as a test, `class` renames a reference whose constant path names the class, through `Rows = Shop::Tax` too. A constant of that file's own with the class's name, a path that the syntax does not settle, and a symbol or a string that is the name (`"Shop::Tax"`) refuse. A string that is the full name refuses in a checked file too, for `class` and `constant`.
+
+To put a class into a namespace below its own, `class` refuses a namespace that is a class, since it may not be loaded yet, a new namespace whose name would come before a constant that a reference reaches now, `private_constant` with the class's name, and, for a module that is there already, a bare name of the class that reaches another class.
+
 Both commands check type parameter bounds and defaults, module self types and their arguments, and the owners of declarations with qualified names. They also check class references in rbs-inline comments and Steep’s explicit `# $` type arguments. For example, renaming `Lib::Old` changes the declared name in `class Lib::Old::Alias = Object`, while the alias still points to `Object`.
 
 `move-constant` fully qualifies type names and carries over string literal types and the constant's RBS comments and annotations. An unresolved relative type name blocks the move. The move preserves the resolved types in trailing Ruby `#:` annotations, including imported names and annotations continued across lines. `extract-constant` qualifies built-in types so a nested class cannot shadow them.
