@@ -1,0 +1,58 @@
+# Generated from lib/tydy/apart.rb with RBS::Inline
+
+module Tydy
+  # The calls that a generator shows to reach no object of some classes,
+  # though their receiver has no type (docs/templates.md, "Calls apart from
+  # a class"). The generator reads every text of the project for that, so
+  # its answer stands only while each of those texts is as it read it. What
+  # it takes for granted is its own sentence, and a rename that leaves a
+  # call on it says so.
+  class Apart
+    # `owners` are the classes and modules no listed call reaches a method
+    # of, and `calls` holds, by method name and path, the line and column
+    # each call starts at.
+    class Row < Data
+      attr_reader owners(): untyped
+
+      attr_reader assumes(): untyped
+
+      attr_reader calls(): untyped
+
+      def self.new: (untyped owners, untyped assumes, untyped calls) -> instance
+                  | (owners: untyped, assumes: untyped, calls: untyped) -> instance
+
+      def self.members: () -> [ :owners, :assumes, :calls ]
+
+      def members: () -> [ :owners, :assumes, :calls ]
+    end
+
+    @rows: Array[Row]
+
+    @read: Hash[String, String]
+
+    @unread: [ String? ]?
+
+    # @rbs json: Hash[String, untyped]?
+    def self.of: (Hash[String, untyped]? json) -> Apart
+
+    # @rbs rows: Array[Row]
+    # @rbs read: Hash[String, String] -- the SHA-256 of each text the generator read, by path
+    def initialize: (Array[Row] rows, Hash[String, String] read) -> void
+
+    # What the generator takes for granted when it says that the call reaches
+    # no object of the owners, or nil where it does not say so.
+    # @rbs call: Calls::Call
+    # @rbs owners: Array[String]
+    def assumes: (Calls::Call call, Array[String] owners) -> String?
+
+    # The first text that is not as the generator read it, or a Ruby file of
+    # the project that it did not read: with one, no row stands.
+    # @rbs source: Source
+    def unread: (Source source) -> String?
+
+    private
+
+    # @rbs file: String
+    def digest_of: (String file) -> String?
+  end
+end

@@ -16,6 +16,7 @@ The design records are in `docs/decisions/`. Read them before you change the sha
 - `lib/tydy/hierarchy.rb` reads the project's RBS: the family of a method (the declarations it overrides and that override it, closed over the hierarchy) and whether a name is free. It reads RBS, never Ruby.
 - `lib/tydy/source.rb` holds the project's files as Prism trees, with the class each node is written in.
 - `lib/tydy/rename.rb` plans a rename: edits, blockers, and assumptions. `object_methods.rb` finds the methods one object has of its own, which the type checker does not report. `sameness.rb` compares the calls before and after a write.
+- `lib/tydy/apart.rb` reads, from the folder of `--templates`, the calls with no type that a generator shows to reach no object of some classes (`docs/decisions/0005-calls-apart-from-a-class.md`).
 - `lib/tydy/extract.rb` plans an extract from Prism (which locals cross the cut) and Steep (their types at the cut); `kept.rb` checks the calls after it. `inline.rb` plans an inline on top of a rename plan, which finds every place the name occurs.
 - `lib/tydy/inline_call.rb` follows a public forwarding method at one implicit self call and keeps the wrapper for other clients.
 - `lib/tydy/use_method.rb` matches a private helper to a statement by its calls and checks the replacement against the original result.

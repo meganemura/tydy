@@ -49,6 +49,8 @@ module Tydy
 
     @templates: Templates?
 
+    @apart_calls: bool
+
     @compiles: bool
 
     @forwarders: Array[String]
@@ -161,6 +163,9 @@ module Tydy
     # Whether the method asked for is an interface's, so the classes behind
     # it come from the RBS and not from the calls.
     def by_interface?: () -> bool
+
+    # Whether a call with no type was left on a generator's word (Apart).
+    def apart_calls?: () -> bool
 
     # The method the caller named, which is not the target when it is an
     # interface's.
@@ -293,6 +298,12 @@ module Tydy
     # @rbs source: bool -- whether the call's file is one of the project's, where a lost type can be traced
     # @rbs decls: Array[String] -- what the call reaches, when that is not what the checker says
     def verdict: (Calls::Call call, ?source: bool, ?decls: Array[String]) -> [ Symbol, String?, String? ]
+
+    # Whether the generator that wrote the templates folder shows that the
+    # call reaches no object of the family's classes. It says so of instances
+    # alone. What it takes for granted is an assumption of this call.
+    # @rbs call: Calls::Call
+    def apart?: (Calls::Call call) -> bool
 
     # @rbs decls: Array[String] -- what a typed call reaches
     def reached_verdict: (Array[String] decls) -> [ Symbol, String?, String? ]

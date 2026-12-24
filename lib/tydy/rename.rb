@@ -30,6 +30,7 @@ module Tydy
     # @rbs @run_time_names: RunTimeName?
     # @rbs @nil_texts: NilTexts?
     # @rbs @templates: Templates?
+    # @rbs @apart_calls: bool
     # @rbs @compiles: bool
     # @rbs @forwarders: Array[String]
     # @rbs @mailer_actions: bool
@@ -78,6 +79,7 @@ module Tydy
       @templates = templates
       @compiles = compiles
       @interface = nil
+      @apart_calls = false
       @interface_members = [] #: Array[String]
       @target = target
       @new_name = new_name
@@ -138,6 +140,9 @@ module Tydy
     # Whether the method asked for is an interface's, so the classes behind
     # it come from the RBS and not from the calls.
     def by_interface? = !@interface.nil? #: bool
+
+    # Whether a call with no type was left on a generator's word (Apart).
+    def apart_calls? = @apart_calls #: bool
 
     # The method the caller named, which is not the target when it is an
     # interface's.
@@ -472,6 +477,8 @@ module Tydy
         reached_verdict(decls)
       elsif call.kind == "typed"
         [:left, nil, nil]
+      elsif apart?(call)
+        [:left, nil, nil]
       elsif call.kind == "no_method" && (reached = past_nil(call))
         verdict = reached_verdict(reached)
         @past_nil_calls[[call.path, call.line, call.name]] = verdict.first == :reaches
@@ -487,8 +494,29 @@ module Tydy
       elsif call.kind == "no_method" || call.kind == "error"
         [:refused, "the type checker could not resolve the call (#{call.kind}) on #{call.receiver_type}", "fix the type error first"]
       else
+        if target.separator == "#" && (apart = @templates&.apart) && apart.assumes(call, @owners) && (path = apart.unread(@source))
+          return [:refused, "the receiver is untyped, so the call may reach #{target}", "write the templates folder again: #{path} is not as its generator read it"]
+        end
         [:refused, "the receiver is untyped, so the call may reach #{target}", source ? lost_hint(call) : "give the receiver a type"]
       end
+    end
+
+    # Whether the generator that wrote the templates folder shows that the
+    # call reaches no object of the family's classes. It says so of instances
+    # alone. What it takes for granted is an assumption of this call.
+    # @rbs call: Calls::Call
+    def apart?(call) #: bool
+      apart = @templates&.apart or return false
+      return false unless target.separator == "#" && (assumes = apart.assumes(call, @owners)) && apart.unread(@source).nil?
+      place = @templates&.source_of(call.path) || call.path
+      reason = "the receiver has no type, and #{assumes}, so the call reaches no method of #{@owners.join(" or ")}"
+      @apart_calls = true
+      if @strict
+        refuse(place, call.line, reason, "give the receiver a type, or leave out --strict")
+      else
+        assume(place, call.line, reason)
+      end
+      true
     end
 
     # @rbs decls: Array[String] -- what a typed call reaches
