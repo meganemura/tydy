@@ -44,6 +44,12 @@ module Tydy
     # @rbs command: Array[String]
     def self.check: (String root, ?command: Array[String]) -> Calls
 
+    # Whether the scarp of the command can keep an untyped arm in a join.
+    # Its usage says so.
+    # @rbs root: String
+    # @rbs command: Array[String]
+    def self.exact_joins?: (String root, Array[String] command) -> bool
+
     # @rbs path: String
     def self.read: (String path) -> Calls
 

@@ -282,10 +282,12 @@ module Tydy
     def direct_declarations(openings, name) #: Array[[String, Prism::Location]]
       openings.flat_map do |path, node, _, _|
         body = node.body
-        next [] unless body.is_a?(Prism::StatementsNode)
-        body.body.filter_map do |statement|
-          [path, statement.name_loc] if statement.is_a?(Prism::ConstantWriteNode) && statement.name == name
+        found = [] #: Array[[String, Prism::Location]]
+        next found unless body.is_a?(Prism::StatementsNode)
+        body.body.each do |statement|
+          found << [path, statement.name_loc] if statement.is_a?(Prism::ConstantWriteNode) && statement.name == name
         end
+        found
       end
     end
 

@@ -1,8 +1,12 @@
 # The calls JSON
 
 tydy takes one input from a type checker: what each call of each Ruby file reaches.
-`scarp check --format=json --calls` prints it, and `--checker steep` builds the same fields with Steep in the tydy process.
+`scarp check --format=json --calls --exact-joins` prints it (scarp 0.4.0 or later), and `--checker steep` builds the same fields with Steep in the tydy process.
 Another checker that prints these fields can stand in for both.
+
+Where a value comes from several places, as in `(flag ? card : given).fee`, Steep's own join leaves an `untyped` one out and types the call from the rest.
+`--exact-joins` keeps the call `untyped`, and `--checker steep` joins the same way, so a rename refuses it.
+A command given to `--checker` must name `--exact-joins` in what `check --help` prints; tydy stops otherwise. A file given to `--calls` must come from a run with the flag, which tydy cannot tell from the file.
 
 ```json
 {"version": 1,

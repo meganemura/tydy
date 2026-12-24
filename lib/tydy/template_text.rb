@@ -185,7 +185,8 @@ module Tydy
     def carve(spans, holes) #: Array[[Integer, Integer]]
       holes.sort.reduce(spans) do |list, (hole_from, hole_to)|
         list.flat_map do |from, to|
-          next [[from, to]] if hole_to <= from || hole_from >= to
+          whole = [[from, to]] #: Array[[Integer, Integer]]
+          next whole if hole_to <= from || hole_from >= to
           pieces = [[from, hole_from], [hole_to, to]] #: Array[[Integer, Integer]]
           pieces.select { |a, b| b > a }
         end

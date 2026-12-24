@@ -32,6 +32,7 @@ module Tydy
     def initialize(root, overrides: {}) #: void
       @overrides = overrides
       require "steep"
+      require_relative "steep_joins"
       @root = File.expand_path(root)
       steepfile = File.join(@root, "Steepfile")
       raise Error, "there is no Steepfile in #{@root}" unless File.file?(steepfile)
@@ -302,7 +303,7 @@ module Tydy
     # @rbs path: Pathname
     def file(path) #: Hash[String, untyped]
       target = @project.target_for_source_path(path) or return { "path" => path.to_s, "kind" => "ruby", "status" => "unread" }
-      diagnostics = @service.typecheck_source(path: path, target: target) || []
+      diagnostics = SteepJoins.exact { @service.typecheck_source(path: path, target: target) } || []
       typing = @service.source_files.fetch(path).typing
       return { "path" => path.to_s, "kind" => "ruby", "status" => "error", "diagnostics" => [] } unless typing
       calls = typing.method_calls.map { |node, call| call_json(node, call, typing) }
