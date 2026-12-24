@@ -1,0 +1,158 @@
+# Generated from lib/tydy/nest_class.rb with RBS::Inline
+
+module Tydy
+  # A class or a module put into a namespace below its own, as
+  # `Shop::Tax` into `Shop::Pricing::Tax`. `class Tax` becomes
+  # `class Pricing::Tax` where it stands, and is not wrapped in
+  # `module Pricing`: the nesting of its body then holds the same scopes as
+  # before, so no constant in the body can resolve to another one. Each
+  # reference takes the new part in front of the class's own name. The plan
+  # of a rename finds the places; the file moves with `move-file` before.
+  class NestClass < RenameClass
+    # Comments that Ruby or rbs-inline reads only ahead of all code.
+    MAGIC: Regexp
+
+    @added: Hash[String, Array[Integer]]
+
+    @openings: Array[[ String, Prism::Node ]]
+
+    @exists: bool
+
+    @unsure: bool
+
+    @others: Array[RBS::TypeName]
+
+    @names: Array[String]
+
+    @full: RBS::TypeName
+
+    # @rbs calls: Calls
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs old: String
+    # @rbs new: String
+    def initialize: (Calls calls, Source source, Hierarchy hierarchy, old: String, new: String) -> void
+
+    # Steep hints that a body lacks the methods that another body of the
+    # module holds. The lines that open a namespace first are such bodies.
+    # @rbs before: Calls
+    # @rbs after: Calls
+    def differences: (Calls before, Calls after) -> Array[[ String, Integer, Integer ]]
+
+    private
+
+    def rename_destination: () -> RBS::TypeName?
+
+    def valid_name?: () -> bool
+
+    def plan: () -> void
+
+    # The namespaces that the class goes into.
+    def scopes: () -> Array[RBS::TypeName]
+
+    # A new namespace must have a name that nothing else has, so no
+    # reference changes what it reaches. One that exists must be a module,
+    # because the class may load first and a class cannot be opened without
+    # its superclass.
+    def free?: () -> bool
+
+    # Whether a scope is nested in the one the class is in now.
+    # @rbs scope: RBS::Namespace
+    def deeper?: (RBS::Namespace scope) -> bool
+
+    # Whether the project's Ruby defines a constant with the last name of a
+    # namespace where the RBS does not know it.
+    # @rbs scope: RBS::TypeName
+    def unknown?: (RBS::TypeName scope) -> bool
+
+    # Whether a new namespace may come before what a reference reaches now.
+    # Ruby looks through the bodies around a name first, so a constant of a
+    # body inside the old namespace still wins, and an inherited one does not.
+    # @rbs scope: RBS::TypeName
+    def hides?: (RBS::TypeName scope) -> bool
+
+    # @rbs scope: RBS::TypeName
+    # @rbs &block: (String, Source::Visit) -> bool
+    def naming: (RBS::TypeName scope) { (String, Source::Visit) -> bool } -> bool
+
+    # The class and module bodies around a place, innermost first.
+    # @rbs context: RBS::Resolver::context
+    def bodies: (RBS::Resolver::context context) -> Array[RBS::Namespace]
+
+    # Whether a bare name of the namespace reaches it at a place.
+    # @rbs path: String
+    # @rbs offset: Integer
+    def bare?: (String path, Integer offset) -> bool
+
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    # @rbs context: RBS::Resolver::context
+    def walk: (String path, Prism::Node node, RBS::Resolver::context context) -> void
+
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    # @rbs context: RBS::Resolver::context
+    def reference: (String path, Prism::Node node, RBS::Resolver::context context) -> void
+
+    # @rbs path: String
+    # @rbs name: RBS::TypeName
+    # @rbs location: untyped
+    # @rbs context: RBS::Resolver::context
+    # @rbs resolver: RBS::Resolver::TypeNameResolver
+    def type_name: (String path, RBS::TypeName name, untyped location, RBS::Resolver::context context, RBS::Resolver::TypeNameResolver resolver) -> void
+
+    # private_constant and the like name a constant of the class around them,
+    # which the class leaves.
+    # @rbs path: String
+    # @rbs call: Prism::CallNode
+    # @rbs context: RBS::Resolver::context
+    def literal_names: (String path, Prism::CallNode call, RBS::Resolver::context context) -> void
+
+    # A written path in front of the class's name stays, since the new
+    # namespace is a constant of what that path names. A bare name may find
+    # another constant with the namespace's name first, so it is written in
+    # full where there is one.
+    # @rbs path: String
+    # @rbs from: Integer
+    # @rbs to: Integer
+    # @rbs why: String
+    def edit: (String path, Integer from, Integer to, String why) -> void
+
+    # An autoloader finds the class by the folder of its file too.
+    def files: () -> void
+
+    # The RBS declares each new namespace once, above the class.
+    def declare: () -> void
+
+    # Each file that opens the class makes sure of the namespace first,
+    # since any of them may load before the others.
+    def open: () -> void
+
+    # Whether the file opens a namespace at the level of a class body, so it
+    # has run, before an offset.
+    # @rbs path: String
+    # @rbs scope: RBS::TypeName
+    # @rbs before: Integer
+    def opened?: (String path, RBS::TypeName scope, Integer before) -> bool
+
+    # The class or module that a body opens, or nil where the RBS does not
+    # know it.
+    # @rbs path: String
+    # @rbs node: Prism::ClassNode | Prism::ModuleNode
+    def opens: (String path, Prism::ClassNode | Prism::ModuleNode node) -> RBS::TypeName?
+
+    # A namespace as written below the class's old one.
+    # @rbs scope: RBS::TypeName
+    def below: (RBS::TypeName scope) -> String
+
+    # @rbs path: String
+    # @rbs at: Integer
+    # @rbs text: String
+    # @rbs why: String
+    def add: (String path, Integer at, String text, String why) -> void
+
+    # @rbs path: String
+    # @rbs line: Integer?
+    def line_after: (String path, Integer? line) -> Integer?
+  end
+end

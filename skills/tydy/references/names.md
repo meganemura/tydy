@@ -31,6 +31,23 @@ tydy class Ledger Journal --move-file --write
 
 Test loading from a fresh process. A process that already loaded the old files can hide a broken path.
 
+To put a class into a namespace below its own, give the whole new name. `class Ledger` becomes `class Books::Ledger` where it stands, so its body reads the same constants as before. Move the files named after it first, those of its nested classes too.
+
+```sh
+tydy move-file lib/ledger.rb lib/books --write
+tydy move-file lib/ledger/entry.rb lib/books/ledger --write
+tydy class Ledger Books::Ledger --write
+```
+
+```jsonl
+{"edit":{"path":"lib/shop.rb","line":251,"kind":"reference","text":"Books::Ledger"}}
+{"edit":{"path":"sig/ledger.rbs","line":1,"kind":"signature","text":"module Books\nend\n\n"}}
+{"edit":{"path":"lib/books/ledger.rb","line":5,"kind":"namespace","text":"module Books; end\n\n"}}
+{"result":{"class":"::Ledger","edits":9,"moves":0,"blockers":0,"verdict":"written","proof":"checked","command":"tydy class Ledger Books::Ledger"}}
+```
+
+The namespace must be a module. To give the class another name as well, rename it in a run of its own.
+
 ## delete-class
 
 Check for references outside the class or module, including type comments, string lookups, nested classes and autoload entry points. Select this only when the entire definition can go. A file shared with unrelated code must keep that code. Inspect `remove` records and edits to files requiring the deleted files.

@@ -46,6 +46,7 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 | Add a parameter with a default | IntelliJ, Rope (change signature) | `add` (a keyword) | checked |
 | Rename a constant | all | `constant` (a value, not a class) | checked |
 | Rename a class or a module | all | `class` (`--move-file` moves the file an autoloader reads) | proven |
+| Put a class or a module into a namespace below its own | ReSharper, RubyMine (move) | `class A::B A::C::B` | checked |
 | Safe delete a class | IntelliJ, ReSharper | `delete-class` (with the file that holds nothing else) | checked |
 | Inline a constant | IntelliJ, ReSharper | `inline-constant` (a literal whose value is the same object each time) | checked |
 | Extract a constant | IntelliJ, ReSharper, Rope | `extract-constant` (a literal, into the class it is written in) | checked |

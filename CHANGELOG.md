@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- `tydy class A::B A::C::B` puts a class or a module into a namespace below its own. The class keeps the nesting of its body, each reference takes the new part of the name, and a new module is opened before the class and declared in the RBS.
+
+- `tydy class` renames the references in a Ruby file the type checker did not read, such as a test, where the syntax settles what the constant names. Before, any mention of the name there refused the rename, one in a comment included. A name that the syntax does not settle still refuses.
+
+- `tydy class` and `tydy constant` refuse a string or a symbol that is the whole path of the constant, as in `Object.const_get("Shop::Tax")`. Before, only the last name alone did, so such a line kept the old name.
+
 - `tydy rename` settles more names in a file the type checker did not read, such as a test, from its syntax. `Shop::Item.total(rows)` is renamed or left by the class its constant names, through `Item = Shop::Item` too. A call on self in a class that defines the name itself is left, and in a block of that class it is listed as an assumption, as is the def. A key of a hash (`{ total: 1 }`, `row.fetch("total")`) is an assumption, as it is in a checked file. Every other spelling there still refuses.
 
 ## [0.3.0]

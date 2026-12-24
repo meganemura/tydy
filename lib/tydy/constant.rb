@@ -241,12 +241,12 @@ module Tydy
       when Prism::CallNode
         if OWN.include?(node.name) || BY_NAME.include?(node.name)
           literal_names(path, node, context)
-          named = ->(n) { (n.is_a?(Prism::SymbolNode) || n.is_a?(Prism::StringNode)) && n.unescaped == name }
+          named = ->(n) { (n.is_a?(Prism::SymbolNode) || n.is_a?(Prism::StringNode)) && names?(n.unescaped) }
           [node.receiver, node.block, *(node.arguments&.arguments || []).reject(&named)].compact.each { walk(path, _1, context) }
           return
         end
       when Prism::SymbolNode, Prism::StringNode
-        if node.unescaped == name
+        if names?(node.unescaped)
           refuse(path, node.location.start_line, "#{node.slice} names #{name} by a literal", "pass the constant itself, or rename it by hand")
         end
       end
@@ -261,9 +261,9 @@ module Tydy
     def literal_names(path, call, context) #: void
       return unless OWN.include?(call.name) || BY_NAME.include?(call.name)
       (call.arguments&.arguments || []).each do |arg|
-        next unless (arg.is_a?(Prism::SymbolNode) || arg.is_a?(Prism::StringNode)) && arg.unescaped == name
+        next unless (arg.is_a?(Prism::SymbolNode) || arg.is_a?(Prism::StringNode)) && names?(arg.unescaped)
         owner = innermost(context)
-        if OWN.include?(call.name) && call.receiver.nil? && owner && RBS::TypeName.new(name: name.to_sym, namespace: owner.to_namespace) == @old
+        if arg.unescaped == name && OWN.include?(call.name) && call.receiver.nil? && owner && RBS::TypeName.new(name: name.to_sym, namespace: owner.to_namespace) == @old
           loc = arg.is_a?(Prism::SymbolNode) ? arg.value_loc : arg.content_loc
           next unless loc
           edit(path, loc.start_offset, loc.end_offset, "literal")
@@ -271,6 +271,14 @@ module Tydy
           refuse(path, arg.location.start_line, "#{call.name}(#{arg.slice}) names #{name} by a literal", "rename it by hand")
         end
       end
+    end
+
+    # Whether a literal is the constant's name or a path that holds it, as
+    # "Shop::RATE", which const_get and many libraries take.
+    # @rbs text: String
+    def names?(text) #: bool
+      return true if text == name
+      text.include?(name) && text.valid_encoding? && text.match?(/\A(::)?([A-Z]\w*::)*#{Regexp.escape(name)}(::[A-Z]\w*)*\z/)
     end
 
     # @rbs path: String
@@ -399,7 +407,12 @@ module Tydy
     # Files the checker did not read cannot be resolved; the name in one
     # refuses the rename.
     def unread #: void
-      (@source.ruby_paths - @read + @source.template_paths).each do |file|
+      unread_text(@source.ruby_paths - @read + @source.template_paths)
+    end
+
+    # @rbs paths: Array[String]
+    def unread_text(paths) #: void
+      paths.each do |file|
         full = File.join(@source.root, file)
         next unless File.file?(full) && File.size(full) < 2_000_000
         text = File.binread(full)
