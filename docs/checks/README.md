@@ -43,7 +43,7 @@ A `send`, `public_send`, `__send__`, or `try` whose name is made at run time add
 - Move: an override, a body that reads the class it leaves (an instance variable, `self`, or a call without a receiver other than a `Kernel` one), a parameter whose signature is not one class of the project, a destination with no class body or no signature file, a receiver or an earlier argument that is not a variable or a literal, and every place that blocks a rename.
 - Inline: an override, a body of more than one expression, a body that sets a local variable, an argument that is not a variable or a literal, a body that reads `self` called on another receiver, and every place that blocks a rename.
 
-## Checks for RBS class and constant edits (unreleased)
+## Checks for RBS class and constant edits
 
 `class` and `delete-class` check how RBS `use` directives resolve names. If a wildcard would redirect a reference, a rename qualifies the name to keep its original target and a deletion stops. A rename retargets direct imports and keeps their local names. Before deleting a class, update or remove direct imports of it, including unused imports.
 
@@ -55,17 +55,17 @@ Both commands check type parameter bounds and defaults, module self types and th
 
 `move-constant` fully qualifies type names and carries over string literal types and the constant's RBS comments and annotations. An unresolved relative type name blocks the move. The move preserves the resolved types in trailing Ruby `#:` annotations, including imported names and annotations continued across lines. `extract-constant` qualifies built-in types so a nested class cannot shadow them.
 
-## Type alias edits (unreleased)
+## Type alias edits
 
 `rename-type` retargets direct handwritten RBS imports of the alias and preserves their local names. Before using `inline-type` to remove an alias, remove any direct import of it, even if a later import shadows that name. `inline-type` can expand references reached through wildcard imports and imported namespaces. When removing a multiline declaration, it stops if the declaration contains a comment or shares its first or last line with other code.
 
-## Explicit Steep type arguments (unreleased)
+## Explicit Steep type arguments
 
 `inline-type` follows the call that Steep attaches a `# $` comment to and checks that the attachment survives the edit. It leaves comments in heredoc interpolation alone when Steep cannot attach them to a call. It stops on possible references after a CRLF line ending, where Steep's offsets can differ from the original file.
 
 After `extract-local` moves an annotated call, `inline-local` can restore it and its type argument to a direct positional argument on its own line. It stops if the substitution could attach a detached type argument or detach a type argument from its original call.
 
-## Local edits and source locations (unreleased)
+## Local edits and source locations
 
 `extract-local` carries a trailing type assertion when it extracts a supported direct argument. `inline-local` can move the assertion from the extracted assignment back to the argument line. The edit stops if it could change which expression an existing assertion applies to.
 
@@ -73,7 +73,7 @@ Both commands compare the line number of each retained `__LINE__`. Insertions an
 
 A direct constant query such as `::Owner.const_source_location(:NAME, false)` can also pass when the command can identify a unique direct definition on that owner and the edit keeps its file and line. An inherited query, `::Owner.const_source_location(:NAME)`, can pass when walking the single-opening superclass chain from the owner reaches a class with the only direct definition, each superclass step is established earlier in the same file or by a top-level `require_relative` (with no `require` or `require_relative` in the superclass file), no module is included into or prepended to any class in that chain, and that definition keeps its file and line.
 
-## Checks for changes in Ruby behavior (unreleased)
+## Checks for changes in Ruby behavior
 
 `block` checks Ruby definitions and alias chains and stops if the called method may be protected. It also stops if project code can replace the core `Symbol#to_proc` used by the call. `block` and `extract-local` keep explicit Steep type arguments attached to their original call when the selector is unambiguous.
 
