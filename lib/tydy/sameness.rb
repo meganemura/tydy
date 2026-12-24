@@ -30,11 +30,9 @@ module Tydy
 
     private
 
-    # A checker numbers the type variables it makes (`U(454)`), and a second
-    # run in the same process goes on counting, so the numbers do not compare.
     # @rbs text: String?
     def fresh(text) #: String?
-      text&.gsub(/\b([A-Z][A-Za-z_]*)\(\d+\)/, '\1(_)')
+      text && Calls.comparable(text)
     end
 
     # @rbs calls: Calls

@@ -22,8 +22,6 @@ module Tydy
 
     private
 
-    # A checker numbers the type variables it makes (`U(454)`), and a second
-    # run in the same process goes on counting, so the numbers do not compare.
     # @rbs text: String?
     def fresh: (String? text) -> String?
 

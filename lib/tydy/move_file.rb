@@ -124,15 +124,9 @@ module Tydy
       list.tally
     end
 
-    # A checker numbers the type variables it makes, and the numbers go on
-    # counting in a second run of the same process. It also prints the
-    # members of a union in an order that follows the order of the files,
-    # which a move changes, so the members are sorted, innermost first.
     # @rbs text: String?
     def fresh(text) #: String?
-      text = text&.gsub(/\b([A-Z][A-Za-z_]*)\(\d+\)/, '(_)') or return
-      nil while text.gsub!(/\(([^()]*)\)/) { "\u27e8#{$1.to_s.split(" | ").sort.join(" | ")}\u27e9" }
-      text
+      text && Calls.comparable(text)
     end
 
     # @rbs path: String
