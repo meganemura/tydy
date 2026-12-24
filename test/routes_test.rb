@@ -71,6 +71,61 @@ class RoutesTest < Minitest::Test
     assert_equal "renamable", kind(lines, "result").first["verdict"]
   end
 
+  MISSING = "\nclass TagsController < ApplicationController\n%s  def index: () -> Integer\nend\n"
+
+  # `resources :tags` names an action `show` that TagsController lacks.
+  def rename_beside_tags(target, new_name, hook: "", more: "", route: "  resources :tags\n")
+    root = copy("routes")
+    sig = File.join(root, "sig/controllers.rbs")
+    File.write(sig, File.read(sig) + format(MISSING, hook) + more)
+    ruby = File.join(root, "lib/controllers.rb")
+    File.write(ruby, File.read(ruby) + "\nclass TagsController < ApplicationController\n  def index = 1\nend\n")
+    routes = File.join(root, "config/routes.rb")
+    File.write(routes, File.read(routes).sub("draw do\n") { _1 + route })
+    system(RbConfig.ruby, "-I", LIB, COMPILER, ".", @compiled, chdir: root, exception: true)
+    tydy("rename", target, new_name, "--templates", @compiled, "--compile", compile_command, "--write", fixture: "routes")
+  end
+
+  def test_a_route_to_an_action_that_its_controller_lacks_is_left
+    status, lines, = rename_beside_tags("PostsController#edit", "change")
+
+    assert_equal 0, status, lines.inspect
+    assert_equal "written", kind(lines, "result").first["verdict"]
+  end
+
+  UNRESOLVED = "the type checker could not resolve the call (no_method) on ::TagsController"
+
+  def test_a_route_to_an_action_that_method_missing_may_answer_refuses
+    status, lines, = rename_beside_tags("PostsController#edit", "change", hook: "  def method_missing: (Symbol) -> untyped\n")
+
+    assert_equal [1, [["config/routes.rb", 2, UNRESOLVED]]], [status, blockers(lines)]
+  end
+
+  def test_a_route_to_an_action_that_action_missing_may_answer_refuses
+    status, lines, = rename_beside_tags("PostsController#edit", "change", hook: "  def action_missing: (String) -> untyped\n")
+
+    assert_equal [1, [["config/routes.rb", 2, UNRESOLVED]]], [status, blockers(lines)]
+  end
+
+  # The controller may have the module, and its RBS leave that out.
+  def test_a_route_to_a_method_that_a_module_may_give_refuses
+    File.write(File.join(copy("routes"), "lib/shared.rb"), "module Shared\n  def share = 1\nend\n")
+    _, lines, = rename_beside_tags("Shared#share", "give", more: "\nmodule Shared\n  def share: () -> Integer\nend\n\nclass PostsController\n  include Shared\nend\n",
+      route: %(  get "tags", to: "tags#share"\n))
+
+    assert_includes blockers(lines), ["config/routes.rb", 2, UNRESOLVED]
+  end
+
+  # An action that a concern gives is the controller's too.
+  def test_a_route_to_an_action_of_a_module_that_the_controller_has_is_renamed
+    File.write(File.join(copy("routes"), "lib/shared.rb"), "module Shared\n  def share = 1\nend\n")
+    status, lines, = rename_beside_tags("Shared#share", "give", hook: "  include Shared\n", more: "\nmodule Shared\n  def share: () -> Integer\nend\n",
+      route: %(  get "tags", to: "tags#share"\n))
+
+    assert_equal 0, status, lines.inspect
+    assert_includes file("config/routes.rb"), %(get "tags", to: "tags#give"\n)
+  end
+
   def test_the_default_template_refuses
     compile
     _, lines, = tydy("rename", "PostsController#index", "listing", "--templates", @compiled, fixture: "routes")

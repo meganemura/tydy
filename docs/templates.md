@@ -84,6 +84,8 @@ The folder can also hold the routes, compiled from the booted router, in the sam
 | `unsettled_routes` | A route that is no call: one with no source location, or whose controller or action is not a literal. A rename of a public method of each named controller, or of any controller for `"*"`, refuses with the reason. |
 | `default_render` | On a template entry: the actions whose implicit render picks this file. A rename of one of them refuses, because the file's name follows the action's. |
 
+A route may name an action that its controller does not have, as `resources :users` names seven.
+The checker finds no method for that call, and a rename of another controller's action leaves it, where the RBS declares the controller as a class with no `method_missing` or `action_missing`, and declares each owner of the renamed method as a class.
 A line of a routes file whose calls reach the method is a place only when it spells the name once for each of those calls, and every call on it reaches the method.
 `action: :retry` and `to: "posts#retry"` are renamed in place.
 A verb's path that also names the action, as in `post :retry`, keeps the path and names the action: `post :retry, action: :redo`, so the URL and the route helper stay as they were.

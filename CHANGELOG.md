@@ -1,6 +1,10 @@
 # Changelog
 
-## [Unreleased]
+## [0.6.0]
+
+- `tydy rename` leaves a route that names an action its controller does not have, as `resource :profile` names `new`, when it renames that action of another controller. Before, each such route refused it.
+
+- `tydy rename --templates DIR` renames the route of an action that a module gives its controller, or refuses it as for the controller's own actions. Before, the rename went through and the route kept the old name.
 
 - `tydy rename --templates DIR` leaves a call with no type where the folder lists it as one that reaches no object of the method's class, such as a call that stands on no controller. Each is an assumption, which `--strict` refuses, and the write is `checked` in place of `proven`. `docs/templates.md` has the format.
 

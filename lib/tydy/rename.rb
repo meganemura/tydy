@@ -2050,6 +2050,7 @@ module Tydy
       literals = route_literals(path)
       templates.route_calls(route, names).each do |line, calls|
         verdicts = calls.map do |call|
+          next :left if draws_nothing?(call)
           verdict, reason, fix = verdict(call, source: false, decls: templates.decls(call))
           next refuse(path, line, reason.to_s, fix) if verdict == :refused
           verdict
@@ -2073,6 +2074,22 @@ module Tydy
           end
         end
       end
+    end
+
+    # Whether a route names an action that its controller does not have, as
+    # `resource :profile` names seven. The compiled text makes the controller
+    # with `new` where it calls the action, so the object is of that class and
+    # of none below it, and the call reaches no method of another class.
+    # Anywhere else a call that the checker cannot resolve may stand on an
+    # object of another class than the checker says. A module of the family
+    # may be one that the controller has and its RBS leaves out.
+    # @rbs call: Calls::Call
+    def draws_nothing?(call) #: bool
+      type = call.receiver_type.to_s
+      return false unless call.kind == "no_method" && !@owners.include?(type) && @hierarchy.classes?(@owners) && @hierarchy.raises_on?(type, call.name)
+      # The checker's line about this call keeps the old name.
+      @past_nil_calls[[call.path, call.line, call.name]] = false
+      true
     end
 
     # The literals of a routes file that spell the target's name, by line:
@@ -2110,10 +2127,11 @@ module Tydy
       node.compact_child_nodes.each { route_literal_walk(_1, call, found) }
     end
 
-    # Whether a router may call the target's owners: a class named as a
-    # controller, or below one of Rails' controllers.
+    # Whether a router may call the target: a class that has it is named as a
+    # controller, or is below one of Rails' controllers. The owner may be a
+    # module that a controller includes, whose methods are its actions.
     def controller? #: bool
-      @owners.any? { |o| o.end_with?("Controller") || %w[::ActionController::Base ::ActionController::API ::ActionController::Metal].any? { @hierarchy.under?(o, _1) } }
+      @receivers.any? { |o| o.end_with?("Controller") || %w[::ActionController::Base ::ActionController::API ::ActionController::Metal].any? { @hierarchy.under?(o, _1) } }
     end
 
     # The view folders of the target's owners (`::Admin::PostsController`
