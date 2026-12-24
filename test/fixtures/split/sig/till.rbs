@@ -1,0 +1,43 @@
+module Till
+  COINS: Array[Integer]
+  LAST: Integer
+
+  class Receipt
+    CURRENCY: String
+    RATES: Hash[Symbol, Integer]
+    FIRST: Integer
+    START: Integer
+
+    @lines: Array[Line]
+    @number: Integer
+
+    def self.numbered: (Array[Line] lines) -> Receipt
+    def self.empty: () -> Receipt
+
+    attr_reader lines: Array[Line]
+    attr_reader number: Integer
+
+    def initialize: (Array[Line] lines, Integer number) -> void
+    def net: () -> Integer
+    def tax: () -> Integer
+    def total: () -> Integer
+    def print: () -> String
+    def to_s: () -> String
+
+    private
+
+    def tax_of: (Line line) -> Integer
+    def rate: (Symbol kind) -> Integer
+    def footer: () -> String
+    def shout: (String text) -> String
+  end
+
+  class Line < Struct[untyped]
+    def initialize: (Integer price, Integer count, Symbol kind) -> void
+    attr_accessor price: Integer
+    attr_accessor count: Integer
+    attr_accessor kind: Symbol
+  end
+
+  def self.round: (Float price) -> Integer
+end

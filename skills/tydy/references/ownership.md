@@ -167,3 +167,48 @@ tydy extract-module Bazaar::Stall Charges gross,levy --write
 ```
 
 The module's self type describes what its methods need from their host. In this case `price` is public. Direct instance variable reads, `super` and private dependencies can stop the extraction. A private reader from `encapsulate` alone cannot satisfy a public interface. Keep stateful work in the class or separate the logic that uses only the existing public contract.
+
+## split
+
+Use `split` when a class has grown too long and its members still belong to it. The new file opens the same class again, so constants, instance variables, private methods and `super` mean what they meant, and no signature changes. Members are `name`, `.name` for a class method, `Name` for a constant or a nested class, and `first..last` for a run in the order of the body.
+
+```sh
+tydy split Till::Receipt lib/till/receipt_tax.rb tax..print,tax_of,rate --write --checker steep
+```
+
+```jsonl
+{"edit":{"path":"lib/till.rb","line":40,"kind":"member","text":""}}
+{"edit":{"path":"lib/till.rb","line":62,"kind":"member","text":""}}
+{"edit":{"path":"lib/till.rb","line":82,"kind":"require","text":"\nrequire_relative \"till/receipt_tax\"\n"}}
+{"create":{"path":"lib/till/receipt_tax.rb"}}
+{"result":{"class":"Till::Receipt","file":"lib/till/receipt_tax.rb","members":5,"edits":3,"blockers":0,"assumptions":0,"verdict":"written","proof":"checked","command":"tydy split Till::Receipt lib/till/receipt_tax.rb tax..print,tax_of,rate"}}
+```
+
+The new file is read after the class body ends, so a member that runs while the class loads stays:
+
+```sh
+tydy split Till::Receipt lib/till/receipt_tax.rb initialize --checker steep
+```
+
+```jsonl
+{"blocker":{"path":"lib/till.rb","line":25,"reason":"Till::Receipt.empty, which runs while the class loads, calls initialize","fix":"keep it here, or move what calls it"}}
+{"result":{"class":"Till::Receipt","file":"lib/till/receipt_tax.rb","members":1,"edits":0,"blockers":1,"assumptions":0,"verdict":"refused"}}
+```
+
+A nested class moves whole when it is a member of the class around it: `tydy split Till lib/till/receipt.rb Receipt`. Name the file with `--in FILE` where several files open the class. Where rbs-inline writes the signatures, run it again after the split.
+
+## move-file
+
+Use `move-file` to put files into another folder of a project that requires them by hand. The classes keep their names. Under an autoloader, use `class --move-file` instead.
+
+```sh
+tydy move-file lib/till/coin.rb lib/till/cash --write --checker steep
+```
+
+```jsonl
+{"edit":{"path":"lib/till.rb","line":3,"kind":"path","text":"till/cash/coin"}}
+{"move":{"from":"lib/till/coin.rb","to":"lib/till/cash/coin.rb"}}
+{"result":{"folder":"lib/till/cash","edits":1,"moves":1,"blockers":0,"assumptions":0,"verdict":"written","proof":"checked","command":"tydy move-file lib/till/coin.rb lib/till/cash"}}
+```
+
+Signatures that rbs-inline generated move with their source. Read each assumption: it names a path that may be the file's and stays as it is, such as a URL. A computed `require_relative` near a moved file refuses.

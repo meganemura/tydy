@@ -67,6 +67,7 @@ module Tydy
         tydy extract-constant FILE:LINE TEXT NAME [options] name a literal as a constant of its class
         tydy move-constant CONSTANT CLASS [options] move a constant that holds a literal into another class
         tydy extract-module CLASS NAME METHODS [options] move public methods to a new module NAME that CLASS includes
+        tydy split CLASS NEW_FILE MEMBERS [--in FILE] [options] move members of a class to a new file that opens it again
         tydy block FILE:LINE NAME [options] write &:NAME on that line out as { _1.NAME }, when the method yields one value
         tydy data-keywords FILE:LINE       label positional arguments at a Data constructor call
         tydy cop COP [FILE:LINE] [options] screen typed candidates for an unsafe RuboCop rule
@@ -150,6 +151,7 @@ module Tydy
       when "move-file" then move_file(args, options)
       when "delete-class" then delete_class(args, options)
       when "extract-module" then extract_module(args, options)
+      when "split" then split(args, options)
       when "drop-assertion" then drop_assertion(args, options)
       when "split-local" then split_local(args, options)
       when "inline-local" then inline_local(args, options)
@@ -190,6 +192,7 @@ module Tydy
         o.on("--as NAME") { options[:as] = _1 }
         o.on("--type TYPE") { options[:type] = _1 }
         o.on("--move-file") { options[:move_file] = true }
+        o.on("--in FILE") { options[:in] = _1 }
         o.on("--each FILE") { options[:each] = _1 }
         o.on("--templates DIR") { options[:templates] = File.expand_path(_1) }
         o.on("--compile CMD") { options[:compile] = Shellwords.split(_1) }
@@ -1018,6 +1021,47 @@ module Tydy
       else
         plan.put_back(before)
         put_back_report(result, moved.differences, before_calls, after_calls)
+        3
+      end
+    end
+
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def split(args, options) #: Integer
+      raise ArgumentError, "split takes CLASS, NEW_FILE, and MEMBERS" unless args.size == 3
+      root = options[:root].to_s
+      before_calls = load_calls(options)
+      source = Source.new(root, before_calls.ruby_paths)
+      plan = Split.new(before_calls, source, Hierarchy.load(before_calls, root), owner: args.fetch(0), file: args.fetch(1), members: args.fetch(2), from: options[:in])
+      plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
+      plan.created.each_key { line(create: { path: _1 }) }
+      plan.blockers.each { line(blocker: { path: _1.path, line: _1.line, reason: _1.reason, fix: _1.fix }.compact) }
+      plan.assumptions.each { line(assumption: { path: _1.path, line: _1.line, reason: _1.reason }) }
+      result = { class: args.fetch(0).delete_prefix("::"), file: plan.file, members: plan.moved.size, edits: plan.edits.size,
+                 blockers: plan.blockers.size, assumptions: plan.assumptions.size } #: Hash[Symbol, untyped]
+      unless plan.ok?
+        line(result: result.merge(verdict: "refused"))
+        return 1
+      end
+      unless options[:write]
+        line(result: result.merge(verdict: "possible"))
+        return 0
+      end
+      raise ArgumentError, "--write runs the checker again after the write, so it does not take --calls" if options[:calls]
+      before = plan.write
+      begin
+        after_calls = Calls.check(root, command: options[:checker])
+        differences = plan.differences(after_calls)
+      rescue StandardError
+        plan.put_back(before)
+        raise
+      end
+      if differences.empty?
+        line(result: result.merge(verdict: "written", proof: "checked", command: ["tydy", "split", *args, *["--in", options[:in]].take(options[:in] ? 2 : 0)].map { quoted(_1.to_s) }.join(" ")))
+        0
+      else
+        plan.put_back(before)
+        put_back_report(result, differences, before_calls, after_calls)
         3
       end
     end

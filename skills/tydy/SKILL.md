@@ -120,6 +120,8 @@ Start with the row that matches the goal. Open just that group's guide for prere
 | The parent can provide the public method to all subclasses outside Rails controller hierarchies | `tydy pull-up METHOD` |
 | Every caller uses one direct subclass or its descendants | `tydy push-down METHOD SUBCLASS` |
 | Several public methods belong in a new module included by the class | `tydy extract-module CLASS NAME METHODS` |
+| A class or module is too long for one file and its members should keep their owner | `tydy split CLASS NEW_FILE MEMBERS [--in FILE]` |
+| Files belong in another folder of a project that requires them by hand | `tydy move-file FILE... FOLDER` |
 | Rename internal storage while keeping public method names and a handwritten RBS type | `tydy rename-ivar CLASS @OLD @NEW` |
 | Centralize instance variable reads behind a private reader, preserving writes | `tydy encapsulate CLASS @NAME` |
 

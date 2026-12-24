@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- `tydy split CLASS NEW_FILE MEMBERS [--in FILE]` moves members of a class or a module that grew too long, byte for byte, to a new file that opens the same class again. Private sections and lines such as `private_constant :NAME` go with what they name, and the first file requires the new one after its class. A member that code reaches while the class loads refuses, as does one that reads `__FILE__`, one defined twice, and a project with an autoloader. The checker then compares every call at the line its text went to.
+
+- The check after a write no longer counts the order of a union's members, which scarp prints in the order of the files. Before, a write that moved a file was put back for `(A | B)` against `(B | A)`.
+
 - `tydy move-file FILE... FOLDER` moves files of a project that requires them by hand to another folder, with the requires, the paths built on `__dir__`, the generated signatures of rbs-inline, and the mentions of the path from the root in any text. A computed require, a file that reads its own place in another form, a pattern with a folder that would lose a file, and a project with an autoloader refuse the move.
 
 - `--calls` works with a checker that ran in another bundle, where the rbs gem is another copy. Before, tydy added its own `stringio` signatures to the checker's, and stopped with "Duplicated declaration: ::StringIO::VERSION".
