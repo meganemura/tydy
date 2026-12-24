@@ -252,6 +252,27 @@ module Tydy
       true
     end
 
+    # Whether an object of exactly this class raises for `name`: a class
+    # that the RBS declares, with no method of the name and no hook that
+    # answers for one. Rails calls action_missing for an action that is none.
+    # @rbs type: String
+    # @rbs name: String
+    def raises_on?(type, name) #: bool
+      parsed = RBS::TypeName.parse(type)
+      return false unless @builder.env.class_decl?(parsed)
+      methods = @builder.build_instance(parsed).methods
+      missing = methods[:method_missing]
+      !methods.key?(name.to_sym) && !methods.key?(:action_missing) && (missing.nil? || missing.defined_in.to_s == "::BasicObject")
+    rescue RBS::BaseError, StandardError
+      false
+    end
+
+    # Whether each of the names is a class, and none a module or unknown.
+    # @rbs names: Array[String]
+    def classes?(names) #: bool
+      names.all? { @builder.env.class_decl?(RBS::TypeName.parse(_1)) }
+    end
+
     # The public methods that a module gives a class that includes it, and
     # method_missing, or nil when no signature declares the module. Where
     # the project loads none for a library of Ruby's own, the ones that

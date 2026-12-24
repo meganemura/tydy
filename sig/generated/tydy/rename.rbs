@@ -795,6 +795,16 @@ module Tydy
     # @rbs route: Templates::Route
     def plan_route_file: (Templates templates, Templates::Route route) -> void
 
+    # Whether a route names an action that its controller does not have, as
+    # `resource :profile` names seven. The compiled text makes the controller
+    # with `new` where it calls the action, so the object is of that class and
+    # of none below it, and the call reaches no method of another class.
+    # Anywhere else a call that the checker cannot resolve may stand on an
+    # object of another class than the checker says. A module of the family
+    # may be one that the controller has and its RBS leaves out.
+    # @rbs call: Calls::Call
+    def draws_nothing?: (Calls::Call call) -> bool
+
     # The literals of a routes file that spell the target's name, by line:
     # the location to write, and what it is. `:path` is a verb's path that
     # also names the action, which keeps the path and names the action
@@ -808,8 +818,9 @@ module Tydy
     # @rbs found: Hash[Integer, Array[[Integer, Integer, Symbol, String]]]
     def route_literal_walk: (Prism::Node node, Prism::CallNode? call, Hash[Integer, Array[[ Integer, Integer, Symbol, String ]]] found) -> void
 
-    # Whether a router may call the target's owners: a class named as a
-    # controller, or below one of Rails' controllers.
+    # Whether a router may call the target: a class that has it is named as a
+    # controller, or is below one of Rails' controllers. The owner may be a
+    # module that a controller includes, whose methods are its actions.
     def controller?: () -> bool
 
     # The view folders of the target's owners (`::Admin::PostsController`
