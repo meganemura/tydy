@@ -54,6 +54,9 @@ module Tydy
 
     attr_reader :calls #: Calls
 
+    # The calls that reach no object of some classes, by the generator's word.
+    attr_reader :apart #: Apart
+
     # A declaration of the compiled code that stands for methods of the
     # project, such as the view's copy of a controller's `helper_method`:
     # a call that reaches it reaches them.
@@ -85,7 +88,7 @@ module Tydy
       forwards = given.to_h { |k, v| [k.to_s, v.map(&:to_s)] }
       noted_list = Array(json["noted"]) #: Array[Hash[String, untyped]]
       noted = noted_list.map { Noted.new(path: _1.fetch("path").to_s, text: _1.fetch("text").to_s, original: _1.fetch("original").to_s) }
-      new(dir, entries, Calls.read(File.join(dir, "calls.json")), forwards: forwards, routes: routes, unsettled: unsettled, noted: noted)
+      new(dir, entries, Calls.read(File.join(dir, "calls.json")), forwards: forwards, routes: routes, unsettled: unsettled, noted: noted, apart: Apart.of(json["apart"]))
     end
 
     # @rbs dir: String
@@ -95,7 +98,9 @@ module Tydy
     # @rbs routes: Array[Route]
     # @rbs unsettled: Array[Unsettled]
     # @rbs noted: Array[Noted]
-    def initialize(dir, entries, calls, forwards: {}, routes: [], unsettled: [], noted: []) #: void
+    # @rbs apart: Apart
+    def initialize(dir, entries, calls, forwards: {}, routes: [], unsettled: [], noted: [], apart: Apart.new([], {})) #: void
+      @apart = apart
       @noted = noted
       @stale = nil
       @routes = routes
@@ -164,6 +169,12 @@ module Tydy
     # @rbs call: Calls::Call
     def decls(call) #: Array[String]
       call.decls.flat_map { forwards.fetch(_1, [_1]) }.uniq
+    end
+
+    # The template or the routes file that a compiled text was made from.
+    # @rbs path: String
+    def source_of(path) #: String?
+      (@entries.values.find { _1.compiled == path } || routes.find { _1.compiled == path })&.path
     end
 
     # @rbs path: String

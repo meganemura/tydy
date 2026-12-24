@@ -127,3 +127,27 @@ A noted text that cannot stand for its file after the write is a difference, and
 ```sh
 tydy rename 'Host#label' title --templates tmp/checked --write --compile 'sigfactory checked tmp/checked'
 ```
+
+## Calls apart from a class
+
+A call on a receiver with no type blocks a rename of any method with its name.
+A generator that reads every text of the project may know more, such as that no controller is ever handed on, so that `@hat.update` reaches no controller.
+The same folder can list such calls ([why](decisions/0005-calls-apart-from-a-class.md)):
+
+```json
+{"version": 1,
+ "templates": [],
+ "apart": {"read": {"app/models/topic.rb": "<SHA-256 of the file's bytes>"},
+           "rows": [{"owners": ["::FiltersController"],
+                     "assumes": "no gem hands the app one of its controllers",
+                     "calls": {"update": {"app/models/topic.rb": [[155, 16]]}}}]}}
+```
+
+| Field | What tydy reads it for |
+| --- | --- |
+| `read` | Every text of the project that the list was made from, with its digest. Where one changed, or the project holds a Ruby file that is not there, no call of the list is left. |
+| `rows[].owners` | The classes and modules whose instance methods the calls do not reach. The whole family of the renamed method has to be among them. |
+| `rows[].assumes` | What the generator takes for granted, as the middle of a sentence. |
+| `rows[].calls` | By method name and path, the line and the column where each call starts, as in `calls.json`. Every call of that name that starts there is meant. A template's or a routes file's path is its `compiled` path. |
+
+Each call left this way is an assumption, which `--strict` refuses, and a write is `checked` in place of `proven`.

@@ -1,0 +1,12 @@
+class OrdersController
+  def update: () -> Integer
+end
+
+class Refund
+  def update: () -> Integer
+end
+
+class Till
+  def close: (untyped order) -> untyped
+  def twice: (untyped order) -> untyped
+end

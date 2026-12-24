@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `tydy rename --templates DIR` leaves a call with no type where the folder lists it as one that reaches no object of the method's class, such as a call that stands on no controller. Each is an assumption, which `--strict` refuses, and the write is `checked` in place of `proven`. `docs/templates.md` has the format.
+
 - `tydy rename` renames the action in a route whose helper has the same name, as in `get "/top" => "topics#top", as: "top"`, and keeps the helper's name. Before, the line refused since it spelled the name twice.
 
 ## [0.5.0]

@@ -601,7 +601,7 @@ module Tydy
         differences += Sameness.new(before_calls, after_calls, plan).differences
       end
       if differences.empty?
-        line(result: result.merge(verdict: "written", proof: options[:members] || plan.by_interface? ? "checked" : "proven", input: input,
+        line(result: result.merge(verdict: "written", proof: options[:members] || plan.by_interface? || plan.apart_calls? ? "checked" : "proven", input: input,
                                   command: (["tydy", "rename", target.to_s, new_name] + (options[:members] ? ["--members"] : [])).join(" ")))
         0
       else
