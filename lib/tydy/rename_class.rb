@@ -90,17 +90,15 @@ module Tydy
       list.tally
     end
 
-    # A checker numbers the type variables it makes, and the numbers go on
-    # counting in a second run of the same process.
     # @rbs text: String?
     def fresh(text) #: String?
-      text&.gsub(/\b([A-Z][A-Za-z_]*)\(\d+\)/, '(_)')
+      text && Calls.comparable(text)
     end
 
     # @rbs text: String?
     def renamed(text) #: String?
       full = @old.to_s.delete_prefix("::")
-      fresh(text)&.gsub(/(?<![\w:])(::)?#{Regexp.escape(full)}(?!\w)/) { "#{$1}#{full.sub(/\w+\z/, @new)}" }
+      fresh(text&.gsub(/(?<![\w:])(::)?#{Regexp.escape(full)}(?!\w)/) { "#{$1}#{full.sub(/\w+\z/, @new)}" })
     end
 
     def rename_destination #: RBS::TypeName?

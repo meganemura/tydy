@@ -23,6 +23,7 @@ module Tydy
     # @rbs @private: bool?
     # @rbs @ordinary_try_cache: Hash[String, bool]
     # @rbs @run_time_names: RunTimeName?
+    # @rbs @nil_texts: NilTexts?
     # @rbs @templates: Templates?
     # @rbs @compiles: bool
     # @rbs @forwarders: Array[String]
@@ -370,6 +371,9 @@ module Tydy
         if verdict.first == :reaches && @hierarchy.nil_answers?(new_name)
           [:refused, "the call runs on #{call.receiver_type}, and nil answers #{new_name}, so after the rename a nil receiver would not raise",
            "choose a name nil does not answer"]
+        elsif verdict.first == :reaches && (place = nil_texts.answers(new_name))
+          [:refused, "the call runs on #{call.receiver_type}, and #{place} may make nil answer #{new_name}, so after the rename a nil receiver may not raise",
+           "choose a name nil does not answer"]
         else
           verdict
         end
@@ -402,30 +406,37 @@ module Tydy
     # call and names no declaration, so without this every method of the
     # name in the project was blocked by it. Nil when that is not sure: an
     # alternative that is not one class, one that does not answer the name,
-    # or nil itself answering the name or anything through method_missing.
+    # or nil itself answering the name or anything through method_missing,
+    # by a signature or by a text of the project.
+    # An intersection of a class with interfaces is an object of the class,
+    # as long as no interface of it declares the name.
     # @rbs call: Calls::Call
     def past_nil(call) #: Array[String]?
       alternatives = union_alternatives(call.receiver_type.to_s) or return
       others = alternatives - ["nil"]
       return if others.size != alternatives.size - 1 || others.empty?
-      return if @hierarchy.nil_answers?(call.name)
+      return if @hierarchy.nil_answers?(call.name) || nil_texts.answers(call.name)
       reached = others.map do |type|
-        owner = type[/\A(::[\w:]+)\z/, 1] or return
-        return if owner.split("::").last.to_s.start_with?("_")
-        [owner, *@hierarchy.below(owner)].map { @hierarchy.reached(_1, call.name) }
+        first = @hierarchy.reached_on_object(type, call.name) or return
+        owner = type.delete_prefix("(").delete_suffix(")").split(" & ").find { !_1.split("::").last.to_s.start_with?("_") } or return
+        [first, *@hierarchy.below(owner).map { @hierarchy.reached(_1, call.name) }]
       end.flatten
       return if reached.empty? || reached.any?(&:nil?)
       reached.compact.uniq.sort
     end
 
     # The alternatives of a union as the checker prints it, `(A | B)`, or
-    # nil when the type is not a union of plain names.
+    # nil when the type is not a union of names and of intersections of
+    # names, `(A & _B)`.
     # @rbs type: String
     def union_alternatives(type) #: Array[String]?
       inner = type[/\A\((.*)\)\z/, 1] or return
       parts = inner.split(" | ")
-      parts if parts.size > 1 && parts.all? { _1.match?(/\A(?:nil|::[\w:]+)\z/) }
+      parts if parts.size > 1 && parts.all? { _1.match?(/\A(?:nil|::[\w:]+|\(::[\w:]+(?: & ::[\w:]+)+\))\z/) }
     end
+
+    # @rbs return: NilTexts
+    def nil_texts = @nil_texts ||= NilTexts.new(@source, @hierarchy)
 
     # A call typed to an interface member. An interface is structural, so
     # any object may stand behind it, unless the interface lists the

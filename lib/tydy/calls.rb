@@ -189,12 +189,26 @@ module Tydy
       list.map { normalize_type_vars(_1) }.tally
     end
 
-    # Steep freshens type variables with one or more `(<n>)` suffixes such as
-    # `T(1)` or `T(1)(2)`. Alpha-normalize each numbered variable per entry in
-    # order of first appearance so fresh numbering matches across rechecks
-    # while distinct type variables stay distinct.
     # @rbs text: String
     def normalize_type_vars(text) #: String
+      Calls.comparable(text)
+    end
+
+    # A type as text, in a form that two runs of a checker share. Steep
+    # freshens type variables with one or more `(<n>)` suffixes such as
+    # `T(1)` or `T(1)(2)`, and goes on counting in a second run: each is
+    # numbered again in the order it appears, so distinct ones stay distinct.
+    # scarp prints the members of a union in an order that follows the order
+    # of the files, which a moved file changes: they are sorted, innermost
+    # first, by their text without those numbers.
+    # @rbs text: String
+    def self.comparable(text) #: String
+      if text.include?(" | ")
+        text = text.gsub(/(?<=[\w)])\((\d+)\)/) { "\u2039#{$1}\u203a" }
+        # The marks keep a sorted union whole while the one around it is read.
+        nil while text.gsub!(/\(([^()]*)\)/) { "\u27e8#{$1.to_s.split(" | ").sort_by { |m| [m.gsub(/\u2039\d+\u203a/, ""), m] }.join(" \u2502 ")}\u27e9" }
+        text = text.tr("\u27e8\u2502\u27e9\u2039\u203a", "(|)()")
+      end
       seen = {} #: Hash[String, String]
       text.gsub(/\b([A-Z][A-Za-z_]*)((?:\(\d+\))+)/) do |full|
         name = Regexp.last_match(1).to_s

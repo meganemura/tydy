@@ -54,8 +54,6 @@ module Tydy
     # @rbs renamed: bool
     def keys: (Calls calls, bool renamed) -> Hash[String, Integer]
 
-    # A checker numbers the type variables it makes, and the numbers go on
-    # counting in a second run of the same process.
     # @rbs text: String?
     def fresh: (String? text) -> String?
 

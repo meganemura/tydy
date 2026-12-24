@@ -62,4 +62,15 @@ class CallsDifferencesTest < Minitest::Test
     refute_empty calls.call("Array[T(1)(2)]", "T(1)(2)").differences(calls.call("Array[T(4)(5)]", "T(4)(6)"), [])
     refute_empty calls.call("Array[T(1)]", "T(1)").differences(calls.call("Array[U(1)]", "U(1)"), [])
   end
+
+  # scarp prints a union's members in the order of the files.
+  def test_the_order_of_a_unions_members_does_not_count
+    same = ->(a, b) { Tydy::Calls.comparable(a) == Tydy::Calls.comparable(b) }
+    assert same.("::Array[(::A | ::Array[(::B | nil)])]", "::Array[(::Array[(nil | ::B)] | ::A)]")
+    assert same.("(T(1) | ::A | U(2))", "(U(9) | T(7) | ::A)")
+    assert same.("^((::A | ::B)) -> (::C | ::D)", "^((::B | ::A)) -> (::D | ::C)")
+    refute same.("^((::A | ::B)) -> (::C | ::D)", "^((::A | ::C)) -> (::B | ::D)")
+    refute same.("((::A | ::B) & ::C)", "((::A | ::C) & ::B)")
+    refute same.("(::A | ::B)", "(::A | ::B | nil)")
+  end
 end

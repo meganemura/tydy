@@ -51,6 +51,8 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 | Extract a constant | IntelliJ, ReSharper, Rope | `extract-constant` (a literal, into the class it is written in) | checked |
 | Move a constant to another class | IntelliJ (move static member), ReSharper | `move-constant` (a literal) | checked |
 | Extract a module | IntelliJ (extract superclass, extract interface), ReSharper (extract interface, extract superclass) | `extract-module` (public methods, into a module the class includes) | checked |
+| Move a file to another folder | TS (update imports on file move), IntelliJ (move file) | `move-file` (requires, `__dir__` paths, generated signatures, and mentions), for a project with no autoloader | checked |
+| Split a long class into files | TS (move to file, move to new file), rust-analyzer (extract module to file) | `split` (the same class opened again in a new file; what loading reaches stays) | checked |
 | Split a reassigned local | Fowler (Split Variable) | `split-local` (one assignment and the reads it supplies) | checked |
 | Inline a local variable | all | `inline-local` | checked |
 | Extract a local variable | all | `extract-local` | checked |
@@ -73,6 +75,5 @@ None now.
 | --- | --- |
 | Turn a block into `&:name` | RuboCop's `Style/SymbolProc` does it, and it hides the call from the type checker |
 | Pass `&method(:name)` for a block | the type checker sees a `Method`, not the call, so a rename could no longer follow it |
-| Move to a new file | Ruby has no imports to rewrite; Zeitwerk and `require` decide the place |
 | Replace conditional with polymorphism | the shape is a design choice, not one a type proves |
 | Convert to async, optional chaining, template strings | no Ruby counterpart that types decide |

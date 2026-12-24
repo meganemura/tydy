@@ -1,8 +1,18 @@
 # Changelog
 
-## [Unreleased]
+## [0.2.0]
+
+- `tydy split CLASS NEW_FILE MEMBERS [--in FILE]` moves members of a class or a module that grew too long, byte for byte, to a new file that opens the same class again. Private sections and lines such as `private_constant :NAME` go with what they name, and the first file requires the new one after its class. A member that code reaches while the class loads refuses, as does one that reads `__FILE__`, one defined twice, and a project with an autoloader. The checker then compares every call at the line its text went to.
+
+- The check after a write no longer counts the order of a union's members, which scarp prints in the order of the files. Before, a write that moved a file was put back for `(A | B)` against `(B | A)`.
+
+- `tydy move-file FILE... FOLDER` moves files of a project that requires them by hand to another folder, with the requires, the paths built on `__dir__`, the generated signatures of rbs-inline, and the mentions of the path from the root in any text. A computed require, a file that reads its own place in another form, a pattern with a folder that would lose a file, and a project with an autoloader refuse the move.
 
 - `--calls` works with a checker that ran in another bundle, where the rbs gem is another copy. Before, tydy added its own `stringio` signatures to the checker's, and stopped with "Duplicated declaration: ::StringIO::VERSION".
+
+- `tydy rename` reads a call on `((::Owner & ::Owner::_Unsaved) | nil)` as it reads one on `(::Owner | nil)`: an intersection of a class with interfaces is an object of the class, as long as no interface of it declares the name. Before, such a call refused every method of the name in the project.
+
+- `tydy rename` asks the project's Ruby, and not only its signatures, whether nil answers the old or the new name. A file that reopens `NilClass`, `Object`, or `Kernel` with the name, or that may give nil any name (`method_missing`, a mixed in module that no signature declares, a computed `define_method`, the class of nil handed on as a value), refuses the rename. Before, the rename was written, and the call on nil gave another result.
 
 - `tydy rename` reads `%a{forwards_to: ::Owner.name}` (or `::Owner#name`) on a method member of the project's own RBS as a method that only calls the named one, as a relation calls a model's class method (docs/decisions/0003-forwards-to.md). When the source is in the family, calls that reach the forwarder, alone or in a union with the source, are renamed with it, and so is the forwarder's declaration. A rename of the forwarder itself is refused and names the source. A second mark, a source with another name or that no RBS declares, a chain of marks, an override of the forwarder, and a def of the name in the forwarder's class are refused with their place.
 

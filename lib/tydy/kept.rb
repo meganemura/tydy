@@ -42,7 +42,7 @@ module Tydy
 
     # @rbs text: String?
     def fresh(text) #: String?
-      text&.gsub(/\b([A-Z][A-Za-z_]*)\(\d+\)/, '\1(_)')
+      text && Calls.comparable(text)
     end
 
     # @rbs calls: Calls

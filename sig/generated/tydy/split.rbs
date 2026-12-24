@@ -1,0 +1,318 @@
+# Generated from lib/tydy/split.rb with RBS::Inline
+
+module Tydy
+  # Members of one class or module body moved to a new file that opens the
+  # same class again. The text of each member stays byte for byte, inside the
+  # same nesting, so constants, instance variables, `super`, and `self` mean
+  # what they meant, and no signature changes.
+  #
+  # What does change is when the members are defined: after the file's own
+  # class body instead of within it. So the plan follows the code that runs
+  # while the body loads, through the methods it calls, and refuses when it
+  # reaches a member that would not be there yet.
+  class Split
+    # A run of whole lines that leaves the file, with the visibility its
+    # section gave it (nil where a section says nothing about it).
+    class Piece < Data
+      attr_reader from(): untyped
+
+      attr_reader to(): untyped
+
+      attr_reader line(): untyped
+
+      attr_reader visibility(): untyped
+
+      def self.new: (untyped from, untyped to, untyped line, untyped visibility) -> instance
+                  | (from: untyped, to: untyped, line: untyped, visibility: untyped) -> instance
+
+      def self.members: () -> [ :from, :to, :line, :visibility ]
+
+      def members: () -> [ :from, :to, :line, :visibility ]
+    end
+
+    # A member of the body: what it defines, and the statement that does it.
+    class Member < Data
+      attr_reader statement(): untyped
+
+      attr_reader names(): untyped
+
+      attr_reader visibility(): untyped
+
+      def self.new: (untyped statement, untyped names, untyped visibility) -> instance
+                  | (statement: untyped, names: untyped, visibility: untyped) -> instance
+
+      def self.members: () -> [ :statement, :names, :visibility ]
+
+      def members: () -> [ :statement, :names, :visibility ]
+    end
+
+    # Calls that change what the names among their arguments are. One that
+    # names only moved members moves with them.
+    MARKERS: Hash[Symbol, String]
+
+    SECTIONS: Array[Symbol]
+
+    ATTRIBUTES: Array[Symbol]
+
+    # Ruby runs these by itself while classes load, with no call to follow.
+    HOOKS: Array[String]
+
+    # Ruby's own methods call these on an object they are handed.
+    IMPLICIT: Array[String]
+
+    # What reads its own place, so it means another thing in another file.
+    PLACED: Array[String]
+
+    # Reflection that sees which members there are.
+    LISTS: Array[String]
+
+    # Reflection on one name, which its first argument gives.
+    ASKS: Array[String]
+
+    # Calls that run a lambda they are given or called on.
+    RUNS: Array[String]
+
+    # Calls that reach a method through a name in their arguments.
+    BY_NAME: Array[String]
+
+    @calls: Calls
+
+    @source: Source
+
+    @hierarchy: Hierarchy
+
+    @wanted: String
+
+    @from: String?
+
+    @path: String
+
+    @nest: Array[Prism::ClassNode | Prism::ModuleNode]
+
+    @members: Array[Member]
+
+    @others: Array[Prism::Node]
+
+    @moved: Array[Member]
+
+    @markers: Array[Prism::CallNode]
+
+    @pieces: Array[Piece]
+
+    @new_lines: Hash[Integer, Integer]
+
+    @added_lines: Array[Integer]
+
+    @require_line: Integer
+
+    @require_first: Integer
+
+    @require_size: Integer
+
+    @defs: Hash[String, Array[[ String, Prism::DefNode ]]]
+
+    @by_place: Hash[[ String, Integer, String ], Array[Calls::Call]]
+
+    attr_reader owner: String
+
+    attr_reader file: String
+
+    attr_reader edits: Array[Rename::Edit]
+
+    attr_reader blockers: Array[Rename::Blocker]
+
+    attr_reader assumptions: Array[Rename::Assumption]
+
+    attr_reader created: Hash[String, String]
+
+    # @rbs calls: Calls
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs owner: String
+    # @rbs file: String
+    # @rbs members: String
+    # @rbs from: String?
+    def initialize: (Calls calls, Source source, Hierarchy hierarchy, owner: String, file: String, members: String, ?from: String?) -> void
+
+    def ok?: () -> bool
+
+    # The names of the members that move, in the order of the body.
+    def moved: () -> Array[String]
+
+    # Writes the edits and the new file, and gives back each changed file's
+    # text before; the new file has none.
+    def write: () -> Hash[String, String?]
+
+    # @rbs before: Hash[String, String?]
+    def put_back: (Hash[String, String?] before) -> void
+
+    # Every call and diagnostic after the write against the one before, each
+    # at the line its text went to. Only the lines the split wrote itself, the
+    # `require_relative`, the openings, and the sections of the new file, may
+    # hold new calls.
+    # @rbs after: Calls
+    def differences: (Calls after) -> Array[[ String, Integer, Integer ]]
+
+    private
+
+    # @rbs calls: Calls
+    # @rbs &place: (String, Integer) -> [String, Integer]?
+    def counts: (Calls calls) { (String, Integer) -> [ String, Integer ]? } -> Hash[String, Integer]
+
+    # Steep asks each body for every method the class's one declaration has, so
+    # a body reports the ones another body defines.
+    # @rbs diagnostic: Hash[String, untyped]
+    def elsewhere?: (Hash[String, untyped] diagnostic) -> bool
+
+    # Where a line of the project is after the write.
+    # @rbs path: String
+    # @rbs line: Integer
+    def place: (String path, Integer line) -> [ String, Integer ]
+
+    def plan: () -> void
+
+    def destination?: () -> bool
+
+    # @rbs path: String
+    def autoloads?: (String path) -> bool
+
+    # The one body of the class that holds every member as its own statement.
+    def find_body: () -> bool
+
+    # @rbs path: String
+    # @rbs &block: (Array[Prism::ClassNode | Prism::ModuleNode]) -> void
+    def nests: (String path) { (Array[Prism::ClassNode | Prism::ModuleNode]) -> void } -> void
+
+    # @rbs node: Prism::ClassNode | Prism::ModuleNode
+    def statements_of: (Prism::ClassNode | Prism::ModuleNode node) -> Array[Prism::Node]
+
+    # The members of a body, with the section each is in.
+    # @rbs nest: Array[Prism::ClassNode | Prism::ModuleNode]
+    def read_body: (Array[Prism::ClassNode | Prism::ModuleNode] nest) -> void
+
+    # `private` on a line of its own.
+    # @rbs node: Prism::Node
+    def section?: (Prism::Node node) -> bool
+
+    # What a statement defines: `#name`, `.name`, or `::Name`. Nil for one
+    # that defines nothing this can move.
+    # @rbs node: Prism::Node
+    def names_of: (Prism::Node node) -> Array[String]?
+
+    # @rbs nodes: Array[Prism::Node]
+    def literals: (Array[Prism::Node] nodes) -> Array[String]?
+
+    # @rbs name: String
+    def select_members: (String name) -> Array[Member]?
+
+    # @rbs name: String
+    def member: (String name) -> Member?
+
+    def pick: () -> Array[Member]?
+
+    # The members and the markers that go with them.
+    def choose: () -> bool
+
+    # Whether each moved member means the same in the new file.
+    def movable?: () -> bool
+
+    # Where the project defines each name in the class, wherever it opens it.
+    def definitions: () -> Hash[String, Array[[ String, Integer ]]]
+
+    # Follows the code that runs before the new file is read: the statements
+    # of the outermost class or module that stay, and every method they
+    # reach. The type checker says what each call reaches; a call it cannot
+    # say that of reaches any method of the name.
+    def loads?: () -> bool
+
+    # The methods a call may run: the declaration's, and those of the classes
+    # that override it.
+    # @rbs decl: String
+    # @rbs node: Prism::Node
+    # @rbs path: String
+    # @rbs seen: Hash[String, bool]
+    # @rbs work: Array[[String, Prism::Node, String?]]
+    # @rbs exact: bool
+    def reach: (String decl, Prism::Node node, String path, Hash[String, bool] seen, Array[[ String, Prism::Node, String? ]] work, ?exact: bool) -> Array[String]
+
+    # @rbs target: Target
+    def family_of: (Target target) -> Array[String]
+
+    # The defs that may be there while the class loads. A test or a script of
+    # another folder loads the library and not the other way round, so what
+    # one patches into Object is no part of this.
+    def index_code: () -> void
+
+    # The declarations the type checker gives a call, or nil where it gives
+    # none for one of the calls of the name on the line.
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    # @rbs name: String
+    def decls_at: (String path, Prism::Node node, String name) -> Array[String]?
+
+    # The nodes that run when `root` does. A def in it runs only when called,
+    # and a lambda only when something runs it.
+    # @rbs root: Prism::Node
+    # @rbs skip: Hash[Prism::Node, bool]
+    # @rbs nodes: Array[Prism::Node]
+    # @rbs lambdas: Array[Prism::Node]
+    def read_now: (Prism::Node root, Hash[Prism::Node, bool] skip, Array[Prism::Node] nodes, Array[Prism::Node] lambdas) -> void
+
+    # @rbs node: Prism::Node
+    def runs_lambda?: (Prism::Node node) -> bool
+
+    # @rbs node: Prism::Node
+    # @rbs &block: (Prism::Node) -> void
+    def each_node: (Prism::Node node) { (Prism::Node) -> void } -> void
+
+    # The byte after a statement, with the bodies of its heredocs, which lie
+    # below the statement's own last line.
+    # @rbs node: Prism::Node
+    def end_of: (Prism::Node node) -> Integer
+
+    # Whether a statement has its lines for itself, but for a comment.
+    # @rbs node: Prism::Node
+    def alone?: (Prism::Node node) -> bool
+
+    # The whole lines of each member, with the comments right above it.
+    def cut: () -> void
+
+    # The new file: the magic comments, the nesting, and the pieces under
+    # the sections they were in.
+    def build: () -> void
+
+    # Takes the pieces out. Pieces with nothing but blank lines between them
+    # leave as one, and one blank line stays where there were two.
+    def cut_edits: () -> void
+
+    # The original file loads the new one right after its class is complete.
+    def require_file: () -> void
+
+    def assume: () -> void
+
+    def magic: () -> String
+
+    # @rbs node: Prism::Node
+    def indent: (Prism::Node node) -> String
+
+    def text: () -> String
+
+    # @rbs offset: Integer
+    def line_start: (Integer offset) -> Integer
+
+    # @rbs offset: Integer
+    def line_end: (Integer offset) -> Integer
+
+    # @rbs name: String
+    def shown: (String name) -> String
+
+    # @rbs name: String
+    def short: (String name) -> String
+
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs reason: String
+    # @rbs fix: String?
+    def no: (String path, Integer line, String reason, ?String? fix) -> false
+  end
+end
