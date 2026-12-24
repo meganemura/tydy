@@ -19,7 +19,7 @@ All areas use one [Lake project](lean/lakefile.toml). The forwarding proof build
 
 ## Run a suite
 
-Install the development bundle and the [pinned Lean toolchain](lean/lean-toolchain). Run the complete suite from the repository root with `sh verification/check.sh`. The [CI workflow](../.github/workflows/proofs.yml) uses that same command.
+Install the development bundle and the [pinned Lean toolchain](lean/lean-toolchain). Run the complete suite from the repository root with `sh verification/check.sh`. It runs one replay a processor at a time and prints each one's output when it ends. The [CI workflow](../.github/workflows/proofs.yml) uses that same command.
 
 To work in parallel, build and audit once, then give each contributor an area.
 
@@ -29,7 +29,7 @@ sh verification/check.sh rename
 sh verification/check.sh locals
 ```
 
-The named replay suites use the existing build and can be run concurrently. Run `build` again after changing a Lean model. Add each recurring Ruby replay to its area's `check.sh`. A new Lean module belongs in the shared Lake project. Update the audit when it introduces a new proof entry point.
+The named replay suites use the existing build and can be run concurrently. `TYDY_REPLAYS_AT_ONCE` sets how many replays one command runs at a time. Run `build` again after changing a Lean model. Add each recurring Ruby replay to its area's `check.sh`. It runs beside the others, so it writes only to folders of its own. A new Lean module belongs in the shared Lake project. Update the audit when it introduces a new proof entry point.
 
 See the [current plan](PLAN.md), [experiment guide](notes/experiments.md) and [experiment history](notes/history.md) for assumptions, findings and reproduction details.
 

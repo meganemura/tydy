@@ -53,7 +53,7 @@ Do not reference private tools, private repositories, or internal working docume
 
 ## Commands
 
-- `bundle exec bin/test` runs every test. `bundle exec bin/test test/rename_test.rb` runs one file.
+- `bundle exec bin/test` runs every test, in one process a processor (about 3 minutes on 4 cores). `bundle exec bin/test test/rename_test.rb` runs one file. `TYDY_TEST_PROCESSES=1` keeps the tests in one process, as a debugger needs.
 - `bundle exec rbs-inline --output=sig/generated lib` writes `sig/generated/` from the comments in `lib/`.
 - `bundle exec steep check` checks `lib/` against `sig/` and `sig-deps/`.
 - `bundle exec exe/tydy rename 'Tydy::Source#text' source_text --checker steep` runs tydy on itself.
