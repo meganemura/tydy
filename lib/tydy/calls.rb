@@ -212,13 +212,14 @@ module Tydy
     # numbered again in the order it appears, so distinct ones stay distinct.
     # scarp prints the members of a union in an order that follows the order
     # of the files, which a moved file changes: they are sorted, innermost
-    # first, by their text without those numbers.
+    # first, by their text without those numbers, and then by the numbers, as
+    # numbers: as text, `T(10)` would come before `T(9)`.
     # @rbs text: String
     def self.comparable(text) #: String
       if text.include?(" | ")
         text = text.gsub(/(?<=[\w)])\((\d+)\)/) { "\u2039#{$1}\u203a" }
         # The marks keep a sorted union whole while the one around it is read.
-        nil while text.gsub!(/\(([^()]*)\)/) { "\u27e8#{$1.to_s.split(" | ").sort_by { |m| [m.gsub(/\u2039\d+\u203a/, ""), m] }.join(" \u2502 ")}\u27e9" }
+        nil while text.gsub!(/\(([^()]*)\)/) { "\u27e8#{$1.to_s.split(" | ").sort_by { |m| [m.gsub(/\u2039\d+\u203a/, ""), m.scan(/(?<=\u2039)\d+/).map { |n| n.to_s.to_i }] }.join(" \u2502 ")}\u27e9" }
         text = text.tr("\u27e8\u2502\u27e9\u2039\u203a", "(|)()")
       end
       seen = {} #: Hash[String, String]
