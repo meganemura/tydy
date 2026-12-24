@@ -70,7 +70,9 @@ tydy rename 'Crate#tare' empty
 {"blocker":{"path":"lib/crate.rb","line":29,"reason":"send(:tare) names the method by a literal","fix":"rename by hand, or call the method directly"}}
 ```
 
-Give the receiver one class, or call the method directly. `&:name` still blocks, because the checker does not say which method the symbol reaches; use `tydy block` below.
+Give the receiver one class, or call the method directly.
+
+`items.map(&:name)` and Active Support's `item.try(:name)` are renamed too, with the kinds `block symbol` and `named call`. The RBS of `map` on the receiver's type says which classes the name is sent to. A symbol that reaches a method of another class stays as it is. `&:name` still blocks when the block takes more than one value (`inject(&:name)`), or when an element may be nil, is `untyped`, or may be of an unrelated class. Use `tydy block` below there, or give the elements a type.
 
 ## When a test double names the method
 

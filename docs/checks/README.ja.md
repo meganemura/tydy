@@ -8,7 +8,10 @@
 - 一部に型のない値が混ざる受け手への呼び出し。`(flag ? card : given).fee`、型のない値を含むハッシュや配列、型のない値を返す `rescue` が当てはまります。
 - そのメソッドとほかの宣言の両方に届く呼び出し。
 - インターフェース越しの呼び出し。
-- `send(:name)`、`respond_to?(:name)`、`&:name`、`alias`、`method_missing`。
+- `send(:name)`、`respond_to?(:name)`、`alias`、`method_missing`。
+- `&:name` と Active Support の `try(:name)`。ただし、名前が送られる相手のクラスがすべて分かるときは止めません。
+  `items.map(&:total)` では、受け手の型で `map` が渡す値を RBS から読みます。
+  値を 2 つ以上渡すブロック、nil になりうる要素、型のない要素のときは止めます。
 - 未リリース版では、`defined?` で変更前または変更後のメソッド名の存在を調べていると、型チェッカーが呼び出しを記録していなくても名前の変更を中止することがあります。
 - 1 つのオブジェクトだけが持つ、変更前または変更後の名前のメソッド。`def card.fee`、`class << card`、`card.define_singleton_method(:fee)`、`fee` を持つ `Extra` を渡す `card.extend(Extra)` などです。
   クラスのメソッドを隠しますが、型チェッカーはそれを知らせません。

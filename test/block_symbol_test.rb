@@ -1,0 +1,114 @@
+# frozen_string_literal: true
+
+# `&:name` and `try(:name)` send a name that the checker does not record.
+require "test_helper"
+
+class BlockSymbolTest < Minitest::Test
+  include FixtureProject
+
+  RUBY = <<~CODE
+    class Item
+      def total = 2
+      def raw = 3
+    end
+
+    class Gift < Item
+      def total = 4
+    end
+
+    class Bill
+      def total = 5
+    end
+
+    class Object
+      def try(name, *args) = respond_to?(name) ? public_send(name, *args) : nil
+    end
+
+    class NilClass
+      def try(name, *args) = nil
+    end
+
+    class Desk
+      def go(items, bills, mixed, open, one, maybe, rows)
+        BODY
+      end
+    end
+  CODE
+
+  SIG = <<~CODE
+    class Item
+      def total: () -> Integer
+      def raw: () -> Integer
+    end
+    class Gift < Item
+      def total: () -> Integer
+    end
+    class Bill
+      def total: () -> Integer
+    end
+    class Object
+      def try: (Symbol name, *untyped args) -> untyped
+    end
+    class NilClass
+      def try: (Symbol name, *untyped args) -> nil
+    end
+    class Desk
+      def go: (Array[Item] items, Array[Bill] bills, Array[Item | Bill] mixed, Array[untyped] open, Item one, Item? maybe, Array[Array[Item]] rows) -> untyped
+    end
+  CODE
+
+  def plan(body, *args)
+    FileUtils.rm_rf(@copy) if @copy
+    @copy = Dir.mktmpdir("symbol")
+    %w[lib sig].each { Dir.mkdir(File.join(@copy, _1)) }
+    File.write(File.join(@copy, "Steepfile"), original("Steepfile"))
+    File.write(File.join(@copy, "lib/desk.rb"), RUBY.sub("BODY", body))
+    File.write(File.join(@copy, "sig/desk.rbs"), SIG)
+    tydy(*args)
+  end
+
+  def result(body)
+    items = "[Item.new, Gift.new]"
+    out, status = Open3.capture2e(RbConfig.ruby, "-r./lib/desk.rb", "-e", "p Desk.new.go(#{items}, [Bill.new], [Item.new, Bill.new], #{items}, Gift.new, nil, [#{items}])", chdir: @copy)
+    assert status.success?, "#{body} #{out}"
+    out
+  end
+
+  def test_a_symbol_that_reaches_the_method_is_renamed
+    ["items.map(&:total)", "items.sum(&:total)", "items.select(&:raw).map(&:raw).size + items.sort_by(&:total).map(&:total).sum",
+     "items.each_with_index.map { |i, _| i }.max_by(&:total).raw", "rows.map { |row| row.map(&:total) }", "rows.first&.map(&:total)",
+     "one.try(:total)", "maybe.try(:total)", "[one.try(:total), bills.map(&:total)]", "one.tap(&:total).raw"].each do |body|
+      plan(body, "refs", "Item#total")
+      before = result(body)
+      status, rows, = tydy("rename", "Item#total", "amount", "--write")
+      assert_equal 0, status, "#{body} #{rows.inspect}"
+      assert_equal before, result(body), body
+      refute_match(/(?:items|row|by\(|one)\S*[(:]total/, file("lib/desk.rb").lines[25].to_s, body)
+    end
+  end
+
+  def test_a_symbol_of_another_class_is_left
+    ["bills.map(&:total)", "bills.first.try(:total)"].each do |body|
+      status, rows, = plan(body, "rename", "Item#total", "amount", "--write")
+      assert_equal 0, status, "#{body} #{rows.inspect}"
+      assert_includes file("lib/desk.rb"), body
+      refute_includes rows.inspect, "spells the name"
+    end
+  end
+
+  def test_a_symbol_that_may_reach_another_method_refuses
+    ["mixed.map(&:total)", "open.map(&:total)", "items.each_with_index.map(&:total)", "items.inject(&:total)",
+     "[one, maybe].map(&:total)", "open.first.try(:total)", "mixed.first.try(:total)"].each do |body|
+      status, rows, = plan(body, "rename", "Item#total", "amount")
+      assert_equal 1, status, body
+      assert_equal 1, kind(rows, "blocker").size, "#{body} #{rows.inspect}"
+    end
+  end
+
+  def test_a_change_that_a_symbol_cannot_carry_refuses
+    [%w[private Bill#total], %w[delete Bill#total], ["keyword", "Bill#total", "x"]].each do |command|
+      status, = plan("bills.map(&:total)", *command)
+      refute_equal 0, status, command.first
+    end
+  end
+end

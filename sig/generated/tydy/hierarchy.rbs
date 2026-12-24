@@ -258,6 +258,16 @@ module Tydy
     # @rbs name: String
     def reached_on_object: (String type, String name) -> String?
 
+    # The classes of the one value that a method hands its block, on a
+    # receiver of the type a checker printed: `["::Item"]` for `map` on
+    # `::Array[::Item]`. Nil when a block of an overload takes another
+    # number of values, or a value that is not known to be of a class: a
+    # symbol's proc would send the name to something else, or with
+    # arguments.
+    # @rbs type: String
+    # @rbs name: String
+    def yielded: (String type, String name) -> Array[String]?
+
     # Whether the class's own declaration, not an ancestor's, has the method.
     # @rbs owner: String
     # @rbs target: Target

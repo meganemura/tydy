@@ -470,6 +470,13 @@ module Tydy
       parts if parts.size > 1 && parts.all? { _1.match?(/\A(?:nil|::[\w:]+|\(::[\w:]+(?: & ::[\w:]+)+\))\z/) }
     end
 
+    # The alternatives of a type, and the type itself when it is no union.
+    # @rbs type: String
+    def alternatives_of(type) #: Array[String]
+      one = type[/\A\((.*) \| nil\)\z/, 1]
+      union_alternatives(type) || (one && !one.include?("|") ? [one, "nil"] : [type])
+    end
+
     # @rbs return: NilTexts
     def nil_texts = @nil_texts ||= NilTexts.new(@source, @hierarchy)
 
@@ -939,8 +946,56 @@ module Tydy
       end
       keyword_labels(path, n) if member?
       if n.block.is_a?(Prism::BlockArgumentNode) && n.block.expression.is_a?(Prism::SymbolNode) && names.include?(n.block.expression.unescaped)
-        refuse(path, line, "&:#{target.bare} calls the method by name", "run tydy block #{path}:#{line} #{target.bare}, which writes the block out so the type checker sees the call")
+        block_symbol(path, n, n.block.expression) ||
+          refuse(path, line, "&:#{target.bare} calls the method by name", "run tydy block #{path}:#{line} #{target.bare}, which writes the block out so the type checker sees the call")
       end
+    end
+
+    # Follows `items.map(&:total)`, whose proc sends the name to each value
+    # the method yields, and says whether it could. The checker records the
+    # call of `map` alone, so the RBS of `map` on the receiver's type says
+    # what it yields. A symbol that reaches another method is left.
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    # @rbs symbol: Prism::SymbolNode
+    def block_symbol(path, node, symbol) #: bool
+      call = recorded(path, node) or return false
+      type = call.receiver_type.to_s
+      # `&.` calls nothing on nil.
+      type = (alternatives_of(type) - ["nil"]).then { _1.size == 1 ? _1.fetch(0) : type } if node.safe_navigation?
+      return false unless call.decls == [@hierarchy.reached(type, call.name)]
+      classes = @hierarchy.yielded(type, call.name) or return false
+      sent = sent_to(classes, symbol.unescaped)
+      return false if sent == :unknown || (sent == :target && private?)
+      note_member(path, symbol.location.start_offset)
+      loc = symbol.value_loc
+      edit(path, loc, new_name, "block symbol") if sent == :target && loc
+      true
+    end
+
+    # What a name sent to an object of one of the classes reaches: the
+    # target, another method on each of them, or not one of the two.
+    # @rbs classes: Array[String]
+    # @rbs name: String
+    def sent_to(classes, name) #: :target | :other | :unknown
+      reached = classes.map { @hierarchy.reached_on_object(_1, name) }
+      return :unknown if reached.empty? || reached.any?(&:nil?)
+      hits = reached.count { one_method.include?(_1) }
+      return :other if hits.zero?
+      hits == reached.size ? :target : :unknown
+    end
+
+    # The checker's typed call at a node, told from the others of its chain
+    # by where it ends.
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    def recorded(path, node) #: Calls::Call?
+      found = @calls.named(node.name.to_s).select do |c|
+        next false unless c.path == path && c.kind == "typed" && @source.offset(path, c.line, c.column) == node.location.start_offset
+        finish = c.data["end"]
+        finish.nil? || @source.offset(path, finish["line"].to_i, finish["column"].to_i) == node.location.end_offset
+      end
+      found.first if found.size == 1
     end
 
     # `attr_reader :price` names the method and the instance variable at
@@ -1040,6 +1095,9 @@ module Tydy
         loc = n.is_a?(Prism::SymbolNode) ? n.value_loc : n.content_loc
         edit(path, loc, new_bare, "callback") if loc
         assume_literal(path, line, "#{body[1]}(:#{n.unescaped}) in the body of #{body[0]} names the method, as a callback does; it is renamed with it")
+      elsif parent && %i[try try!].include?(parent) && (sent = tried(path, n)) != :unknown
+        loc = n.is_a?(Prism::SymbolNode) ? n.value_loc : n.content_loc
+        edit(path, loc, new_name, "named call") if sent == :target && loc
       elsif parent && (text = literal_text(n)) && (why = named_call(path, v, n, parent))
         loc = n.is_a?(Prism::SymbolNode) ? n.value_loc : n.content_loc
         edit(path, loc, text, why) if loc
@@ -1085,6 +1143,22 @@ module Tydy
       return unless typed && typed.kind == "typed"
       reached = @hierarchy.reached(typed.receiver_type.to_s, target.name)
       "named call" if reached && one_method.include?(reached)
+    end
+
+    # Active Support's `try`, which sends the name when the object answers
+    # it, and gives nil for nil.
+    TRIES = %w[::Object#try ::Object#try! ::NilClass#try ::NilClass#try!].freeze #: Array[String]
+
+    # What the name that a `try` takes first reaches on its receiver.
+    # @rbs path: String
+    # @rbs n: Prism::SymbolNode | Prism::StringNode
+    def tried(path, n) #: :target | :other | :unknown
+      node = named_call_node(path, n)
+      return :unknown unless node && node.arguments&.arguments&.first.equal?(n)
+      call = recorded(path, node)
+      return :unknown unless call && call.decls.any? && (call.decls - TRIES).empty?
+      sent = sent_to(alternatives_of(call.receiver_type.to_s) - ["nil"], n.unescaped)
+      sent == :target && private? ? :unknown : sent
     end
 
     # Mocha's calls that replace a method of their receiver, named by the

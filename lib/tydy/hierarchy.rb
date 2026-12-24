@@ -377,6 +377,40 @@ module Tydy
       nil
     end
 
+    # The classes of the one value that a method hands its block, on a
+    # receiver of the type a checker printed: `["::Item"]` for `map` on
+    # `::Array[::Item]`. Nil when a block of an overload takes another
+    # number of values, or a value that is not known to be of a class: a
+    # symbol's proc would send the name to something else, or with
+    # arguments.
+    # @rbs type: String
+    # @rbs name: String
+    def yielded(type, name) #: Array[String]?
+      receiver = RBS::Parser.parse_type(type) or return
+      definition =
+        case receiver
+        when RBS::Types::ClassInstance then @builder.build_instance(receiver.name)
+        when RBS::Types::ClassSingleton then @builder.build_singleton(receiver.name)
+        else return
+        end
+      args = receiver.is_a?(RBS::Types::ClassInstance) ? receiver.args : [] #: Array[RBS::Types::t]
+      params = args.empty? ? [] : definition.type_params #: Array[Symbol]
+      return unless params.size == args.size
+      blocks = definition.methods[name.to_sym]&.method_types&.filter_map(&:block)
+      return if blocks.nil? || blocks.empty?
+      blocks.flat_map do |block|
+        fn = block.type
+        return unless fn.is_a?(RBS::Types::Function) && fn.required_positionals.size == 1 && fn.each_param.count == 1
+        value = fn.required_positionals.fetch(0).type.sub(RBS::Substitution.build(params, args))
+        value = receiver if value.is_a?(RBS::Types::Bases::Self)
+        parts = value.is_a?(RBS::Types::Union) ? value.types : [value]
+        return unless parts.all? { _1.is_a?(RBS::Types::ClassInstance) || _1.is_a?(RBS::Types::ClassSingleton) }
+        parts.map(&:to_s)
+      end.uniq
+    rescue RBS::BaseError, StandardError
+      nil
+    end
+
     # Whether the class's own declaration, not an ancestor's, has the method.
     # @rbs owner: String
     # @rbs target: Target
