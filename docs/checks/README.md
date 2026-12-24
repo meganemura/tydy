@@ -5,6 +5,7 @@
 ## What blocks a rename
 
 - A call on an `untyped` receiver with the same name. The fix says where the type was lost.
+- A call on a value of which one part is `untyped`: `(flag ? card : given).fee`, a hash or a list with an untyped value, a `rescue` that gives one.
 - A call that reaches the method and another declaration together.
 - A call through an interface.
 - `send(:name)`, `respond_to?(:name)`, `&:name`, `alias`, `method_missing`.

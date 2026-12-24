@@ -134,7 +134,7 @@ class InlineCallTest < Minitest::Test
     libraries = checked.targets.first.fetch("libraries")
     libraries << { "name" => "core", "path" => RBS::EnvironmentLoader::DEFAULT_CORE_ROOT.to_s } if libraries.empty?
     File.write(File.join(@copy, "before.json"), JSON.generate(checked.json))
-    File.write(File.join(@copy, "checker.rb"), 'print File.read("before.json")')
+    File.write(File.join(@copy, "checker.rb"), 'print ARGV.include?("--help") ? "--exact-joins" : File.read("before.json")')
     out = StringIO.new
     err = StringIO.new
     status = Tydy::CLI.new(out, err).run([*COMMAND, "--root", @copy, "--checker", "ruby checker.rb", "--write"])

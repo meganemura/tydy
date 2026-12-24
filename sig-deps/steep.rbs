@@ -14,7 +14,13 @@ module Steep
     end
   end
 
+  class TypeConstruction
+  end
+
   class Typing
+    class UnknownNodeError < StandardError
+    end
+
     def each_typing: () { (untyped, untyped) -> void } -> untyped
   end
 
@@ -41,9 +47,22 @@ module Steep
   module AST
     module Builtin
       def self.nil_type: () -> untyped
+
+      Hash: untyped
     end
 
     module Types
+      class Any
+        def self.instance: () -> untyped
+      end
+
+      class Bot
+      end
+
+      class Top
+        def self.instance: () -> untyped
+      end
+
       class Factory
         def deep_expand_alias: (untyped) -> untyped
       end

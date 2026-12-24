@@ -1,0 +1,61 @@
+# frozen_string_literal: true
+
+# Steep leaves an untyped arm out when it joins types, and a rename must not.
+require "test_helper"
+
+class OpenReceiverTest < Minitest::Test
+  include FixtureProject
+
+  def rename(body)
+    FileUtils.rm_rf(@copy) if @copy
+    @copy = Dir.mktmpdir("open")
+    %w[lib sig].each { Dir.mkdir(File.join(@copy, _1)) }
+    File.write(File.join(@copy, "Steepfile"), original("Steepfile"))
+    File.write(File.join(@copy, "lib/stamp.rb"), <<~CODE)
+      class Left
+        def stamp = 1
+      end
+
+      class Desk
+        def go(flag, any, left)
+          #{body}
+        end
+      end
+    CODE
+    File.write(File.join(@copy, "sig/stamp.rbs"), <<~CODE)
+      class Left
+        def stamp: () -> Integer
+      end
+      class Desk
+        def go: (bool flag, untyped any, Left left) -> untyped
+      end
+    CODE
+    tydy("rename", "Left#stamp", "mark")
+  end
+
+  def test_a_receiver_that_may_be_untyped_refuses
+    ["(flag ? left : any).stamp",
+     "x = flag ? any : left; x.stamp",
+     "x = case flag when true then left else any end; x.stamp",
+     "(begin; left; rescue ArgumentError; any; end).stamp",
+     "{ a: left, b: any }.values.each { |v| v.stamp }",
+     "(flag ? [left] : [any]).each { |v| v.stamp }"].each do |body|
+      status, rows, = rename(body)
+      assert_equal 1, status, body
+      assert_equal ["the receiver is untyped, so the call may reach ::Left#stamp"], kind(rows, "blocker").map { _1["reason"] }.uniq, body
+    end
+  end
+
+  def test_a_receiver_of_known_classes_is_renamed
+    ["(flag ? left : Left.new).stamp", "x = flag ? left : raise; x.stamp", "{ a: left }.values.each { |v| v.stamp }"].each do |body|
+      status, rows, = rename(body)
+      assert_equal 0, status, "#{body} #{rows.inspect}"
+      assert_equal 3, kind(rows, "edit").size, body
+    end
+  end
+
+  def test_a_checker_that_cannot_keep_the_untyped_part_is_refused
+    error = assert_raises(Tydy::Error) { Tydy::Calls.check(FixtureProject::FIXTURES, command: ["echo"]) }
+    assert_includes error.message, "does not know --exact-joins"
+  end
+end

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A call on a value that may be `untyped`, such as `(flag ? card : given).fee` with an untyped `given`, refuses a rename. Steep and scarp leave the untyped part out when they join types, so before the rename was written with the verdict "proven", and the call on the other object kept the wrong name. tydy now needs scarp 0.4.0 or later, for its `--exact-joins`; it stops with an older one and names the update. `--checker steep` works as before.
+
 - `tydy rename` of an `attr_reader` keeps the instance variable: `attr_reader :price` becomes `def cost = @price`, and the RBS `attr_reader cost (@price): Integer`. Names listed beside it stay in their `attr_reader`, and the type comment of rbs-inline is kept with a `# @rbs @price` line. Before, the new reader read `@cost`, which nothing wrote, and a class whose RBS declares `@price` got nil with the verdict "proven".
 
 - `tydy rename` refuses where one object may have a method of the old or the new name of its own: `def card.fee`, `class << card`, `card.define_singleton_method(:fee)`, a def in `card.singleton_class.class_eval` or `card.instance_eval`, and `card.extend(Extra)` where `Extra` answers the name. A receiver of an unrelated class, by its type or as a constant, does not block. Before, some of these renames were written, and the object answered with another method.

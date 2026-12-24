@@ -1,0 +1,77 @@
+# Generated from lib/tydy/steep_joins.rb with RBS::Inline
+
+module Tydy
+  # How Steep joins types while tydy reads which declaration a call reached.
+  # Steep's own join of the arms of an `if`, a `case`, or a `rescue` leaves
+  # an untyped arm out, so `(flag ? Left.new : other).stamp` with an untyped
+  # `other` reads as a call on Left alone, and a rename would miss what
+  # `other` answers. A checker that reports may do that. Here such a join is
+  # untyped, as scarp's --exact-joins makes it, and the call is a blocker.
+  module SteepJoins
+    KEY: Symbol
+
+    # Runs the block with joins that keep untyped.
+    # @rbs &: () -> untyped
+    def self.exact: () { () -> untyped } -> untyped
+
+    # Whether a type is untyped or holds it, as `::Array[untyped]` does.
+    # @rbs type: untyped
+    def self.open?: (untyped type) -> bool
+
+    interface _Typing
+      def union_type: (*untyped) -> untyped
+
+      def union_type_unify: (*untyped) -> untyped
+
+      def no_subtyping?: (sub_type: untyped, super_type: untyped, **untyped) -> untyped
+
+      def type_hash: (untyped, hint: untyped) -> untyped
+    end
+
+    # Steep's own methods, where joins keep untyped.
+    # @rbs module-self _Typing
+    module Construction : _Typing
+      ANY: untyped
+
+      BOT: untyped
+
+      UNION: untyped
+
+      HASH: untyped
+
+      # Steep keeps the larger of two types where one holds the other.
+      # `::Array[untyped]` and `::Array[::Left]` hold each other for it, so
+      # it may keep either: here the one with the untyped part stands.
+      # @rbs *types: untyped
+      def union_type_unify: (*untyped types) -> untyped
+
+      # Steep leaves out an arm of a `rescue` whose type is below bot, as a
+      # `raise` is, and takes untyped for one too.
+      # @rbs sub_type: untyped
+      # @rbs super_type: untyped
+      # @rbs **options: untyped
+      def no_subtyping?: (sub_type: untyped, super_type: untyped, **untyped options) -> untyped
+
+      # The keys and the values of a hash literal, each untyped where one of
+      # them is.
+      # @rbs hash_node: untyped
+      # @rbs hint: untyped
+      def type_hash: (untyped hash_node, hint: untyped) -> untyped
+
+      private
+
+      # Two types of which one holds the other, as one type that leaves no
+      # untyped part of either out: untyped where neither stands for both.
+      # @rbs one: untyped
+      # @rbs other: untyped
+      def exact_join: (untyped one, untyped other) -> untyped
+
+      # :untyped for a key or a value the checker did not type, and for a
+      # `**` of anything but a Hash with both typed.
+      # @rbs typing: untyped
+      # @rbs node: untyped
+      # @rbs kind: Symbol
+      def exact_part: (untyped typing, untyped node, Symbol kind) -> Symbol
+    end
+  end
+end

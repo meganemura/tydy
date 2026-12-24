@@ -69,10 +69,22 @@ module Tydy
     # @rbs command: Array[String]
     def self.check(root, command: ["scarp"]) #: Calls
       return SteepCalls.check(root) if command == ["steep"]
-      out, err, status = Open3.capture3(*command, "check", "--format=json", "--calls", chdir: root)
+      unless exact_joins?(root, command)
+        raise Error, "#{command.join(" ")} does not know --exact-joins, without which a call on a value that may be untyped reads as typed: update scarp to 0.4.0 or later, or pass --checker steep"
+      end
+      out, err, status = Open3.capture3(*command, "check", "--format=json", "--calls", "--exact-joins", chdir: root)
       # scarp exits 1 when a diagnostic is an error; the JSON is complete then too.
       raise Error, "#{command.join(" ")} failed: #{err.lines.last(3).join}" unless [0, 1].include?(status.exitstatus) && out.start_with?("{")
       new(JSON.parse(out))
+    end
+
+    # Whether the scarp of the command can keep an untyped arm in a join.
+    # Its usage says so.
+    # @rbs root: String
+    # @rbs command: Array[String]
+    def self.exact_joins?(root, command) #: bool
+      out, err, = Open3.capture3(*command, "check", "--help", chdir: root)
+      (out + err).include?("--exact-joins")
     end
 
     # @rbs path: String

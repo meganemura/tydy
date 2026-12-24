@@ -40,10 +40,12 @@ module Tydy
     # where the text may give any.
     def found #: Array[[String?, String]]
       @found ||= @source.ruby_paths.flat_map do |path|
-        next [] unless @source.text(path).match?(/\b(?:NilClass|Object|Kernel|nil)\b|^\s*(?:def|include|extend|prepend)\b/)
+        found = [] #: Array[[String?, String]]
+        next found unless @source.text(path).match?(/\b(?:NilClass|Object|Kernel|nil)\b|^\s*(?:def|include|extend|prepend)\b/)
         rows = [] #: Array[[String?, Integer]]
         @source.each_visit(path) { |v| read(v, rows) }
-        rows.map { |name, line| [name, "#{path}:#{line}"] }
+        rows.each { |name, line| found << [name, "#{path}:#{line}"] }
+        found
       end
     end
 
