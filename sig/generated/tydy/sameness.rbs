@@ -10,7 +10,7 @@ module Tydy
   class Sameness
     @rename: Rename
 
-    # The calls that leave with an attr_reader, or give another type around
+    # The calls that leave or come with an attribute that becomes a def, or give another type around
     # the name of a def than around a list of names.
     DEFINERS: Array[String]
 

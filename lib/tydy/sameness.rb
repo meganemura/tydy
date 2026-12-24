@@ -11,9 +11,9 @@ module Tydy
   class Sameness
     # @rbs @rename: Rename
 
-    # The calls that leave with an attr_reader, or give another type around
+    # The calls that leave or come with an attribute that becomes a def, or give another type around
     # the name of a def than around a list of names.
-    DEFINERS = %w[attr_reader private protected public].freeze #: Array[String]
+    DEFINERS = %w[attr_reader attr_writer attr_accessor private protected public].freeze #: Array[String]
 
     MISSING = %w[Ruby::MethodDefinitionMissing MethodDefinitionMissing].freeze #: Array[String]
 
