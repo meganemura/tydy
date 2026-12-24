@@ -108,6 +108,12 @@ class MoveFileTest < Minitest::Test
     refused("would not find", { "test/run.rb" => FILES["test/run.rb"] + "Dir[\"lib/tea/*.rb\"]\n" })
   end
 
+  def test_a_pattern_with_no_folder_is_one_assumption
+    project("test/run.rb" => FILES["test/run.rb"] + "Dir.glob(\"*.rb\", base: \"lib/tea\")\nDir.children(\"*\") if false\n")
+    _, rows, = tydy("move-file", "lib/tea/pot.rb", "lib/tea/cup.rb", "lib/tea/kitchen")
+    assert_equal 1, kind(rows, "assumption").count { _1.fetch("reason").include?("may list a folder") }
+  end
+
   def test_an_autoloader
     refused("an autoloader finds", { "lib/loader.rb" => "Zeitwerk::Loader.for_gem.setup\n" })
   end
@@ -133,6 +139,15 @@ class MoveFileTest < Minitest::Test
     assert_equal 3, status, rows.inspect
     assert_equal before, texts
     refute Dir.exist?(File.join(@copy, "lib/tea/kitchen"))
+  end
+
+  # A checker prints a union in the order it read the files.
+  def test_the_order_of_a_union_is_no_difference
+    project
+    calls = ->(type) { Tydy::Calls.new({ "files" => [{ "path" => "lib/tea.rb", "kind" => "ruby", "status" => "typed", "calls" => [{ "method_name" => "size", "return_type" => type }] }] }) }
+    plan = Tydy::MoveFile.new(calls.("nil"), Tydy::Source.new(@copy, []), files: ["lib/tea/pot.rb"], folder: "lib/tea/kitchen")
+    assert_empty plan.differences(calls.("::Array[(::A | (::B | ::C))]"), calls.("::Array[((::C | ::B) | ::A)]"))
+    refute_empty plan.differences(calls.("::Array[(::A | ::B)]"), calls.("::Array[(::A | ::C)]"))
   end
 
   def test_a_path_on_an_unknown_root_is_an_assumption

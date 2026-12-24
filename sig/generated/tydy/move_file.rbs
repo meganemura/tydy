@@ -71,7 +71,9 @@ module Tydy
     def keys: (Calls calls, Hash[String, String] paths) -> Hash[String, Integer]
 
     # A checker numbers the type variables it makes, and the numbers go on
-    # counting in a second run of the same process.
+    # counting in a second run of the same process. It also prints the
+    # members of a union in an order that follows the order of the files,
+    # which a move changes, so the members are sorted, innermost first.
     # @rbs text: String?
     def fresh: (String? text) -> String?
 
@@ -95,8 +97,8 @@ module Tydy
     # must rename its class.
     def autoloaded?: () -> bool
 
-    # Whether the project makes a Zeitwerk loader of its own. A tool that
-    # only asks another program's loader does not.
+    # Whether the gem makes a Zeitwerk loader for its lib/, which it does in
+    # lib/ itself. A script or a test elsewhere may make one for other files.
     def loader?: () -> bool
 
     # @rbs path: String
