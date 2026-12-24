@@ -21,6 +21,7 @@ module Tydy
     # @rbs @singleton_defs: Array[String]
     # @rbs @member: bool
     # @rbs @names: Array[String]?
+    # @rbs @unread: Unread?
     # @rbs @dispatch: Hash[String, Hash[Integer, Symbol]]
     # @rbs @module_functions: Hash[String, Array[Integer]]
     # @rbs @class_body: Hash[String, Hash[Integer, [String, Symbol]]]
@@ -817,6 +818,8 @@ module Tydy
         return unless kind == target.kind
         if @owners.include?(v.owner)
           edit(path, n.name_loc, new_name, "def")
+        elsif !checked && unread.helper?(path, v)
+          assume(path, line, "def #{target.name} of #{v.owner}, in a file the type checker did not read, is a method the class calls on itself")
         elsif !checked
           refuse(path, line, "def #{target.name} in a file the type checker did not read", "add the file to the Steepfile's check")
         end
@@ -921,7 +924,7 @@ module Tydy
     # @rbs checked: bool
     def ruby_call(path, v, n, checked) #: void
       if !checked && names.include?(n.name.to_s) && !(private? && n.receiver && !n.receiver.is_a?(Prism::SelfNode))
-        refuse(path, n.location.start_line, "a call of #{n.name} in a file the type checker did not read", "add the file to the Steepfile's check")
+        unread_call(path, v, n)
       end
       args = Array(n.arguments&.arguments)
       if %i[attr_reader attr_writer attr_accessor].include?(n.name) && n.receiver.nil?
@@ -1048,6 +1051,32 @@ module Tydy
       @edits << Edit.new(path: path, from: at, to: stop, text: replaced, why: "attr")
     end
 
+    # A call of the name that the checker did not read. A constant that
+    # names a class of the RBS says what the call reaches as well as the
+    # checker would, and so does a def of the caller's own class.
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs n: Prism::CallNode
+    def unread_call(path, v, n) #: void
+      name = n.name.to_s
+      line = n.location.start_line
+      receiver = n.receiver
+      if receiver && (owner = unread.constant(v, receiver))
+        sent = sent_to(["singleton(#{owner})"], name)
+        loc = n.message_loc
+        return edit(path, loc, new_bare, "call") if sent == :target && loc
+        return @left += 1 if sent == :other
+      elsif (receiver.nil? || receiver.is_a?(Prism::SelfNode)) && !@receivers.include?(v.owner) && (own = unread.own(path, v, name))
+        return @left += 1 if own == :own
+        return assume(path, line, "a call of #{name} in a block of #{v.owner}, in a file the type checker did not read, reaches the def of that class")
+      end
+      refuse(path, line, "a call of #{name} in a file the type checker did not read", "add the file to the Steepfile's check")
+    end
+
+    def unread #: Unread
+      @unread ||= Unread.new(@source, @hierarchy)
+    end
+
     # Keyword labels of a call that builds or copies a member's object.
     # @rbs path: String
     # @rbs n: Prism::CallNode
@@ -1107,7 +1136,7 @@ module Tydy
         edit(path, loc, text, why) if loc
       elsif parent
         refuse(path, line, "#{parent}(:#{n.unescaped}) names the method by a literal", "rename by hand, or call the method directly")
-      elsif !checked && !private?
+      elsif !checked && !private? && !unread.key?(path, n)
         refuse(path, line, "#{n.is_a?(Prism::SymbolNode) ? "the symbol :#{n.unescaped}" : "the string #{n.unescaped.inspect}"} in a file the type checker did not read", "add the file to the Steepfile's check")
       else
         assume_literal(path, line, "a literal #{n.unescaped.inspect} spells the name")
