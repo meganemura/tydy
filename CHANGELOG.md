@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `tydy refs --each` keeps what it read of the project's Ruby between methods. On a project of 2,484 Ruby files each method after the first takes about 2 seconds in place of 10.
+
 - `tydy rename` follows `items.map(&:total)` and Active Support's `item.try(:total)`. The RBS of `map` says what it yields, and where every class of that reaches the method, the symbol is renamed. Where each reaches another method, the symbol is left and does not block. A block that takes more than one value, an element that may be nil or is `untyped`, and a mix of the two still refuse, and `tydy block` still writes the block out.
 
 - A call on a value that may be `untyped`, such as `(flag ? card : given).fee` with an untyped `given`, refuses a rename. Steep and scarp leave the untyped part out when they join types, so before the rename was written with the verdict "proven", and the call on the other object kept the wrong name. tydy now needs scarp 0.4.0 or later, for its `--exact-joins`; it stops with an older one and names the update. `--checker steep` works as before.

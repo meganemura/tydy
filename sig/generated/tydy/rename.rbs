@@ -29,6 +29,8 @@ module Tydy
 
     @member: bool
 
+    @names: Array[String]?
+
     @dispatch: Hash[String, Hash[Integer, Symbol]]
 
     @module_functions: Hash[String, Array[Integer]]
