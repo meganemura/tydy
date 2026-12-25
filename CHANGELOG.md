@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- `tydy rename` and `tydy refs` take a call with no type for the method's where nothing else has the name: no other declaration, no text of the project that spells or builds it, no gem of the lock, and nothing of Ruby. Such a call reaches the method or raises, before the rename and after it. Each is an assumption, which `--strict` refuses, and the write is `checked` in place of `proven`. Where a place of the project keeps the name from being the method's alone, the blocker's fix names it (docs/decisions/0007-a-name-nothing-else-has.md).
+
+- `tydy rename` follows a call typed to the member of an interface that the class itself includes, as sigfactory writes `include ::Book::_Record`, to the class or module that has the body. Before, the call counted as one of another method: the plan said `renamable` and left it, and only the check after a write could notice.
+
 - `tydy safe BASE [HEAD]` says which commits leave the program as it was, for a pull request in CI. A commit is `safe` when it changes only comments, layout, signatures, documentation, or adds tests, or when the refactorings its message names (`Tydy: rename 'Item#total' price_total`) give the same files when tydy runs them again on the parent. For every other commit it lists the methods and files to read, and exits 1. A trailer can name only a refactoring inside the project, and none runs on signatures or a Steepfile that the same range changed (docs/decisions/0006-safe-commits.md).
 
 - `tydy rename` no longer takes a script such as `bin/release`, which runs in a process of its own and names no code of the project, for one that may give nil a method. Before, an `include SSHKit::DSL` at its top refused every rename that a call on a value or nil reaches.
