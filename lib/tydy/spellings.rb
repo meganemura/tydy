@@ -12,11 +12,10 @@ module Tydy
     # @rbs @answers_all: [String?]?
     # @rbs @patterns: Hash[String, String]?
     # @rbs @reads_parameters: bool?
+    # @rbs @definers: Definers?
     # @rbs @quoted: Hash[String, Array[Prism::Location]]
-    # @rbs @joins_words: bool?
     # @rbs @defined_names: Set[Symbol]?
     # @rbs @listing: Array[String]?
-    # @rbs @computes_names: bool?
     # @rbs @affixes: Array[[String?, bool, String]]?
 
     # Files whose words no program takes for a name.
@@ -136,6 +135,26 @@ module Tydy
       @quoted = {}
     end
 
+    # What Active Model and Active Record make beside a method for a column,
+    # an association, or an attachment.
+    BEFORE = %w[build create reload reset clear restore not with_attached with_rich_text rich_text saved_change_to will_save_change_to authenticate].freeze #: Array[String]
+    AFTER = %w[id ids was change changed will_change previously_changed previously_was previous_change before_type_cast came_from_user in_database
+      before_last_save for_database attributes attachment attachments blob blobs digest confirmation challenge].freeze #: Array[String]
+
+    # The place that spells the word such a name is made of.
+    # @rbs name: String
+    def derived(name) #: String?
+      stem = name.sub(/[?!=]\z/, "")
+      words = BEFORE.filter_map { stem.delete_prefix("#{_1}_") if stem.start_with?("#{_1}_") } + AFTER.filter_map { stem.delete_suffix("_#{_1}") if stem.end_with?("_#{_1}") }
+      word = words.flat_map { [_1, "#{_1}s"] }.find { literals.key?(_1) } or return
+      "#{literals[word]} spells #{word}, for which a library may make #{name}"
+    end
+
+    # The places that give methods their names.
+    def definers #: Definers
+      @definers ||= Definers.new(@source)
+    end
+
     # The first place that spells the name, or its stem as a value: Active
     # Record answers `paid?` for a column `paid`, and an enum for its value.
     # @rbs name: String
@@ -146,17 +165,7 @@ module Tydy
         place = literals[stem] and return "#{place} spells #{stem}, which may give an object #{name}"
         place = matcher(name, stem) and return place
       end
-      in_ruby(name, own) || other_letters(name, stem) || in_templates(name, stem) || in_files(name, stem) || named_file(stem) || longer(stem)
-    end
-
-    # The first value that holds the name between other words, or its other
-    # number: `delete_prefix`, `singularize`, or a pattern makes the name of
-    # `:show_total` and `"totals"`.
-    # @rbs stem: String
-    def longer(stem) #: String?
-      word = /(?:\A|_)#{Regexp.escape(stem.delete_suffix("s"))}(?:s|es)?(?:_|\z)/
-      found = literals.find { |value, _| value != stem && value.match?(word) } or return
-      "#{found.last} spells #{found.first}, which holds #{stem}"
+      in_ruby(name, own) || other_letters(name, stem) || in_templates(name, stem) || in_files(name, stem) || derived(name)
     end
 
     # The first place that makes an object which answers names nobody wrote.
@@ -194,7 +203,6 @@ module Tydy
         next unless pattern.match?(/[A-Za-z0-9]/)
         return "#{at} puts a name together, #{pattern}, which may be #{name}" if stands_for?(pattern, name)
       end
-      place = joined(name) and return place
       Libraries.patterns.each do |pattern|
         next unless pattern.match?(/[A-Za-z0-9]/)
         return "a library's name such as #{pattern} may be #{name}" if made?(pattern, name)
@@ -380,18 +388,6 @@ module Tydy
       /(?<![A-Za-z0-9_])(?i:#{close})(?![A-Za-z0-9_])|(?<=["',;|\t:>\n])(?i:#{parts.join(" ")})(?=\s*(?:["',;|\t<\n]|\z))/
     end
 
-    # A file of any kind, or its folder, has the name: code that lists the
-    # files may make names of theirs.
-    # @rbs stem: String
-    def named_file(stem) #: String?
-      word = /\A_?#{stem.split("_").reject(&:empty?).map { Regexp.escape(_1) }.join('[_\- ]?')}\z/i
-      (@source.template_paths + @source.other_paths).each do |path|
-        next if aside?(path) || !path.include?(stem[0, 1].to_s)
-        return "#{path} is a file of the name #{stem}" if path.split("/").any? { word.match?(_1.split(".").reject(&:empty?).first.to_s) }
-      end
-      nil
-    end
-
     # @rbs path: String
     def aside?(path) #: bool
       TOOLS.include?(path.split("/").first)
@@ -482,32 +478,6 @@ module Tydy
       end
     end
 
-    # A name put together from words alone, as `[kind, "label"].join("_")`
-    # and `"#{kind}_#{part}"` do. Nothing in such a place says which name it
-    # makes, so it counts for a name whose every word the project spells as
-    # a value.
-    # @rbs name: String
-    def joined(name) #: String?
-      return unless computes_names? && joins_words?
-      parts = name.sub(/[?!=]\z/, "").split("_").reject(&:empty?)
-      return unless parts.size > 1 && parts.all? { literals.key?(_1) }
-      "the project puts names of methods together, and spells each word of #{name}, as at #{literals.fetch(parts.fetch(0))}"
-    end
-
-    # Whether the project puts words together with `_` alone, whatever they
-    # are.
-    def joins_words? #: bool
-      return @joins_words == true unless @joins_words.nil?
-      @joins_words = patterns.keys.any? { !_1.match?(/[A-Za-z0-9]/) && _1.include?("*_*") } || @source.ruby_paths.any? do |path|
-        @source.marks(path).any? do |v|
-          node = v.node
-          next false unless node.is_a?(Prism::CallNode) && node.name == :join && !node.receiver.is_a?(Prism::ArrayNode)
-          with = Array(node.arguments&.arguments).first
-          with && !(with.is_a?(Prism::StringNode) && with.unescaped != "_")
-        end
-      end
-    end
-
     # Whether a pattern of the project may be the name, with anything or
     # nothing in its holes. One or two letters, as in `"#{word}s"`, are in
     # most names, so there the hole has to be a word that the project spells.
@@ -516,21 +486,6 @@ module Tydy
     def stands_for?(pattern, name) #: bool
       return made?(pattern, name) if pattern.count("A-Za-z0-9") < 3 && !pattern.include?("_")
       [name, name.sub(/[?!=]\z/, "")].any? { /\A#{pattern.split("*", -1).map { |part| Regexp.escape(part) }.join(".*")}\z/.match?(_1) }
-    end
-
-    # Whether the project gives a method a name it computes, or runs one by
-    # such a name. Only then can a name with no letter of its own, as
-    # `"#{a}_#{b}"`, be a method's.
-    def computes_names? #: bool
-      @computes_names = @source.ruby_paths.any? do |path|
-        @source.marks(path).any? do |v|
-          node = v.node
-          next !node.receiver.is_a?(Prism::StringNode) if node.is_a?(Prism::CallNode) && %i[to_sym intern].include?(node.name)
-          first = node.is_a?(Prism::CallNode) && NAMERS.include?(node.name) ? Array(node.arguments&.arguments).first : nil
-          first && !first.is_a?(Prism::SymbolNode) && !first.is_a?(Prism::StringNode)
-        end
-      end if @computes_names.nil?
-      @computes_names == true
     end
 
     # A macro that puts a prefix or a suffix to names: `delegate :name, to:
@@ -576,10 +531,6 @@ module Tydy
     def word_in(node) #: String?
       node.unescaped if node.is_a?(Prism::SymbolNode) || node.is_a?(Prism::StringNode)
     end
-
-    # Calls that make a method by the name they are given, or run one by it.
-    NAMERS = %i[define_method define_singleton_method alias_method attr_reader attr_accessor send public_send __send__ method
-      class_eval module_eval instance_eval eval].freeze #: Array[Symbol]
 
     # What an interpolation fills in, and what `format` does.
     HOLE = /\#\{(?<in>(?>[^{}]+|\{\g<in>\})*)\}/ #: Regexp

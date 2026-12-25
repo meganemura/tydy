@@ -1,0 +1,280 @@
+# Generated from lib/tydy/definers.rb with RBS::Inline
+
+module Tydy
+  # The places where the project's Ruby gives a method a name: `define_method`
+  # and its like, `attr_*`, `Struct.new`, code in a string, a macro of a
+  # library. An object can only answer a name that one of them gave, or that a
+  # def, a library, or data gave, so this is one question in place of a search
+  # through every way to spell a name. Each place has to show its names: a
+  # literal, a list written out that a block walks, a parameter of a method
+  # whose every call shows it, or a pattern whose letters rule the asked name
+  # out. A place that shows none may give any name. It follows no value it
+  # does not know, and knows Prism and the source, not types.
+  class Definers
+    # A def, a block, a lambda, or a class body, with the call a block is given to.
+    class Frame < Data
+      attr_reader node(): Prism::Node
+
+      attr_reader call(): Prism::CallNode?
+
+      attr_reader outer(): Frame?
+
+      def self.new: (Prism::Node node, Prism::CallNode? call, Frame? outer) -> instance
+                  | (node: Prism::Node, call: Prism::CallNode?, outer: Frame?) -> instance
+
+      def self.members: () -> [ :node, :call, :outer ]
+
+      def members: () -> [ :node, :call, :outer ]
+    end
+
+    # A call, where it stands.
+    class Place < Data
+      attr_reader path(): String
+
+      attr_reader node(): Prism::CallNode
+
+      attr_reader frame(): Frame?
+
+      def self.new: (String path, Prism::CallNode node, Frame? frame) -> instance
+                  | (path: String, node: Prism::CallNode, frame: Frame?) -> instance
+
+      def self.members: () -> [ :path, :node, :frame ]
+
+      def members: () -> [ :path, :node, :frame ]
+    end
+
+    # What an interpolation leaves open in a name.
+    HOLE: ::String
+
+    # Calls whose first argument is the name.
+    FIRST: Array[Symbol]
+
+    # Calls each of whose arguments may be a name.
+    ALL: Array[Symbol]
+
+    # Calls that run a text as code.
+    CODE: Array[Symbol]
+
+    # Calls that make methods of a text that is not at the call.
+    CLOSED: Array[Symbol]
+
+    SENDS: Array[Symbol]
+
+    # A method that defines others, held as a value, may be run with any name.
+    HELD: Array[String]
+
+    # Calls on self in a class body that take no name of a new method.
+    PLAIN: Array[Symbol]
+
+    # Calls that hand each element of a list to the first parameters of a block.
+    WALKS: Array[Symbol]
+
+    # Calls that run their block as a class body.
+    OPENS: Array[Symbol]
+
+    # Calls that give the elements of their list, or some of them.
+    SAME: Array[Symbol]
+
+    # Calls that give the text or the symbol they stand on.
+    NAME: Array[Symbol]
+
+    CHANGES: Array[Symbol]
+
+    # The most names one place may show.
+    MOST: ::Integer
+
+    @open: String?
+
+    @names: Hash[String, String]?
+
+    @busy: Array[[ Prism::Node, Symbol ]]
+
+    @structs: Array[[ String, Prism::Node ]]
+
+    @held: Array[[ String, Prism::Node ]]
+
+    @defs: Set[Symbol]
+
+    @words: Set[String]
+
+    @supers: Set[Symbol]
+
+    @constants: Hash[Symbol, Array[[ Prism::Node, Frame? ]]]
+
+    @calls: Hash[Symbol, Array[Place]]
+
+    @source: Source
+
+    # @rbs source: Source
+    def initialize: (Source source) -> void
+
+    # The first place that may give a method this name, or nil.
+    # @rbs name: String
+    def may_give: (String name) -> String?
+
+    private
+
+    # Each name or pattern that a place gives, with the first place.
+    def names: () -> Hash[String, String]
+
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    # @rbs frame: Frame?
+    # @rbs parent: Prism::Node?
+    def walk: (String path, Prism::Node node, Frame? frame, Prism::Node? parent) -> void
+
+    # @rbs node: Prism::Node
+    def core?: (Prism::Node node) -> bool
+
+    # Whether `Struct` goes somewhere as a value, to be sent `new` there.
+    # @rbs node: Prism::ConstantReadNode | Prism::ConstantPathNode
+    # @rbs parent: Prism::Node?
+    def held?: (Prism::ConstantReadNode | Prism::ConstantPathNode node, Prism::Node? parent) -> bool
+
+    # The names a call gives, none where it gives none, or nil where the text
+    # does not show them.
+    # @rbs place: Place
+    # @rbs used: Set[Prism::Node]
+    def given_by: (Place place, Set[Prism::Node] used) -> Array[String]?
+
+    # `Order.scope(name)` runs the library's macro, though some other class of
+    # the project has a method `scope`.
+    # @rbs node: Prism::CallNode
+    def on_a_constant?: (Prism::CallNode node) -> bool
+
+    # Whether the file that a `load` runs is one of the project's Ruby files:
+    # a file of any name runs as code there.
+    # @rbs node: Prism::CallNode
+    # @rbs args: Array[Prism::Node]
+    # @rbs frame: Frame?
+    def loaded?: (Prism::CallNode node, Array[Prism::Node] args, Frame? frame) -> bool
+
+    # The states of an enum: a method for each, beside the name.
+    # @rbs args: Array[Prism::Node]
+    # @rbs frame: Frame?
+    def states: (Array[Prism::Node] args, Frame? frame) -> Array[String]?
+
+    # @rbs node: Prism::Node?
+    # @rbs name: Symbol
+    def constant?: (Prism::Node? node, Symbol name) -> bool
+
+    # A call on self in a class body of a method that the project does not
+    # define: a macro of a library, which may define what it is handed.
+    # @rbs node: Prism::CallNode
+    # @rbs frame: Frame?
+    def macro?: (Prism::CallNode node, Frame? frame) -> bool
+
+    # @rbs args: Array[Prism::Node]
+    # @rbs frame: Frame?
+    # @rbs macro: bool -- whether a value that is no text may stand there
+    def all: (Array[Prism::Node] args, Frame? frame, ?macro: bool) -> Array[String]?
+
+    # A class, a module, or a constant of a library.
+    # @rbs node: Prism::Node
+    def constant_of_no_text?: (Prism::Node node) -> bool
+
+    # @rbs node: Prism::Node
+    def no_name?: (Prism::Node node) -> bool
+
+    # The names in a text that runs as code. Its plain words are the caller's
+    # to look for; a hole that stands alone may hold a whole def.
+    # @rbs node: Prism::CallNode
+    # @rbs name: Symbol
+    # @rbs args: Array[Prism::Node]
+    # @rbs frame: Frame?
+    def code: (Prism::CallNode node, Symbol name, Array[Prism::Node] args, Frame? frame) -> Array[String]?
+
+    # Each text a node may be, with a hole for a part that is not shown, or
+    # nil where nothing of it is.
+    # @rbs node: Prism::Node?
+    # @rbs frame: Frame?
+    def shown: (Prism::Node? node, Frame? frame) -> Array[String]?
+
+    # @rbs one: Array[String]?
+    # @rbs other: Array[String]?
+    def both: (Array[String]? one, Array[String]? other) -> Array[String]?
+
+    # @rbs parts: Array[Prism::Node]
+    # @rbs frame: Frame?
+    def parts: (Array[Prism::Node] parts, Frame? frame) -> Array[String]?
+
+    # The texts that a list, or the keys of a hash, holds.
+    # @rbs node: Prism::Node?
+    # @rbs frame: Frame?
+    # @rbs keys: bool? -- of a hash: its keys, its values, or both
+    def list: (Prism::Node? node, Frame? frame, ?keys: bool?) -> Array[String]?
+
+    # `select { ... }` keeps elements, `to_h { ... }` makes others.
+    # @rbs block: Prism::Node?
+    def plain_block?: (Prism::Node? block) -> bool
+
+    # What a constant that one place writes and none changes holds.
+    # @rbs name: Symbol?
+    # @rbs &block: (Prism::Node, Frame?) -> Array[String]?
+    def constant: (Symbol? name) { (Prism::Node, Frame?) -> Array[String]? } -> Array[String]?
+
+    # Ends a search that comes back to where it is.
+    # @rbs node: Prism::Node
+    # @rbs name: Symbol
+    # @rbs &block: () -> Array[String]?
+    def busy: (Prism::Node node, Symbol name) { () -> Array[String]? } -> Array[String]?
+
+    # @rbs name: Symbol
+    # @rbs depth: Integer
+    # @rbs frame: Frame?
+    def local: (Symbol name, Integer depth, Frame? frame) -> Array[String]?
+
+    # What plain writes of a local give it, all in the frame's own code.
+    # @rbs name: Symbol
+    # @rbs depth: Integer
+    # @rbs frame: Frame?
+    # @rbs &block: (Prism::Node, Frame?) -> Array[String]?
+    def writes: (Symbol name, Integer depth, Frame? frame) { (Prism::Node, Frame?) -> Array[String]? } -> Array[String]?
+
+    # Whether code changes the object a local holds, or gives it a second name.
+    # @rbs node: Prism::Node
+    # @rbs name: Symbol
+    def changed?: (Prism::Node node, Symbol name) -> bool
+
+    # @rbs name: Symbol
+    def change?: (Symbol name) -> bool
+
+    # @rbs node: Prism::Node?
+    # @rbs name: Symbol
+    def read?: (Prism::Node? node, Symbol name) -> bool
+
+    # Each write of a local in a node, of any kind.
+    # @rbs node: Prism::Node
+    # @rbs name: Symbol
+    def own_writes: (Prism::Node node, Symbol name) -> Array[Prism::Node]
+
+    # What a parameter of a frame may be: its texts, nil where they are not
+    # shown, or :none where the frame has no such parameter.
+    # @rbs frame: Frame
+    # @rbs name: Symbol
+    def parameter: (Frame frame, Symbol name) -> (Array[String] | :none | nil)
+
+    # @rbs node: Prism::Node
+    # @rbs name: Symbol
+    def named?: (Prism::Node node, Symbol name) -> bool
+
+    # What a block is handed at a place by a call that walks a list.
+    # @rbs frame: Frame?
+    # @rbs index: Integer?
+    # @rbs count: Integer
+    def walked: (Frame? frame, Integer? index, Integer count) -> Array[String]?
+
+    # What every call of a method hands a parameter.
+    # @rbs node: Prism::DefNode
+    # @rbs list: Prism::ParametersNode
+    # @rbs name: Symbol
+    def handed: (Prism::DefNode node, Prism::ParametersNode list, Symbol name) -> (Array[String] | :none | nil)
+
+    # @rbs node: Prism::Node?
+    # @rbs name: Symbol
+    def keyword_of: (Prism::Node? node, Symbol name) -> Prism::Node?
+
+    # @rbs name: String
+    def in_template?: (String name) -> bool
+  end
+end

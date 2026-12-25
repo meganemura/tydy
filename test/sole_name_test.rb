@@ -69,6 +69,37 @@ class SoleNameTest < Minitest::Test
     assert_equal 0, status, lines.inspect
   end
 
+  # Places that give methods names which the text shows to be others.
+  def test_definers_whose_names_are_shown
+    add("lib/fake.rb", <<~'RUBY')
+      class Stand < Base
+        NAMES = %w[open closed].freeze
+        attr_accessor(*NAMES)
+        NAMES.each_with_index { |name, index| define_method("#{name}_today?") { index } }
+        { north: 1, south: 2 }.each { |side, number| define_method(side) { number } }
+        [["left", 1]].each { |(side, number)| define_method(side) { number } }
+        def self.made_for_counter(name, as: :plain)
+          class_eval <<~CODE
+            def #{name}_#{as} = "#{name}"
+          CODE
+          define_singleton_method(:"#{name}_kinds") { 7 }
+        end
+        made_for_counter :paper
+        made_for_counter "card", as: :thick
+        Row = Struct.new(:left, "right", keyword_init: true)
+        enum :state, %w[waiting done].index_by(&:itself), prefix: true
+        validates :state, presence: true
+        scope :late, -> { where(state: names) }
+        def receive(thing) = thing
+      end
+      Stand.new.receive(names)
+      load "lib/order.rb"
+    RUBY
+    status, lines, = rename
+
+    assert_equal 0, status, lines.inspect
+  end
+
   # What a test lists stays in the test.
   def test_a_list_of_methods_in_a_test
     add("test/list_test.rb", "p Order.instance_methods.size\n")
@@ -134,9 +165,28 @@ class SoleNameTest < Minitest::Test
     "a list in a text file" => ["fields.txt", "ready_for_pickup?\n"],
     "a heading of a CSV" => ["fields.csv", "Order,Ready for pickup\n1,2\n"],
     "a file in a folder with a dot" => [".shop/fields", "ready_for_pickup?\n"],
-    "the name of a file" => ["parts/ready-for-pickup.png", "x"],
+    "the names of files" => ["lib/fake.rb", "Dir[\"parts/*\"].each { |one| Stand.define_method(File.basename(one, \".*\").tr(\"-\", \"_\")) { 7 } }\n"],
     "a link of a page" => ["app/views/a.html.erb", "<a href=\"/orders?sort=ready_for_pickup\">x</a>\n"],
     "a field of a page" => ["app/views/a.html.erb", "<input name=\"order[ready_for_pickup]\">\n"],
+    "a name added up" => ["lib/fake.rb", "%w[ready].each { |one| Stand.define_method(one + \"_for\" + \"_pickup?\") { 7 } }\n"],
+    "a name with a part replaced" => ["lib/fake.rb", "Stand.define_method(\"open_for_pickup?\".sub(\"open\", \"ready\")) { 7 }\n"],
+    "a string changed in place" => ["lib/fake.rb", "%w[ready].each { |one|\n  one << \"_for_pickup?\"\n  Stand.define_method(one) { 7 }\n}\n"],
+    "a list changed in place" => ["lib/fake.rb", "NAMES = %w[ready]\nNAMES << ENV.fetch(\"NAME\")\nNAMES.each { |one| Stand.define_method(one) { 7 } }\n"],
+    "a Struct of a list from a call" => ["lib/fake.rb", "Stand = Struct.new(*File.read(\"fields\").split.map(&:to_sym))\n"],
+    "a Struct under another name" => ["lib/fake.rb", "Base = Struct\nStand = Base.new(*names)\n"],
+    "accessors of a list from a call" => ["lib/fake.rb", "class Stand\n  attr_accessor(*names)\nend\n"],
+    "code from a file" => ["lib/fake.rb", "Stand.class_eval(File.read(\"stand.txt\"))\n"],
+    "code with a whole part left open" => ["lib/fake.rb", "Stand.class_eval(\"\#{body}\\n\")\n"],
+    "a definer run by send" => ["lib/fake.rb", "Stand.send(:define_method, name) { 7 }\n"],
+    "a definer held as a value" => ["lib/fake.rb", "%i[define_method].each { |one| Stand.send(one, name) { 7 } }\n"],
+    "a definer under another name" => ["lib/fake.rb", "class Stand\n  class << self\n    alias made define_method\n  end\n  made(name) { 7 }\nend\n"],
+    "a macro of the project with a value from a call" => ["lib/fake.rb", "class Stand\n  def self.made_for_counter(name) = define_method(name) { 7 }\n  made_for_counter names.first\nend\n"],
+    "a macro of the project run by its name" => ["lib/fake.rb", "class Stand\n  def self.made_for_counter(name) = define_method(name) { 7 }\n  send(:made_for_counter, ARGV.first)\nend\n"],
+    "a macro of a library with a value from a call" => ["lib/fake.rb", "class Stand < Base\n  monetize names.first\nend\n"],
+    "an association with a hole" => ["lib/fake.rb", "class Stand < Base\n  KINDS.each { |kind| has_many :\"\#{kind}_for\" }\nend\n"],
+    "states from a call" => ["lib/fake.rb", "class Stand < Base\n  enum :state, states.index_by(&:itself)\nend\n"],
+    "a file of another kind that is loaded" => ["lib/fake.rb", "load \"stand.txt\"\n"],
+    "Ruby under vendor" => ["vendor/stand/lib/stand.rb", "class Stand\n  def ready_for_pickup? = 7\nend\n"],
     "a list of methods and a test in two files" => ["lib/fake.rb", "NAMES = Order.instance_methods\n", "lib/pick.rb", "NAMES.select { _1.end_with?(\"_pickup?\") }\n"]
   }.each do |what, files|
     define_method("test_refuses_for_#{what.gsub(/\W+/, "_")}") do

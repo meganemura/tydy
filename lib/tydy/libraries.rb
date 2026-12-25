@@ -93,6 +93,8 @@ module Tydy
       value = /(?<!:):#{Regexp.escape(stem)}(?![\w?!])|["']#{Regexp.escape(stem)}["']/n
       found = everything.find do |file, text|
         next false unless text.include?(stem) && (text.match?(word) || (stem != name && text.match?(value)))
+        # A signature's comments are prose.
+        next text.each_line.any? { !_1.match?(/\A\s*#/n) && (_1.match?(word) || _1.match?(value)) } if file.end_with?(".rbs")
         file.end_with?(".rb") ? named?(text, name, word, stem == name ? nil : value) : true
       end
       known[name] = found && "#{found.first} spells #{name}"

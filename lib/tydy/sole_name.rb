@@ -74,7 +74,7 @@ module Tydy
     # @rbs name: String
     # @rbs family: bool -- whether the family itself has the name
     def taken(name, family:) #: String?
-      declared(name, family) || Libraries.bundle_problem(@source.root) || project.answers_all || project.picked(name) ||
+      declared(name, family) || Libraries.bundle_problem(@source.root) || project.answers_all || project.definers.may_give(name) || project.picked(name) ||
         project.spelled(name, family ? ->(visit, singleton) { own?(visit, singleton) } : nil) || writer(name) || Libraries.spelled(name) || project.composed(name)
     end
 

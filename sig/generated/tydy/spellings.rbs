@@ -8,15 +8,13 @@ module Tydy
   class Spellings
     @affixes: Array[[ String?, bool, String ]]?
 
-    @computes_names: bool?
-
     @listing: Array[String]?
 
     @defined_names: Set[Symbol]?
 
-    @joins_words: bool?
-
     @quoted: Hash[String, Array[Prism::Location]]
+
+    @definers: Definers?
 
     @reads_parameters: bool?
 
@@ -84,17 +82,24 @@ module Tydy
     # @rbs source: Source
     def initialize: (Source source) -> void
 
+    # What Active Model and Active Record make beside a method for a column,
+    # an association, or an attachment.
+    BEFORE: Array[String]
+
+    AFTER: Array[String]
+
+    # The place that spells the word such a name is made of.
+    # @rbs name: String
+    def derived: (String name) -> String?
+
+    # The places that give methods their names.
+    def definers: () -> Definers
+
     # The first place that spells the name, or its stem as a value: Active
     # Record answers `paid?` for a column `paid`, and an enum for its value.
     # @rbs name: String
     # @rbs own: (^(Source::Visit, bool) -> bool)?
     def spelled: (String name, (^(Source::Visit, bool) -> bool)? own) -> String?
-
-    # The first value that holds the name between other words, or its other
-    # number: `delete_prefix`, `singularize`, or a pattern makes the name of
-    # `:show_total` and `"totals"`.
-    # @rbs stem: String
-    def longer: (String stem) -> String?
 
     # The first place that makes an object which answers names nobody wrote.
     def answers_all: () -> String?
@@ -182,11 +187,6 @@ module Tydy
     # @rbs stem: String
     def other_letters_of: (String stem) -> Regexp
 
-    # A file of any kind, or its folder, has the name: code that lists the
-    # files may make names of theirs.
-    # @rbs stem: String
-    def named_file: (String stem) -> String?
-
     # @rbs path: String
     def aside?: (String path) -> bool
 
@@ -214,28 +214,12 @@ module Tydy
     # hole as `*`, with the first place of each.
     def patterns: () -> Hash[String, String]
 
-    # A name put together from words alone, as `[kind, "label"].join("_")`
-    # and `"#{kind}_#{part}"` do. Nothing in such a place says which name it
-    # makes, so it counts for a name whose every word the project spells as
-    # a value.
-    # @rbs name: String
-    def joined: (String name) -> String?
-
-    # Whether the project puts words together with `_` alone, whatever they
-    # are.
-    def joins_words?: () -> bool
-
     # Whether a pattern of the project may be the name, with anything or
     # nothing in its holes. One or two letters, as in `"#{word}s"`, are in
     # most names, so there the hole has to be a word that the project spells.
     # @rbs pattern: String
     # @rbs name: String
     def stands_for?: (String pattern, String name) -> bool
-
-    # Whether the project gives a method a name it computes, or runs one by
-    # such a name. Only then can a name with no letter of its own, as
-    # `"#{a}_#{b}"`, be a method's.
-    def computes_names?: () -> bool
 
     # A macro that puts a prefix or a suffix to names: `delegate :name, to:
     # :owner, prefix: true` makes `owner_name`, and an enum
@@ -253,9 +237,6 @@ module Tydy
 
     # @rbs node: Prism::Node?
     def word_in: (Prism::Node? node) -> String?
-
-    # Calls that make a method by the name they are given, or run one by it.
-    NAMERS: Array[Symbol]
 
     # What an interpolation fills in, and what `format` does.
     HOLE: Regexp
