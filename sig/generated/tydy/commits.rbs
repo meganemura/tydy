@@ -1,0 +1,128 @@
+# Generated from lib/tydy/commits.rb with RBS::Inline
+
+module Tydy
+  # Judges each commit of a range: whether the program after it does what the
+  # program before it did. The author says which refactorings a commit holds,
+  # as `Tydy:` trailers of its message. Commits runs them again on the parent
+  # and compares what they give with the commit, so a trailer is a claim to
+  # check and never evidence. It runs them in a clone of its own and writes
+  # nothing into the project.
+  class Commits
+    @strings: Hash[String, Array[[ Integer, String ]]]
+
+    @clone: String?
+
+    @prefix: String
+
+    @top: String
+
+    @run: ^(Array[String], String) -> [ bool, Array[Hash[String, untyped]] ]
+
+    @root: String
+
+    # What one commit shows: `kinds` say why the program is the same, `parts`
+    # are what a person has to read, as [path, part].
+    class Judged < Data
+      attr_reader sha(): untyped
+
+      attr_reader subject(): untyped
+
+      attr_reader kinds(): untyped
+
+      attr_reader steps(): untyped
+
+      attr_reader assumptions(): untyped
+
+      attr_reader parts(): untyped
+
+      def self.new: (untyped sha, untyped subject, untyped kinds, untyped steps, untyped assumptions, untyped parts) -> instance
+                  | (sha: untyped, subject: untyped, kinds: untyped, steps: untyped, assumptions: untyped, parts: untyped) -> instance
+
+      def self.members: () -> [ :sha, :subject, :kinds, :steps, :assumptions, :parts ]
+
+      def members: () -> [ :sha, :subject, :kinds, :steps, :assumptions, :parts ]
+    end
+
+    LINK: String
+
+    FILES: Array[String]
+
+    NONE: String
+
+    # @rbs root: String
+    # @rbs &run: (Array[String], String) -> [bool, Array[Hash[String, untyped]]] -- runs a tydy command with --write in a folder: whether it was written, and its lines
+    def initialize: (String root) { (Array[String], String) -> [ bool, Array[Hash[String, untyped]] ] } -> void
+
+    # @rbs base: String
+    # @rbs head: String
+    # @rbs &block: (Judged) -> void
+    def between: (String base, String head) { (Judged) -> void } -> void
+
+    private
+
+    # @rbs sha: String
+    def judge: (String sha) -> Judged
+
+    # Whether a merge only takes in a branch that already stood on the other
+    # parent, as a pull request merged without a fast-forward does. Its
+    # commits are judged one by one.
+    # @rbs sha: String
+    # @rbs parent: String
+    # @rbs other: String
+    def adds_nothing?: (String sha, String parent, String other) -> bool
+
+    # The tree that the steps give from the parent, or the parent where one
+    # of them was not written.
+    # @rbs parent: String
+    # @rbs steps: Array[String]
+    # @rbs assumptions: Array[Hash[String, untyped]]
+    # @rbs parts: Array[[String, untyped]]
+    def replay: (String parent, Array[String] steps, Array[Hash[String, untyped]] assumptions, Array[[ String, untyped ]] parts) -> String
+
+    # A clone that borrows the project's objects. The checker finds the
+    # signatures of an RBS collection, which git does not hold, by a link.
+    # @rbs sha: String
+    def checkout: (String sha) -> String
+
+    # @rbs tree: String
+    # @rbs sha: String
+    # @rbs kinds: Array[String]
+    # @rbs assumptions: Array[Hash[String, untyped]]
+    # @rbs parts: Array[[String, untyped]]
+    def compare: (String tree, String sha, Array[String] kinds, Array[Hash[String, untyped]] assumptions, Array[[ String, untyped ]] parts) -> void
+
+    # Asked in the clone, which holds the project's objects and the replayed tree.
+    # @rbs tree: String
+    # @rbs sha: String
+    def changed: (String tree, String sha) -> Array[[ String, [ String, String ], [ String, String ] ]]
+
+    # Prose and signatures change nothing as long as the program does not
+    # read them. A string in the program that is the file's name says that it
+    # may; one that holds only the ending, as "*.md", is an assumption. A
+    # gemspec names the files to pack, which is not to read them.
+    # @rbs sha: String
+    # @rbs paths: Array[String]
+    # @rbs assumptions: Array[Hash[String, untyped]]
+    # @rbs parts: Array[[String, untyped]]
+    def unread: (String sha, Array[String] paths, Array[Hash[String, untyped]] assumptions, Array[[ String, untyped ]] parts) -> void
+
+    # Each string in the program's Ruby, with its place. A file is parsed once
+    # for all the commits that hold the same text of it.
+    # @rbs sha: String
+    def strings_of: (String sha) -> Array[[ String, Integer, String ]]
+
+    # @rbs text: String
+    def literals: (String text) -> Array[[ Integer, String ]]
+
+    # @rbs blobs: Array[String]
+    # @rbs &block: (String, String) -> void
+    def read: (Array[String] blobs) { (String, String) -> void } -> void
+
+    # @rbs text: String
+    def utf8: (String text) -> String
+
+    # @rbs args: Array[String]
+    # @rbs at: String
+    def git: (*untyped args, ?at: String) -> String
+  end
+end

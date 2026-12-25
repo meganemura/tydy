@@ -80,6 +80,26 @@ rbs-inline でシグネチャを書くプロジェクトでは、移動の後に
 読み取り専用のコマンド（`refs`、`fits`、`cop`）は、ファイルを書き換えずに参照一覧、インターフェース適合、型検査済みの RuboCop 書き換え候補を報告します。
 `tydy refs --each FILE` は、FILE に 1 行ずつ書いたメソッドすべてに 1 つのプロセスで答え、メソッドごとに `refs METHOD` と同じ内容を JSON の 1 行で出します。
 
+## CI で安全なコミットを見分ける
+
+`tydy safe BASE HEAD` は、プルリクエストのどのコミットがプログラムを変えていないかを答えます。
+人は残りのコミットだけを読めば済みます。
+リファクタのコマンドをメッセージの行に書いたコミットは、親コミットで同じコマンドを走らせ直し、結果を比べます。
+
+```text
+Say which total it is
+
+Tydy: rename 'Item#total' price_total
+```
+
+```sh
+bundle exec tydy safe "origin/$GITHUB_BASE_REF" "$HEAD_SHA"   # github.event.pull_request.head.sha, with fetch-depth: 0
+```
+
+結果は `safe` か、読むべきメソッドを並べた `read` です。
+型検査が通るだけでは safe になりません。
+[何を保証するか](docs/decisions/0006-safe-commits.md)(英語)。
+
 ## エージェント向け
 
 検証器自体を開発する場合は、[研究開発の目標](docs/goals.md)と[リポジトリ内の Lean 検証スキル](.agents/skills/tydy-lean-verification/SKILL.md)を参照してください。

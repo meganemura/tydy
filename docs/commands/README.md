@@ -7,6 +7,7 @@
 | Command | What it does |
 | --- | --- |
 | `tydy refs METHOD` | Every place that reaches METHOD. `complete` is true when nothing else might. METHOD may be an interface's, as for `rename`. |
+| `tydy safe BASE [HEAD]` | Judges each commit after BASE up to HEAD, for CI. `safe` means the program is shown to be the same: comments, layout, signatures, documentation, new tests, or the refactorings that the message names in a trailer such as `Tydy: rename 'Item#total' price_total`, run again on the parent and compared. Every other commit is `read`, with the methods and files to read. Exit 0 when every commit is safe, 1 when one is to read. `--strict` leaves a commit with an assumption to read. Needs the history (`fetch-depth: 0` in GitHub Actions). [What it claims](../decisions/0006-safe-commits.md). |
 | `tydy require-keyword METHOD PARAM` | Makes a keyword mandatory and passes its former literal default wherever it was omitted. Preserves nullable types. |
 | `tydy omit-default METHOD PARAM` | Removes an optional keyword only at calls that repeat its literal default. The method and RBS stay unchanged. Edited calls follow future changes to the default. |
 | `tydy split-flag METHOD POSITION TRUE_NAME FALSE_NAME` | Suggests two public wrappers when a required `bool` receives both literals. Count positions from 1. Steep checks the wrappers and calls in memory, keeping the original method for variable arguments. No files change. |

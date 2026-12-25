@@ -68,6 +68,23 @@ A move writes the signature as resolved RBS (`::Cart`); in a project that writes
 Read-only commands (`refs`, `fits`, and `cop`) report references, interface fit, or type-checked RuboCop rewrite candidates without changing files.
 `tydy refs --each FILE` answers every method of FILE, one a line, in one process, and prints one JSON line a method with what `refs METHOD` prints for it.
 
+## Safe commits in CI
+
+`tydy safe BASE HEAD` says which commits of a pull request leave the program as it was, so a person reads only the others.
+A commit that names its refactoring in a trailer is run again on the parent and compared:
+
+```text
+Say which total it is
+
+Tydy: rename 'Item#total' price_total
+```
+
+```sh
+bundle exec tydy safe "origin/$GITHUB_BASE_REF" "$HEAD_SHA"   # github.event.pull_request.head.sha, with fetch-depth: 0
+```
+
+It prints `safe`, or `read` with each method to read. Passing types alone never make a commit safe. [What it claims](docs/decisions/0006-safe-commits.md).
+
 ## For agents
 
 For work on the verifier itself, see the [research goals](docs/goals.md) and the [repository-local Lean verification skill](.agents/skills/tydy-lean-verification/SKILL.md).

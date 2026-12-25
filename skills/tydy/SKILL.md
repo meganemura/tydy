@@ -153,10 +153,25 @@ Start with the row that matches the goal. Open just that group's guide for prere
 | List literal symbols absent from explicit `when` branches | `tydy fill-case FILE:LINE` |
 | Join adjacent single-symbol branches with identical bodies and typed calls | `tydy merge-when FILE:LINE` |
 
+### Show that a commit is safe
+
+Land a refactoring in a commit of its own, and name each command in the last paragraph of the message, one `Tydy:` line a step in the order they ran. `tydy safe BASE [HEAD]` runs them again on the parent and compares, so a reviewer reads only the other commits. In a copy of the shop fixture with one such commit and one that changes a number, `tydy safe HEAD~2 --checker steep` prints this and exits 1.
+
+```json
+{"step":{"commit":"e642f1c7182d6532b352e17bc4c2dca370e4a8ea","command":"rename 'Item#total' price_total"}}
+{"commit":{"sha":"e642f1c7182d6532b352e17bc4c2dca370e4a8ea","subject":"Say which total it is","kinds":["refactoring"],"verdict":"safe"}}
+{"read":{"commit":"5108d4c5d7a60439aa825dd074e2a18db109114b","path":"lib/shop.rb","line":20,"name":"Box#total","reason":"changed"}}
+{"read":{"commit":"5108d4c5d7a60439aa825dd074e2a18db109114b","path":"lib/shop.rb","line":325,"name":"Bell#chime","reason":"changed"}}
+{"commit":{"sha":"5108d4c5d7a60439aa825dd074e2a18db109114b","subject":"Charge more for a box","kinds":[],"verdict":"read"}}
+{"result":{"commits":2,"safe":1,"read":1,"verdict":"read"}}
+```
+
+A step may use `--members`, `--strict`, `--as`, `--type`, `--move-file` and `--in`. If a step you ran is not written on the parent, the commit held something the step needs: put that in a commit before it.
+
 ## Run and read the result
 
 - Replace uppercase placeholders, omit the brackets around optional flags, and pass comma lists as one argument without spaces. Quote exact Ruby text, defaults and RBS types. Lines and the `fits`, `extract-type` and `rename-type-param` columns start at 1. Recheck positions after every edit.
-- `refs`, `fits`, `delegate`, `split-flag`, `preserve-object`, `extract-interface` and `fill-case` only report findings. For everything else, inspect the plan's JSON Lines, including each `edit`, file operation, `blocker` and `assumption`. An edit line can appear in a refused plan. Read the final `result` and the process exit status.
+- `safe`, `refs`, `fits`, `delegate`, `split-flag`, `preserve-object`, `extract-interface` and `fill-case` only report findings. For everything else, inspect the plan's JSON Lines, including each `edit`, file operation, `blocker` and `assumption`. An edit line can appear in a refused plan. Read the final `result` and the process exit status.
 - By default tydy uses scarp on `PATH`, otherwise Steep. `--checker CMD` selects a checker. Use `--checker steep` for Steep in process. `extract`, `annotate`, `drop-assertion`, `split-local`, `instance`, `fits`, `delegate`, `split-flag`, `preserve-object`, `extract-interface`, `fill-case`, `merge-when`, `unify-overloads`, `extract-type`, `rename-type-param`, `rename-type` and `inline-type` need Steep even if scarp is installed. For repeated planning on an unchanged snapshot, `--calls FILE` can reuse calls JSON from `scarp check --format=json --calls --exact-joins` (scarp 0.4.0 or later). Omit it for these Steep operations and all writes.
 - A template's Ruby blocks a rename unless `--templates DIR` hands tydy the compiled templates and their calls; a write that changes a template also needs `--compile CMD`, which writes DIR again. The same folder can hold noted texts, for calls that only a generator's notes resolve (see [references/methods.md](references/methods.md)).
 - An action that a route reaches without spelling it (`resources :posts` reaches `show`), or whose name picks a template, blocks; the same folder can hold the compiled routes, and then a route that spells the action is renamed with it (see [references/methods.md](references/methods.md)).

@@ -32,6 +32,7 @@ The design records are in `docs/decisions/`. Read them before you change the sha
 - `lib/tydy/encapsulate.rb` plans a private reader for an instance variable from the class's RBS and the reads in its own methods.
 - `docs/refactorings.md` is the catalog: what other languages' tools do, and which tydy does.
 - `lib/tydy/move.rb` plans a move to the class of a parameter on top of a rename plan; `moved.rb` checks the calls after it. `pull_up.rb` is a move to the superclass, `push_down.rb` to a subclass, and `static.rb` to the class itself.
+- `lib/tydy/commits.rb` judges the commits of a range for `tydy safe` and runs the refactorings a message names again on the parent, in a clone; `same_program.rb` says of one changed file why the program is the same, or what to read (`docs/decisions/0006-safe-commits.md`). It is an allowlist: a change it does not know is to read.
 - `lib/tydy/cli.rb` is the `tydy` command; it prints JSON Lines.
 - `test/fixtures/shop/` is an invented shop with each kind of place the rules decide.
 

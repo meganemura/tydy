@@ -1,0 +1,110 @@
+# Generated from lib/tydy/same_program.rb with RBS::Inline
+
+module Tydy
+  # Whether one changed file leaves the program what it was: the kind of
+  # change that shows it, or the parts a person has to read. It takes texts
+  # and knows nothing of git, types, or what a method does: a method whose
+  # body changed is a part to read, however small the change is.
+  class SameProgram
+    # A part to read: its line in the new text (in the old one where it is gone).
+    class Part < Data
+      attr_reader line(): untyped
+
+      attr_reader name(): untyped
+
+      attr_reader reason(): untyped
+
+      def self.new: (untyped line, untyped name, untyped reason) -> instance
+                  | (line: untyped, name: untyped, reason: untyped) -> instance
+
+      def self.members: () -> [ :line, :name, :reason ]
+
+      def members: () -> [ :line, :name, :reason ]
+    end
+
+    TESTS: Regexp
+
+    # An app may render a page of prose that stands beside its code.
+    PROSE: Regexp
+
+    RUBY: Regexp
+
+    # What a test framework calls by itself. One that is new in a class runs
+    # around the tests that were there.
+    HOOKS: Regexp
+
+    attr_reader kind: String?
+
+    attr_reader parts: Array[Part]
+
+    @path: String
+
+    # @rbs path: String -- from the top of the project
+    # @rbs before: String? -- nil where the file is new
+    # @rbs after: String? -- nil where the file is gone
+    def initialize: (String path, String? before, String? after) -> void
+
+    private
+
+    # @rbs text: String
+    def ruby?: (String text) -> bool
+
+    # @rbs reason: String
+    def whole: (String reason) -> void
+
+    # A test is no part of the program, but one that was weakened no longer
+    # guards it. So a new test is shown, and a test that changed is not.
+    # @rbs before: String?
+    # @rbs after: String?
+    def tests: (String? before, String? after) -> void
+
+    # @rbs before: String?
+    # @rbs after: String?
+    def ruby: (String? before, String? after) -> void
+
+    # @rbs text: String
+    def parse: (String text) -> Prism::ParseResult?
+
+    # Prism compares two trees by their nodes, values, and flags, which hold
+    # what a magic comment such as frozen_string_literal does, and not by
+    # their places. `__LINE__` is the one node whose value is its place.
+    # @rbs old: Prism::ParseResult
+    # @rbs new: Prism::ParseResult
+    def same?: (Prism::ParseResult old, Prism::ParseResult new) -> bool
+
+    # @rbs tree: Prism::Node
+    def lines: (Prism::Node tree) -> Array[Integer]
+
+    # @rbs tree: Prism::Node
+    def names: (Prism::Node tree) -> Set[Symbol]
+
+    # @rbs tree: Prism::Node
+    def each: (Prism::Node tree) -> Array[Prism::Node]
+
+    # @rbs node: Prism::Node?
+    def statements: (Prism::Node? node) -> Array[Prism::Node]
+
+    # Whether the new statements are the old ones in their order with others
+    # between them that no old test reaches: a method of a name the old text
+    # neither calls nor defines, and a test of its own.
+    # @rbs old: Array[Prism::Node]
+    # @rbs new: Array[Prism::Node]
+    # @rbs called: Set[Symbol]
+    def grown?: (Array[Prism::Node] old, Array[Prism::Node] new, Set[Symbol] called) -> bool
+
+    # @rbs old: Prism::Node
+    # @rbs new: Prism::Node
+    # @rbs called: Set[Symbol]
+    def opened?: (Prism::Node old, Prism::Node new, Set[Symbol] called) -> bool
+
+    # The methods, constants, and other lines of a body that are not in both texts.
+    # @rbs old: Prism::Node
+    # @rbs new: Prism::Node
+    def differences: (Prism::Node old, Prism::Node new) -> void
+
+    # @rbs node: Prism::Node?
+    # @rbs nesting: String
+    # @rbs found: Hash[String, Array[Prism::Node]]
+    def units: (Prism::Node? node, ?String nesting, ?Hash[String, Array[Prism::Node]] found) -> Hash[String, Array[Prism::Node]]
+  end
+end
