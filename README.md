@@ -80,8 +80,11 @@ Tydy: rename 'Item#total' price_total
 ```
 
 ```sh
-bundle exec tydy safe "origin/$GITHUB_BASE_REF" "$HEAD_SHA"   # github.event.pull_request.head.sha, with fetch-depth: 0
+tydy safe "origin/$GITHUB_BASE_REF" "$HEAD_SHA"   # github.event.pull_request.head.sha, with fetch-depth: 0
 ```
+
+Install a fixed version of tydy in that job, not the one the pull request's Gemfile names, and give it `contents: read` and no secret.
+Put refactorings before a commit that changes signatures: tydy does not run a step on types that the same pull request wrote.
 
 It prints `safe`, or `read` with each method to read. Passing types alone never make a commit safe. [What it claims](docs/decisions/0006-safe-commits.md).
 

@@ -93,8 +93,13 @@ Tydy: rename 'Item#total' price_total
 ```
 
 ```sh
-bundle exec tydy safe "origin/$GITHUB_BASE_REF" "$HEAD_SHA"   # github.event.pull_request.head.sha, with fetch-depth: 0
+tydy safe "origin/$GITHUB_BASE_REF" "$HEAD_SHA"   # github.event.pull_request.head.sha, with fetch-depth: 0
 ```
+
+このジョブでは、プルリクエストの Gemfile が指す tydy ではなく、バージョンを固定した tydy を使います。
+権限は `contents: read` だけにし、シークレットは渡しません。
+リファクタのコミットは、シグネチャを変えるコミットより前に置きます。
+同じプルリクエストが書いた型の上では、tydy はコマンドを走らせ直しません。
 
 結果は `safe` か、読むべきメソッドを並べた `read` です。
 型検査が通るだけでは safe になりません。

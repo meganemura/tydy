@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- `tydy safe BASE [HEAD]` says which commits leave the program as it was, for a pull request in CI. A commit is `safe` when it changes only comments, layout, signatures, documentation, or adds tests, or when the refactorings its message names (`Tydy: rename 'Item#total' price_total`) give the same files when tydy runs them again on the parent. For every other commit it lists the methods and files to read, and exits 1 (docs/decisions/0006-safe-commits.md).
+- `tydy safe BASE [HEAD]` says which commits leave the program as it was, for a pull request in CI. A commit is `safe` when it changes only comments, layout, signatures, documentation, or adds tests, or when the refactorings its message names (`Tydy: rename 'Item#total' price_total`) give the same files when tydy runs them again on the parent. For every other commit it lists the methods and files to read, and exits 1. A trailer can name only a refactoring inside the project, and none runs on signatures or a Steepfile that the same range changed (docs/decisions/0006-safe-commits.md).
 
 - `tydy rename` no longer takes a script such as `bin/release`, which runs in a process of its own and names no code of the project, for one that may give nil a method. Before, an `include SSHKit::DSL` at its top refused every rename that a call on a value or nil reaches.
 

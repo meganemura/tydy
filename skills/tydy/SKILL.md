@@ -166,7 +166,7 @@ Land a refactoring in a commit of its own, and name each command in the last par
 {"result":{"commits":2,"safe":1,"read":1,"verdict":"read"}}
 ```
 
-A step may use `--members`, `--strict`, `--as`, `--type`, `--move-file` and `--in`. If a step you ran is not written on the parent, the commit held something the step needs: put that in a commit before it.
+Put refactorings before any commit that changes a signature, a type comment, the Steepfile or the Gemfile: after one, a commit with a `Tydy:` line is `read`. Paths in a step stay inside the project. A step may use `--members`, `--strict`, `--as`, `--type`, `--move-file` and `--in`. If a step you ran is not written on the parent, the commit held something the step needs: put that in a commit before it.
 
 ## Run and read the result
 

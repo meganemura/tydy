@@ -8,6 +8,10 @@ module Tydy
   # check and never evidence. It runs them in a clone of its own and writes
   # nothing into the project.
   class Commits
+    @linked: String?
+
+    @unchecked: Hash[String, String]
+
     @strings: Hash[String, Array[[ Integer, String ]]]
 
     @clone: String?
@@ -49,6 +53,13 @@ module Tydy
 
     NONE: String
 
+    # What decides the types a refactoring stands on, or runs as code when
+    # the checker starts: a Steepfile and a Gemfile are Ruby.
+    CHECK: Regexp
+
+    # A comment that a checker or rbs-inline reads.
+    TYPED: Regexp
+
     # @rbs root: String
     # @rbs &run: (Array[String], String) -> [bool, Array[Hash[String, untyped]]] -- runs a tydy command with --write in a folder: whether it was written, and its lines
     def initialize: (String root) { (Array[String], String) -> [ bool, Array[Hash[String, untyped]] ] } -> void
@@ -79,6 +90,11 @@ module Tydy
     # @rbs parts: Array[[String, untyped]]
     def replay: (String parent, Array[String] steps, Array[Hash[String, untyped]] assumptions, Array[[ String, untyped ]] parts) -> String
 
+    # The first link in the clone that a write could follow out of it. A
+    # step can move a link, so this is asked before each one.
+    # @rbs folder: String
+    def link_out: (String folder) -> String?
+
     # A clone that borrows the project's objects. The checker finds the
     # signatures of an RBS collection, which git does not hold, by a link.
     # @rbs sha: String
@@ -90,6 +106,11 @@ module Tydy
     # @rbs assumptions: Array[Hash[String, untyped]]
     # @rbs parts: Array[[String, untyped]]
     def compare: (String tree, String sha, Array[String] kinds, Array[Hash[String, untyped]] assumptions, Array[[ String, untyped ]] parts) -> void
+
+    # Each block of comments that says a type, with the code it stands at. A
+    # line further down in a block may go on with the type.
+    # @rbs text: String?
+    def typed: (String? text) -> Array[String]
 
     # Asked in the clone, which holds the project's objects and the replayed tree.
     # @rbs tree: String

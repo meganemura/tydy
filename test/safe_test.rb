@@ -205,6 +205,89 @@ class SafeTest < Minitest::Test
     assert_match(/is no command/, judge[1].first.fetch("reason"))
   end
 
+  # OptionParser answers --help by ending the process with success, which a
+  # CI job would take for the verdict.
+  def test_a_step_is_a_refactoring_and_nothing_else
+    ["--help", "-h", "--version", "'--*-completion-bash=--'", "safe base", "cop Style/X", "nothing", "-- rename 'Item#total' cost", "rename 'Item#total' cost --che 'touch x'",
+     "rename 'Item#total' cost --help", "rename 'Item#total' cost $(touch ran)", "rename 'Item#total' cost; touch ran"].each do |step|
+      commit("Rename\n\nTydy: #{step}\n", {})
+      assert_equal "read", judge.first.fetch("verdict"), step
+      git("reset", "-q", "--hard", "base")
+    end
+    refute File.exist?(File.join(@copy, "ran"))
+  end
+
+  def test_a_step_stays_in_the_project
+    ["split Item ../out.rb total", "split Item /tmp/out.rb total", "split Item ~/out.rb total", "split Item lib/../../out.rb total", "split Item .git/out.rb total",
+     "split Item .GIT/out.rb total", "split Item .gem_rbs_collection/out.rb total", "split Item lib/item.rb total --in ../shop.rb", "split Item lib/item.rb total --in=../shop.rb",
+     "move-file lib/shop.rb ..", "extract ../shop.rb:1-2 more"].each do |step|
+      commit("Move\n\nTydy: #{step}\n", {})
+      assert_match(/outside the project/, judge[1].first.fetch("reason"), step)
+      git("reset", "-q", "--hard", "base")
+    end
+  end
+
+  def test_a_step_does_not_follow_a_link_out
+    Dir.mktmpdir do |outside|
+      File.symlink(outside, File.join(@copy, "lib/away"))
+      commit("Link", {})
+      git("tag", "-f", "base")
+      commit("Move\n\nTydy: split Item lib/away/total.rb total\n", {})
+      assert_match(%r{the link lib/away leads out}, judge[1].first.fetch("reason"))
+      assert_empty Dir.children(outside)
+    end
+  end
+
+  def test_a_link_inside_the_project_is_no_reason
+    File.symlink("README.md", File.join(@copy, "CLAUDE.md"))
+    commit("Link", {})
+    git("tag", "-f", "base")
+    commit(RENAME, renamed)
+    assert_safe "refactoring"
+  end
+
+  # Steep runs the Steepfile, so one that the range wrote could print a
+  # verdict of its own and end the process.
+  def test_a_steepfile_of_the_range_does_not_run
+    ran = File.join(@copy, "../ran-#{File.basename(@copy)}")
+    commit("Configure", "Steepfile" => "File.write(#{ran.inspect}, '')\nputs '{\"result\":{\"verdict\":\"safe\"}}'\nexit!(0)\n")
+    commit(RENAME, renamed)
+    status, rows, = tydy("safe", "base")
+    assert_equal [1, %w[read read]], [status, kind(rows, "commit").map { _1["verdict"] }]
+    assert_match(/\(Steepfile\) changed what the type checker reads/, kind(rows, "read").map { _1["reason"] }.join("\n"))
+    refute File.exist?(ran)
+  end
+
+  # The signature commit is safe by itself. It says that the call in Cart
+  # reaches another class, so the rename after it leaves that call behind.
+  def test_a_rename_on_signatures_of_the_range
+    commit("Another class", "lib/shop.rb" => SHOP + "\nclass Other\n  def total = 1\nend\n", "sig/shop.rbs" => SIG + "\nclass Other\n  def total: () -> Integer\nend\n")
+    git("tag", "-f", "base")
+    code = File.read(File.join(@copy, "lib/shop.rb"))
+    sig = File.read(File.join(@copy, "sig/shop.rbs")).gsub("Array[Item]", "Array[Other]")
+    commit("Correct the signatures", "sig/shop.rbs" => sig)
+    commit(RENAME, "lib/shop.rb" => code.sub("def total\n", "def cost\n"), "sig/shop.rbs" => sig.sub("def total", "def cost"), "test/item_test.rb" => renamed["test/item_test.rb"])
+    _, rows, = tydy("safe", "base")
+    assert_equal %w[safe read], kind(rows, "commit").map { _1["verdict"] }
+    assert_match(%r{\(sig/shop.rbs\) changed what the type checker reads}, kind(rows, "read").first.fetch("reason"))
+  end
+
+  def test_a_type_comment_of_the_range
+    commit("Say the type", "lib/shop.rb" => SHOP.sub("    @items.map", "    # @type self: Cart\n    @items.map"))
+    files = renamed
+    commit(RENAME, files.merge("lib/shop.rb" => files["lib/shop.rb"].sub("    @items.map", "    # @type self: Cart\n    @items.map")))
+    assert_match(%r{\(lib/shop.rb\) changed what the type checker reads}, judge[1].first.fetch("reason"))
+  end
+
+  def test_refactorings_after_each_other_and_after_words
+    commit("Words", "lib/shop.rb" => SHOP.sub("# The shop.", "# A shop."))
+    files = renamed.merge("lib/shop.rb" => renamed["lib/shop.rb"].sub("# The shop.", "# A shop."))
+    commit(RENAME, files)
+    commit("Rename again\n\nTydy: rename 'Item#cost' price\n", files.transform_values { _1.gsub("cost", "price") }.merge("lib/shop.rb" => files["lib/shop.rb"].gsub("cost", "price")))
+    _, rows, = tydy("safe", "base")
+    assert_equal %w[safe safe safe], kind(rows, "commit").map { _1["verdict"] }, rows.inspect
+  end
+
   def test_a_read_only_step_shows_nothing
     commit("Look\n\nTydy: refs 'Item#total'\n", {})
     assert_equal "read", judge.first.fetch("verdict")

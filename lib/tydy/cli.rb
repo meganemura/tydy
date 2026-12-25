@@ -177,7 +177,19 @@ module Tydy
 
     # A commit's message is text from outside, so a step of it may choose the
     # refactoring and nothing about how it runs: no folder, no command.
-    STEP_OPTIONS = %i[members strict as type move_file in].freeze #: Array[Symbol]
+    # The parser of the options knows more than the usage says, such as a
+    # --help that ends the process with success, so a step is held to these
+    # lists before anything reads it.
+    STEPS = %w[
+      rename extract inline inline-call use-method move delete private require-keyword omit-default inline-param drop
+      keyword param reorder group add constant drop-assertion split-local inline-local extract-local pull-up push-down
+      instance static rename-ivar encapsulate class move-file delete-class inline-constant unify-overloads
+      rename-type-param rename-type inline-type extract-type extract-constant move-constant extract-module split block
+      data-keywords annotate merge-when
+    ].freeze #: Array[String]
+    STEP_OPTIONS = %w[--members --strict --as --type --move-file --in].freeze #: Array[String]
+    # The folders in a clone that are no part of the commit.
+    NOT_OURS = %w[.. .git .gem_rbs_collection].freeze #: Array[String]
 
     # @rbs args: Array[String]
     # @rbs options: Hash[Symbol, untyped]
@@ -203,18 +215,29 @@ module Tydy
     # @rbs folder: String
     # @rbs checker: Array[String]
     def replay(step, folder, checker) #: [bool, Array[Hash[String, untyped]]]
-      given = {} #: Hash[Symbol, untyped]
-      parser(given).parse(step)
-      refused = given.keys - STEP_OPTIONS
-      return [false, [{ "error" => "a step may not set --#{refused.first}" }]] if refused.any?
+      refused = step_refused(step)
+      return [false, [{ "error" => refused }]] if refused
       out = StringIO.new
       err = StringIO.new
       status = CLI.new(out, err).run(["--root", folder, "--checker", Shellwords.join(checker), "--write", *step])
       lines = out.string.lines.map { JSON.parse(_1) }
       lines << { "error" => err.string.lines.first.to_s.chomp } unless err.string.empty?
       [status.zero? && lines.any? { _1.dig("result", "verdict") == "written" }, lines]
-    rescue OptionParser::ParseError => e
-      [false, [{ "error" => e.message }]]
+    end
+
+    # Why a step is not run at all. A value that only looks like a path
+    # outside the project is refused too: the commit is then one to read.
+    # @rbs step: Array[String]
+    def step_refused(step) #: String?
+      return "`#{step.first}` is no refactoring that a step may name" unless STEPS.include?(step.first.to_s)
+      step.drop(1).each do |arg|
+        option = arg[/\A-[^=]*/]
+        return "a step may not set #{option}" if option && !STEP_OPTIONS.include?(option)
+        value = arg.delete_prefix("#{option}=")
+        outside = value.start_with?("/", "~") || value.split(%r{[/\\:,]}).any? { NOT_OURS.include?(_1.downcase) }
+        return "`#{value}` may be a path outside the project" if outside
+      end
+      nil
     end
 
     # scarp prints the same calls about 20 times faster, so it is the
