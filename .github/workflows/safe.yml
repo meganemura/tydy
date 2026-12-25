@@ -1,0 +1,57 @@
+name: Safe commits
+
+# Says which commits of a pull request leave the program as it was
+# (docs/decisions/0006-safe-commits.md). It only shows the verdict: a commit
+# to read is no failure. The tydy that judges is the one on the base, since
+# the pull request could change its own. A pull request can change this file
+# too, so its verdict counts only when nothing under .github/ changed.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Actions are pinned to a commit. A tag can be moved to another commit.
+jobs:
+  safe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: judge
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: change
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ruby/setup-ruby@95ef2b042f9d7a56d8268cba8559e2842e2ad01b # v1.321.0
+        with:
+          ruby-version: "3.4"
+          bundler-cache: true
+          working-directory: judge
+      # The lines go into the summary as indented code, so a commit's subject
+      # is no Markdown there. Exit 1 says that a commit is to read, and 2 that
+      # tydy could not judge.
+      - name: Judge the commits
+        working-directory: judge
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          status=0
+          bundle exec exe/tydy safe "$BASE" "$HEAD" --root ../change --checker steep > "$RUNNER_TEMP/safe.jsonl" || status=$?
+          cat "$RUNNER_TEMP/safe.jsonl"
+          {
+            echo "### Safe commits"
+            echo
+            sed 's/^/    /' "$RUNNER_TEMP/safe.jsonl"
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$status" -le 1 ]
