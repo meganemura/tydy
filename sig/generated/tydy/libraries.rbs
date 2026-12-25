@@ -12,9 +12,9 @@ module Tydy
     # The forms that reach a private method too.
     PRIVATE: Array[String]
 
-    self.@dirs: Array[String]?
-
     self.@texts: Hash[String, String]?
+
+    self.@dirs: Array[String]?
 
     # The root of each gem the process loaded, but tydy's own.
     def self.dirs: () -> Array[String]
@@ -33,5 +33,43 @@ module Tydy
     def self.gem_of: (String file) -> String
 
     def self.texts: () -> Hash[String, String]
+
+    self.@patterns: Array[String]?
+
+    self.@spelled: Hash[String, String?]?
+
+    self.@everything: Hash[String, String]?
+
+    # The folders of a gem that no program loads.
+    ASIDE: Array[String]
+
+    # Files of a gem that hold no Ruby name.
+    NO_CODE: Array[String]
+
+    # Why the gems of this process may not be all the project runs with, or
+    # nil. A word that no gem spells is known only from every gem.
+    # @rbs root: String
+    def self.bundle_problem: (String root) -> String?
+
+    # The first file of a gem or of Ruby itself that spells the name, or
+    # its stem as a value: a library that has a method of the name, or calls
+    # one by it, spells it somewhere. Ruby's own methods in C are words of its
+    # binaries.
+    # @rbs name: String
+    def self.spelled: (String name) -> String?
+
+    # Whether a file spells the word as more than a local or in a comment.
+    # @rbs text: String
+    # @rbs name: String
+    # @rbs word: Regexp
+    # @rbs value: Regexp?
+    def self.named?: (String text, String name, Regexp word, Regexp? value) -> bool
+
+    # The names the libraries put together, as Spellings.patterns_in gives them.
+    def self.patterns: () -> Array[String]
+
+    # Every file of the gems, of Ruby's library and its signatures, and
+    # Ruby's own binary, as bytes.
+    def self.everything: () -> Hash[String, String]
   end
 end

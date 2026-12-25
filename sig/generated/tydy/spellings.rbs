@@ -1,0 +1,172 @@
+# Generated from lib/tydy/spellings.rb with RBS::Inline
+
+module Tydy
+  # Where the project's files spell a word in any other way than as a call
+  # or a local variable: each such place may give an object a method of that
+  # name. It reads Ruby from its trees, and every other file as text. It
+  # knows nothing of types or of the libraries.
+  class Spellings
+    @affixes: Array[[ String?, bool, String ]]?
+
+    @computes_names: bool?
+
+    @listing: Array[String]?
+
+    @patterns: Array[String]?
+
+    @answers_all: [ String? ]?
+
+    @literals: Hash[String, String]?
+
+    @source: Source
+
+    # Files whose words no program takes for a name.
+    PROSE: Array[String]
+
+    # A template in Ruby whose calls on the builder are names of the output.
+    BUILDERS: Array[String]
+
+    # Calls that list the names of methods, which code may then pick from by
+    # any test and call.
+    LISTS: Array[Symbol]
+
+    # Calls whose texts are read by people: the titles of tests, and
+    # messages.
+    TITLES: Array[Symbol]
+
+    # The byte offsets where a tree spells a word as nothing that could be a
+    # method's name: a local or a parameter, a comment, a text for people.
+    # @rbs tree: Prism::ParseResult
+    # @rbs name: String
+    def self.mere_words: (Prism::ParseResult tree, String name) -> Array[Integer]
+
+    # The parts of a text that are no code.
+    # @rbs node: Prism::Node
+    def self.texts: (Prism::Node node) -> Array[Prism::Location]
+
+    # @rbs source: Source
+    def initialize: (Source source) -> void
+
+    # The first place that spells the name, or its stem as a value: Active
+    # Record answers `paid?` for a column `paid`, and an enum for its value.
+    # @rbs name: String
+    # @rbs own: (^(Source::Visit, bool) -> bool)?
+    def spelled: (String name, (^(Source::Visit, bool) -> bool)? own) -> String?
+
+    # The first place that makes an object which answers names nobody wrote.
+    def answers_all: () -> String?
+
+    # The first file that lists the names of methods and holds a part of this
+    # one, as `methods.grep(/\Aready_/)` does: what it picks, it may run.
+    # @rbs name: String
+    def picked: (String name) -> String?
+
+    # Whether a name put together at run time from words the project spells
+    # can be this one: `"#{key}_label"` where `:total` is spelled gives
+    # `total_label`.
+    # @rbs name: String
+    def composed: (String name) -> String?
+
+    private
+
+    # Whether a pattern matches the name, though not any word, or a text is
+    # the start or the end of it.
+    # @rbs node: Prism::Node
+    # @rbs name: String
+    def part?: (Prism::Node node, String name) -> bool
+
+    # @rbs path: String
+    def answering: (String path) -> String?
+
+    # `OpenStruct.new(total: 1)`: each member is a literal of the project.
+    # @rbs path: String
+    # @rbs at: Integer
+    def written_out?: (String path, Integer at) -> bool
+
+    # RSpec calls `paid?` for `be_paid`, and `has_note?` for `have_note`.
+    # @rbs name: String
+    # @rbs stem: String
+    def matcher: (String name, String stem) -> String?
+
+    # @rbs name: String
+    # @rbs own: (^(Source::Visit, bool) -> bool)?
+    def in_ruby: (String name, (^(Source::Visit, bool) -> bool)? own) -> String?
+
+    # The byte offsets of the calls and of the family's own defs. With no
+    # family, a call counts as a place that has the name.
+    # @rbs path: String
+    # @rbs name: String
+    # @rbs own: (^(Source::Visit, bool) -> bool)?
+    def harmless: (String path, String name, (^(Source::Visit, bool) -> bool)? own) -> Array[Integer]
+
+    # Compiled templates give their calls to the plan; what is left are the
+    # spellings that are no call.
+    # @rbs name: String
+    # @rbs stem: String
+    def in_templates: (String name, String stem) -> String?
+
+    # @rbs name: String
+    # @rbs stem: String
+    def in_files: (String name, String stem) -> String?
+
+    # @rbs name: String
+    def word_of: (String name) -> Regexp
+
+    # The word as a symbol, a quoted value, or a key.
+    # @rbs word: String
+    def value_of: (String word) -> Regexp
+
+    # Every word that the project's Ruby spells as a value, with a place.
+    def literals: () -> Hash[String, String]
+
+    # The parts of names the project puts together, each hole as `*`.
+    def patterns: () -> Array[String]
+
+    # Whether the project gives a method a name it computes, or runs one by
+    # such a name. Only then can a name with no letter of its own, as
+    # `"#{a}_#{b}"`, be a method's.
+    def computes_names?: () -> bool
+
+    # A macro that puts a prefix or a suffix to names: `delegate :name, to:
+    # :owner, prefix: true` makes `owner_name`, and an enum
+    # `status_paid?`. The words at the call are all it can add.
+    # @rbs name: String
+    def affixed: (String name) -> String?
+
+    # Each word a macro may add, with whether it goes before the name. No
+    # word means one the text does not say.
+    def affixes: () -> Array[[ String?, bool, String ]]
+
+    # @rbs node: Prism::Node?
+    def word_in: (Prism::Node? node) -> String?
+
+    # Calls that make a method by the name they are given, or run one by it.
+    NAMERS: Array[Symbol]
+
+    # The names in a text that are put together: an interpolated word
+    # (`"#{key}_label"`), and a word that begins or ends with `_`, which some
+    # code joins to another (`"_label"`).
+    # @rbs text: String
+    def self.patterns_in: (String text) -> Array[String]
+
+    # @rbs pattern: String
+    # @rbs name: String
+    def made?: (String pattern, String name) -> bool
+
+    # @rbs parts: Array[String]
+    # @rbs rest: String
+    def fits?: (Array[String] parts, String rest) -> bool
+
+    # Whether the project spells the word, or its other number.
+    # @rbs word: String
+    def word?: (String word) -> bool
+
+    # @rbs path: String
+    # @rbs at: Integer
+    def comment?: (String path, Integer at) -> bool
+
+    # @rbs text: String
+    # @rbs at: Integer
+    def line: (String text, Integer at) -> Integer
+  end
+end

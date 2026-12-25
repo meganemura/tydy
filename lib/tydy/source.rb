@@ -17,6 +17,8 @@ module Tydy
     # @rbs @index: Hash[String, Hash[Integer, Array[Visit]]]
     # @rbs @marks: Hash[String, Array[Visit]]
     # @rbs @opened: Set[String]?
+    # @rbs @other: Array[String]
+    # @rbs @spellings: Spellings?
 
     # Even a public-only lookup can distinguish a missing method from a
     # private one by the reason for its exception.
@@ -120,6 +122,7 @@ module Tydy
       @ruby = (ruby_paths + listed.select { ruby?(_1) }).uniq.select { File.file?(File.join(root, _1)) }.sort
       @templates = listed.select { TEMPLATES.include?(File.extname(_1).delete_prefix(".")) }.sort
       @data = listed.select { DATA.include?(File.extname(_1)) && !_1.start_with?(".") && File.file?(File.join(root, _1)) }.sort
+      @other = listed.reject { @ruby.include?(_1) || @templates.include?(_1) }.select { File.file?(File.join(root, _1)) }.sort
       @text = {} #: Hash[String, String]
       @trees = {} #: Hash[String, Prism::ParseResult]
       @starts = {} #: Hash[String, Array[Integer]]
@@ -148,6 +151,17 @@ module Tydy
     # `.github` holds the settings of other programs.
     def data_paths #: Array[String]
       @data
+    end
+
+    # Every other file of the project: scripts of other languages, SQL, and
+    # what else git lists.
+    def other_paths #: Array[String]
+      @other
+    end
+
+    # Where the files spell a word that is no call.
+    def spellings #: Spellings
+      @spellings ||= Spellings.new(self)
     end
 
     # @rbs path: String
