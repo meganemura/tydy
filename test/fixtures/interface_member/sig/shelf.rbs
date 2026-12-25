@@ -1,0 +1,23 @@
+# What a generator writes for the records of a table: the methods that a
+# record answers stand in an interface, which the class includes, so that a
+# record not yet saved can have an interface of its own.
+class Book
+  include Shelved
+  include _Record
+end
+
+%a{implemented_by: ::Book}
+interface _Record
+  def place: () -> String
+  def label: () -> String
+  def lend: () -> String
+end
+
+module Shelved : _Record
+  def place: () -> String
+end
+
+class Desk
+  def show: (Book) -> String
+  def by_name: (Book) -> String
+end

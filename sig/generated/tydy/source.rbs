@@ -5,6 +5,10 @@ module Tydy
   # which class or module body a node is written in. It knows nothing of
   # types: the calls JSON and the hierarchy give those.
   class Source
+    @spellings: Spellings?
+
+    @other: Array[String]
+
     @opened: Set[String]?
 
     @marks: Hash[String, Array[Visit]]
@@ -108,6 +112,13 @@ module Tydy
     # The files the project's Ruby may read as data. A folder such as
     # `.github` holds the settings of other programs.
     def data_paths: () -> Array[String]
+
+    # Every other file of the project: scripts of other languages, SQL, and
+    # what else git lists.
+    def other_paths: () -> Array[String]
+
+    # Where the files spell a word that is no call.
+    def spellings: () -> Spellings
 
     # @rbs path: String
     def text: (String path) -> String

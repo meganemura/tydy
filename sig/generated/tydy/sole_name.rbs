@@ -1,0 +1,96 @@
+# Generated from lib/tydy/sole_name.rb with RBS::Inline
+
+module Tydy
+  # Whether a method's name is the family's alone: then a call of it on a
+  # receiver with no type reaches the family or raises NoMethodError, and
+  # raises the same after a rename to a name that nothing has (Calder and
+  # Grunwald's unique names, 1994, in place of a type). It says why not, or
+  # nil, and it asks for each way the project and its libraries could give
+  # another object the name: a def, a declaration, a literal that spells it
+  # (`OpenStruct.new(ready?: 1)`), code in a string, a column, a name put
+  # together from parts (docs/decisions/0007). What it cannot see is data from
+  # outside the project, which is why the caller takes the answer as an
+  # assumption of each call.
+  class SoleName
+    @arities: Array[[ Integer, Integer?, bool ]]?
+
+    @shapes: Hash[Integer, String?]
+
+    @asked: Hash[String, String?]
+
+    @source: Source
+
+    @hierarchy: Hierarchy
+
+    @calls: Calls
+
+    @owners: Array[String]
+
+    @target: Target
+
+    # A symbol after one of these in the family's own class names the family's method.
+    OWN_MACROS: Array[Symbol]
+
+    # Objects that answer names taken from data, and code of the project that
+    # answers any name. An inquirer (`status.inquiry.paid?`) and Rails'
+    # options are not here: for a word that nothing spells they say false
+    # or nil, before the rename and after it.
+    ANSWER_ALL: Regexp
+
+    # Objects of Rails that do so, by the call that gives them.
+    ANSWER_ALL_CALLS: Array[Symbol]
+
+    # @rbs target: Target
+    # @rbs owners: Array[String]
+    # @rbs calls: Calls
+    # @rbs hierarchy: Hierarchy
+    # @rbs source: Source
+    def initialize: (Target target, Array[String] owners, calls: Calls, hierarchy: Hierarchy, source: Source) -> void
+
+    # Why an untyped call may do something else than reach the family or
+    # raise, or why it would not raise after a rename to new_name.
+    # @rbs call: Calls::Call
+    # @rbs new_name: String
+    def doubt: (Calls::Call call, String new_name) -> String?
+
+    private
+
+    # @rbs name: String
+    # @rbs &block: () -> String?
+    def asked: (String name) { () -> String? } -> String?
+
+    # @rbs name: String
+    # @rbs family: bool -- whether the family itself has the name
+    def taken: (String name, family: bool) -> String?
+
+    # @rbs name: String
+    # @rbs family: bool
+    def declared: (String name, bool family) -> String?
+
+    # A call of `name=` on a receiver with no type may be on an object that
+    # keeps what it is given and answers `name` with it.
+    # @rbs name: String
+    def writer: (String name) -> String?
+
+    # Whether a def, or the symbol of a macro, is the family's.
+    # @rbs visit: Source::Visit
+    # @rbs singleton: bool
+    def own?: (Source::Visit visit, bool singleton) -> bool
+
+    # The call itself: with a receiver written out, whose arguments the
+    # family's def takes. A name on self in a block, or one given a value
+    # that no def of the family takes (`json.total 7`), is for a
+    # method_missing.
+    # @rbs call: Calls::Call
+    def shape: (Calls::Call call) -> String?
+
+    # @rbs node: Prism::CallNode
+    def fits?: (Prism::CallNode node) -> bool
+
+    # What each def of the family takes: the fewest and the most positional
+    # arguments, and whether it takes keywords. An attribute takes nothing.
+    def arities: () -> Array[[ Integer, Integer?, bool ]]
+
+    def project: () -> Spellings
+  end
+end

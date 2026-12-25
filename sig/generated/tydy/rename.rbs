@@ -53,6 +53,12 @@ module Tydy
 
     @compiles: bool
 
+    @sole_name: SoleName?
+
+    @written_in: Hash[String, Array[String]]
+
+    @sole_calls: bool
+
     @forwarders: Array[String]
 
     @mailer_actions: bool
@@ -152,7 +158,8 @@ module Tydy
     # @rbs templates: Templates?
     # @rbs compiles: bool -- whether templates are compiled again after a write
     # @rbs mailer_actions: bool -- whether a mailer action's class-level twin and views are renamed with it
-    def initialize: (Target target, String new_name, calls: Calls, hierarchy: Hierarchy, source: Source, ?strict: bool, ?members: bool, ?templates: Templates?, ?compiles: bool, ?mailer_actions: bool) -> void
+    # @rbs sole: bool -- whether a call with no type is the method's where nothing else has the name
+    def initialize: (Target target, String new_name, calls: Calls, hierarchy: Hierarchy, source: Source, ?strict: bool, ?members: bool, ?templates: Templates?, ?compiles: bool, ?mailer_actions: bool, ?sole: bool) -> void
 
     # The line of the renamed file that a line of the file before is on. A
     # reader that becomes a def can take a line more.
@@ -166,6 +173,9 @@ module Tydy
 
     # Whether a call with no type was left on a generator's word (Apart).
     def apart_calls?: () -> bool
+
+    # Whether a call with no type was renamed because nothing else has the name.
+    def sole_calls?: () -> bool
 
     # The method the caller named, which is not the target when it is an
     # interface's.
@@ -299,6 +309,20 @@ module Tydy
     # @rbs decls: Array[String] -- what the call reaches, when that is not what the checker says
     def verdict: (Calls::Call call, ?source: bool, ?decls: Array[String]) -> [ Symbol, String?, String? ]
 
+    # What gives the call a type, and the place of the project that keeps the
+    # name from being the family's alone, since a change there settles the
+    # call as well.
+    # @rbs call: Calls::Call
+    # @rbs source: bool
+    def lost: (Calls::Call call, bool source) -> String
+
+    # Whether the method's name is the family's alone, so the call reaches
+    # the family or raises, before the rename and after it (SoleName). An
+    # object made from data of elsewhere may still have the name, so each
+    # such call is an assumption, and --strict refuses it.
+    # @rbs call: Calls::Call
+    def sole?: (Calls::Call call) -> bool
+
     # Whether the generator that wrote the templates folder shows that the
     # call reaches no object of the family's classes. It says so of instances
     # alone. What it takes for granted is an assumption of this call.
@@ -350,6 +374,14 @@ module Tydy
 
     # @rbs found: Hierarchy::Implementers
     def assume_fitting: (Hierarchy::Implementers found) -> void
+
+    # @rbs found: Hierarchy::Implementers
+    # @rbs name: String
+    def reached_through: (Hierarchy::Implementers found, String name) -> Array[String]
+
+    # The owners the project's Ruby writes an instance method of the name in.
+    # @rbs name: String
+    def written_in: (String name) -> Array[String]
 
     # @rbs found: Hierarchy::Implementers
     # @rbs name: String

@@ -668,7 +668,7 @@ module Tydy
         differences += Sameness.new(before_calls, after_calls, plan).differences
       end
       if differences.empty?
-        line(result: result.merge(verdict: "written", proof: options[:members] || plan.by_interface? || plan.apart_calls? ? "checked" : "proven", input: input,
+        line(result: result.merge(verdict: "written", proof: options[:members] || plan.by_interface? || plan.apart_calls? || plan.sole_calls? ? "checked" : "proven", input: input,
                                   command: (["tydy", "rename", target.to_s, new_name] + (options[:members] ? ["--members"] : [])).join(" ")))
         0
       else
@@ -1453,7 +1453,7 @@ module Tydy
     def rename_plan(target, new_name, options, calls, hierarchy, source) #: Rename
       templates = templates_of(options)
       Rename.new(target, new_name, calls: calls, hierarchy: hierarchy, source: source, strict: options[:strict] == true,
-                 members: options[:members] == true, templates: templates, compiles: !options[:write] || !options[:compile].nil?, mailer_actions: true)
+                 members: options[:members] == true, templates: templates, compiles: !options[:write] || !options[:compile].nil?, mailer_actions: true, sole: true)
     end
 
     # @rbs plan: Rename
