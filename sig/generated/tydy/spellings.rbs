@@ -137,6 +137,10 @@ module Tydy
     # word means one the text does not say.
     def affixes: () -> Array[[ String?, bool, String ]]
 
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    def affixes_at: (String path, Prism::Node node) -> Array[[ String?, bool, String ]]
+
     # @rbs node: Prism::Node?
     def word_in: (Prism::Node? node) -> String?
 

@@ -327,21 +327,28 @@ module Tydy
     # Each word a macro may add, with whether it goes before the name. No
     # word means one the text does not say.
     def affixes #: Array[[String?, bool, String]]
-      @affixes ||= @source.ruby_paths.flat_map do |path|
-        @source.marks(path).flat_map do |v|
-          node = v.node
-          keywords = node.is_a?(Prism::CallNode) ? Array(node.arguments&.arguments).last : nil
-          next [] unless node.is_a?(Prism::CallNode) && node.receiver.nil? && keywords.is_a?(Prism::KeywordHashNode)
-          pairs = keywords.elements.grep(Prism::AssocNode) #: Array[Prism::AssocNode]
-          words = (Array(node.arguments&.arguments) + pairs.map(&:value)).filter_map { word_in(_1) }
-          pairs.flat_map do |pair|
-            key = pair.key
-            next [] unless key.is_a?(Prism::SymbolNode) && %w[prefix suffix].include?(key.unescaped) && !pair.value.is_a?(Prism::FalseNode)
-            settled = pair.value.is_a?(Prism::TrueNode) || word_in(pair.value)
-            (settled ? words : [nil]).map { [_1, key.unescaped == "prefix", "#{path}:#{node.location.start_line}"] } #: Array[[String?, bool, String]]
-          end
-        end
+      @affixes ||= @source.ruby_paths.flat_map { |path| @source.marks(path).flat_map { affixes_at(path, _1.node) } }
+    end
+
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    def affixes_at(path, node) #: Array[[String?, bool, String]]
+      found = [] #: Array[[String?, bool, String]]
+      return found unless node.is_a?(Prism::CallNode) && node.receiver.nil?
+      arguments = Array(node.arguments&.arguments)
+      keywords = arguments.last
+      return found unless keywords.is_a?(Prism::KeywordHashNode)
+      pairs = keywords.elements.grep(Prism::AssocNode) #: Array[Prism::AssocNode]
+      words = (arguments + pairs.map(&:value)).filter_map { word_in(_1) }
+      pairs.each do |pair|
+        key = pair.key
+        next unless key.is_a?(Prism::SymbolNode) && %w[prefix suffix].include?(key.unescaped) && !pair.value.is_a?(Prism::FalseNode)
+        before = key.unescaped == "prefix"
+        place = "#{path}:#{node.location.start_line}"
+        settled = pair.value.is_a?(Prism::TrueNode) || word_in(pair.value)
+        settled ? words.each { found << [_1, before, place] } : found << [nil, before, place]
       end
+      found
     end
 
     # @rbs node: Prism::Node?
