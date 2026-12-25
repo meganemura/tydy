@@ -59,6 +59,25 @@ class SoleNameTest < Minitest::Test
     assert_equal 0, status, lines.inspect
   end
 
+  # Near the name, and none of it: other words, a call through a reader, two
+  # words of a sentence, and a pattern that needs other letters.
+  def test_texts_that_cannot_make_the_name
+    add("lib/fake.rb", "puts \"\#{what}_for_later\", \"\#{size}x\#{size}\", format(\"%s_label\", what)\nready.for.pickup\nputs [\"we are\", \"ready for pickup now\"].join(\", \")\n")
+    add("notes/list.txt", "Say when it is ready for pickup.\n")
+    status, lines, = rename
+
+    assert_equal 0, status, lines.inspect
+  end
+
+  # What a test lists stays in the test.
+  def test_a_list_of_methods_in_a_test
+    add("test/list_test.rb", "p Order.instance_methods.size\n")
+    add("lib/fake.rb", "p(/pickup/)\n")
+    status, lines, = rename
+
+    assert_equal 0, status, lines.inspect
+  end
+
   def test_strict_refuses_the_call
     status, lines, = rename(PICKUP, "collectable_now?", "--strict")
 
@@ -92,10 +111,36 @@ class SoleNameTest < Minitest::Test
     "a class that answers any name" => ["lib/fake.rb", "class Stand\n  def method_missing(name, *) = name.end_with?(\"?\") ? 7 : super\nend\n"],
     "an object with members from data" => ["lib/fake.rb", "Board.new.call_out(OpenStruct.new(JSON.parse(gets)))\n"],
     "a pattern over names" => ["lib/fake.rb", "Order.instance_methods.grep(/\\Aready_/)\n"],
-    "respond_to?" => ["lib/fake.rb", "p 1 if thing.respond_to?(:ready_for_pickup?)\n"]
-  }.each do |what, (path, text)|
+    "respond_to?" => ["lib/fake.rb", "p 1 if thing.respond_to?(:ready_for_pickup?)\n"],
+    "a hole filled from outside" => ["lib/fake.rb", "Stand.define_method(\"\#{ENV.fetch(\"PART\")}_for_pickup?\") { 7 }\n"],
+    "a hole filled with a part of a class name" => ["lib/fake.rb", "Stand.define_method(\"\#{Already.name[2..].downcase}_for_pickup?\") { 7 }\n"],
+    "a hole with a block in it" => ["lib/fake.rb", "Stand.define_method(\"\#{all.find { |one| one }}_for_pickup?\") { 7 }\n"],
+    "a hole with a hash and a brace in a string" => ["lib/fake.rb", "Stand.define_method(\"\#{{ a: \"}\" }[key]}_for_pickup?\") { 7 }\n"],
+    "format" => ["lib/fake.rb", "Stand.define_method(format(\"%s_for_pickup?\", one)) { 7 }\n"],
+    "a percent" => ["lib/fake.rb", "Stand.define_method(\"ready_for_%<what>s?\" % one) { 7 }\n"],
+    "a join of a list written out" => ["lib/fake.rb", "Stand.define_method([one, \"for\", \"pickup?\"].join(\"_\")) { 7 }\n"],
+    "a join of lists of words" => ["lib/fake.rb", "[%w[ready for pickup], %w[open for all]].each { |one| Stand.define_method(one.join(\"_\")) { 7 } }\n"],
+    "dashes" => ["lib/fake.rb", "Stand.define_method(\"ready-for-pickup\".tr(\"-\", \"_\")) { 7 }\n"],
+    "camel case" => ["lib/fake.rb", "Stand.define_method(\"readyForPickup\".underscore) { 7 }\n"],
+    "capital letters" => ["lib/fake.rb", "Stand.define_method(\"READY_FOR_PICKUP\".downcase) { 7 }\n"],
+    "spaces" => ["lib/fake.rb", "Stand.define_method(\"Ready for pickup\".parameterize(separator: \"_\")) { 7 }\n"],
+    "a longer name" => ["lib/fake.rb", "Stand.define_method(:show_ready_for_pickup.to_s.delete_prefix(\"show_\")) { 7 }\n"],
+    "a short key" => ["lib/fake.rb", "def self.stand(ready_for_pickup) = OpenStruct.new(ready_for_pickup:)\n"],
+    "the parameters of a method" => ["lib/fake.rb", "class Stand\n  def self.make(ready_for_pickup) = 1\n  method(:make).parameters.each { |_, one| define_method(one) { 7 } }\nend\n"],
+    "a macro with the name of a title" => ["lib/fake.rb", "class Stand\n  def self.feature(name) = define_method(name) { 7 }\n  feature \"ready_for_pickup?\"\nend\n"],
+    "a program that puts writes" => ["lib/fake.rb", "File.open(\"made.rb\", \"w\") { |f| f.puts \"class Stand; def ready_for_pickup? = 7; end\" }\n"],
+    "define_method of method_missing" => ["lib/fake.rb", "Stand.define_method(:method_missing) { |name, *| name }\n"],
+    "an alias of method_missing" => ["lib/fake.rb", "class Stand\n  def any(name, *) = name\n  alias method_missing any\nend\n"],
+    "a list in a text file" => ["fields.txt", "ready_for_pickup?\n"],
+    "a heading of a CSV" => ["fields.csv", "Order,Ready for pickup\n1,2\n"],
+    "a file in a folder with a dot" => [".shop/fields", "ready_for_pickup?\n"],
+    "the name of a file" => ["parts/ready-for-pickup.png", "x"],
+    "a link of a page" => ["app/views/a.html.erb", "<a href=\"/orders?sort=ready_for_pickup\">x</a>\n"],
+    "a field of a page" => ["app/views/a.html.erb", "<input name=\"order[ready_for_pickup]\">\n"],
+    "a list of methods and a test in two files" => ["lib/fake.rb", "NAMES = Order.instance_methods\n", "lib/pick.rb", "NAMES.select { _1.end_with?(\"_pickup?\") }\n"]
+  }.each do |what, files|
     define_method("test_refuses_for_#{what.gsub(/\W+/, "_")}") do
-      add(path, text)
+      files.each_slice(2) { |path, text| add(path, text) }
       refused
     end
   end

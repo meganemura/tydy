@@ -31,7 +31,7 @@ module Tydy
     # answers any name. An inquirer (`status.inquiry.paid?`) and Rails'
     # options are not here: for a word that nothing spells they say false
     # or nil, before the rename and after it.
-    ANSWER_ALL = /\b(?:OpenStruct|Hashie|Nokogiri::Slop|BasicObject)\b|\bobject_class\b|\bdef\s+(?:self\.)?method_missing\b/ #: Regexp
+    ANSWER_ALL = /\b(?:OpenStruct|Hashie|Nokogiri::Slop|BasicObject)\b|\bobject_class\b|\bmethod_missing\b/ #: Regexp
 
     # Objects of Rails that do so, by the call that gives them.
     ANSWER_ALL_CALLS = %i[env variant variants x config configuration credentials config_for json xml builder locals options].freeze #: Array[Symbol]

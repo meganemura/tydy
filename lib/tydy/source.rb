@@ -387,7 +387,7 @@ module Tydy
     def project_files #: Array[String]
       out, status = Open3.capture2("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", chdir: root, err: File::NULL)
       return out.split("\0") if status.success?
-      Dir.glob("**/*", base: root).reject { _1.start_with?("vendor/", "node_modules/", "tmp/") }
+      Dir.glob("**/*", File::FNM_DOTMATCH, base: root).reject { _1.start_with?(".git/", "vendor/", "node_modules/", "tmp/") }
     rescue SystemCallError
       []
     end

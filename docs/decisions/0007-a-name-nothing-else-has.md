@@ -14,8 +14,9 @@ A rename needs only the second.
 `tydy rename` and `tydy refs` take an untyped call for the method's where all of these hold. `SoleName` asks them, and `Spellings` and `Libraries` read the texts.
 
 - No other class, module, or interface of the RBS has the name, outside the method's family, and no untyped call writes it as `name=`.
-- No text of the project spells the name in another role: as a symbol, a string, a key, a def, or a word in a template, a YAML file, JavaScript, or data. A comment, a local variable, a parameter, and the title of a test are no such role.
-- No text builds a name that may be this one. `"#{state}_label"` stands for every name that ends in `_label`, and so does `prefix:` in a macro.
+- No text of the project spells the name in another role: as a symbol, a string, a key, a def, or a word in a template, a YAML file, JavaScript, a text file, or data. A comment, a local variable, a parameter, a message, and the title of a test are no such role. `{ total: }` spells a key, and a parameter is a role where the project calls `parameters`.
+- No text spells the name in other letters (`weight-label`, `weightLabel`, `WEIGHT_LABEL`, "Weight label"), inside a longer value (`:show_weight_label`), or in its other number. No file has the name.
+- No text builds a name that may be this one. `"#{state}_label"` stands for every name that ends in `_label`, whatever fills the hole, and so do `format("%s_label", state)`, `[state, "label"].join("_")`, and `prefix:` in a macro. Where the project joins whole words with `_` and also runs or defines methods by computed names, a name counts as built when the project spells each of its words as a value.
 - No text picks methods by a pattern that the name matches, as `methods.grep(/_label\z/)` does.
 - Nothing in the project answers every name: `method_missing`, an OpenStruct with members that the text does not show, Hashie, `JSON.parse` with an `object_class`.
 - No file of a gem in the lock, of Ruby's own library, or of the ruby binary has the name. The running bundle must be the project's whole bundle.
@@ -30,7 +31,8 @@ Where a text of the project keeps the name from being the method's alone, the bl
 The rule reads texts, so an object whose method names come from elsewhere is not seen:
 
 - data that gives an object the name while the program runs, such as a column of a query built by hand, or an attribute from an API that a gem turns into a method
-- a name put together from parts that stand in different files with no interpolation, `send`, or macro near them
+- a name put together in a way that shows none of its parts: words joined with `_` where a word comes from data, or letters joined one by one
+- a program that reads its own source, such as names taken from its comments
 - code outside the project that calls the method by its name, such as another application. No check of tydy sees this one, for a typed call or an untyped one.
 
 ## Alternatives refused
