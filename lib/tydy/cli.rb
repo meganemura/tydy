@@ -12,8 +12,8 @@ module Tydy
   # Exit status: 0 renamable or written, 1 refused, 2 a usage error, 3
   # written but not the same program, and put back.
   class CLI
-    # @rbs @out: IO
-    # @rbs @err: IO
+    # @rbs @out: IO | StringIO
+    # @rbs @err: IO | StringIO
     # @rbs @templates: Templates?
 
     USAGE = <<~TEXT #: String
@@ -72,6 +72,7 @@ module Tydy
         tydy block FILE:LINE NAME [options] write &:NAME on that line out as { _1.NAME }, when the method yields one value
         tydy data-keywords FILE:LINE       label positional arguments at a Data constructor call
         tydy cop COP [FILE:LINE] [options] screen typed candidates for an unsafe RuboCop rule
+        tydy safe BASE [HEAD]               say which commits after BASE leave the program as it was, and what to read in the others
         tydy annotate METHOD [options]      write the return type Steep infers where the signature says untyped
 
       METHOD is Owner#name or Owner.name, as RBS names it (Room#score, Room.find).
@@ -82,7 +83,7 @@ module Tydy
         --checker CMD    the command that prints the calls JSON; `steep` runs Steep in this process
                          (default: scarp when it is on the PATH, else steep)
         --keyword NAME   the keyword argument to inspect with fits
-        --strict         a literal that spells the name blocks too
+        --strict         a literal that spells the name blocks too; with safe, a commit with an assumption is to read
         --members        rename a Data member, though to_h, members, and inspect show the new name
         --write          write the change, then check that every call reaches what it reached
         --as NAME        the new name for a move or a proposed delegate
@@ -91,8 +92,8 @@ module Tydy
         --compile CMD    with rename --write: the command, run in the project, that writes the templates folder again
     TEXT
 
-    # @rbs out: IO
-    # @rbs err: IO
+    # @rbs out: IO | StringIO
+    # @rbs err: IO | StringIO
     def initialize(out, err) #: void
       @out = out
       @err = err
@@ -162,6 +163,7 @@ module Tydy
       when "encapsulate" then encapsulate(args, options)
       when "push-down" then pull_up(args, options, down: true)
       when "static" then pull_up(args, options, static: true)
+      when "safe" then safe(args, options)
       else
         @err.puts USAGE
         2
@@ -172,6 +174,71 @@ module Tydy
     end
 
     private
+
+    # A commit's message is text from outside, so a step of it may choose the
+    # refactoring and nothing about how it runs: no folder, no command.
+    # The parser of the options knows more than the usage says, such as a
+    # --help that ends the process with success, so a step is held to these
+    # lists before anything reads it.
+    STEPS = %w[
+      rename extract inline inline-call use-method move delete private require-keyword omit-default inline-param drop
+      keyword param reorder group add constant drop-assertion split-local inline-local extract-local pull-up push-down
+      instance static rename-ivar encapsulate class move-file delete-class inline-constant unify-overloads
+      rename-type-param rename-type inline-type extract-type extract-constant move-constant extract-module split block
+      data-keywords annotate merge-when
+    ].freeze #: Array[String]
+    STEP_OPTIONS = %w[--members --strict --as --type --move-file --in].freeze #: Array[String]
+    # The folders in a clone that are no part of the commit.
+    NOT_OURS = %w[.. .git .gem_rbs_collection].freeze #: Array[String]
+
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def safe(args, options) #: Integer
+      raise ArgumentError, "safe takes BASE and HEAD, commits or branches" unless [1, 2].include?(args.size)
+      raise ArgumentError, "safe writes nothing and runs the checker itself, omit --write and --calls" if options[:write] || options[:calls]
+      commits = Commits.new(options[:root].to_s) { |step, folder| replay(step, folder, options[:checker]) }
+      judged = [] #: Array[bool]
+      commits.between(args.fetch(0), args[1] || "HEAD") do |c|
+        safe = c.parts.empty? && !(options[:strict] && c.assumptions.any?)
+        judged << safe
+        c.steps.each { line(step: { commit: c.sha, command: _1 }) }
+        c.assumptions.each { line(assumption: { commit: c.sha }.merge(_1)) }
+        c.parts.each { |path, part| line(read: { commit: c.sha, path: path, line: part.line, name: part.name, reason: part.reason }.compact) }
+        line(commit: { sha: c.sha, subject: c.subject, kinds: c.kinds, verdict: safe ? "safe" : "read" })
+      end
+      left = judged.count(false)
+      line(result: { commits: judged.size, safe: judged.size - left, read: left, verdict: left.zero? ? "safe" : "read" })
+      left.zero? ? 0 : 1
+    end
+
+    # @rbs step: Array[String]
+    # @rbs folder: String
+    # @rbs checker: Array[String]
+    def replay(step, folder, checker) #: [bool, Array[Hash[String, untyped]]]
+      refused = step_refused(step)
+      return [false, [{ "error" => refused }]] if refused
+      out = StringIO.new
+      err = StringIO.new
+      status = CLI.new(out, err).run(["--root", folder, "--checker", Shellwords.join(checker), "--write", *step])
+      lines = out.string.lines.map { JSON.parse(_1) }
+      lines << { "error" => err.string.lines.first.to_s.chomp } unless err.string.empty?
+      [status.zero? && lines.any? { _1.dig("result", "verdict") == "written" }, lines]
+    end
+
+    # Why a step is not run at all. A value that only looks like a path
+    # outside the project is refused too: the commit is then one to read.
+    # @rbs step: Array[String]
+    def step_refused(step) #: String?
+      return "`#{step.first}` is no refactoring that a step may name" unless STEPS.include?(step.first.to_s)
+      step.drop(1).each do |arg|
+        option = arg[/\A-[^=]*/]
+        return "a step may not set #{option}" if option && !STEP_OPTIONS.include?(option)
+        value = arg.delete_prefix("#{option}=")
+        outside = value.start_with?("/", "~") || value.split(%r{[/\\:,]}).any? { NOT_OURS.include?(_1.downcase) }
+        return "`#{value}` may be a path outside the project" if outside
+      end
+      nil
+    end
 
     # scarp prints the same calls about 20 times faster, so it is the
     # default where it is installed; Steep is what every RBS project has.

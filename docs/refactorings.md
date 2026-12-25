@@ -14,6 +14,7 @@ The sources are the TypeScript language service (as VS Code offers it), IntelliJ
 | Rename an interface's method with every class that fits the interface | IntelliJ (implementations of an interface) | `rename '_Name#method'` | checked |
 | Rename a Data member and its keyword arguments | TS (rename property) | `rename --members` | checked |
 | Find references | all | `refs` | |
+| Judge whether a commit is a refactoring alone | | `safe` (replays the commands a commit names) | |
 | Make an optional keyword required | Rope (inline parameter) | `require-keyword` (supply a literal default where omitted) | checked |
 | Omit an argument equal to its default | Dart ([avoid_redundant_argument_values](https://dart.dev/tools/linter-rules/avoid_redundant_argument_values)) | `omit-default` (optional keywords with simple literal defaults) | checked |
 | Remove a flag argument | Fowler (Remove Flag Argument) | `split-flag` (two forwarding methods, suggestions only) | |

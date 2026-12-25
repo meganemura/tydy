@@ -8,20 +8,46 @@ module Tydy
   class CLI
     @templates: Templates?
 
-    @err: IO
+    @err: IO | StringIO
 
-    @out: IO
+    @out: IO | StringIO
 
     USAGE: String
 
-    # @rbs out: IO
-    # @rbs err: IO
-    def initialize: (untyped out, IO err) -> void
+    # @rbs out: IO | StringIO
+    # @rbs err: IO | StringIO
+    def initialize: (untyped out, IO | StringIO err) -> void
 
     # @rbs argv: Array[String]
     def run: (Array[String] argv) -> Integer
 
     private
+
+    # A commit's message is text from outside, so a step of it may choose the
+    # refactoring and nothing about how it runs: no folder, no command.
+    # The parser of the options knows more than the usage says, such as a
+    # --help that ends the process with success, so a step is held to these
+    # lists before anything reads it.
+    STEPS: Array[String]
+
+    STEP_OPTIONS: Array[String]
+
+    # The folders in a clone that are no part of the commit.
+    NOT_OURS: Array[String]
+
+    # @rbs args: Array[String]
+    # @rbs options: Hash[Symbol, untyped]
+    def safe: (Array[String] args, Hash[Symbol, untyped] options) -> Integer
+
+    # @rbs step: Array[String]
+    # @rbs folder: String
+    # @rbs checker: Array[String]
+    def replay: (Array[String] step, String folder, Array[String] checker) -> [ bool, Array[Hash[String, untyped]] ]
+
+    # Why a step is not run at all. A value that only looks like a path
+    # outside the project is refused too: the commit is then one to read.
+    # @rbs step: Array[String]
+    def step_refused: (Array[String] step) -> String?
 
     # scarp prints the same calls about 20 times faster, so it is the
     # default where it is installed; Steep is what every RBS project has.

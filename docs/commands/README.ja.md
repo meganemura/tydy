@@ -7,6 +7,7 @@
 | コマンド | すること |
 | --- | --- |
 | `tydy refs METHOD` | METHOD に届く所をすべて出します。ほかに届きうる所がなければ `complete` が true です。`rename` と同じく、インターフェースのメソッドも指定できます。 |
+| `tydy safe BASE [HEAD]` | BASE の後から HEAD までの各コミットを判定します。CI 向けです。`safe` は、プログラムが前と同じだと示せたという意味です。コメント、レイアウト、シグネチャ、文書、新しいテストだけの変更か、メッセージの `Tydy: rename 'Item#total' price_total` のような行に書いたリファクタを親コミットで走らせ直した結果と一致した変更です。それ以外は `read` で、読むべきメソッドとファイルを出します。全部が safe なら終了コード 0、読むものがあれば 1 です。`--strict` では、前提条件つきのコミットも `read` にします。履歴が要ります(GitHub Actions では `fetch-depth: 0`)。[何を保証するか](../decisions/0006-safe-commits.md)(英語)。 |
 | `tydy require-keyword METHOD PARAM` | キーワード引数を必須にし、省略していた呼び出しにだけ元の既定値を追加します。既定値は単純なリテラルに限り、型が nil を許すかどうかは変えません。 |
 | `tydy omit-default METHOD PARAM` | 既定値と同じリテラルを渡す呼び出しでだけ、キーワード引数を省略します。メソッドの定義と RBS は変えません。後で既定値を変えると、省略した呼び出しにも新しい値が使われます。 |
 | `tydy split-flag METHOD POSITION TRUE_NAME FALSE_NAME` | 必須の `bool` 引数に `true` と `false` の両方が渡される場合に、それぞれの値で元のメソッドを呼ぶ公開メソッドを提案します。引数の位置は 1 から数えます。変数を渡す呼び出しはそのままにして、提案を Steep で検査します。ファイルは変更しません。 |
