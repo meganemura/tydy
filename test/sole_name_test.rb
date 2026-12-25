@@ -90,6 +90,9 @@ class SoleNameTest < Minitest::Test
         enum :state, %w[waiting done].index_by(&:itself), prefix: true
         validates :state, presence: true
         scope :late, -> { where(state: names) }
+        extend ERB::DefMethod
+        setup { def_erb_method(names) }
+        def setup = 7
         def receive(thing) = thing
       end
       Stand.new.receive(names)
@@ -191,6 +194,8 @@ class SoleNameTest < Minitest::Test
     "an accessor whose parts are all shown" => ["lib/fake.rb", "class Stand\n  %w[ready open].each { |a| %w[pickup sale].each { |b| attr_reader :\"\#{a}_for_\#{b}\" } }\nend\n"],
     "code in two strings" => ["lib/fake.rb", "Stand.class_eval(\"def ready_for\" \"_pickup? = 7\")\n"],
     "a macro of a library in a method of the class" => ["lib/fake.rb", "require \"erb\"\nclass Stand\n  extend ERB::DefMethod\n  def self.fill(one) = def_erb_method(one + \"_for_pickup?()\", \"x.erb\")\nend\n"],
+    "a macro of a library in the block of another" => ["lib/fake.rb", "require \"erb\"\nclass Stand\n  extend ERB::DefMethod\n  %w[ready].each { |one| tap { def_erb_method(one + \"_for_pickup?()\", \"x.erb\") } }\nend\n"],
+    "a macro of a library in a block of a test of its own" => ["lib/fake.rb", "require \"erb\"\nclass Stand\n  extend ERB::DefMethod\n  def self.test(one) = yield\n  test(\"ready\") { %w[ready].each { |one| def_erb_method(one + \"_for_pickup?()\", \"x.erb\") } }\nend\n"],
     "a list of methods and a test in two files" => ["lib/fake.rb", "NAMES = Order.instance_methods\n", "lib/pick.rb", "NAMES.select { _1.end_with?(\"_pickup?\") }\n"]
   }.each do |what, files|
     define_method("test_refuses_for_#{what.gsub(/\W+/, "_")}") do

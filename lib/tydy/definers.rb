@@ -62,6 +62,10 @@ module Tydy
     # Calls that run their block as a class body.
     OPENS = %i[included prepended class_methods concerning class_eval class_exec module_eval with_options on_load].freeze #: Array[Symbol]
 
+    # Calls in a class body of a test that run their block on a test, where a
+    # call on self is an instance's.
+    TESTS = %i[test setup teardown it specify example before after around let let! subject subject!].freeze #: Array[Symbol]
+
     # Calls that give the elements of their list, or some of them.
     SAME = %i[freeze dup to_a compact uniq sort reverse flatten to_set without excluding select reject filter index_by index_with each_with_index each to_h].freeze #: Array[Symbol]
 
@@ -81,6 +85,7 @@ module Tydy
     # @rbs @built: Set[String]
     # @rbs @extended: Set[Symbol]
     # @rbs @defs: Set[Symbol]
+    # @rbs @tests: Set[Symbol]
     # @rbs @held: Array[[String, Prism::Node]]
     # @rbs @structs: Array[[String, Prism::Node]]
     # @rbs @busy: Array[[Prism::Node, Symbol]]
@@ -97,6 +102,7 @@ module Tydy
       @built = Set.new
       @extended = Set.new
       @defs = Set.new
+      @tests = Set.new
       @held = []
       @structs = []
       @busy = []
@@ -153,6 +159,8 @@ module Tydy
         extended(node) if node.name == :extend
       when Prism::DefNode
         @defs << node.name
+        # A def right in a class body is an instance's, and no call there reaches it.
+        @tests << node.name if TESTS.include?(node.name) && (node.receiver || !frame&.node.is_a?(Prism::ClassNode))
         inner = Frame.new(node:, call: nil, outer: frame)
       when Prism::BlockNode, Prism::LambdaNode
         inner = Frame.new(node:, call: parent.is_a?(Prism::CallNode) ? parent : nil, outer: frame)
@@ -224,7 +232,7 @@ module Tydy
       return all(args.take(1), place.frame) if FIRST.include?(name) || (name == :expect && node.receiver)
       return all(args, place.frame) if ALL.include?(name)
       return all(args, place.frame, macro: true) if macro?(node, place.frame)
-      return [] unless node.receiver.nil? && args.any? && !PLAIN.include?(name) && on_a_class?(place.frame)
+      return [] unless node.receiver.nil? && args.any? && !PLAIN.include?(name) && on_a_class?(place.frame) && !scope?(place)
       given = all(args, place.frame, macro: true)
       (given.nil? || given.any? { _1.include?(HOLE) || @built.include?(_1) }) && Libraries.definer?(name.to_s) ? given : []
     end
@@ -301,11 +309,25 @@ module Tydy
         when Prism::SingletonClassNode then return true
         when Prism::ClassNode then return inside.nil?
         when Prism::ModuleNode then return inside.nil? || node.name == :ClassMethods || @extended.include?(node.name)
-        when Prism::BlockNode then return true if inside && frame.call&.name == :class_methods
+        when Prism::BlockNode
+          call = frame.call
+          return true if inside && call&.name == :class_methods
+          # A project's own `test` may run its block on the class.
+          return false if inside.nil? && call && call.receiver.nil? && TESTS.include?(call.name) && !@tests.include?(call.name)
         end
         frame = frame.outer
       end
       false
+    end
+
+    # Whether the call reaches a scope of its own file, as `before(message)`
+    # does, where a library has a macro of the same name.
+    # @rbs place: Place
+    def scope?(place) #: bool
+      (@calls[:scope] || []).any? do |one|
+        first = one.node.arguments&.arguments&.first
+        one.path == place.path && first.is_a?(Prism::SymbolNode) && first.unescaped == place.node.name.to_s
+      end
     end
 
     # @rbs args: Array[Prism::Node]

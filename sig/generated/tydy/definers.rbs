@@ -72,6 +72,10 @@ module Tydy
     # Calls that run their block as a class body.
     OPENS: Array[Symbol]
 
+    # Calls in a class body of a test that run their block on a test, where a
+    # call on self is an instance's.
+    TESTS: Array[Symbol]
+
     # Calls that give the elements of their list, or some of them.
     SAME: Array[Symbol]
 
@@ -92,6 +96,8 @@ module Tydy
     @structs: Array[[ String, Prism::Node ]]
 
     @held: Array[[ String, Prism::Node ]]
+
+    @tests: Set[Symbol]
 
     @defs: Set[Symbol]
 
@@ -177,6 +183,11 @@ module Tydy
     # the library's own text is asked.
     # @rbs frame: Frame?
     def on_a_class?: (Frame? frame) -> bool
+
+    # Whether the call reaches a scope of its own file, as `before(message)`
+    # does, where a library has a macro of the same name.
+    # @rbs place: Place
+    def scope?: (Place place) -> bool
 
     # @rbs args: Array[Prism::Node]
     # @rbs frame: Frame?
