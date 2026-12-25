@@ -187,6 +187,10 @@ class SoleNameTest < Minitest::Test
     "states from a call" => ["lib/fake.rb", "class Stand < Base\n  enum :state, states.index_by(&:itself)\nend\n"],
     "a file of another kind that is loaded" => ["lib/fake.rb", "load \"stand.txt\"\n"],
     "Ruby under vendor" => ["vendor/stand/lib/stand.rb", "class Stand\n  def ready_for_pickup? = 7\nend\n"],
+    "a name whose parts are all shown" => ["lib/fake.rb", "A = \"ready_for\"\nB = \"pickup\"\nStand.define_method(\"\#{A}_\#{B}?\") { 7 }\n"],
+    "an accessor whose parts are all shown" => ["lib/fake.rb", "class Stand\n  %w[ready open].each { |a| %w[pickup sale].each { |b| attr_reader :\"\#{a}_for_\#{b}\" } }\nend\n"],
+    "code in two strings" => ["lib/fake.rb", "Stand.class_eval(\"def ready_for\" \"_pickup? = 7\")\n"],
+    "a macro of a library in a method of the class" => ["lib/fake.rb", "require \"erb\"\nclass Stand\n  extend ERB::DefMethod\n  def self.fill(one) = def_erb_method(one + \"_for_pickup?()\", \"x.erb\")\nend\n"],
     "a list of methods and a test in two files" => ["lib/fake.rb", "NAMES = Order.instance_methods\n", "lib/pick.rb", "NAMES.select { _1.end_with?(\"_pickup?\") }\n"]
   }.each do |what, files|
     define_method("test_refuses_for_#{what.gsub(/\W+/, "_")}") do

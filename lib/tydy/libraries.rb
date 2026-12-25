@@ -23,7 +23,7 @@ module Tydy
     # nil goes back to the gems the process loaded.
     # @rbs dirs: Array[String]?
     def self.dirs=(dirs) #: Array[String]?
-      @texts = @everything = @spelled = @patterns = nil
+      @texts = @everything = @spelled = @patterns = @definers = nil
       @dirs = dirs
     end
 
@@ -58,6 +58,7 @@ module Tydy
     # @rbs self.@everything: Hash[String, String]?
     # @rbs self.@spelled: Hash[String, String?]?
     # @rbs self.@patterns: Array[String]?
+    # @rbs self.@definers: Hash[String, bool]?
 
     # The folders of a gem that no program loads.
     ASIDE = %w[test tests spec specs features doc docs examples example samples benchmark benchmarks node_modules sig-deps website].freeze #: Array[String]
@@ -98,6 +99,45 @@ module Tydy
         file.end_with?(".rb") ? named?(text, name, word, stem == name ? nil : value) : true
       end
       known[name] = found && "#{found.first} spells #{name}"
+    end
+
+    # Whether a library has a method of the name whose body defines a method
+    # by a name that is no literal, itself or through a method of its file.
+    # @rbs name: String
+    def self.definer?(name) #: bool
+      known = @definers ||= {} #: Hash[String, bool]
+      return known.fetch(name) if known.key?(name)
+      written = /\bdef (?:self\.)?#{Regexp.escape(name)}(?![\w?!])/n
+      known[name] = everything.any? do |file, text|
+        next false unless file.end_with?(".rb") && text.include?(name) && text.match?(written)
+        bodies = {} #: Hash[Symbol, Array[Prism::DefNode]]
+        Prism.parse(text).value.breadth_first_search do |node|
+          (bodies[node.name] ||= []) << node if node.is_a?(Prism::DefNode)
+          false
+        end
+        defines?(name.to_sym, bodies, [])
+      end
+    end
+
+    # @rbs name: Symbol
+    # @rbs bodies: Hash[Symbol, Array[Prism::DefNode]]
+    # @rbs seen: Array[Symbol]
+    def self.defines?(name, bodies, seen) #: bool
+      return false if seen.include?(name)
+      seen << name
+      (bodies[name] || []).any? do |body|
+        !body.breadth_first_search do |node|
+          next false unless node.is_a?(Prism::CallNode)
+          args = Array(node.arguments&.arguments)
+          called = node.name
+          if Definers::SENDS.include?(called) && (first = args.first).is_a?(Prism::SymbolNode)
+            called = first.unescaped.to_sym
+            args = args.drop(1)
+          end
+          next true if (Definers::HELD.include?(called.to_s) || Definers::CLOSED.include?(called) || called == :eval) && args.any? && !args.first.is_a?(Prism::SymbolNode)
+          node.receiver.nil? && defines?(called, bodies, seen)
+        end.nil?
+      end
     end
 
     # Whether a file spells the word as more than a local or in a comment.

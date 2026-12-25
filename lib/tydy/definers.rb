@@ -78,6 +78,8 @@ module Tydy
     # @rbs @constants: Hash[Symbol, Array[[Prism::Node, Frame?]]]
     # @rbs @supers: Set[Symbol]
     # @rbs @words: Set[String]
+    # @rbs @built: Set[String]
+    # @rbs @extended: Set[Symbol]
     # @rbs @defs: Set[Symbol]
     # @rbs @held: Array[[String, Prism::Node]]
     # @rbs @structs: Array[[String, Prism::Node]]
@@ -92,6 +94,8 @@ module Tydy
       @constants = {}
       @supers = Set.new
       @words = Set.new
+      @built = Set.new
+      @extended = Set.new
       @defs = Set.new
       @held = []
       @structs = []
@@ -105,7 +109,7 @@ module Tydy
       return "#{@open} gives a method a name that the text does not show" if names && @open
       names.each do |pattern, at|
         letters = /\A#{pattern.split(HOLE, -1).map { Regexp.escape(_1) }.join(".*")}\z/m
-        return "#{at} gives a method the name #{pattern.gsub(HOLE, "*")}" if pattern.include?(HOLE) && asked.any? { letters.match?(_1) }
+        return "#{at} gives a method the name #{pattern.gsub(HOLE, "*")}" if (pattern.include?(HOLE) || @built.include?(pattern)) && asked.any? { letters.match?(_1) }
       end
       nil
     end
@@ -146,6 +150,7 @@ module Tydy
       case node
       when Prism::CallNode
         (@calls[node.name] ||= []) << Place.new(path:, node:, frame:)
+        extended(node) if node.name == :extend
       when Prism::DefNode
         @defs << node.name
         inner = Frame.new(node:, call: nil, outer: frame)
@@ -176,6 +181,13 @@ module Tydy
     # @rbs node: Prism::Node
     def core?(node) #: bool
       node.is_a?(Prism::CallNode) && (HELD.include?(node.name.to_s) || CODE.include?(node.name) || %i[new define].include?(node.name))
+    end
+
+    # @rbs node: Prism::CallNode
+    def extended(node) #: void
+      Array(node.arguments&.arguments).each do |one|
+        @extended << (one.name || :"") if one.is_a?(Prism::ConstantReadNode) || one.is_a?(Prism::ConstantPathNode)
+      end
     end
 
     # Whether `Struct` goes somewhere as a value, to be sent `new` there.
@@ -211,7 +223,10 @@ module Tydy
       return loaded?(node, args, place.frame) ? [] : nil if name == :load && (node.receiver.nil? || constant?(node.receiver, :Kernel))
       return all(args.take(1), place.frame) if FIRST.include?(name) || (name == :expect && node.receiver)
       return all(args, place.frame) if ALL.include?(name)
-      macro?(node, place.frame) ? all(args, place.frame, macro: true) : []
+      return all(args, place.frame, macro: true) if macro?(node, place.frame)
+      return [] unless node.receiver.nil? && args.any? && !PLAIN.include?(name) && on_a_class?(place.frame)
+      given = all(args, place.frame, macro: true)
+      (given.nil? || given.any? { _1.include?(HOLE) || @built.include?(_1) }) && Libraries.definer?(name.to_s) ? given : []
     end
 
     # `Order.scope(name)` runs the library's macro, though some other class of
@@ -270,6 +285,29 @@ module Tydy
       !frame.nil? && (frame.node.is_a?(Prism::ClassNode) || frame.node.is_a?(Prism::ModuleNode) || frame.node.is_a?(Prism::SingletonClassNode))
     end
 
+    # Whether self is a class where the code stands, as in a `def self.`, in a
+    # method of a module that classes are extended with, or in a block of a
+    # class body. Most calls there, such as `where(name)`, define nothing, so
+    # the library's own text is asked.
+    # @rbs frame: Frame?
+    def on_a_class?(frame) #: bool
+      inside = nil #: Prism::DefNode?
+      while frame
+        node = frame.node
+        case node
+        when Prism::DefNode
+          return true if node.receiver
+          inside ||= node
+        when Prism::SingletonClassNode then return true
+        when Prism::ClassNode then return inside.nil?
+        when Prism::ModuleNode then return inside.nil? || node.name == :ClassMethods || @extended.include?(node.name)
+        when Prism::BlockNode then return true if inside && frame.call&.name == :class_methods
+        end
+        frame = frame.outer
+      end
+      false
+    end
+
     # @rbs args: Array[Prism::Node]
     # @rbs frame: Frame?
     # @rbs macro: bool -- whether a value that is no text may stand there
@@ -307,8 +345,9 @@ module Tydy
       text = args.first
       return name == :eval ? nil : [] unless text
       texts = shown(text, frame) or return nil
-      found = texts.flat_map { |one| one.b.scan(/[\w\0]*\0[\w\0]*[?!=]?/n).map(&:to_s) }.uniq
-      found.any? { _1.delete(HOLE).empty? } ? nil : found
+      found = texts.flat_map { |one| one.b.scan(/[\w\0]+[?!=]?/n).map(&:to_s) }.uniq
+      @built.merge(found) unless text.is_a?(Prism::StringNode)
+      found.any? { _1.include?(HOLE) && _1.delete(HOLE).empty? } ? nil : found
     end
 
     # Each text a node may be, with a hole for a part that is not shown, or
@@ -348,6 +387,8 @@ module Tydy
         found = found.product(values).map(&:join)
         return nil if found.size > MOST
       end
+      # No text holds such a name whole, so the search for the word misses it.
+      @built.merge(found)
       found.uniq
     end
 

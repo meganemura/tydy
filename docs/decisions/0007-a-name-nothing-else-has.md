@@ -16,7 +16,7 @@ A rename needs only the second.
 - No other class, module, or interface of the RBS has the name, outside the method's family, and no untyped call writes it as `name=`.
 - No text of the project spells the name in another role: as a symbol, a string, a key, a def, or a word in a template, a YAML file, JavaScript, a text file, or data. A comment, a local variable, a parameter, a message, and the title of a test are no such role. `{ total: }` spells a key, and a parameter is a role where the project calls `parameters`.
 - No text spells the name in other letters (`weight-label`, `weightLabel`, `WEIGHT_LABEL`, "Weight label").
-- Every place where the project's Ruby gives a method a name shows its names, and none is this one: `define_method` and its like, `attr_*`, `Struct.new`, `Data.define`, code in a string, `load` of a file, and a macro of a library in a class body. A place shows a name by a literal, by a list written out that a block walks, by a parameter of a method whose every call shows it, or by a pattern whose letters rule the asked name out: `"#{state}_label"` may give any name that ends in `_label`. One place that shows nothing, such as `define_method(row["name"])`, closes the rule for the whole project, and the blocker names it.
+- Every place where the project's Ruby gives a method a name shows its names, and none is this one: `define_method` and its like, `attr_*`, `Struct.new`, `Data.define`, code in a string, `load` of a file, a macro of a library in a class body, and a call on the class of any library method whose own body defines methods. A place shows a name by a literal, by a list written out that a block walks, by a parameter of a method whose every call shows it, or by a pattern whose letters rule the asked name out: `"#{state}_label"` may give any name that ends in `_label`. One place that shows nothing, such as `define_method(row["name"])`, closes the rule for the whole project, and the blocker names it.
 - No other text puts letters of the name around a hole, since a library may be handed it: an interpolation, `format("%s_label", state)`, `[state, "label"].join("_")`, `prefix:` in a macro. Nor does a text spell the word from which Active Record makes such a name, as `weight` for `weight_was`.
 - No text picks methods by a pattern that the name matches, as `methods.grep(/_label\z/)` does.
 - Nothing in the project answers every name: `method_missing`, an OpenStruct with members that the text does not show, Hashie, `JSON.parse` with an `object_class`.
@@ -32,7 +32,7 @@ Where a text of the project keeps the name from being the method's alone, the bl
 The rule reads texts, so an object whose method names come from elsewhere is not seen:
 
 - data that gives an object the name while the program runs, such as a column of a query built by hand, or an attribute from an API that a gem turns into a method
-- a macro of a library that is called in a method of the project, and not in a class body, with a name from a call. The macros of Rails are known there, and others are not.
+- a macro of a library that runs through a second file of the library before it defines a method, called in a method of a class with a name from a call
 - a program that reads its own source, such as names taken from its comments
 - code outside the project that calls the method by its name, such as another application. No check of tydy sees this one, for a typed call or an untyped one.
 

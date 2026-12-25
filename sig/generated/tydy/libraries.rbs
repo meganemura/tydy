@@ -34,6 +34,8 @@ module Tydy
 
     def self.texts: () -> Hash[String, String]
 
+    self.@definers: Hash[String, bool]?
+
     self.@patterns: Array[String]?
 
     self.@spelled: Hash[String, String?]?
@@ -57,6 +59,16 @@ module Tydy
     # binaries.
     # @rbs name: String
     def self.spelled: (String name) -> String?
+
+    # Whether a library has a method of the name whose body defines a method
+    # by a name that is no literal, itself or through a method of its file.
+    # @rbs name: String
+    def self.definer?: (String name) -> bool
+
+    # @rbs name: Symbol
+    # @rbs bodies: Hash[Symbol, Array[Prism::DefNode]]
+    # @rbs seen: Array[Symbol]
+    def self.defines?: (Symbol name, Hash[Symbol, Array[Prism::DefNode]] bodies, Array[Symbol] seen) -> bool
 
     # Whether a file spells the word as more than a local or in a comment.
     # @rbs text: String

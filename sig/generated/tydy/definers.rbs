@@ -95,6 +95,10 @@ module Tydy
 
     @defs: Set[Symbol]
 
+    @extended: Set[Symbol]
+
+    @built: Set[String]
+
     @words: Set[String]
 
     @supers: Set[Symbol]
@@ -125,6 +129,9 @@ module Tydy
 
     # @rbs node: Prism::Node
     def core?: (Prism::Node node) -> bool
+
+    # @rbs node: Prism::CallNode
+    def extended: (Prism::CallNode node) -> void
 
     # Whether `Struct` goes somewhere as a value, to be sent `new` there.
     # @rbs node: Prism::ConstantReadNode | Prism::ConstantPathNode
@@ -163,6 +170,13 @@ module Tydy
     # @rbs node: Prism::CallNode
     # @rbs frame: Frame?
     def macro?: (Prism::CallNode node, Frame? frame) -> bool
+
+    # Whether self is a class where the code stands, as in a `def self.`, in a
+    # method of a module that classes are extended with, or in a block of a
+    # class body. Most calls there, such as `where(name)`, define nothing, so
+    # the library's own text is asked.
+    # @rbs frame: Frame?
+    def on_a_class?: (Frame? frame) -> bool
 
     # @rbs args: Array[Prism::Node]
     # @rbs frame: Frame?
