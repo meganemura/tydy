@@ -1747,7 +1747,7 @@ module Tydy
       loc = m.location or return
       from = byte(text, loc.start_pos)
       span = text.byteslice(from, byte(text, loc.end_pos) - from).to_s
-      span.to_enum(:scan, /(?<=[(,\s?:\[])#{Regexp.escape(target.bare)}(?=[:,\s\])])/).each do
+      span.scan(/(?<=[(,\s?:\[])#{Regexp.escape(target.bare)}(?=[:,\s\])])/) do
         md = Regexp.last_match or next
         start = from + span.byteslice(0, md.begin(0).to_i).to_s.bytesize
         @edits << Edit.new(path: path, from: start, to: start + target.bare.bytesize, text: new_bare, why: "signature keyword")
