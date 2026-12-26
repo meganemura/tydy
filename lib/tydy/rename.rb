@@ -32,6 +32,7 @@ module Tydy
     # @rbs @templates: Templates?
     # @rbs @apart_calls: bool
     # @rbs @compiles: bool
+    # @rbs @written_in: Hash[String, Array[String]]
     # @rbs @forwarders: Array[String]
     # @rbs @mailer_actions: bool
     # @rbs @twins: Hash[String, Hierarchy::MailerAction]
@@ -88,6 +89,7 @@ module Tydy
       @source = source
       @strict = strict
       @blockers = []
+      @written_in = {} #: Hash[String, Array[String]]
       seeds = hierarchy.interface?(target.owner) ? behind_interface : [target]
       @family = seeds.flat_map { hierarchy.family(_1) }.uniq
       @owners = @family.map { _1.delete_suffix(target.separator + target.name) }
@@ -358,9 +360,9 @@ module Tydy
       end
       if (listed = @hierarchy.implementers(asked.owner))
         refuse(relative(listed.file), listed.line, listed.problem, "correct the annotation") if listed.problem
-        decls = @hierarchy.reached_through(listed, asked.name)
+        decls = reached_through(listed, asked.name)
       elsif (found = fitting(asked.owner))
-        decls = @hierarchy.reached_through(found, asked.name)
+        decls = reached_through(found, asked.name)
       else
         refuse("", 0, "every object has the methods of #{asked.owner}, so it does not say which classes stand behind it", "rename the method of one class")
       end
@@ -567,10 +569,10 @@ module Tydy
     def behind_alternative(type, name) #: Array[String]?
       return unless @hierarchy.interface?(type) && @hierarchy.interface_answers?(type, name)
       found = @hierarchy.implementers(type)
-      return @hierarchy.reached_through(found, name) if found && found.problem.nil?
+      return reached_through(found, name) if found && found.problem.nil?
       found = fitting(type) or return
       assume_fitting(found)
-      @hierarchy.reached_through(found, name)
+      reached_through(found, name)
     end
 
     # The alternatives of a union as the checker prints it, `(A | B)`, or
@@ -624,8 +626,20 @@ module Tydy
 
     # @rbs found: Hierarchy::Implementers
     # @rbs name: String
+    def reached_through(found, name) #: Array[String]
+      @hierarchy.reached_through(found, name, written: written_in(name))
+    end
+
+    # The owners the project's Ruby writes an instance method of the name in.
+    # @rbs name: String
+    def written_in(name) #: Array[String]
+      @written_in[name] ||= writers(Target.new("::Object", name, :instance)).map { |_, visit| visit.owner }.uniq
+    end
+
+    # @rbs found: Hierarchy::Implementers
+    # @rbs name: String
     def implementers_verdict(found, name) #: [Symbol, String?, String?]
-      reached = @hierarchy.reached_through(found, name)
+      reached = reached_through(found, name)
       inside = reached & one_method
       if inside.empty?
         [:left, nil, nil]
@@ -943,6 +957,10 @@ module Tydy
           assume(path, line, "def #{target.name} of #{v.owner}, in a file the type checker did not read, is a method the class calls on itself")
         elsif !checked
           refuse(path, line, "def #{target.name} in a file the type checker did not read", "add the file to the Steepfile's check")
+        elsif @receivers.include?(v.owner) && n.breadth_first_search { _1.is_a?(Prism::SuperNode) || _1.is_a?(Prism::ForwardingSuperNode) }
+          # The RBS shows this def only as an interface's member or not at
+          # all, so it is not in the family and would keep the old name.
+          refuse(path, line, "def #{target.name} of #{v.owner} calls #{target} by super, and the RBS of #{v.owner} does not declare it", "declare #{target.name} in the RBS of #{v.owner}")
         end
       when Prism::DefinedNode
         # The checker can omit these expressions entirely. A probe of
@@ -1298,7 +1316,7 @@ module Tydy
       return unless NAMED_CALLS.include?(parent) && call.arguments&.arguments&.first.equal?(n)
       typed = @calls.named(parent.to_s).find { _1.path == path && _1.line == call.location.start_line && @source.offset(path, _1.line, _1.column) == call.location.start_offset }
       return unless typed && typed.kind == "typed"
-      reached = @hierarchy.reached(typed.receiver_type.to_s, target.name)
+      reached = @hierarchy.answered(typed.receiver_type.to_s, target.name, written: written_in(target.name))
       "named call" if reached && one_method.include?(reached)
     end
 
@@ -1572,7 +1590,7 @@ module Tydy
         found = @hierarchy.implementers(interface)
         if found.nil? && @interface
           found = fitting(interface)
-          assume_fitting(found) if found && !(@hierarchy.reached_through(found, target.name) & one_method).empty?
+          assume_fitting(found) if found && !(reached_through(found, target.name) & one_method).empty?
         end
         next unless found
         path = relative(full)
