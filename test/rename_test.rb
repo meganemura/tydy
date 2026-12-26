@@ -337,6 +337,32 @@ class RenameTest < Minitest::Test
     assert_includes file("sig/shop.rbs"), "def self.members: () -> [ :label, :amount ]"
   end
 
+  def test_keyword_offsets_in_a_utf8_signature_buffer
+    text = "class Bundle\n  def self.new: (é: String, part: Integer) -> instance\nend\n"
+    buffer = RBS::Buffer.new(name: Pathname("bundle.rbs"), content: text)
+    _, _, declarations = RBS::Parser.parse_signature(buffer)
+    # The CLI reads binary files. Exercise the same edit on a UTF-8 buffer.
+    plan = Tydy::Rename.allocate
+    plan.instance_variable_set(:@target, Tydy::Target.parse("Bundle#part"))
+    plan.instance_variable_set(:@new_name, "piece")
+    plan.instance_variable_set(:@edits, [])
+    plan.send(:keyword_signature, "bundle.rbs", text, declarations.first.members.first)
+    assert_equal ["part"], plan.edits.map { text.byteslice(_1.from..._1.to) }
+  end
+
+  def test_data_keyword_after_a_multibyte_literal
+    copy
+    path = File.join(@copy, "sig/shop.rbs")
+    before = File.read(path).sub("label: String, count:", 'label: String | "é", count:')
+    File.write(path, before)
+
+    status, lines, err = tydy("rename", "Line#count", "amount", "--members", "--write")
+
+    assert_equal 0, status, [lines, err].inspect
+    assert_includes File.read(path), 'label: String | "é", amount: Integer'
+    assert_includes File.read(path), "def self.members: () -> [ :label, :amount ]"
+  end
+
   def test_refs_lists_every_reference_and_says_whether_the_list_is_complete
     status, lines, = tydy("refs", "Item#total")
 
