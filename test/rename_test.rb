@@ -5,6 +5,67 @@ require "test_helper"
 class RenameTest < Minitest::Test
   include FixtureProject
 
+  [":available", '"available"'].each_with_index do |literal, i|
+    define_method("test_refuses_a_scope_named_by_literal_#{i}") do
+      copy
+      File.write(File.join(@copy, "lib/catalog.rb"), <<~RUBY)
+        class Catalog
+          scope #{literal}, -> { all }
+        end
+
+        class Store
+          def products = Catalog.available
+        end
+      RUBY
+      File.write(File.join(@copy, "sig/catalog.rbs"), <<~RBS)
+        class Catalog
+          def self.available: () -> Array[Item]
+        end
+
+        class Store
+          def products: () -> Array[Item]
+        end
+      RBS
+      before = [file("lib/catalog.rb"), file("sig/catalog.rbs")]
+      status, lines, = tydy("rename", "Catalog.available", "in_stock", "--write")
+
+      assert_equal 1, status, lines.inspect
+      assert kind(lines, "blocker").any? { _1["reason"].include?("scope") }, lines.inspect
+      assert_equal before, [file("lib/catalog.rb"), file("sig/catalog.rbs")]
+    end
+  end
+
+  def test_refuses_a_missing_method_delegated_under_its_own_signature
+    copy
+    File.write(File.join(@copy, "lib/wrapper.rb"), <<~RUBY)
+      class Wrapper
+        # @dynamic total
+        attr_reader :item
+        delegate_missing_to :item
+      end
+
+      class Receipt
+        def cost(wrapper) = wrapper.total
+      end
+    RUBY
+    File.write(File.join(@copy, "sig/wrapper.rbs"), <<~RBS)
+      class Wrapper
+        attr_reader item: Item
+        def total: () -> Integer
+      end
+
+      class Receipt
+        def cost: (Wrapper) -> Integer
+      end
+    RBS
+    status, lines, = tydy("rename", "Item#total", "price_total", "--strict", "--write")
+
+    assert_equal 1, status, lines.inspect
+    assert kind(lines, "blocker").any? { _1["reason"].include?("delegate_missing_to") }, lines.inspect
+    assert_equal original("lib/shop.rb"), file("lib/shop.rb")
+    assert_equal original("sig/shop.rbs"), file("sig/shop.rbs")
+  end
+
   def test_renames_the_method_and_every_override_and_leaves_the_same_name_elsewhere
     status, lines, = tydy("rename", "Item#total", "price_total", "--write")
     result = kind(lines, "result").first

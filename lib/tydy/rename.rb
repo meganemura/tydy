@@ -1077,6 +1077,21 @@ module Tydy
     # @rbs n: Prism::CallNode
     # @rbs checked: bool
     def ruby_call(path, v, n, checked) #: void
+      # A scope defines a class method and relation methods together. The
+      # literal is a definition, even when the checker only sees the calls.
+      if n.name == :scope && (first = n.arguments&.arguments&.first) &&
+          (first.is_a?(Prism::SymbolNode) || first.is_a?(Prism::StringNode)) &&
+          (names.include?(first.unescaped) || first.unescaped == new_name)
+        refuse(path, first.location.start_line, "scope defines #{first.unescaped} on the model and its relations",
+          "rename the scope and its calls together by hand, then regenerate the signatures")
+      end
+      # Generated signatures can give the forwarding class its own method
+      # declaration. A call typed to that declaration can reach the target.
+      if n.name == :delegate_missing_to && target.kind == :instance && !@owners.include?(v.owner) &&
+          @hierarchy.answers?(v.owner, :instance, target.name)
+        refuse(path, n.location.start_line, "#{v.owner} declares #{target.name} and delegate_missing_to may forward it to #{target}",
+          "check the delegated calls by hand and regenerate the forwarding class's signatures")
+      end
       if !checked && names.include?(n.name.to_s) && !(private? && n.receiver && !n.receiver.is_a?(Prism::SelfNode))
         unread_call(path, v, n)
       end

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `tydy rename` refuses a name defined by a Rails scope and a method that a separate signature may expose through `delegate_missing_to`. A write could leave the scope definition or delegated calls under the old name.
+
 - `tydy rename` refuses to rely on a conditional override to leave a call unchanged. If the override never runs, the call can still reach the renamed method.
 
 - `tydy rename` follows calls typed through an interface that a class includes to the class or module that implements the method. Previously the plan could leave those calls unchanged and fail the check after writing.
