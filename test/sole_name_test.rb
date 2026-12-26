@@ -76,6 +76,7 @@ class SoleNameTest < Minitest::Test
         NAMES = %w[open closed].freeze
         attr_accessor(*NAMES)
         NAMES.each_with_index { |name, index| define_method("#{name}_today?") { index } }
+        NAMES.each_with_object([]) { |name, log| define_method(name) { log } }
         { north: 1, south: 2 }.each { |side, number| define_method(side) { number } }
         [["left", 1]].each { |(side, number)| define_method(side) { number } }
         def self.made_for_counter(name, as: :plain)
@@ -157,6 +158,9 @@ class SoleNameTest < Minitest::Test
 
   # Each file gives some object the name, or calls the method by it.
   {
+    "a method named by the accumulator" => ["lib/fake.rb", "class Stand\n  [:a].each_with_object('?pukcip_rof_ydaer'.reverse) { |_, name| define_method(name) { true } }\nend\n"],
+    "a method named by the numbered accumulator" => ["lib/fake.rb", "class Stand\n  [:a].each_with_object('?pukcip_rof_ydaer'.reverse) { define_method(_2.to_sym) { true } }\nend\n"],
+    "a method named by the destructured accumulator" => ["lib/fake.rb", "class Stand\n  [:a].each_with_object(['?pukcip_rof_ydaer'.reverse]) { |_, (name,)| define_method(name) { true } }\nend\n"],
     "a member of an OpenStruct" => ["lib/fake.rb", "Board.new.call_out(OpenStruct.new(ready_for_pickup?: 7))\n"],
     "a symbol" => ["lib/fake.rb", "NAMES = [:ready_for_pickup?]\n"],
     "a string" => ["lib/fake.rb", "NAMES = [\"ready_for_pickup?\"]\n"],

@@ -600,6 +600,12 @@ module Tydy
       return list(call.receiver, outer, keys: true) if call.name == :each_key
       return list(call.receiver, outer, keys: false) if call.name == :each_value
       return nil unless WALKS.include?(call.name) && call.receiver
+      # Only the first parameter comes from the collection. The accumulator
+      # can change on each yield, and nil means we lost the parameter index.
+      if call.name == :each_with_object
+        return nil unless index == 0
+        return list(call.receiver, outer)
+      end
       return list(call.receiver, outer) if index != 0 || count < 2
       list(call.receiver, outer, keys: true)
     end
