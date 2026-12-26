@@ -1,0 +1,24 @@
+# Generated from lib/tydy/premises.rb with RBS::Inline
+
+module Tydy
+  # Links a saved report to names and locations in a plan. These are
+  # review aids only. A missing link cannot rule out a dependency.
+  class Premises
+    @names: Array[String]
+
+    @locations: Array[String]
+
+    # @rbs names: Array[String]
+    # @rbs locations: Array[String]
+    def initialize: (Array[String] names, Array[String] locations) -> void
+
+    # @rbs file: String
+    def review: (String file) -> Array[Hash[Symbol, untyped]]
+
+    # @rbs row: Hash[String, untyped]
+    def linked?: (Hash[String, untyped] row) -> bool
+
+    # @rbs row: Hash[String, untyped]
+    def mentions?: (Hash[String, untyped] row) -> bool
+  end
+end

@@ -89,6 +89,7 @@ module Tydy
         --as NAME        the new name for a move or a proposed delegate
         --each FILE      with refs: answer every method of FILE in one process
         --templates DIR  with rename and refs: the compiled templates and their calls (docs/templates.md)
+        --premises FILE  with rename: show matching rows of a saved JSON Lines assumption report
         --compile CMD    with rename --write: the command, run in the project, that writes the templates folder again
     TEXT
 
@@ -106,6 +107,7 @@ module Tydy
       command = args.shift
       raise ArgumentError, "--keyword is for fits" if options[:keyword] && command != "fits"
       raise ArgumentError, "--each is for refs" if options[:each] && command != "refs"
+      raise ArgumentError, "--premises is for rename" if options[:premises] && command != "rename"
       raise ArgumentError, "--templates is for rename and refs" if options[:templates] && !%w[rename refs].include?(command)
       raise ArgumentError, "--compile is for rename --write with --templates" if options[:compile] && !(command == "rename" && options[:write] && options[:templates])
       case command
@@ -252,6 +254,7 @@ module Tydy
       OptionParser.new do |o|
         o.on("--root DIR") { options[:root] = _1 }
         o.on("--calls FILE") { options[:calls] = _1 }
+        o.on("--premises FILE") { options[:premises] = _1 }
         o.on("--checker CMD") { options[:checker] = Shellwords.split(_1) }
         o.on("--keyword NAME") { options[:keyword] = _1 }
         o.on("--strict") { options[:strict] = true }
@@ -633,7 +636,15 @@ module Tydy
       before_calls = load_calls(options)
       plan = plan(target, new_name, options, before_calls)
       plan.require_edits
-      plan.edits.each { line(edit: { path: _1.path, line: line_of(options, _1), kind: _1.why, text: _1.text }) }
+      locations = [] #: Array[String]
+      plan.edits.each do |edit|
+        number = line_of(options, edit)
+        locations << "#{edit.path}:#{number}"
+        line(edit: { path: edit.path, line: number, kind: edit.why, text: edit.text })
+      end
+      if (file = options[:premises])
+        Premises.new(plan.family + plan.twins, locations).review(file).each { line(_1) }
+      end
       plan.moves.each { |from, to| line(move: { from: from, to: to }) }
       report(plan, true)
       result = { method: target.to_s, to: new_name, family: plan.family + plan.twins, edits: plan.edits.size, elsewhere: plan.left,
