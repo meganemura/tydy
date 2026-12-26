@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.7.0]
 
 - `tydy rename --premises FILE` shows rows from a saved JSON Lines report that name a method in the family or point to an edited line. It also counts unmatched rows for separate review.
 
