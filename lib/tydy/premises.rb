@@ -46,7 +46,9 @@ module Tydy
       return true if @locations.include?(row["at"].to_s) || @locations.include?(row["site"].to_s)
       # A subject can name the result, a parameter or a yield of a method.
       %w[method subject of types subjects].any? do |key|
-        Array(row[key]).any? do |subject|
+        value = row[key]
+        subjects = value.is_a?(Array) ? value : [value] #: Array[untyped]
+        subjects.any? do |subject|
           subject.is_a?(String) && subject.split.any? { @names.include?(_1.delete_prefix("::")) }
         end
       end
