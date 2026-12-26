@@ -107,6 +107,15 @@ module Tydy
       receiver = n.receiver or return []
       block = n.block
       body = block.is_a?(Prism::BlockNode) ? block.body : nil
+      # The lexical owner of a def here need not be the class it changes.
+      # An anonymous subclass can override the old name or capture the new one.
+      if body && ((n.name == :new && %w[Class Module Struct].include?(receiver.slice.delete_prefix("::"))) ||
+          (n.name == :define && receiver.slice.delete_prefix("::") == "Data"))
+        definition = body.breadth_first_search { |node| node.is_a?(Prism::DefNode) && spelled?(node.name.to_s) }
+        return [] unless definition.is_a?(Prism::DefNode)
+        return [Found.new(line: definition.location.start_line, reason: "#{receiver.slice}.#{n.name} defines #{definition.name} inside its block",
+          fix: "give the class or module a name and declare the method in RBS, or rename it by hand")]
+      end
       statements = body.is_a?(Prism::StatementsNode) ? body.body : [] #: Array[Prism::Node]
       opened = receiver.is_a?(Prism::CallNode) && receiver.name == :singleton_class ? receiver.receiver : nil
       if opened && n.name == :define_method

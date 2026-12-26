@@ -5,6 +5,18 @@ require "test_helper"
 class RenameTest < Minitest::Test
   include FixtureProject
 
+  def test_a_subclass_created_in_a_block_can_capture_the_new_name
+    copy
+    File.write(File.join(@copy, "lib/special.rb"), "Special = Class.new(Item) { def price_total = 42 }\n")
+    status, rows, = tydy("rename", "Item#total", "price_total", "--write")
+
+    assert_equal 1, status, rows.inspect
+    assert_equal "refused", rows.last.dig("result", "verdict")
+    assert_includes kind(rows, "blocker").map { _1["reason"] }, "Class.new defines price_total inside its block"
+    assert_equal original("lib/shop.rb"), file("lib/shop.rb")
+    assert_equal original("sig/shop.rbs"), file("sig/shop.rbs")
+  end
+
   [":available", '"available"'].each_with_index do |literal, i|
     define_method("test_refuses_a_scope_named_by_literal_#{i}") do
       copy

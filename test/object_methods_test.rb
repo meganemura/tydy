@@ -78,6 +78,14 @@ class ObjectMethodsTest < Minitest::Test
     assert_refused("class << self gives one object a fee", extra: "class Card\n  def go\n    class << self\n      attr_reader :fee\n    end\n  end\nend")
   end
 
+  def test_a_factory_block_can_override_or_capture_a_method_outside_its_lexical_owner
+    assert_refused("Struct.new defines fee", body: "Struct.new(:code) { def fee = 9 }")
+    assert_refused("Class.new defines cost", body: "Class.new(Card) { def cost = 9 if true }")
+    assert_refused("::Module.new defines fee", extra: "::Module.new { private def fee = 9 }")
+    assert_refused("Data.define defines fee", extra: "Data.define(:code) { def fee = 9 }")
+    assert_renamed(body: "Struct.new(:code) { def tax = 9 }")
+  end
+
   def test_a_block_that_runs_in_one_object_refuses
     assert_refused("any.singleton_class.class_eval gives one object a fee", body: "any.singleton_class.class_eval { def fee = 9 }")
     assert_refused("card.singleton_class.define_method gives one object a cost", body: "card.singleton_class.define_method(:cost) { 9 }")

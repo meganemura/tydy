@@ -49,6 +49,12 @@ Running `tydy rename 'Item#total' price_total --checker steep` reports this bloc
 {"blocker":{"path":"","line":0,"reason":"::SaleItem#price_total already exists","fix":"choose another name"}}
 ```
 
+An anonymous subclass can capture the new name too. On a fresh copy of the shop with `Class.new(Item) { def price_total = 42 }` in `lib/special.rb`, `tydy rename 'Item#total' price_total --checker steep --write` refuses before writing.
+
+```json
+{"blocker":{"path":"lib/special.rb","line":1,"reason":"Class.new defines price_total inside its block","fix":"give the class or module a name and declare the method in RBS, or rename it by hand"}}
+```
+
 To ask about many methods, such as every def of an app, give `refs --each` a file with one method a line, or `-` to read stdin. One process reads the calls, the RBS and the sources once and prints one line a method, in the order asked: its exit status and the lines `refs METHOD` prints for it. A name that fails gets `error` and does not stop the others. The command exits 0 only when every method exits 0. In the shop fixture, `printf 'Box#total\ntotal\n' | tydy refs --each - --checker steep` prints this.
 
 ```json
