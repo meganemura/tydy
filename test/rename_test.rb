@@ -158,6 +158,19 @@ class RenameTest < Minitest::Test
     assert_equal original("lib/shop.rb"), file("lib/shop.rb")
   end
 
+  def test_numbered_block_parameter_has_no_assignment_to_annotate
+    copy
+    source = original("lib/shop.rb").sub("thing.label", "thing.each { _1.label }")
+    File.write(File.join(@copy, "lib/shop.rb"), source)
+
+    status, lines, = tydy("rename", "Line#label", "name", "--members", "--write")
+
+    assert_equal 1, status
+    assert_equal ["the block parameter _1 gets no type from the method that yields it: annotate the block or give that method a signature"],
+      kind(lines, "blocker").map { _1["fix"] }
+    assert_equal source, file("lib/shop.rb")
+  end
+
   def test_refuses_a_name_the_class_already_answers_to
     status, lines, = tydy("rename", "Cart#sum", "lines")
 

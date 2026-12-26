@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- When a receiver is an untyped numbered block parameter such as `_1`, the hint points to the block and the method that yields to it. Hints also omit the enclosing name when the checker supplies none.
+
 - `tydy rename` refuses a name defined by a Rails scope and a method that a separate signature may expose through `delegate_missing_to`. A write could leave the scope definition or delegated calls under the old name.
 
 - `tydy rename` refuses to rely on a conditional override to leave a call unchanged. If the override never runs, the call can still reach the renamed method.
