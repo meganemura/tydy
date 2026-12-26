@@ -457,6 +457,26 @@ module Tydy
       block.nil? || (block.is_a?(Prism::BlockArgumentNode) && (one = block.expression).is_a?(Prism::SymbolNode) && one.unescaped == "itself")
     end
 
+    # An alias can change a string without ever naming its owner. Freezing
+    # the array leaves that possible, so check each element as well.
+    # @rbs node: Prism::Node?
+    def immutable?(node) #: bool
+      case node
+      when Prism::SymbolNode, Prism::IntegerNode, Prism::FloatNode, Prism::TrueNode, Prism::FalseNode, Prism::NilNode
+        true
+      when Prism::CallNode
+        return false unless node.name == :freeze && node.arguments.nil? && node.block.nil?
+        case value = node.receiver
+        when Prism::StringNode then true
+        when Prism::ArrayNode then value.elements.all? { immutable?(_1) }
+        when Prism::HashNode
+          value.elements.all? { |pair| pair.is_a?(Prism::AssocNode) && immutable?(pair.key) && immutable?(pair.value) }
+        else false
+        end
+      else false
+      end
+    end
+
     # What a constant that one place writes and none changes holds.
     # @rbs name: Symbol?
     # @rbs &block: (Prism::Node, Frame?) -> Array[String]?
@@ -474,6 +494,7 @@ module Tydy
       end
       return nil if changed
       value, frame = written.fetch(0)
+      return nil unless immutable?(value)
       busy(value, name) { block.call(value, frame) }
     end
 
@@ -516,6 +537,7 @@ module Tydy
       return nil unless at && parameter(at, name) == :none
       nodes = own_writes(at.node, name)
       return nil unless nodes.size == 1 && (node = nodes.first).is_a?(Prism::LocalVariableWriteNode)
+      return nil unless immutable?(node.value)
       changed?(at.node, name) ? nil : busy(node, name) { block.call(node.value, at) }
     end
 
@@ -638,6 +660,7 @@ module Tydy
           value = index ? args[index] : keyword_of(args.last, name)
           return nil if args.any? { _1.is_a?(Prism::SplatNode) || _1.is_a?(Prism::ForwardingArgumentsNode) }
           value ||= keyword.value if keyword.is_a?(Prism::OptionalKeywordParameterNode)
+          return nil unless immutable?(value)
           found.concat(shown(value, place.frame) || (return nil))
         end
         found.uniq

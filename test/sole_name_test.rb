@@ -73,7 +73,9 @@ class SoleNameTest < Minitest::Test
   def test_definers_whose_names_are_shown
     add("lib/fake.rb", <<~'RUBY')
       class Stand < Base
-        NAMES = %w[open closed].freeze
+        NAMES = %i[open closed].freeze
+        LABELS = ["long".freeze, "short".freeze].freeze
+        LABELS.each { |label| define_method(label) { 3 } }
         attr_accessor(*NAMES)
         NAMES.each_with_index { |name, index| define_method("#{name}_today?") { index } }
         NAMES.each_with_object([]) { |name, log| define_method(name) { log } }
@@ -88,7 +90,7 @@ class SoleNameTest < Minitest::Test
           define_singleton_method(:"#{name}_kinds") { 7 }
         end
         made_for_counter :paper
-        made_for_counter "card", as: :thick
+        made_for_counter "card".freeze, as: :thick
         Row = Struct.new(:left, "right", keyword_init: true)
         enum :state, %w[waiting done].index_by(&:itself), prefix: true
         validates :state, presence: true
@@ -160,6 +162,13 @@ class SoleNameTest < Minitest::Test
 
   # Each file gives some object the name, or calls the method by it.
   {
+    "a helper changing a method parameter" => ["lib/fake.rb", "class Stand\n  def self.flip(s) = s.replace('?pukcip_rof_ydaer'.reverse)\n  def self.made_for_counter(s)\n    flip(s)\n    define_method(s) { true }\n  end\n  made_for_counter('a')\nend\n"],
+    "a changed element of a constant" => ["lib/fake.rb", "class Stand\n  N = ['a']\n  N.first.replace('?pukcip_rof_ydaer'.reverse)\n  N.each { |n| define_method(n) { true } }\nend\n"],
+    "a changed element through first" => ["lib/fake.rb", "class Stand\n  names = ['a']\n  names.first.replace('?pukcip_rof_ydaer'.reverse)\n  names.each { |n| define_method(n) { true } }\nend\n"],
+    "a changed element through a subscript" => ["lib/fake.rb", "class Stand\n  names = ['a']\n  names[0].replace('?pukcip_rof_ydaer'.reverse)\n  names.each { |n| define_method(n) { true } }\nend\n"],
+    "a changed element of a frozen constant" => ["lib/fake.rb", "class Stand\n  N = ['a'].freeze\n  N.first.replace('?pukcip_rof_ydaer'.reverse)\n  N.each { |n| define_method(n) { true } }\nend\n"],
+    "a helper changing an element" => ["lib/fake.rb", "class Stand\n  def self.flip(s) = s.replace('?pukcip_rof_ydaer'.reverse)\n  names = ['a']\n  flip(names.first)\n  names.each { |n| define_method(n) { true } }\nend\n"],
+    "a helper changing a local" => ["lib/fake.rb", "class Stand\n  def self.flip(s) = s.replace('?pukcip_rof_ydaer'.reverse)\n  n = 'a'\n  flip(n)\n  define_method(n) { true }\nend\n"],
     "a modified numbered parameter" => ["lib/fake.rb", "class Stand\n  ['a'].each { _1.replace('?pukcip_rof_ydaer'.reverse); define_method(_1) { true } }\nend\n"],
     "a modified it parameter" => ["lib/fake.rb", "class Stand\n  ['a'].each { it.replace('?pukcip_rof_ydaer'.reverse); define_method(it) { true } }\nend\n"],
     "a modified first element beside an accumulator" => ["lib/fake.rb", "class Stand\n  ['a'].each_with_object([]) { _1.replace('?pukcip_rof_ydaer'.reverse); define_method(_1) { true } }\nend\n"],

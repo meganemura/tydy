@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- When a local, constant or method argument supplies a method name, the rename check now requires an immutable literal, including every element of a frozen collection.
+
 - A rename through an untyped call no longer relies on a block parameter used more than once to supply a method name. Another use could change the string before the method is defined.
 
 - A rename through an untyped call now refuses when an `each_with_object` accumulator supplies a method name. The collection alone cannot tell which name the block defines.

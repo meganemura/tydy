@@ -229,6 +229,11 @@ module Tydy
     # @rbs block: Prism::Node?
     def plain_block?: (Prism::Node? block) -> bool
 
+    # An alias can change a string without ever naming its owner. Freezing
+    # the array leaves that possible, so check each element as well.
+    # @rbs node: Prism::Node?
+    def immutable?: (Prism::Node? node) -> bool
+
     # What a constant that one place writes and none changes holds.
     # @rbs name: Symbol?
     # @rbs &block: (Prism::Node, Frame?) -> Array[String]?
