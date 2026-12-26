@@ -24,7 +24,18 @@ The plan ends with this result. The requested method comes first in `family`, fo
 {"result":{"method":"::Item#total","to":"price_total","family":["::Item#total","::Gift#total"],"edits":5,"elsewhere":1,"blockers":0,"assumptions":0,"verdict":"renamable"}}
 ```
 
-`Gift#total` will change too. One same-named call reaches a different declaration. Read the individual edits and confirm that the whole family is in scope. Only then repeat the plan with `--write`.
+`Gift#total` will change too. One same-named call reaches a different declaration. Read the individual edits and confirm that the whole family is in scope.
+
+If signatures rely on assumptions, keep a local JSON Lines report from the same revision. For example, save the output of `sigfactory assumed --json`, `sigfactory assumed --leaks --json` or `sigfactory assumed --roots --json`. You can concatenate the reports from successful runs. Keep them private.
+
+With a one-line report containing the `evidence` object below, `tydy rename 'Item#total' price_total --checker steep --premises review.jsonl` includes these lines.
+
+```json
+{"premise":{"row":1,"evidence":{"subject":"the result of ::Gift#total","kind":"unread","what":"unknown call"}}}
+{"premises":{"matched":1,"unmatched":0}}
+```
+
+Read the original row at the given one-based line number. Links use a method in the family or the path and line of an edit. Review unmatched rows separately for global assumptions and indirect dependencies. The report can be stale. It never supplies a type or changes the rename decision. Only repeat the plan with `--write` after review.
 
 ```sh
 tydy rename 'Item#total' price_total --write
