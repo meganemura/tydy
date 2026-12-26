@@ -657,15 +657,16 @@ module Tydy
       ctx = link["context"] || {}
       where = [ctx["class_name"], ctx["method_name"]].compact.join("#")
       at = "#{link["node"]} at line #{link.dig("start", "line")}"
+      at += " in #{where}" unless where.empty?
       case link["node"]
       when "ivar"
-        link["in_type_env"] == false ? "the type is lost at #{at} in #{where}: declare the instance variable in the class's RBS" : "the type is lost at #{at} in #{where}"
+        link["in_type_env"] == false ? "the type is lost at #{at}: declare the instance variable in the class's RBS" : "the type is lost at #{at}"
       when "lvar"
-        parameter_hint(call, link, where) || "the type is lost at #{at} in #{where}: annotate the assignment with `#: Type`"
+        parameter_hint(call, link, where) || "the type is lost at #{at}: annotate the assignment with `#: Type`"
       when "send", "csend"
-        "the type is lost at #{at} in #{where}: give the method it calls a signature that returns a type"
+        "the type is lost at #{at}: give the method it calls a signature that returns a type"
       else
-        "the type is lost at #{at} in #{where}"
+        "the type is lost at #{at}"
       end
     end
 
@@ -698,6 +699,8 @@ module Tydy
     # @rbs node: Prism::Node
     def parameter_names(node) #: Array[Symbol]
       case node
+      when Prism::NumberedParametersNode
+        (1..node.maximum).map { |index| :"_#{index}" }
       when Prism::RequiredParameterNode, Prism::OptionalParameterNode, Prism::RequiredKeywordParameterNode,
            Prism::OptionalKeywordParameterNode
         [node.name]

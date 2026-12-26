@@ -1164,6 +1164,12 @@ On the same copy, `tydy move 'Ticket#pair' tea --write --checker steep` also ref
 
 Save `original_name = name` before evaluating `tea = change.call`. Then use `pair(original_name, tea)` and retry the chosen command.
 
+In a copy of the shop fixture where `Report#loose` reads `thing.each { _1.label }`, `tydy rename 'Line#label' name --members --checker steep` reports where the block parameter needs a type.
+
+```json
+{"blocker":{"path":"lib/shop.rb","line":56,"reason":"the receiver is untyped, so the call may reach ::Line#label","fix":"the block parameter _1 gets no type from the method that yields it: annotate the block or give that method a signature"}}
+```
+
 In a copy of the shop fixture where `Report#loose` reads `@missing.label` instead of `thing.label`, `tydy refs 'Line#label' --members --checker steep` reports this blocker.
 
 ```json
