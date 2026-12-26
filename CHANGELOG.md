@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `tydy rename` refuses to rely on a conditional override to leave a call unchanged. If the override never runs, the call can still reach the renamed method.
+
 - `tydy rename` follows calls typed through an interface that a class includes to the class or module that implements the method. Previously the plan could leave those calls unchanged and fail the check after writing.
 
 - `tydy safe BASE [HEAD]` says which commits leave the program as it was, for a pull request in CI. A commit is `safe` when it changes only comments, layout, signatures, documentation, or adds tests, or when the refactorings its message names (`Tydy: rename 'Item#total' price_total`) give the same files when tydy runs them again on the parent. For every other commit it lists the methods and files to read, and exits 1. A trailer can name only a refactoring inside the project, and none runs on signatures or a Steepfile that the same range changed (docs/decisions/0006-safe-commits.md).
