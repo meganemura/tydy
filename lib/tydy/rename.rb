@@ -912,6 +912,19 @@ module Tydy
       end
     end
 
+    # A def in a branch may never run, even if the branch surrounds the
+    # whole class. Follow only statements directly in the enclosing bodies.
+    # @rbs node: Prism::Node?
+    # @rbs definition: Prism::DefNode
+    def direct_definition?(node, definition) #: bool
+      case node
+      when Prism::ProgramNode then direct_definition?(node.statements, definition)
+      when Prism::StatementsNode then node.body.any? { direct_definition?(_1, definition) }
+      when Prism::ClassNode, Prism::ModuleNode, Prism::SingletonClassNode then direct_definition?(node.body, definition)
+      else node.equal?(definition)
+      end
+    end
+
     # @rbs path: String
     # @rbs v: Source::Visit
     # @rbs checked: bool
@@ -957,6 +970,8 @@ module Tydy
           assume(path, line, "def #{target.name} of #{v.owner}, in a file the type checker did not read, is a method the class calls on itself")
         elsif !checked
           refuse(path, line, "def #{target.name} in a file the type checker did not read", "add the file to the Steepfile's check")
+        elsif @receivers.include?(v.owner) && !direct_definition?(@source.tree(path).value, n)
+          refuse(path, line, "the override of #{target} in #{v.owner} may not run, leaving calls to the old name", "define the override unconditionally or rename by hand")
         elsif @receivers.include?(v.owner) && n.breadth_first_search { _1.is_a?(Prism::SuperNode) || _1.is_a?(Prism::ForwardingSuperNode) }
           # The RBS shows this def only as an interface's member or not at
           # all, so it is not in the family and would keep the old name.

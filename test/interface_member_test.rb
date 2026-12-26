@@ -49,6 +49,21 @@ class InterfaceMemberTest < Minitest::Test
     assert_equal 1, status, lines.inspect
   end
 
+  {
+    "modifier" => 'def place = "desk" if false',
+    "branch" => 'if false; def place = "desk"; end',
+    "block" => '0.times { def place = "desk" }'
+  }.each do |form, code|
+    define_method("test_refuses_an_override_inside_a_#{form}") do
+      edit(RUBY) { _1.sub("  def lend\n", "  #{code}\n\n  def lend\n") }
+      before = [file(RUBY), file(SIG)]
+      status, lines, = tydy("rename", "Shelved#place", "spot", "--strict", "--write", fixture: FIXTURE)
+
+      assert_equal 1, status, lines.inspect
+      assert_equal before, [file(RUBY), file(SIG)]
+    end
+  end
+
   def test_a_name_that_send_takes
     renamed("Book#lend", "hand_out", "book.send(:hand_out)")
   end
