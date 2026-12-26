@@ -171,8 +171,45 @@ module Tydy
     # object of a subclass stands behind the interface as well.
     # @rbs implementers: Implementers
     # @rbs name: String
-    def reached_through(implementers, name) #: Array[String]
-      implementers.classes.flat_map { [_1, *below(_1)] }.uniq.filter_map { reached(_1, name) }.uniq.sort
+    # @rbs written: Array[String] -- the owners the project's Ruby writes the method in
+    def reached_through(implementers, name, written: []) #: Array[String]
+      implementers.classes.flat_map { [_1, *below(_1)] }.uniq.filter_map { answered(_1, name, written:) }.uniq.sort
+    end
+
+    # The declaration a call of `name` reaches on the type, as #reached gives
+    # it, and where that is the member of an interface the class includes, the
+    # class or module that has the body. An interface says that the object
+    # answers and never who does, so its member read as a method of its own
+    # left the calls of the real one out of a rename.
+    # @rbs type: String
+    # @rbs name: String
+    # @rbs written: Array[String] -- the owners the project's Ruby writes the method in
+    def answered(type, name, written: []) #: String?
+      decl = reached(type, name) or return
+      return decl unless decl.include?("#") && interface?(decl.split("#").first.to_s)
+      holders = written | declaring_owners(name, :instance)
+      owner = ancestors(type.sub(/\[.*\]\z/, ""), :instance).find { holders.include?(_1) }
+      owner ? "#{owner}##{name}" : decl
+    end
+
+    # The classes and modules whose own RBS declares the method.
+    # @rbs name: String
+    # @rbs kind: :instance | :singleton
+    def declaring_owners(name, kind) #: Array[String]
+      index = @declaring_owners ||= begin
+        kinds = %i[instance singleton] #: Array[:instance | :singleton]
+        found = {} #: Hash[[Symbol, String], Array[String]]
+        env.class_decls.each do |type, entry|
+          entry.each_decl do |decl|
+            next unless decl.respond_to?(:members)
+            kinds.each do |k|
+              decl.members.each { |m| member_names(m, k).each { |n| (found[[k, n]] ||= []) << type.to_s } }
+            end
+          end
+        end
+        found.transform_values(&:uniq)
+      end
+      index.fetch([kind, name], [])
     end
 
     # Every declaration that is one method with the target: the target, the
@@ -508,25 +545,6 @@ module Tydy
     # @rbs name: String
     def class?(name) #: bool
       env.class_decls[RBS::TypeName.parse(name)].is_a?(RBS::Environment::ClassEntry)
-    end
-
-    # @rbs name: String
-    # @rbs kind: :instance | :singleton
-    def declaring_owners(name, kind) #: Array[String]
-      index = @declaring_owners ||= begin
-        kinds = %i[instance singleton] #: Array[:instance | :singleton]
-        found = {} #: Hash[[Symbol, String], Array[String]]
-        env.class_decls.each do |type, entry|
-          entry.each_decl do |decl|
-            next unless decl.respond_to?(:members)
-            kinds.each do |k|
-              decl.members.each { |m| member_names(m, k).each { |n| (found[[k, n]] ||= []) << type.to_s } }
-            end
-          end
-        end
-        found.transform_values(&:uniq)
-      end
-      index.fetch([kind, name], [])
     end
 
     # A class meets an interface only through its public methods.

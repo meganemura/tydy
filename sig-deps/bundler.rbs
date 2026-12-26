@@ -1,0 +1,8 @@
+# The parts of Bundler that lib/ asks: the groups a run leaves out.
+module Bundler
+  def self.settings: () -> Settings
+
+  class Settings
+    def []: (Symbol name) -> untyped
+  end
+end

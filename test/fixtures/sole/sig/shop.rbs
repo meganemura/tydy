@@ -1,0 +1,12 @@
+class Order
+  attr_reader parcel_weight: Integer
+  def initialize: (Integer parcel_weight) -> void
+  def ready_for_pickup?: () -> bool
+  def handover_note: (String name, ?polite: bool) -> String
+end
+
+class Board
+  def call_out: (untyped thing) -> String
+  def weigh: (untyped thing) -> untyped
+  def note: (untyped thing) -> untyped
+end

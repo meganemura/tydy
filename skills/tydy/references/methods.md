@@ -249,6 +249,24 @@ tydy rename 'PostsController#retry' redo --templates tmp/compiled --write --comp
 {"result":{"method":"::PostsController#retry","to":"redo","family":["::PostsController#retry"],"edits":3,"elsewhere":0,"blockers":0,"assumptions":0,"verdict":"written","proof":"proven","input":"c66fcf92a1edbba178e705c2293a50e82e7277b310e302a1163ec1ad4a354d87","command":"tydy rename ::PostsController#retry redo"}}
 ```
 
+## When nothing else has the name
+
+A call with no type is renamed with the method where nothing else has the name: no other declaration, no symbol, string, key, template, or data file that spells it, no `define_method`, `Struct.new`, or code in a string that may make it, no gem of the lock, and nothing of Ruby. The call reaches the method or raises, before the rename and after it. `Board#call_out` below takes an untyped `thing`.
+
+```sh
+tydy rename 'Order#ready_for_pickup?' 'collectable_now?' --write
+```
+
+```jsonl
+{"edit":{"path":"lib/board.rb","line":4,"kind":"call","text":"collectable_now?"}}
+{"edit":{"path":"lib/order.rb","line":10,"kind":"def","text":"collectable_now?"}}
+{"edit":{"path":"sig/shop.rbs","line":4,"kind":"signature","text":"collectable_now?"}}
+{"assumption":{"path":"lib/board.rb","line":4,"reason":"the receiver has no type, and nothing else in the project, its gems, or Ruby has the name ready_for_pickup?, so the call reaches ::Order#ready_for_pickup? or an object with no such method, unless data from outside gives an object the name"}}
+{"result":{"method":"::Order#ready_for_pickup?","to":"collectable_now?","family":["::Order#ready_for_pickup?"],"edits":3,"elsewhere":0,"blockers":0,"assumptions":1,"verdict":"written","proof":"checked","input":"9e34066c7d6a8905b805948373842fcf4f724936f4dd3ff8a9a71ffa4235bee3","command":"tydy rename ::Order#ready_for_pickup? collectable_now?"}}
+```
+
+Read the assumption: a method that a gem makes from data, such as a key of an API's answer, is the case it leaves open. Give both names several words, since a short one is in some gem. When a place of the project keeps the name from being the method's alone, the blocker's `fix` names it. A `define_method` whose name comes from a call holds every method of the project back: write its names out as a list where you can. `--strict` refuses these calls.
+
 ## When an untyped receiver blocks a rename
 
 For a Data member, use `--members` with both `refs` and `rename` only when the new member name is intended in constructors, `members`, `to_h` and `inspect`. Check consumers of serialized keys. In this plan, the uncertain receiver is in `Report#loose`, away from the requested definition.

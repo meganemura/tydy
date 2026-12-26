@@ -32,6 +32,9 @@ module Tydy
     # @rbs @templates: Templates?
     # @rbs @apart_calls: bool
     # @rbs @compiles: bool
+    # @rbs @sole_name: SoleName?
+    # @rbs @written_in: Hash[String, Array[String]]
+    # @rbs @sole_calls: bool
     # @rbs @forwarders: Array[String]
     # @rbs @mailer_actions: bool
     # @rbs @twins: Hash[String, Hierarchy::MailerAction]
@@ -73,13 +76,15 @@ module Tydy
     # @rbs templates: Templates?
     # @rbs compiles: bool -- whether templates are compiled again after a write
     # @rbs mailer_actions: bool -- whether a mailer action's class-level twin and views are renamed with it
-    def initialize(target, new_name, calls:, hierarchy:, source:, strict: false, members: false, templates: nil, compiles: false, mailer_actions: false) #: void
+    # @rbs sole: bool -- whether a call with no type is the method's where nothing else has the name
+    def initialize(target, new_name, calls:, hierarchy:, source:, strict: false, members: false, templates: nil, compiles: false, mailer_actions: false, sole: false) #: void
       @mailer_actions = mailer_actions
       @members = members
       @templates = templates
       @compiles = compiles
       @interface = nil
       @apart_calls = false
+      @sole_calls = false
       @interface_members = [] #: Array[String]
       @target = target
       @new_name = new_name
@@ -88,10 +93,12 @@ module Tydy
       @source = source
       @strict = strict
       @blockers = []
+      @written_in = {} #: Hash[String, Array[String]]
       seeds = hierarchy.interface?(target.owner) ? behind_interface : [target]
       @family = seeds.flat_map { hierarchy.family(_1) }.uniq
       @owners = @family.map { _1.delete_suffix(target.separator + target.name) }
       @receivers = @owners | @owners.flat_map { @hierarchy.below(_1) }.sort
+      @sole_name = sole && !@interface ? SoleName.new(target, @owners, calls: calls, hierarchy: hierarchy, source: source) : nil
       @edits = []
       @assumptions = []
       @spelled = []
@@ -143,6 +150,9 @@ module Tydy
 
     # Whether a call with no type was left on a generator's word (Apart).
     def apart_calls? = @apart_calls #: bool
+
+    # Whether a call with no type was renamed because nothing else has the name.
+    def sole_calls? = @sole_calls #: bool
 
     # The method the caller named, which is not the target when it is an
     # interface's.
@@ -358,9 +368,9 @@ module Tydy
       end
       if (listed = @hierarchy.implementers(asked.owner))
         refuse(relative(listed.file), listed.line, listed.problem, "correct the annotation") if listed.problem
-        decls = @hierarchy.reached_through(listed, asked.name)
+        decls = reached_through(listed, asked.name)
       elsif (found = fitting(asked.owner))
-        decls = @hierarchy.reached_through(found, asked.name)
+        decls = reached_through(found, asked.name)
       else
         refuse("", 0, "every object has the methods of #{asked.owner}, so it does not say which classes stand behind it", "rename the method of one class")
       end
@@ -497,8 +507,40 @@ module Tydy
         if target.separator == "#" && (apart = @templates&.apart) && apart.assumes(call, @owners) && (path = apart.unread(@source))
           return [:refused, "the receiver is untyped, so the call may reach #{target}", "write the templates folder again: #{path} is not as its generator read it"]
         end
-        [:refused, "the receiver is untyped, so the call may reach #{target}", source ? lost_hint(call) : "give the receiver a type"]
+        return [:reaches, nil, nil] if sole?(call)
+        [:refused, "the receiver is untyped, so the call may reach #{target}", lost(call, source)]
       end
+    end
+
+    # What gives the call a type, and the place of the project that keeps the
+    # name from being the family's alone, since a change there settles the
+    # call as well.
+    # @rbs call: Calls::Call
+    # @rbs source: bool
+    def lost(call, source) #: String
+      hint = source ? lost_hint(call) : "give the receiver a type"
+      doubt = @sole_name&.doubt(call, new_name) if call.name == target.name
+      doubt&.match?(/\A\S+:\d+ /) ? "#{hint}; the name alone does not settle it, since #{doubt}" : hint
+    end
+
+    # Whether the method's name is the family's alone, so the call reaches
+    # the family or raises, before the rename and after it (SoleName). An
+    # object made from data of elsewhere may still have the name, so each
+    # such call is an assumption, and --strict refuses it.
+    # @rbs call: Calls::Call
+    def sole?(call) #: bool
+      names = @sole_name or return false
+      return false unless call.name == target.name && names.doubt(call, new_name).nil?
+      @sole_calls = true
+      place = @templates&.source_of(call.path) || call.path
+      reason = "the receiver has no type, and nothing else in the project, its gems, or Ruby has the name #{target.name}, so the call reaches #{target} or an object with no such method, unless data from outside gives an object the name"
+      if @strict
+        refuse(place, call.line, reason, "give the receiver a type, or leave out --strict")
+      else
+        assume(place, call.line, reason)
+      end
+      @past_nil_calls[[call.path, call.line, call.name]] = true
+      true
     end
 
     # Whether the generator that wrote the templates folder shows that the
@@ -567,10 +609,10 @@ module Tydy
     def behind_alternative(type, name) #: Array[String]?
       return unless @hierarchy.interface?(type) && @hierarchy.interface_answers?(type, name)
       found = @hierarchy.implementers(type)
-      return @hierarchy.reached_through(found, name) if found && found.problem.nil?
+      return reached_through(found, name) if found && found.problem.nil?
       found = fitting(type) or return
       assume_fitting(found)
-      @hierarchy.reached_through(found, name)
+      reached_through(found, name)
     end
 
     # The alternatives of a union as the checker prints it, `(A | B)`, or
@@ -624,8 +666,20 @@ module Tydy
 
     # @rbs found: Hierarchy::Implementers
     # @rbs name: String
+    def reached_through(found, name) #: Array[String]
+      @hierarchy.reached_through(found, name, written: written_in(name))
+    end
+
+    # The owners the project's Ruby writes an instance method of the name in.
+    # @rbs name: String
+    def written_in(name) #: Array[String]
+      @written_in[name] ||= written_owners(Target.parse("::Object##{name}"))
+    end
+
+    # @rbs found: Hierarchy::Implementers
+    # @rbs name: String
     def implementers_verdict(found, name) #: [Symbol, String?, String?]
-      reached = @hierarchy.reached_through(found, name)
+      reached = reached_through(found, name)
       inside = reached & one_method
       if inside.empty?
         [:left, nil, nil]
@@ -943,6 +997,10 @@ module Tydy
           assume(path, line, "def #{target.name} of #{v.owner}, in a file the type checker did not read, is a method the class calls on itself")
         elsif !checked
           refuse(path, line, "def #{target.name} in a file the type checker did not read", "add the file to the Steepfile's check")
+        elsif @receivers.include?(v.owner) && n.breadth_first_search { _1.is_a?(Prism::SuperNode) || _1.is_a?(Prism::ForwardingSuperNode) }
+          # The RBS shows this def only as an interface's member or not at
+          # all, so it is not in the family and would keep the old name.
+          refuse(path, line, "def #{target.name} of #{v.owner} calls #{target} by super, and the RBS of #{v.owner} does not declare it", "declare #{target.name} in the RBS of #{v.owner}")
         end
       when Prism::DefinedNode
         # The checker can omit these expressions entirely. A probe of
@@ -1298,7 +1356,7 @@ module Tydy
       return unless NAMED_CALLS.include?(parent) && call.arguments&.arguments&.first.equal?(n)
       typed = @calls.named(parent.to_s).find { _1.path == path && _1.line == call.location.start_line && @source.offset(path, _1.line, _1.column) == call.location.start_offset }
       return unless typed && typed.kind == "typed"
-      reached = @hierarchy.reached(typed.receiver_type.to_s, target.name)
+      reached = @hierarchy.answered(typed.receiver_type.to_s, target.name, written: written_in(target.name))
       "named call" if reached && one_method.include?(reached)
     end
 
@@ -1572,7 +1630,7 @@ module Tydy
         found = @hierarchy.implementers(interface)
         if found.nil? && @interface
           found = fitting(interface)
-          assume_fitting(found) if found && !(@hierarchy.reached_through(found, target.name) & one_method).empty?
+          assume_fitting(found) if found && !(reached_through(found, target.name) & one_method).empty?
         end
         next unless found
         path = relative(full)
