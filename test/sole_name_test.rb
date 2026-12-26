@@ -91,16 +91,52 @@ class SoleNameTest < Minitest::Test
         validates :state, presence: true
         scope :late, -> { where(state: names) }
         extend ERB::DefMethod
-        setup { def_erb_method(names) }
         def setup = 7
         def receive(thing) = thing
       end
       Stand.new.receive(names)
       load "lib/order.rb"
     RUBY
+    add("test/stand_test.rb", "class StandTest\n  setup { def_erb_method(names) }\nend\n")
     status, lines, = rename
 
     assert_equal 0, status, lines.inspect
+  end
+
+  {
+    "outside_tests" => ["lib/stand.rb", ""],
+    "eval" => ["test/stand.rb", %q{class_eval "def self.setup(&work) = class_exec('ready', &work)"}],
+    "symbol" => ["test/stand.rb", "define_singleton_method(:setup) { |&work| class_exec('ready', &work) }"],
+    "string" => ["spec/stand.rb", "define_singleton_method('setup') { |&work| class_exec('ready', &work) }"],
+    "alias" => ["features/stand.rb", "class << self; alias setup run; end"],
+    "alias_method" => ["lib/stand_test.rb", "singleton_class.alias_method(:setup, :run)"],
+    "list" => ["lib/stand_spec.rb", "%i[setup].each { |key| define_singleton_method(key) { |&work| class_exec('ready', &work) } }"]
+  }.each do |kind, (path, definition)|
+    define_method("test_refuses_shadowed_setup_#{kind}") do
+      add(path, <<~RUBY)
+        class Stand < Base
+          extend ERB::DefMethod
+          def self.run(&work) = class_exec("ready", &work)
+          #{definition}
+          setup { |one| def_erb_method(one + "_for_pickup?()", "x.erb") }
+        end
+      RUBY
+      refused
+    end
+  end
+
+  def test_refuses_library_macro_despite_scope_in_same_file
+    add("lib/stand.rb", <<~RUBY)
+      class Shelf < Base
+        scope :def_erb_method, -> { all }
+      end
+      class Stand
+        extend ERB::DefMethod
+        def self.fill(one) = def_erb_method(one + "_for_pickup?()", "x.erb")
+        fill("ready")
+      end
+    RUBY
+    refused
   end
 
   # What a test lists stays in the test.

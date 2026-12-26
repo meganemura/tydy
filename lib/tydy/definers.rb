@@ -179,6 +179,11 @@ module Tydy
         @supers << name.name if name.is_a?(Prism::DefNode)
       when Prism::SymbolNode, Prism::StringNode
         @words << node.unescaped
+        # A symbol can name an alias, and a string can define a class method
+        # through class_eval. Collect both before deciding about any block.
+        node.unescaped.b.scan(/[a-z_]+!?/n) do |word|
+          @tests << word.to_sym if word.is_a?(String) && TESTS.include?(word.to_sym)
+        end
         @held << [path, node] if HELD.include?(node.unescaped)
       when Prism::ConstantReadNode, Prism::ConstantPathNode
         @structs << [path, node] if %i[Struct Data].include?(node.name) && held?(node, parent)
@@ -232,7 +237,7 @@ module Tydy
       return all(args.take(1), place.frame) if FIRST.include?(name) || (name == :expect && node.receiver)
       return all(args, place.frame) if ALL.include?(name)
       return all(args, place.frame, macro: true) if macro?(node, place.frame)
-      return [] unless node.receiver.nil? && args.any? && !PLAIN.include?(name) && on_a_class?(place.frame) && !scope?(place)
+      return [] unless node.receiver.nil? && args.any? && !PLAIN.include?(name) && on_a_class?(place.frame, place.path)
       given = all(args, place.frame, macro: true)
       (given.nil? || given.any? { _1.include?(HOLE) || @built.include?(_1) }) && Libraries.definer?(name.to_s) ? given : []
     end
@@ -298,7 +303,8 @@ module Tydy
     # class body. Most calls there, such as `where(name)`, define nothing, so
     # the library's own text is asked.
     # @rbs frame: Frame?
-    def on_a_class?(frame) #: bool
+    # @rbs path: String
+    def on_a_class?(frame, path) #: bool
       inside = nil #: Prism::DefNode?
       while frame
         node = frame.node
@@ -313,21 +319,13 @@ module Tydy
           call = frame.call
           return true if inside && call&.name == :class_methods
           # A project's own `test` may run its block on the class.
-          return false if inside.nil? && call && call.receiver.nil? && TESTS.include?(call.name) && !@tests.include?(call.name)
+          if inside.nil? && call && call.receiver.nil? && TESTS.include?(call.name) && !@tests.include?(call.name)
+            return false if path.match?(%r{(?:\A|/)(?:test|spec|features)/|_(?:test|spec)\.rb\z})
+          end
         end
         frame = frame.outer
       end
       false
-    end
-
-    # Whether the call reaches a scope of its own file, as `before(message)`
-    # does, where a library has a macro of the same name.
-    # @rbs place: Place
-    def scope?(place) #: bool
-      (@calls[:scope] || []).any? do |one|
-        first = one.node.arguments&.arguments&.first
-        one.path == place.path && first.is_a?(Prism::SymbolNode) && first.unescaped == place.node.name.to_s
-      end
     end
 
     # @rbs args: Array[Prism::Node]

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A scope in the same file no longer hides a library macro from the rename check. Only test files can treat test blocks as running on instances, and a project that names its own test helper loses that exception.
+
 - `tydy rename` and `tydy refs` take a call with no type for the method's where nothing else has the name: no other declaration, no text of the project that spells or builds it, no gem of the lock, and nothing of Ruby. Such a call reaches the method or raises, before the rename and after it. Each is an assumption, which `--strict` refuses, and the write is `checked` in place of `proven`. Where a place of the project keeps the name from being the method's alone, the blocker's fix names it (docs/decisions/0007-a-name-nothing-else-has.md).
 
 - `tydy rename` follows a call typed to the member of an interface that the class itself includes, as sigfactory writes `include ::Book::_Record`, to the class or module that has the body. Before, the call counted as one of another method: the plan said `renamable` and left it, and only the check after a write could notice.

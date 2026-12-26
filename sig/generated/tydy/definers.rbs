@@ -182,12 +182,8 @@ module Tydy
     # class body. Most calls there, such as `where(name)`, define nothing, so
     # the library's own text is asked.
     # @rbs frame: Frame?
-    def on_a_class?: (Frame? frame) -> bool
-
-    # Whether the call reaches a scope of its own file, as `before(message)`
-    # does, where a library has a macro of the same name.
-    # @rbs place: Place
-    def scope?: (Place place) -> bool
+    # @rbs path: String
+    def on_a_class?: (Frame? frame, String path) -> bool
 
     # @rbs args: Array[Prism::Node]
     # @rbs frame: Frame?
