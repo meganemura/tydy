@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- `tydy rename` refuses a method defined under the old or new name inside a `Class.new`, `Module.new`, `Struct.new` or `Data.define` block. A subclass built this way can intercept a renamed call.
+
 ## [0.7.0]
 
 - `tydy rename --premises FILE` shows rows from a saved JSON Lines report that name a method in the family or point to an edited line. It also counts unmatched rows for separate review.
