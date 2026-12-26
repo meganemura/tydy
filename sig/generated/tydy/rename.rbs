@@ -53,6 +53,8 @@ module Tydy
 
     @compiles: bool
 
+    @written_in: Hash[String, Array[String]]
+
     @forwarders: Array[String]
 
     @mailer_actions: bool
@@ -350,6 +352,14 @@ module Tydy
 
     # @rbs found: Hierarchy::Implementers
     def assume_fitting: (Hierarchy::Implementers found) -> void
+
+    # @rbs found: Hierarchy::Implementers
+    # @rbs name: String
+    def reached_through: (Hierarchy::Implementers found, String name) -> Array[String]
+
+    # The owners the project's Ruby writes an instance method of the name in.
+    # @rbs name: String
+    def written_in: (String name) -> Array[String]
 
     # @rbs found: Hierarchy::Implementers
     # @rbs name: String

@@ -171,8 +171,25 @@ module Tydy
     # object of a subclass stands behind the interface as well.
     # @rbs implementers: Implementers
     # @rbs name: String
-    def reached_through(implementers, name) #: Array[String]
-      implementers.classes.flat_map { [_1, *below(_1)] }.uniq.filter_map { reached(_1, name) }.uniq.sort
+    # @rbs written: Array[String] -- the owners the project's Ruby writes the method in
+    def reached_through(implementers, name, written: []) #: Array[String]
+      implementers.classes.flat_map { [_1, *below(_1)] }.uniq.filter_map { answered(_1, name, written:) }.uniq.sort
+    end
+
+    # The declaration a call of `name` reaches on the type, as #reached gives
+    # it, and where that is the member of an interface the class includes, the
+    # class or module that has the body. An interface says that the object
+    # answers and never who does, so its member read as a method of its own
+    # left the calls of the real one out of a rename.
+    # @rbs type: String
+    # @rbs name: String
+    # @rbs written: Array[String] -- the owners the project's Ruby writes the method in
+    def answered(type, name, written: []) #: String?
+      decl = reached(type, name) or return
+      return decl unless decl.include?("#") && interface?(decl.split("#").first.to_s)
+      holders = written | declaring_owners(name, :instance)
+      owner = ancestors(type.sub(/\[.*\]\z/, ""), :instance).find { holders.include?(_1) }
+      owner ? "#{owner}##{name}" : decl
     end
 
     # Every declaration that is one method with the target: the target, the

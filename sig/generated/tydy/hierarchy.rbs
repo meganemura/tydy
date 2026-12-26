@@ -164,7 +164,18 @@ module Tydy
     # object of a subclass stands behind the interface as well.
     # @rbs implementers: Implementers
     # @rbs name: String
-    def reached_through: (Implementers implementers, String name) -> Array[String]
+    # @rbs written: Array[String] -- the owners the project's Ruby writes the method in
+    def reached_through: (Implementers implementers, String name, ?written: Array[String]) -> Array[String]
+
+    # The declaration a call of `name` reaches on the type, as #reached gives
+    # it, and where that is the member of an interface the class includes, the
+    # class or module that has the body. An interface says that the object
+    # answers and never who does, so its member read as a method of its own
+    # left the calls of the real one out of a rename.
+    # @rbs type: String
+    # @rbs name: String
+    # @rbs written: Array[String] -- the owners the project's Ruby writes the method in
+    def answered: (String type, String name, ?written: Array[String]) -> String?
 
     # Every declaration that is one method with the target: the target, the
     # declarations it overrides and the ones that override it, closed over
