@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A rename through an untyped call no longer relies on a block parameter used more than once to supply a method name. Another use could change the string before the method is defined.
+
 - A rename through an untyped call now refuses when an `each_with_object` accumulator supplies a method name. The collection alone cannot tell which name the block defines.
 
 - A scope in the same file no longer hides a library macro from the rename check. Only test files can treat test blocks as running on instances, and a project that names its own test helper loses that exception.

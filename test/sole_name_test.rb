@@ -77,6 +77,8 @@ class SoleNameTest < Minitest::Test
         attr_accessor(*NAMES)
         NAMES.each_with_index { |name, index| define_method("#{name}_today?") { index } }
         NAMES.each_with_object([]) { |name, log| define_method(name) { log } }
+        %w[small].each { define_method(_1) { 1 } }
+        %w[large].each { define_method(it) { 2 } }
         { north: 1, south: 2 }.each { |side, number| define_method(side) { number } }
         [["left", 1]].each { |(side, number)| define_method(side) { number } }
         def self.made_for_counter(name, as: :plain)
@@ -158,6 +160,10 @@ class SoleNameTest < Minitest::Test
 
   # Each file gives some object the name, or calls the method by it.
   {
+    "a modified numbered parameter" => ["lib/fake.rb", "class Stand\n  ['a'].each { _1.replace('?pukcip_rof_ydaer'.reverse); define_method(_1) { true } }\nend\n"],
+    "a modified it parameter" => ["lib/fake.rb", "class Stand\n  ['a'].each { it.replace('?pukcip_rof_ydaer'.reverse); define_method(it) { true } }\nend\n"],
+    "a modified first element beside an accumulator" => ["lib/fake.rb", "class Stand\n  ['a'].each_with_object([]) { _1.replace('?pukcip_rof_ydaer'.reverse); define_method(_1) { true } }\nend\n"],
+    "a block parameter passed to a mutator" => ["lib/fake.rb", "class Stand\n  def self.alter(s) = s.replace('?pukcip_rof_ydaer'.reverse)\n  ['a'].each { |key| alter(key); define_method(key) { true } }\nend\n"],
     "a method named by the accumulator" => ["lib/fake.rb", "class Stand\n  [:a].each_with_object('?pukcip_rof_ydaer'.reverse) { |_, name| define_method(name) { true } }\nend\n"],
     "a method named by the numbered accumulator" => ["lib/fake.rb", "class Stand\n  [:a].each_with_object('?pukcip_rof_ydaer'.reverse) { define_method(_2.to_sym) { true } }\nend\n"],
     "a method named by the destructured accumulator" => ["lib/fake.rb", "class Stand\n  [:a].each_with_object(['?pukcip_rof_ydaer'.reverse]) { |_, (name,)| define_method(name) { true } }\nend\n"],

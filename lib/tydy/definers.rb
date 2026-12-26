@@ -387,7 +387,7 @@ module Tydy
         other = node.subsequent
         other.is_a?(Prism::ElseNode) ? both(shown(node.statements, frame), shown(other.statements, frame)) : nil
       when Prism::LocalVariableReadNode then local(node.name, node.depth, frame)
-      when Prism::ItLocalVariableReadNode then walked(frame, 0, 1)
+      when Prism::ItLocalVariableReadNode then walked(frame, :it, 0, 1)
       when Prism::ImplicitNode then shown(node.value, frame)
       end
     end
@@ -498,7 +498,7 @@ module Tydy
       at = frame
       depth.times { at = at&.outer }
       return nil unless at
-      return walked(at, name.to_s.delete_prefix("_").to_i - 1, at.node.is_a?(Prism::BlockNode) && at.node.parameters.is_a?(Prism::NumberedParametersNode) ? at.node.parameters.maximum : 1) if name.match?(/\A_[1-9]\z/)
+      return walked(at, name, name.to_s.delete_prefix("_").to_i - 1, at.node.is_a?(Prism::BlockNode) && at.node.parameters.is_a?(Prism::NumberedParametersNode) ? at.node.parameters.maximum : 1) if name.match?(/\A_[1-9]\z/)
       own = own_writes(at.node, name)
       given = parameter(at, name)
       return writes(name, 0, at) { |value, inner| shown(value, inner) } if given == :none
@@ -573,8 +573,8 @@ module Tydy
         inner = list.parameters or return :none
         found = :none #: Array[String] | :none | nil
         inner.requireds.each_with_index do |one, index|
-          found = walked(frame, index, inner.requireds.size) if one.is_a?(Prism::RequiredParameterNode) && one.name == name
-          found = walked(frame, nil, 1) if one.is_a?(Prism::MultiTargetNode) && named?(one, name)
+          found = walked(frame, name, index, inner.requireds.size) if one.is_a?(Prism::RequiredParameterNode) && one.name == name
+          found = walked(frame, name, nil, 1) if one.is_a?(Prism::MultiTargetNode) && named?(one, name)
         end
         found = nil if found == :none && named?(inner, name)
         found
@@ -591,10 +591,19 @@ module Tydy
 
     # What a block is handed at a place by a call that walks a list.
     # @rbs frame: Frame?
+    # @rbs name: Symbol
     # @rbs index: Integer?
     # @rbs count: Integer
-    def walked(frame, index, count) #: Array[String]?
+    def walked(frame, name, index, count) #: Array[String]?
       call = frame&.call or return nil
+      # Another use can change a yielded string, even through a helper we
+      # cannot inspect. This applies to named, numbered and implicit parameters.
+      reads = 0
+      frame.node.breadth_first_search do |one|
+        reads += 1 if read?(one, name) || (name == :it && one.is_a?(Prism::ItLocalVariableReadNode))
+        reads > 1
+      end
+      return nil unless reads == 1
       outer = frame.outer
       return shown(call.receiver, outer) if %i[then yield_self tap].include?(call.name)
       return list(call.receiver, outer, keys: true) if call.name == :each_key

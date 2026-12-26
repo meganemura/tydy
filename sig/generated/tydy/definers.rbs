@@ -281,9 +281,10 @@ module Tydy
 
     # What a block is handed at a place by a call that walks a list.
     # @rbs frame: Frame?
+    # @rbs name: Symbol
     # @rbs index: Integer?
     # @rbs count: Integer
-    def walked: (Frame? frame, Integer? index, Integer count) -> Array[String]?
+    def walked: (Frame? frame, Symbol name, Integer? index, Integer count) -> Array[String]?
 
     # What every call of a method hands a parameter.
     # @rbs node: Prism::DefNode
