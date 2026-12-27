@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- When `tydy block` cannot find the requested name, it shows which name to pass if the line has a single symbol proc with a supported name.
+
 ## [0.7.2]
 
 - Renaming a method now updates its name in each forwarding declaration's `forwards_to` annotation so the next rename can follow the same link.

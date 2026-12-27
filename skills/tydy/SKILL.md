@@ -98,7 +98,7 @@ Start with the row that matches the goal. Open just that group's guide for prere
 | Check who reaches a declaration, including overrides and uncertain sites | `tydy refs METHOD [--strict] [--members]` |
 | Check many methods in one process, such as every def of an app | `tydy refs --each FILE` |
 | Rename a method family. Use `--members` for a Data member only | `tydy rename METHOD NEW [--strict] [--members]` |
-| A symbol proc hides a call needed for a rename | `tydy block FILE:LINE NAME` |
+| A symbol proc hides a call needed for a rename | `tydy block FILE:LINE NAME` (use `size` for `&:size`) |
 | Calls use only an implicit receiver or `self` and external access can end | `tydy private METHOD` |
 | The method has no callers, hooks, routes or external contract | `tydy delete METHOD` |
 
@@ -1062,6 +1062,13 @@ RBS directive `module Names = Lib`, run
 {"edit":{"path":"lib/items.rb","line":8,"kind":"comment","text":"::Symbol"}}
 {"edit":{"path":"sig/items.rbs","line":4,"kind":"definition","text":""}}
 {"result":{"type":"Lib::Kept::tea","edits":2,"blockers":0,"verdict":"written","proof":"checked","command":"tydy inline-type Lib::Kept::tea"}}
+```
+
+Use the method name already in the symbol proc. In the shop fixture, `tydy block lib/shop.rb:295 item --write --checker steep` exits 1 without edits.
+
+```json
+{"blocker":{"path":"lib/shop.rb","line":295,"reason":"no &:item on line 295","fix":"for &:size, pass size as the method name"}}
+{"result":{"block":"item","at":"lib/shop.rb:295","edits":0,"blockers":1,"verdict":"refused"}}
 ```
 
 With a parenthesized call, `tydy block FILE:LINE NAME` can keep
