@@ -112,8 +112,9 @@ module Tydy
           node = visit.node
           if node.is_a?(Prism::CallNode)
             receiver = node.receiver&.slice
-            if %w[::Symbol ::Object::Symbol].include?(receiver) ||
-                (visit.owner == "::Object" && %w[Symbol Object::Symbol].include?(receiver))
+            # Even inside a module, an unqualified constant can resolve
+            # to the top-level Symbol or Object.
+            if %w[::Symbol ::Object::Symbol Symbol Object::Symbol].include?(receiver)
               block = node.block
               if %i[class_eval module_eval class_exec module_exec].include?(node.name)
                 return [path, node.location] if node.arguments || !block.is_a?(Prism::BlockNode)
