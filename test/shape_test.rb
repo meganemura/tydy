@@ -449,6 +449,19 @@ class ShapeTest < Minitest::Test
     assert_equal original("lib/shop.rb"), file("lib/shop.rb")
   end
 
+  def test_an_untyped_call_after_expansion_points_to_the_yielded_value
+    root = copy("shop")
+    sig = File.join(root, "sig/shop.rbs")
+    File.write(sig, File.read(sig).sub("def sizes: (Array[String] names) -> Array[Integer]",
+      "def sizes: (Array[untyped] names) -> Array[untyped]"))
+    status, lines, = tydy("block", "lib/shop.rb:295", "size", "--write")
+
+    assert_equal 3, status, lines.inspect
+    assert_includes kind(lines, "difference").map { _1["key"] }, "untyped call"
+    assert_equal "check the type yielded to the block before calling size on it", kind(lines, "result").first["fix"]
+    assert_equal original("lib/shop.rb"), file("lib/shop.rb")
+  end
+
   def test_writes_a_symbol_proc_out_as_a_block
     status, lines, = tydy("block", "lib/shop.rb:295", "size", "--write")
 

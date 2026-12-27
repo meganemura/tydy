@@ -1071,6 +1071,13 @@ Use the method name already in the symbol proc. In the shop fixture, `tydy block
 {"result":{"block":"item","at":"lib/shop.rb:295","edits":0,"blockers":1,"verdict":"refused"}}
 ```
 
+The checker may know a block takes one argument while its type is still unknown. In a shop copy, change the signature of `Basket#sizes` to `(Array[untyped] names) -> Array[untyped]`. Running `tydy block lib/shop.rb:295 size --write --checker steep` restores the file and exits 3 with these last two records.
+
+```json
+{"difference":{"key":"untyped call","before":4,"after":5}}
+{"result":{"block":"size","at":"lib/shop.rb:295","edits":1,"blockers":0,"fix":"check the type yielded to the block before calling size on it","verdict":"not the same, put back","differences":1}}
+```
+
 With a parenthesized call, `tydy block FILE:LINE NAME` can keep
 a comment before the symbol argument. A comment inside the
 symbol argument needs its own line outside that argument. A
