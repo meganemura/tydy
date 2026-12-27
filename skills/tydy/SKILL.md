@@ -55,6 +55,12 @@ An anonymous subclass can capture the new name too. On a fresh copy of the shop 
 {"blocker":{"path":"lib/special.rb","line":1,"reason":"Class.new defines price_total inside its block","fix":"give the class or module a name and declare the method in RBS, or rename it by hand"}}
 ```
 
+When a call has a type error, check the diagnostic in the fix before retrying. The line and column in the hint both start at one. For example, in a shop copy, let `Checkout#charge` take an Integer and have `Checkout#run` call `charge("free")`. Running `tydy rename 'Checkout#charge' bill --checker steep` reports this blocker.
+
+```json
+{"blocker":{"path":"lib/checkout.rb","line":4,"reason":"the type checker could not resolve the call (error) on self","fix":"check Ruby::ArgumentTypeMismatch at line 4, column 12: Cannot pass a value of type `::String` as an argument of type `::Integer`"}}
+```
+
 To ask about many methods, such as every def of an app, give `refs --each` a file with one method a line, or `-` to read stdin. One process reads the calls, the RBS and the sources once and prints one line a method, in the order asked: its exit status and the lines `refs METHOD` prints for it. A name that fails gets `error` and does not stop the others. The command exits 0 only when every method exits 0. In the shop fixture, `printf 'Box#total\ntotal\n' | tydy refs --each - --checker steep` prints this.
 
 ```json

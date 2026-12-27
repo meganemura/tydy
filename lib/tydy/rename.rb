@@ -494,13 +494,42 @@ module Tydy
           verdict
         end
       elsif call.kind == "no_method" || call.kind == "error"
-        [:refused, "the type checker could not resolve the call (#{call.kind}) on #{call.receiver_type}", "fix the type error first"]
+        hint = unresolved_hint(call) if source
+        [:refused, "the type checker could not resolve the call (#{call.kind}) on #{call.receiver_type}", hint || "fix the type error first"]
       else
         if target.separator == "#" && (apart = @templates&.apart) && apart.assumes(call, @owners) && (path = apart.unread(@source))
           return [:refused, "the receiver is untyped, so the call may reach #{target}", "write the templates folder again: #{path} is not as its generator read it"]
         end
         [:refused, "the receiver is untyped, so the call may reach #{target}", source ? lost_hint(call) : "give the receiver a type"]
       end
+    end
+
+    # Look at the selector and argument starts only. An error elsewhere on
+    # the line may be about a different call, even on the same receiver.
+    # @rbs call: Calls::Call
+    def unresolved_hint(call) #: String?
+      return unless call.line.positive? && call.column >= 0 && @source.ruby_paths.include?(call.path)
+      at = @source.offset(call.path, call.line, call.column)
+      nodes = @source.visits_at(call.path, at).map(&:node).grep(Prism::CallNode).select { _1.name.to_s == call.name }
+      return unless nodes.size == 1
+      node = nodes.fetch(0)
+      places = [node.message_loc].compact #: Array[Prism::Location]
+      node.arguments&.arguments&.each { |arg| places << arg.location } if call.kind == "error"
+      places.each do |loc|
+        rows = @calls.diagnostics_at(call.path, loc.start_line, loc.start_character_column)
+        rows.each do |row|
+          code = row["code"]
+          if call.kind == "no_method"
+            next unless code == "Ruby::NoMethod"
+          else
+            next unless %w[Ruby::ArgumentTypeMismatch Ruby::UnresolvedOverloading].include?(code)
+          end
+          message = row["message"].to_s.lines.first.to_s.strip
+          next if message.empty?
+          return "check #{code} at line #{loc.start_line}, column #{loc.start_character_column + 1}: #{message}"
+        end
+      end
+      nil
     end
 
     # Whether the generator that wrote the templates folder shows that the

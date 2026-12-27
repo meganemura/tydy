@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- When a call blocks a rename, the fix can now point to the checker's missing method, argument type or overload diagnostic at the selector or argument.
+
 - `tydy rename` refuses a method defined under the old or new name inside a `Class.new`, `Module.new`, `Struct.new` or `Data.define` block. A subclass built this way can intercept a renamed call.
 
 ## [0.7.0]

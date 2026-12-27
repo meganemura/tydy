@@ -301,6 +301,11 @@ module Tydy
     # @rbs decls: Array[String] -- what the call reaches, when that is not what the checker says
     def verdict: (Calls::Call call, ?source: bool, ?decls: Array[String]) -> [ Symbol, String?, String? ]
 
+    # Look at the selector and argument starts only. An error elsewhere on
+    # the line may be about a different call, even on the same receiver.
+    # @rbs call: Calls::Call
+    def unresolved_hint: (Calls::Call call) -> String?
+
     # Whether the generator that wrote the templates folder shows that the
     # call reaches no object of the family's classes. It says so of instances
     # alone. What it takes for granted is an assumption of this call.

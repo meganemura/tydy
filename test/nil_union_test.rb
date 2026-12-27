@@ -32,6 +32,14 @@ class NilUnionTest < Minitest::Test
     assert_refused("Badge#label", "title", "the type checker could not resolve the call (no_method) on (::Owner | ::Crate | nil)")
   end
 
+  def test_refs_points_at_the_missing_selector_even_after_another_call
+    edit(RUBY) { _1.sub("shelf.owner.label", "shelf.crate.label") }
+    _, rows, = tydy("refs", "Badge#label", fixture: FIXTURE)
+    fix = kind(rows, "blocker").first.fetch("fix")
+    assert_includes fix, "Ruby::NoMethod"
+    assert_includes fix, "label"
+  end
+
   def test_nil_with_its_own_method_missing_keeps_the_refusal
     edit(SIG) { _1 + "\nclass NilClass\n  def method_missing: (Symbol, *untyped) -> untyped\nend\n" }
     assert_refused("Badge#label", "title", "the type checker could not resolve the call (no_method) on (::Owner | nil)")
