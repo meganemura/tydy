@@ -672,9 +672,9 @@ module Tydy
           difference = ["the noted text of #{path} after the write: #{reason}", 1, 0] #: [String, Integer, Integer]
           differences << difference
         end
-
-
-      else
+      elsif after_templates || differences.empty?
+        # A failed compile leaves only plain calls to compare with the
+        # noted ones. Keep the failure itself as the reason to put back.
         after_calls = after_templates.merge(after_calls, options[:root].to_s) if after_templates
         differences += Sameness.new(before_calls, after_calls, plan).differences
       end

@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- When recompiling fails after a rename, tydy puts the files back and reports the failure without counting calls that lost their type notes as changes.
+
 ## [0.7.1]
 
 - When a call blocks a rename, the fix can now point to the checker's missing method, argument type or overload diagnostic at the selector or argument.
