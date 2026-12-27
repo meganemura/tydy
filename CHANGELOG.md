@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.7.3]
 
 - `tydy block` refuses to expand a symbol proc when code inside a class or module may change `Symbol#to_proc` through `Symbol` or `Object::Symbol`.
 
