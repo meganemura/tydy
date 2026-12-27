@@ -1298,6 +1298,11 @@ module Tydy
         0
       else
         before.each { |file, text| File.binwrite(File.join(root, file), text) }
+        # Knowing the block takes one argument does not establish its type.
+        if plan.is_a?(ExpandBlock) && differences.any? { |key, a, b| key == "untyped call" && b > a }
+          name = result.fetch(:block).to_s.delete_prefix(":").delete_prefix("&:")
+          result = result.merge(fix: "check the type yielded to the block before calling #{name} on it")
+        end
         put_back_report(result, differences, before_calls, after_calls)
         3
       end

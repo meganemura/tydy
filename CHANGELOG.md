@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- When expanding a symbol proc adds an untyped call, the rollback report suggests checking the type of the yielded value.
+
 - When `tydy block` cannot find the requested name, it shows which name to pass if the line has a single symbol proc with a supported name.
 
 ## [0.7.2]
