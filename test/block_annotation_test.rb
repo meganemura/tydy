@@ -170,6 +170,8 @@ class BlockAnnotationTest < Minitest::Test
 
   def test_refuses_a_project_override_of_symbol_to_proc
     overrides = [
+      "module Extras\n  Symbol.class_eval { def to_proc = ->(*) { 0 } }\nend",
+      "module Extras\n  Object::Symbol.class_eval { def to_proc = ->(*) { 0 } }\nend",
       "class ::Symbol\n  def to_proc = ->(*) { 0 }\nend",
       "::Symbol.class_eval do\n  define_method(:to_proc) { ->(*) { 0 } }\nend",
       "class ::Symbol\n  def custom = ->(*) { 0 }\n  alias to_proc custom\nend",

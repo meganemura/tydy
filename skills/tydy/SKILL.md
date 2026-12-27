@@ -1148,8 +1148,8 @@ this refusal.
 ```
 
 A project can override the conversion of a symbol into a block.
-For example, start `lib/items.rb` with `class Symbol` and
-`def to_proc = ->(*) { "overridden" }`. Put a
+For example, start `lib/items.rb` with `module Extras` and
+`Symbol.class_eval { def to_proc = ->(*) { 0 } }`. Close the module on line 3. Put a
 `names.map(&:size)` call in `Basket#sizes` on line 7. Give it the
 RBS method type `(Array[String]) -> Array[Integer]`.
 Running `tydy block lib/items.rb:7 size --write --checker steep`
