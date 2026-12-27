@@ -173,6 +173,19 @@ tydy rename 'Host#label' title --templates /tmp/t80noted --write --compile 'ruby
 
 A file that changed after its noted text was written refuses on line 1 when it spells the name: write the folder again.
 
+## When sigfactory generates the signatures
+
+- Before a rename, keep the generator's bundle and settings the same as for the baseline. Adding tools to that bundle can change which calls get types.
+  If a Bundler 4 child switches to another Gemfile with its own default lockfile, clear the inherited `BUNDLE_LOCKFILE` in the child and set `BUNDLE_GEMFILE` to the absolute path.
+  Check both lockfiles against their starting contents. Switching just the Gemfile can make the child rewrite the parent's lockfile.
+
+- When a project checks committed signatures, run `bundle exec sigfactory checked --frozen DIR` before planning. Use the resulting Steepfile and pass the same folder to `--templates`.
+  For a write, have `--compile` repeat the check on the edited sources and signatures, writing the same folder. Keep the frozen check on a retry.
+  A refusal here can catch a stale forwarding annotation even when the Ruby calls and method declarations agree.
+
+- If the generated interfaces differ, compare the parsed method sets and check for handwritten references before assuming a type changed its name.
+  For example, changing `total` to `value` in `_Needs_receipt_and_total` can change the generated name and declaration order. A handwritten reference can keep the old name.
+  Treat a unique match as a lead for review. A spelling alone cannot identify the interface. Regenerate in a separate copy and verify the whole diff.
 
 ## When a route still needs the method
 
