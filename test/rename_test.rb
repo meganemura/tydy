@@ -5,6 +5,33 @@ require "test_helper"
 class RenameTest < Minitest::Test
   include FixtureProject
 
+  def test_an_unresolved_call_points_to_its_own_argument_error
+    copy
+    File.write(File.join(@copy, "lib/checkout.rb"), <<~RUBY)
+      class Checkout
+        def charge(rate) = rate
+        def run
+          missing; charge(
+            "free"
+          )
+        end
+      end
+    RUBY
+    File.write(File.join(@copy, "sig/checkout.rbs"), <<~RBS)
+      class Checkout
+        def charge: (Integer) -> Integer
+        def run: () -> untyped
+      end
+    RBS
+    status, rows, = tydy("rename", "Checkout#charge", "bill", "--write")
+    assert_equal 1, status, rows.inspect
+    fix = kind(rows, "blocker").first.fetch("fix")
+    assert_includes fix, "Ruby::ArgumentTypeMismatch"
+    assert_includes fix, "line 5"
+    refute_includes fix, "missing"
+    assert_includes file("lib/checkout.rb"), "def charge"
+  end
+
   def test_a_subclass_created_in_a_block_can_capture_the_new_name
     copy
     File.write(File.join(@copy, "lib/special.rb"), "Special = Class.new(Item) { def price_total = 42 }\n")

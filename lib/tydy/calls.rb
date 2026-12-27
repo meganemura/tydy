@@ -11,6 +11,7 @@ module Tydy
   # the same JSON can stand in for scarp.
   class Calls
     # @rbs @by_name: Hash[String, Array[Call]]
+    # @rbs @by_position: Hash[[String, Integer, Integer], Array[[String, Hash[String, untyped]]]]
 
     # One call of a Ruby file.
     class Call
@@ -174,6 +175,17 @@ module Tydy
 
     def diagnostics #: Array[[String, Hash[String, untyped]]]
       files.flat_map { |f| Array(f["diagnostics"]).map { [f["path"].to_s, _1] } }
+    end
+
+    # A chain may have several diagnostics on the same line.
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs column: Integer
+    def diagnostics_at(path, line, column) #: Array[Hash[String, untyped]]
+      @by_position ||= diagnostics.group_by do |file, row|
+        [file, row.dig("start", "line"), row.dig("start", "column")] #: [String, Integer, Integer]
+      end
+      (@by_position[[path, line, column]] || []).map(&:last)
     end
 
     # Rechecking allocates fresh numbers to type variables. Keep their

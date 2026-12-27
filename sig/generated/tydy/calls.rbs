@@ -6,6 +6,8 @@ module Tydy
   # input tydy takes from a type checker, so another checker that prints
   # the same JSON can stand in for scarp.
   class Calls
+    @by_position: Hash[[ String, Integer, Integer ], Array[[ String, Hash[String, untyped] ]]]
+
     @by_name: Hash[String, Array[Call]]
 
     # One call of a Ruby file.
@@ -98,6 +100,12 @@ module Tydy
     def named: (String name) -> Array[Call]
 
     def diagnostics: () -> Array[[ String, Hash[String, untyped] ]]
+
+    # A chain may have several diagnostics on the same line.
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs column: Integer
+    def diagnostics_at: (String path, Integer line, Integer column) -> Array[Hash[String, untyped]]
 
     # Rechecking allocates fresh numbers to type variables. Keep their
     # names and compare the number of occurrences of each call per line.
