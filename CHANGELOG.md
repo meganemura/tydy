@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Renaming a method now updates its name in each forwarding declaration's `forwards_to` annotation so the next rename can follow the same link.
+
 - When recompiling fails after a rename, tydy puts the files back and reports the failure without counting calls that lost their type notes as changes.
 
 - When a call on a union with `nil` blocks a rename, tydy now points to project code that may give `nil` the old method name.

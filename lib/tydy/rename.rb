@@ -430,7 +430,17 @@ module Tydy
         next unless @forwarders.include?(f.decl)
         path = relative(f.file)
         text, = @hierarchy.signature(f.file)
-        loc = f.member.location&.[](:name) or next
+        # The next rename reads the mark again. Change only the method
+        # name inside the validated annotation, preserving its spelling
+        # of the owner, delimiters and whitespace.
+        mark = f.member.annotations.find { _1.string.start_with?("forwards_to:") }&.location
+        loc = f.member.location&.[](:name)
+        offset = mark&.source&.index(/(?<=[.#])#{Regexp.escape(target.name)}\s*.\z/m)
+        unless loc && mark && offset
+          next refuse(path, f.line, "cannot locate the forwarding declaration and its source for #{f.decl}", "check the forwards_to annotation")
+        end
+        start = byte(text, mark.start_pos + offset)
+        @edits << Edit.new(path: path, from: start, to: start + target.name.bytesize, text: new_name, why: "forwarding source")
         @edits << Edit.new(path: path, from: byte(text, loc.start_pos), to: byte(text, loc.end_pos), text: new_name, why: "signature")
       end
     end

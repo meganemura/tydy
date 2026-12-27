@@ -13,6 +13,7 @@ A generator that reads the booted framework can prove the forwarding, and the RB
 The generator writes the source on the forwarder's method member: `%a{forwards_to: ::Order.recent}`.
 tydy reads only marks in the project's own signature files.
 When the source is in the family of a rename, the forwarder joins it: a call that reaches the forwarder is rewritten, and the forwarder's declaration is renamed with the source.
+The source name in the mark changes with the declaration, so the next rename can follow the same link.
 A rename that targets the forwarder itself is refused and names the source to rename instead.
 
 tydy trusts the mark as it trusts any other RBS, and refuses one that it can show is wrong or that something else could answer for: a second mark on one member, a source that is not `::Owner.name` or `::Owner#name`, a source with another name, a source that no RBS declares, a source that is itself marked (tydy follows one step only), a module function, a forwarder that overrides or is overridden by another declaration, and a forwarder whose class the project's Ruby writes the method in.

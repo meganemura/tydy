@@ -208,6 +208,13 @@ Put refactorings before any commit that changes a signature, a type comment, the
 | 2 | Read stderr. Check arguments, quoting, project root, checker availability and flag combinations. If a command is missing, run `tydy` without arguments to see the installed command list. That usage query itself exits 2. |
 | 3 | The comparison failed and tydy put the files back. Inspect `difference` records or the final `reason`. Check the working tree. Address the cause before retrying. |
 
+When a declaration forwards to the renamed method, check both the mark and the declaration. On a copy of the forwarding fixture, `tydy rename Order.recent newest --write --checker steep` includes these edits.
+
+```json
+{"edit":{"path":"sig/order.rbs","line":9,"kind":"forwarding source","text":"newest"}}
+{"edit":{"path":"sig/order.rbs","line":10,"kind":"signature","text":"newest"}}
+```
+
 ## If the plan stops
 
 A top-level `include` can give `nil` a method through `Object`. Check the indicated module and its signatures before retrying. On a copy of the nil_union fixture with `include Quiet` on the second line of `script/quiet.rb`, `tydy rename 'Owner#label' title --checker steep --write` exits 1 with this blocker.
