@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.7.2]
 
 - Renaming a method now updates its name in each forwarding declaration's `forwards_to` annotation so the next rename can follow the same link.
 
