@@ -90,6 +90,17 @@ class NotedTest < Minitest::Test
     assert_equal original("lib/host.rb", fixture: "noted"), file("lib/host.rb")
   end
 
+  def test_a_failed_compile_does_not_compare_noted_calls_with_plain_calls
+    write_noted
+    status, lines, = tydy("rename", "Host#label", "title", "--templates", @folder, "--write", "--compile", "false", fixture: "noted")
+
+    assert_equal 3, status, lines.inspect
+    assert_equal ["false failed after the write:"], kind(lines, "difference").map { _1["key"].strip }
+    assert_equal 1, kind(lines, "result").first["differences"]
+    assert_equal original("lib/host.rb", fixture: "noted"), file("lib/host.rb")
+    assert_equal original("lib/labelled.rb", fixture: "noted"), file("lib/labelled.rb")
+  end
+
   def test_puts_the_files_back_when_the_noted_text_is_stale_after_the_write
     write_noted
     status, lines, = tydy("rename", "Host#label", "title", "--templates", @folder, "--write", "--compile", "true", fixture: "noted")
