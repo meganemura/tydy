@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.7.1]
 
 - When a call blocks a rename, the fix can now point to the checker's missing method, argument type or overload diagnostic at the selector or argument.
 
