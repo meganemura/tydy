@@ -217,6 +217,13 @@ When a declaration forwards to the renamed method, check both the mark and the d
 
 ## If the plan stops
 
+If `--compile` fails, fix the command and regenerate the folder from the restored files before retrying. Calls without their notes cannot be compared with the original noted calls. On a copy of the noted fixture with its notes generated in DIR, `tydy rename 'Host#label' title --templates DIR --write --compile false --checker steep` exits 3 with these last two records.
+
+```json
+{"difference":{"key":"false failed after the write: ","before":1,"after":0}}
+{"result":{"method":"::Host#label","to":"title","family":["::Host#label"],"edits":3,"elsewhere":0,"blockers":0,"assumptions":0,"verdict":"not the same, put back","differences":1}}
+```
+
 An empty `refs` result can be valid for an inherited method. A rename needs an editable occurrence, even when the method has no callers. Check the spelling before retrying. In the shop fixture, `tydy rename 'Item#totall' price_total` has an extra `l` and exits with status 1. `tydy refs 'Item#totall'` refuses with the same blocker and `complete: false`.
 
 ```json

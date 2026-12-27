@@ -4,6 +4,8 @@
 
 - Renaming a method now updates its name in each forwarding declaration's `forwards_to` annotation so the next rename can follow the same link.
 
+- When recompiling fails after a rename, tydy puts the files back and reports the failure without counting calls that lost their type notes as changes.
+
 ## [0.7.1]
 
 - When a call blocks a rename, the fix can now point to the checker's missing method, argument type or overload diagnostic at the selector or argument.
