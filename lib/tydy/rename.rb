@@ -475,13 +475,14 @@ module Tydy
     # @rbs source: bool -- whether the call's file is one of the project's, where a lost type can be traced
     # @rbs decls: Array[String] -- what the call reaches, when that is not what the checker says
     def verdict(call, source: true, decls: call.decls) #: [Symbol, String?, String?]
+      nil_place = nil #: String?
       if call.kind == "typed" && decls.any?
         reached_verdict(decls)
       elsif call.kind == "typed"
         [:left, nil, nil]
       elsif apart?(call)
         [:left, nil, nil]
-      elsif call.kind == "no_method" && (reached = past_nil(call))
+      elsif call.kind == "no_method" && (reached = past_nil(call) { |place| nil_place = place })
         verdict = reached_verdict(reached)
         @past_nil_calls[[call.path, call.line, call.name]] = verdict.first == :reaches
         if verdict.first == :reaches && @hierarchy.nil_answers?(new_name)
@@ -495,6 +496,10 @@ module Tydy
         end
       elsif call.kind == "no_method" || call.kind == "error"
         hint = unresolved_hint(call) if source
+        if nil_place
+          detail = "#{nil_place} may make nil answer #{call.name}: check what it defines or mixes in before narrowing the receiver"
+          hint = [hint, detail].compact.join(". ")
+        end
         [:refused, "the type checker could not resolve the call (#{call.kind}) on #{call.receiver_type}", hint || "fix the type error first"]
       else
         if target.separator == "#" && (apart = @templates&.apart) && apart.assumes(call, @owners) && (path = apart.unread(@source))
@@ -577,11 +582,16 @@ module Tydy
     # An intersection of a class with interfaces is an object of the class,
     # as long as no interface of it declares the name.
     # @rbs call: Calls::Call
-    def past_nil(call) #: Array[String]?
+    # @rbs &block: (String) -> void
+    def past_nil(call, &block) #: Array[String]?
       alternatives = union_alternatives(call.receiver_type.to_s) or return
       others = alternatives - ["nil"]
       return if others.size != alternatives.size - 1 || others.empty?
-      return if @hierarchy.nil_answers?(call.name) || nil_texts.answers(call.name, call.path)
+      return if @hierarchy.nil_answers?(call.name)
+      if (place = nil_texts.answers(call.name, call.path))
+        yield place
+        return
+      end
       reached = others.map do |type|
         next behind_alternative(type, call.name) if @interface && type.match?(/\A[^&]*::_\w+\z/)
         first = @hierarchy.reached_on_object(type, call.name) or return

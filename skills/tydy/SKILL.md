@@ -210,6 +210,12 @@ Put refactorings before any commit that changes a signature, a type comment, the
 
 ## If the plan stops
 
+A top-level `include` can give `nil` a method through `Object`. Check the indicated module and its signatures before retrying. On a copy of the nil_union fixture with `include Quiet` on the second line of `script/quiet.rb`, `tydy rename 'Owner#label' title --checker steep --write` exits 1 with this blocker.
+
+```json
+{"blocker":{"path":"lib/shelf.rb","line":28,"reason":"the type checker could not resolve the call (no_method) on (::Owner | nil)","fix":"check Ruby::NoMethod at line 28, column 17: Type `(::Owner | nil)` does not have method `label`. script/quiet.rb:2 may make nil answer label: check what it defines or mixes in before narrowing the receiver"}}
+```
+
 If `--compile` fails, fix the command and regenerate the folder from the restored files before retrying. Calls without their notes cannot be compared with the original noted calls. On a copy of the noted fixture with its notes generated in DIR, `tydy rename 'Host#label' title --templates DIR --write --compile false --checker steep` exits 3 with these last two records.
 
 ```json

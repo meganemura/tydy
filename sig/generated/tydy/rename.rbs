@@ -327,7 +327,8 @@ module Tydy
     # An intersection of a class with interfaces is an object of the class,
     # as long as no interface of it declares the name.
     # @rbs call: Calls::Call
-    def past_nil: (Calls::Call call) -> Array[String]?
+    # @rbs &block: (String) -> void
+    def past_nil: (Calls::Call call) { (String) -> void } -> Array[String]?
 
     # What a call reaches on the alternative that is an interface.
     # @rbs type: String

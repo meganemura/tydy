@@ -84,6 +84,17 @@ class NilUnionTest < Minitest::Test
     end
   end
 
+  def test_a_top_level_include_points_to_the_text_that_may_give_nil_the_old_name
+    with_text("# helper\ninclude Quiet")
+    status, lines, = tydy("rename", "Owner#label", "title", "--write", fixture: FIXTURE)
+
+    assert_equal 1, status, lines.inspect
+    blocker = kind(lines, "blocker").find { _1["path"] == RUBY }
+    assert_includes blocker.fetch("fix"), "script/quiet.rb:2 may make nil answer label"
+    assert_equal original(RUBY, fixture: FIXTURE), file(RUBY)
+    assert_equal original(SIG, fixture: FIXTURE), file(SIG)
+  end
+
   def test_a_text_that_only_reads_the_class_of_nil
     with_text("class NilClass\n  def other = 1\nend\nputs 1.is_a?(NilClass), NilClass.name\nclass Badge\n  attr_reader :title2\nend\ncase nil\nwhen NilClass then 1\nend\n")
     status, lines, = tydy("rename", "Owner#label", "title", "--write", fixture: FIXTURE)

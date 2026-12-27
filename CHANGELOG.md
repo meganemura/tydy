@@ -4,6 +4,8 @@
 
 - When recompiling fails after a rename, tydy puts the files back and reports the failure without counting calls that lost their type notes as changes.
 
+- When a call on a union with `nil` blocks a rename, tydy now points to project code that may give `nil` the old method name.
+
 ## [0.7.1]
 
 - When a call blocks a rename, the fix can now point to the checker's missing method, argument type or overload diagnostic at the selector or argument.
