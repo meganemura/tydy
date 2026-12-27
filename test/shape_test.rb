@@ -441,6 +441,14 @@ class ShapeTest < Minitest::Test
     assert_equal ["a call of book in a file the type checker did not read"], kind(lines, "blocker").map { _1["reason"] }
   end
 
+  def test_block_explains_which_name_to_pass_without_changing_the_target
+    status, lines, = tydy("block", "lib/shop.rb:295", "item", "--write")
+
+    assert_equal 1, status
+    assert_equal "for &:size, pass size as the method name", kind(lines, "blocker").first["fix"]
+    assert_equal original("lib/shop.rb"), file("lib/shop.rb")
+  end
+
   def test_writes_a_symbol_proc_out_as_a_block
     status, lines, = tydy("block", "lib/shop.rb:295", "size", "--write")
 

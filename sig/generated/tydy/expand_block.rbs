@@ -9,6 +9,8 @@ module Tydy
   # when the method the call reaches yields one value. tydy reads that from
   # the block type of every declaration the call reaches, in the RBS.
   class ExpandBlock
+    DOT_NAME: Regexp
+
     @builder: RBS::DefinitionBuilder?
 
     @name: String

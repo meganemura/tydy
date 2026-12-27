@@ -10,6 +10,8 @@ module Tydy
   # when the method the call reaches yields one value. tydy reads that from
   # the block type of every declaration the call reaches, in the RBS.
   class ExpandBlock
+    DOT_NAME = /\A[a-z_][A-Za-z0-9_]*[?!]?\z/ #: Regexp
+
     # @rbs @source: Source
     # @rbs @calls: Calls
     # @rbs @env: RBS::Environment
@@ -63,18 +65,27 @@ module Tydy
     end
 
     def plan #: void
-      return refuse("#{@name} is not a method name a block can call with a dot") unless @name.match?(/\A[a-z_][A-Za-z0-9_]*[?!]?\z/)
+      return refuse("#{@name} is not a method name a block can call with a dot") unless @name.match?(DOT_NAME)
       return refuse("#{@path} is not a Ruby file tydy reads") unless @source.ruby_paths.include?(@path)
       found = [] #: Array[[Prism::CallNode, Array[Prism::Node]]]
+      names = [] #: Array[String]
       @source.each_visit(@path) do |visit|
         node = visit.node
         next unless node.is_a?(Prism::CallNode) && node.location.start_line <= @line && @line <= node.location.end_line
         arg = node.block
         next unless arg.is_a?(Prism::BlockArgumentNode) && arg.location.start_line == @line
         symbol = arg.expression
-        found << [node, visit.scopes] if symbol.is_a?(Prism::SymbolNode) && symbol.unescaped == @name
+        next unless symbol.is_a?(Prism::SymbolNode)
+        names << symbol.unescaped
+        found << [node, visit.scopes] if symbol.unescaped == @name
       end
-      return refuse("no &:#{@name} on line #{@line}") if found.empty?
+      if found.empty?
+        fix = "check the line and pass the method name after &: without the prefix"
+        if names.size == 1 && (name = names.first) && name.match?(DOT_NAME)
+          fix = "for &:#{name}, pass #{name} as the method name"
+        end
+        return refuse("no &:#{@name} on line #{@line}", fix)
+      end
       return refuse("&:#{@name} occurs #{found.size} times on line #{@line}", "write the others out by hand first") if found.size > 1
       node, scopes = found.fetch(0)
       if scopes.any? { (_1.is_a?(Prism::BlockNode) || _1.is_a?(Prism::LambdaNode)) && (_1.parameters.is_a?(Prism::NumberedParametersNode) || _1.parameters.is_a?(Prism::ItParametersNode)) }
