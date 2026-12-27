@@ -26,7 +26,19 @@ class ForwardsToTest < Minitest::Test
     refute_includes ruby, "recent"
     sig = file(SIG)
     assert_includes sig, "def self.newest: (Integer limit)"
-    assert_includes sig, "%a{forwards_to: ::Order.recent}\n    def newest: (Integer limit)"
+    assert_includes sig, "%a{forwards_to: ::Order.newest}\n    def newest: (Integer limit)"
+    status, lines, = tydy("rename", "Order.newest", "recent", "--write", fixture: FIXTURE)
+    assert_equal 0, status, lines.inspect
+    assert_equal original(SIG, fixture: FIXTURE), file(SIG)
+    assert_equal original(RUBY, fixture: FIXTURE), file(RUBY)
+  end
+
+  def test_only_the_source_name_changes_in_an_inline_mark
+    mark = "    %a{note: café recent} %a[forwards_to: Order.recent  ] "
+    edit(SIG) { _1.sub(MARK + "    ", mark) }
+    status, lines, = tydy("rename", "Order.recent", "newest", "--write", fixture: FIXTURE)
+    assert_equal 0, status, lines.inspect
+    assert_includes file(SIG), "%a{note: café recent} %a[forwards_to: Order.newest  ] def newest:"
   end
 
   def test_without_the_mark_a_call_on_both_receivers_is_refused
@@ -57,6 +69,7 @@ def test_a_marked_override_of_the_forwarder_is_renamed_with_it
   status, lines, = tydy("rename", "Order.recent", "newest", "--write", fixture: FIXTURE)
   assert_equal 0, status, lines.inspect
   assert_equal 0, file(SIG).scan("def recent").size, file(SIG)
+  assert_equal 2, file(SIG).scan("forwards_to: ::Order.newest").size
 end
 
   def test_a_mark_with_another_name_is_refused

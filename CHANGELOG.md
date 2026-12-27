@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- Renaming a method now updates its name in each forwarding declaration's `forwards_to` annotation so the next rename can follow the same link.
+
 ## [0.7.1]
 
 - When a call blocks a rename, the fix can now point to the checker's missing method, argument type or overload diagnostic at the selector or argument.

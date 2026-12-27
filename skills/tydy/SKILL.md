@@ -208,6 +208,13 @@ Put refactorings before any commit that changes a signature, a type comment, the
 | 2 | Read stderr. Check arguments, quoting, project root, checker availability and flag combinations. If a command is missing, run `tydy` without arguments to see the installed command list. That usage query itself exits 2. |
 | 3 | The comparison failed and tydy put the files back. Inspect `difference` records or the final `reason`. Check the working tree. Address the cause before retrying. |
 
+When a declaration forwards to the renamed method, check both the mark and the declaration. On a copy of the forwarding fixture, `tydy rename Order.recent newest --write --checker steep` includes these edits.
+
+```json
+{"edit":{"path":"sig/order.rbs","line":9,"kind":"forwarding source","text":"newest"}}
+{"edit":{"path":"sig/order.rbs","line":10,"kind":"signature","text":"newest"}}
+```
+
 ## If the plan stops
 
 An empty `refs` result can be valid for an inherited method. A rename needs an editable occurrence, even when the method has no callers. Check the spelling before retrying. In the shop fixture, `tydy rename 'Item#totall' price_total` has an extra `l` and exits with status 1. `tydy refs 'Item#totall'` refuses with the same blocker and `complete: false`.
