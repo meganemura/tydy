@@ -153,6 +153,66 @@ class SplitTest < Minitest::Test
     refute_match(/\n\n\n/, file("lib/till.rb"))
   end
 
+  def pens(between: "", body: 'def label = "pen"', after: "")
+    copy("split")
+    File.write(File.join(@copy, "lib/pens.rb"), <<~RUBY)
+      module Pens
+        Pen = Data.define(:price)
+        #{between}
+        class Pen
+          #{body}
+        end
+        #{after}
+        class Ink; end
+      end
+    RUBY
+    File.write(File.join(@copy, "sig/pens.rbs"), <<~RBS)
+      module Pens
+        class Pen < Data
+          def label: () -> String
+        end
+        class Ink
+        end
+      end
+    RBS
+  end
+
+  def pen_result
+    out, status = Open3.capture2e(RbConfig.ruby, "-r./lib/pens", "-e",
+      "pen = Pens::Pen.new(9); p [pen.price, pen.label]", chdir: @copy)
+    assert status.success?, out
+    out
+  end
+
+  def test_split_stays_before_code_that_needs_the_data_class
+    pens(after: "SAMPLE = Pen.new(9).label")
+    assert_equal "[9, \"pen\"]\n", pen_result
+    assert_match(/Pen/, reason("Pens", NEW, "Pen", "--write"))
+    assert_equal "[9, \"pen\"]\n", pen_result
+  end
+
+  def test_split_keeps_the_order_of_a_data_class_and_other_load_time_code
+    pens(between: "ORIGINAL = Pen.instance_methods(false)")
+    assert_match(/Pen/, reason("Pens", NEW, "Pen", "--write"))
+    pens(body: 'def label = "pen"; puts :first', after: "puts :last")
+    assert_match(/Pen/, reason("Pens", NEW, "Pen", "--write"))
+  end
+
+  def test_split_does_not_change_which_data_constant_is_used
+    pens(after: "Data = Struct")
+    assert_match(/Data|Pen/, reason("Pens", NEW, "Pen", "--write"))
+  end
+
+  def test_split_moves_the_data_definition_before_its_methods
+    pens
+    before = pen_result
+    status, rows, err = split("Pens", NEW, "Pen", "--write")
+    assert_equal 0, status, err + rows.inspect
+    assert_operator file(NEW).index("Pen = Data.define"), :<, file(NEW).index("class Pen")
+    refute_includes file("lib/pens.rb"), "class Pen"
+    assert_equal before, pen_result
+  end
+
   def test_a_nested_class_gets_its_own_file
     with("LAST = Receipt.empty.number", "LAST = 100")
     before = run_it
