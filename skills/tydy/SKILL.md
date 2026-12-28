@@ -154,6 +154,13 @@ For `move-file`, `File.expand_path("~/prices", __dir__.to_s)` still points into 
 {"blocker":{"path":"lib/tea/pot.rb","line":6,"reason":"__dir__ is a local variable","fix":"rename the local before moving the file"}}
 ```
 
+Splitting a constant delays its assignment until the new file loads. If the original body later assigns the same name, keep both writes together. For example, with `Pen, = [String]` after a reopened data class, `tydy split Pens lib/till/receipt_tax.rb Pen --checker steep --write` leaves the files unchanged.
+
+```json
+{"blocker":{"path":"lib/pens.rb","line":7,"reason":"code that runs while the class loads assigns Pen","fix":"keep the assignments in their original order"}}
+{"result":{"class":"Pens","file":"lib/till/receipt_tax.rb","members":2,"edits":0,"blockers":1,"assumptions":0,"verdict":"refused"}}
+```
+
 ### [Organize constants and classes](references/names.md)
 
 | When | Plan |

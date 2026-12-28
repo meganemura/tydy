@@ -218,6 +218,11 @@ module Tydy
     # The members and the markers that go with them.
     def choose: () -> bool
 
+    # A parallel assignment has a target for each name, not a write node.
+    # Conditional assignments can also depend on which definition ran first.
+    # @rbs node: Prism::Node
+    def written_constant: (Prism::Node node) -> Symbol?
+
     # Whether each moved member means the same in the new file.
     def movable?: () -> bool
 
