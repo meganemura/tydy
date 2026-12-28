@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- New split files identify the reopened owner after magic comments. Subsequent splits keep adjacent requires together.
+
 - `tydy move-file` adjusts a relative path in `File.expand_path("..", __dir__.to_s)` when it can identify the built-in calls.
 
 - An explicit `--checker /path/to/scarp` runs outside the caller’s bundle so its RubyGems wrapper can activate the selected installation.

@@ -768,6 +768,7 @@ module Tydy
     def build #: void
       out = magic.dup
       out << "\n" unless out.empty?
+      out << "# Additional definitions for #{short(@owner)}.\n".b
       @nest.each do |node|
         out << indent(node) << (node.is_a?(Prism::ClassNode) ? "class " : "module ") << node.constant_path.slice.b << "\n"
       end
@@ -838,6 +839,12 @@ module Tydy
       outer = @nest.fetch(0)
       at = line_end(end_of(outer))
       following = text.byteslice(at, line_end(at) - at).to_s
+      # A previous split left a separator before the first require.
+      # Insert inside that group, keeping the newest file first.
+      if !following.empty? && following.strip.empty? && text.byteslice(at + following.bytesize, "require_relative ".bytesize) == "require_relative "
+        at += following.bytesize
+        following = text.byteslice(at, line_end(at) - at).to_s
+      end
       ending = text.byteslice(at - 1, 1) == "\n" ? "" : "\n"
       gap = following.start_with?("require_relative ") ? "" : "\n"
       gap_after = following.empty? || following.strip.empty? || following.start_with?("require_relative ") ? "" : "\n"

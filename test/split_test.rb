@@ -100,6 +100,7 @@ class SplitTest < Minitest::Test
     assert_equal <<~RUBY, file(NEW)
       # frozen_string_literal: true
 
+      # Additional definitions for Till::Receipt.
       module Till
         class Receipt
           def tax
@@ -219,13 +220,25 @@ class SplitTest < Minitest::Test
     status, rows, err = split("Till", "lib/till/receipt.rb", "Receipt", "--write")
     assert_equal 0, status, err + rows.inspect
     assert_equal before, run_it
-    assert_equal "# frozen_string_literal: true\n\nmodule Till\n  # What a customer pays for.\n  class Receipt\n", file("lib/till/receipt.rb").lines.first(5).join
+    assert_equal "# frozen_string_literal: true\n\n# Additional definitions for Till.\nmodule Till\n  # What a customer pays for.\n  class Receipt\n", file("lib/till/receipt.rb").lines.first(6).join
     refute_includes file("lib/till.rb"), "class Receipt"
     # A second split of the class is told which opening it means.
     status, rows, err = split(RECEIPT, NEW, "tax", "--in", "lib/till/receipt.rb", "--write")
     assert_equal 0, status, err + rows.inspect
     assert_equal before, run_it
     assert_includes file("lib/till/receipt.rb"), "end\n\nrequire_relative \"receipt_tax\"\n"
+  end
+
+  def test_successive_splits_share_one_group_of_requires
+    copy("split")
+    before = run_it
+    %w[tax footer].each do |name|
+      path = "lib/till/#{name}.rb"
+      status, rows, err = split(RECEIPT, path, name, "--in", "lib/till.rb", "--write")
+      assert_equal 0, status, err + rows.inspect
+      assert_equal before, run_it
+    end
+    assert_includes file("lib/till.rb"), "end\n\nrequire_relative \"till/footer\"\nrequire_relative \"till/tax\"\n\nputs "
   end
 
   def test_a_plan_writes_nothing
