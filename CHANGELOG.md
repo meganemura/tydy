@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- New split files identify the reopened owner after magic comments. Subsequent splits keep adjacent requires together.
+
 - `tydy split` carries a bare `module_function` section into the new file for modules of plain methods. It checks both the private instance method and the singleton copy.
 
 - `tydy split` moves a literal `Data.define` and its adjacent class reopening together when the body only adds instance methods.
