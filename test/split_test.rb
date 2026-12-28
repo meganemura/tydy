@@ -13,6 +13,61 @@ class SplitTest < Minitest::Test
 
   def split(*args) = tydy("split", *args, fixture: "split")
 
+  def words(extra = "")
+    copy("split")
+    File.write(File.join(@copy, "lib/words.rb"), <<~RUBY)
+      module Words
+        module_function
+        def one = "one"
+        def two = one
+        #{extra}
+      end
+    RUBY
+    File.write(File.join(@copy, "sig/words.rbs"), <<~RBS)
+      module Words
+        def self?.one: () -> String
+        def self?.two: () -> String
+      end
+    RBS
+  end
+
+  def words_result
+    out, status = Open3.capture2e(RbConfig.ruby, "-r./lib/words", "-e",
+      "p [Words.two, Words.private_instance_methods(false).include?(:two)]", chdir: @copy)
+    assert status.success?, out
+    out
+  end
+
+  def test_split_does_not_replace_a_later_singleton_method_with_a_module_function
+    words('def self.two = "later"')
+    assert_equal "[\"later\", true]\n", words_result
+    assert_match(/module_function|defines/, reason("Words", NEW, "two", "--write"))
+    assert_equal "[\"later\", true]\n", words_result
+  end
+
+  def test_split_does_not_repeat_a_custom_module_function
+    words
+    path = File.join(@copy, "lib/words.rb")
+    File.write(path, <<~RUBY + File.read(path))
+      module Words
+        def self.module_function
+          puts "called"
+        end
+      end
+    RUBY
+    assert_match(/module_function/, reason("Words", NEW, "two", "--write"))
+  end
+
+  def test_split_keeps_both_sides_of_a_module_function
+    words
+    before = words_result
+    assert_equal "[\"one\", true]\n", before
+    status, rows, err = split("Words", NEW, "two", "--write")
+    assert_equal 0, status, err + rows.inspect
+    assert_includes file(NEW), "  module_function\n"
+    assert_equal before, words_result
+  end
+
   # The copy with one text of a file changed.
   def with(from, to, path: "lib/till.rb")
     copy("split")
