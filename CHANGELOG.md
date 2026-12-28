@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `tydy move-file` preserves home paths in `File.expand_path` and refuses to use a local or overridden `__dir__` as the file's directory.
+
 - `tydy split` refuses to reorder writes to a moved constant or change the receiver of `Data.define` through a parallel or conditional assignment.
 
 - New split files identify the reopened owner after magic comments. Subsequent splits keep adjacent requires together.

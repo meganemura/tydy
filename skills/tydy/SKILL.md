@@ -148,6 +148,12 @@ Start with the row that matches the goal. Open just that group's guide for prere
 | Rename internal storage while keeping public method names and a handwritten RBS type | `tydy rename-ivar CLASS @OLD @NEW` |
 | Centralize instance variable reads behind a private reader, preserving writes | `tydy encapsulate CLASS @NAME` |
 
+For `move-file`, `File.expand_path("~/prices", __dir__.to_s)` still points into the home directory after a move. A local variable spelled `__dir__` can instead hold any base. With such a local, `tydy move-file lib/tea/pot.rb lib/tea/kitchen --write` reports this blocker.
+
+```json
+{"blocker":{"path":"lib/tea/pot.rb","line":6,"reason":"__dir__ is a local variable","fix":"rename the local before moving the file"}}
+```
+
 Splitting a constant delays its assignment until the new file loads. If the original body later assigns the same name, keep both writes together. For example, with `Pen, = [String]` after a reopened data class, `tydy split Pens lib/till/receipt_tax.rb Pen --checker steep --write` leaves the files unchanged.
 
 ```json
