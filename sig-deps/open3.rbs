@@ -3,6 +3,7 @@
 # the project's own directory.
 module Open3
   def self?.capture3: (*String, chdir: String, ?binmode: boolish) -> [String, String, Process::Status]
+                    | (Hash[String, String], *String, chdir: String, unsetenv_others: bool) -> [String, String, Process::Status]
                     | ...
   def self?.capture2: (*String, chdir: String, ?err: untyped, ?binmode: boolish, ?stdin_data: String) -> [String, Process::Status]
                     | ...

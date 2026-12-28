@@ -4,6 +4,8 @@
 
 - `tydy move-file` adjusts a relative path in `File.expand_path("..", __dir__.to_s)` when it can identify the built-in calls.
 
+- An explicit `--checker /path/to/scarp` runs outside the caller’s bundle so its RubyGems wrapper can activate the selected installation.
+
 - `tydy split` carries a bare `module_function` section into the new file for modules of plain methods. It checks both the private instance method and the singleton copy.
 
 - `tydy safe` groups skipped replays by the earlier change to checker inputs in the final result.

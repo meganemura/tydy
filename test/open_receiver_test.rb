@@ -54,6 +54,27 @@ class OpenReceiverTest < Minitest::Test
     end
   end
 
+  def test_an_explicit_scarp_binstub_probes_and_checks_outside_the_callers_bundle
+    @copy = Dir.mktmpdir("checker")
+    exe = File.join(@copy, "scarp")
+    File.write(exe, <<~'SCRIPT')
+      #!/usr/bin/env ruby
+      if ENV["BUNDLE_GEMFILE"] || ENV.fetch("RUBYOPT", "").include?("bundler/setup")
+        abort "old checker"
+      end
+      puts ARGV.include?("--help") ? "--exact-joins" : '{"files":[],"targets":[]}'
+    SCRIPT
+    File.chmod(0o755, exe)
+    previous = ENV["BUNDLE_GEMFILE"]
+    ENV["BUNDLE_GEMFILE"] = File.join(@copy, "Gemfile")
+    begin
+      assert_empty Tydy::Calls.check(@copy, command: [exe]).files
+      assert_equal File.join(@copy, "Gemfile"), ENV["BUNDLE_GEMFILE"]
+    ensure
+      ENV["BUNDLE_GEMFILE"] = previous
+    end
+  end
+
   def test_a_checker_that_cannot_keep_the_untyped_part_is_refused
     error = assert_raises(Tydy::Error) { Tydy::Calls.check(FixtureProject::FIXTURES, command: ["echo"]) }
     assert_includes error.message, "does not know --exact-joins"
