@@ -305,6 +305,11 @@ module Tydy
           @others << node
         elsif (names = names_of(node))
           instance = names.any? { _1.start_with?("#") } && !(node.is_a?(Prism::CallNode) && SECTIONS.include?(node.name))
+          # Ruby also installs a singleton copy at this point. Both names
+          # must participate in collision and load-time checks.
+          if section == :module_function && node.is_a?(Prism::DefNode) && node.receiver.nil?
+            names = ["##{node.name}", ".#{node.name}"]
+          end
           @members << Member.new(statement: node, names: names, visibility: instance ? section : nil)
         else
           @others << node
@@ -411,10 +416,19 @@ module Tydy
       return no(@path, using.location.start_line, "`using` holds for this file alone", "split by hand") if using
       shared = @source.tree(@path).magic_comments.find { _1.key == "shareable_constant_value" }
       return no(@path, shared.key_loc.start_line, "shareable_constant_value holds for a part of this file", "split by hand") if shared
-      if (section = @others.find { _1.is_a?(Prism::CallNode) && _1.name == :module_function && _1.arguments.nil? })
-        return no(@path, section.location.start_line, "module_function on its own line changes the defs below it", "name the methods: module_function :a, :b")
-      end
       counted = definitions
+      if (section = @others.find { _1.is_a?(Prism::CallNode) && _1.name == :module_function && _1.arguments.nil? })
+        # A second call to a project override could repeat arbitrary work.
+        custom = %w[module_function public protected private method_added singleton_method_added].any? do |name|
+          counted.key?(".#{name}") || counted.key?("##{name}")
+        end
+        plain = !custom && @nest.last.is_a?(Prism::ModuleNode) && @others.all? { section?(_1) } &&
+          @members.all? do |member|
+            node = member.statement
+            node.is_a?(Prism::DefNode) && node.receiver.nil?
+          end
+        return no(@path, section.location.start_line, "module_function on its own line changes the defs below it", "name the methods: module_function :a, :b") unless plain
+      end
       locals = @nest.last&.locals.to_a
       statements = @moved.map(&:statement) + @markers
       statements.each do |statement|

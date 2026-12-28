@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- `tydy split` carries a bare `module_function` section into the new file for modules of plain methods. It checks both the private instance method and the singleton copy.
+
 ## [0.7.3]
 
 - `tydy block` refuses to expand a symbol proc when code inside a class or module may change `Symbol#to_proc` through `Symbol` or `Object::Symbol`.
