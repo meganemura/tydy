@@ -101,6 +101,42 @@ class MoveFileTest < Minitest::Test
     refused("reads the place", { "lib/tea/pot.rb" => pot })
   end
 
+  def test_a_local_named_like_the_directory_is_not_a_base_to_rewrite
+    pot = FILES.fetch("lib/tea/pot.rb").sub("    ROOT =", "    __dir__ = '/fixed/base/root'\n    ROOT =")
+    refused("local", { "lib/tea/pot.rb" => pot })
+  end
+
+  def test_the_bare_directory_may_be_a_project_method
+    pot = FILES.fetch("lib/tea/pot.rb").sub("    ROOT =", "    def self.__dir__ = '/fixed/base/root'\n    ROOT =")
+    refused("reads the place", { "lib/tea/pot.rb" => pot })
+  end
+
+  def test_the_directory_method_may_be_defined_from_a_symbol
+    pot = FILES.fetch("lib/tea/pot.rb").sub("    ROOT =", "    define_singleton_method(:__dir__) { '/fixed/base/root' }\n    ROOT =")
+      .sub('File.expand_path("../..", __dir__ || ".")', 'File.expand_path("../..", __dir__.to_s)')
+    refused("reads the place", { "lib/tea/pot.rb" => pot })
+  end
+
+  def test_expand_path_uses_home_but_join_uses_a_literal_tilde
+    pot = FILES.fetch("lib/tea/pot.rb")
+      .sub('File.expand_path("../..", __dir__ || ".")', 'File.expand_path("~/prices", __dir__.to_s)')
+      .sub('"leaves.json"', '"~/leaves.json"')
+    project("lib/tea/pot.rb" => pot, "test/run.rb" => 'require "tea"; p [Tea::Pot::ROOT, File.expand_path(Tea::Pot::LEAVES)]')
+    before = run_it
+    status, rows, = tydy("move-file", "lib/tea/pot.rb", "lib/tea/kitchen", "--write")
+    assert_equal 0, status, rows.inspect
+    assert_equal before, run_it
+  end
+
+  def test_expand_path_does_not_turn_a_directory_into_a_home
+    pot = FILES.fetch("lib/tea/pot.rb").sub('"../.."', '"kitchen/~/prices"')
+    project("lib/tea/pot.rb" => pot, "test/run.rb" => 'require "tea"; puts Tea::Pot::ROOT')
+    before = run_it
+    status, rows, = tydy("move-file", "lib/tea/pot.rb", "lib/tea/kitchen", "--write")
+    assert_equal 0, status, rows.inspect
+    assert_equal before, run_it
+  end
+
   def test_directory_to_s_with_a_refinement_stays
     pot = <<~RUBY + FILES.fetch("lib/tea/pot.rb").sub('File.expand_path("../..", __dir__ || ".")', 'File.expand_path("../..", __dir__.to_s)')
       module Fixed

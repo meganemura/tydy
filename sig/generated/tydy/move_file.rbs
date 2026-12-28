@@ -14,6 +14,8 @@ module Tydy
 
     @folder: String
 
+    @directory_override: bool?
+
     @source: Source
 
     @calls: Calls
@@ -117,8 +119,16 @@ module Tydy
     # @rbs given: Array[Prism::Node]
     def joined: (String path, Prism::CallNode node, Array[Prism::Node] given) -> bool
 
-    # Require the built-in directory and conversion. A local called
-    # __dir__ or a project method can supply a fixed base instead.
+    # The same spelling can read a local with a base unrelated to this file.
+    # @rbs node: Prism::Node
+    def local_directory?: (Prism::Node node) -> bool
+
+    # The checker can still report Kernel#__dir__ for a project override.
+    # Look once for definitions and literal names used by aliases or macros.
+    # @rbs path: String
+    def directory_override?: (String path) -> bool
+
+    # Require the built-in directory and conversion.
     # @rbs path: String
     # @rbs node: Prism::Node
     def directory_string?: (String path, Prism::Node node) -> bool
@@ -134,7 +144,8 @@ module Tydy
     # @rbs base: String
     # @rbs new_base: String
     # @rbs feature: bool
-    def relative: (String path, Prism::StringNode literal, String base, String new_base, ?feature: bool) -> void
+    # @rbs expand: bool
+    def relative: (String path, Prism::StringNode literal, String base, String new_base, ?feature: bool, ?expand: bool) -> void
 
     # @rbs path: String
     # @rbs literal: Prism::StringNode

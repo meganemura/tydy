@@ -14,6 +14,7 @@ module Tydy
   class MoveFile
     # @rbs @calls: Calls
     # @rbs @source: Source
+    # @rbs @directory_override: bool?
     # @rbs @folder: String
     # @rbs @features: Hash[String, String]
     # @rbs @files: Array[String]
@@ -251,17 +252,49 @@ module Tydy
       literal, place = node.name == :join ? given.reverse : given
       return false unless %i[join expand_path].include?(node.name) && literal.is_a?(Prism::StringNode) && place
       if node.name == :expand_path && place.is_a?(Prism::SourceFileNode)
-        relative(path, literal, path, moves.fetch(path, path))
+        relative(path, literal, path, moves.fetch(path, path), expand: true)
+      elsif local_directory?(place)
+        refuse(path, place.location.start_line, "__dir__ is a local variable", "rename the local before moving the file") if moves.key?(path)
+        return false
       elsif own_folder?(place) || (node.name == :expand_path && directory_string?(path, place))
-        relative(path, literal, File.dirname(path), File.dirname(moves.fetch(path, path)))
+        return false if place.slice.start_with?("__dir__") && directory_override?(path)
+        relative(path, literal, File.dirname(path), File.dirname(moves.fetch(path, path)), expand: node.name == :expand_path)
       else
         return false
       end
       true
     end
 
-    # Require the built-in directory and conversion. A local called
-    # __dir__ or a project method can supply a fixed base instead.
+    # The same spelling can read a local with a base unrelated to this file.
+    # @rbs node: Prism::Node
+    def local_directory?(node) #: bool
+      node = node.left if node.is_a?(Prism::OrNode)
+      base = node.is_a?(Prism::CallNode) && node.slice == "__dir__.to_s" ? node.receiver : node
+      base.is_a?(Prism::LocalVariableReadNode) && base.name == :__dir__
+    end
+
+    # The checker can still report Kernel#__dir__ for a project override.
+    # Look once for definitions and literal names used by aliases or macros.
+    # @rbs path: String
+    def directory_override?(path) #: bool
+      if @directory_override.nil?
+        @directory_override = @source.ruby_paths.any? do |file|
+          next false unless @source.text(file).include?("__dir__")
+          @source.tree(file).value.breadth_first_search do |part|
+            case part
+            when Prism::DefNode then part.name == :__dir__
+            when Prism::StringNode, Prism::SymbolNode then part.unescaped == "__dir__"
+            else false
+            end
+          end
+        end
+      end
+      return true if @directory_override
+      @source.text(path).include?("using") &&
+        !!@source.tree(path).value.breadth_first_search { _1.is_a?(Prism::CallNode) && _1.name == :using }
+    end
+
+    # Require the built-in directory and conversion.
     # @rbs path: String
     # @rbs node: Prism::Node
     def directory_string?(path, node) #: bool
@@ -273,15 +306,13 @@ module Tydy
       return false unless calls.any? { _1.name == "__dir__" && _1.decls == ["::Kernel#__dir__"] } &&
         calls.any? { _1.name == "to_s" && _1.decls == ["::String#to_s"] }
       @source.ruby_paths.none? do |file|
-        next false unless @source.text(file).match?(/__dir__|\bString\b|\busing\b/)
+        next false unless @source.text(file).match?(/\bString\b/)
         @source.tree(file).value.breadth_first_search do |part|
           case part
-          when Prism::DefNode then part.name == :__dir__
           when Prism::ClassNode then %w[String ::String].include?(part.constant_path.slice)
           when Prism::CallNode
-            (file == path && part.name == :using) ||
-              (%w[String ::String].include?(part.receiver&.slice) &&
-                %i[class_eval module_eval class_exec module_exec prepend define_method alias_method].include?(part.name))
+            %w[String ::String].include?(part.receiver&.slice) &&
+              %i[class_eval module_eval class_exec module_exec prepend define_method alias_method].include?(part.name)
           else false
           end
         end
@@ -302,9 +333,12 @@ module Tydy
     # @rbs base: String
     # @rbs new_base: String
     # @rbs feature: bool
-    def relative(path, literal, base, new_base, feature: false) #: void
+    # @rbs expand: bool
+    def relative(path, literal, base, new_base, feature: false, expand: false) #: void
       written = literal.unescaped
       return if written.start_with?("/")
+      # Only expand_path interprets a leading tilde as a home directory.
+      return if expand && written.start_with?("~")
       reached = clean(File.join(base, written))
       target = moves[reached]
       if !target && (file = @features[reached])
@@ -318,6 +352,7 @@ module Tydy
       end
       return if target.nil? && base == new_base
       written_anew = Pathname(target || reached).relative_path_from(Pathname(new_base)).to_s
+      written_anew = "./#{written_anew}" if expand && written_anew.start_with?("~")
       # ".." of a folder that climbs out of the project needs no name.
       replace(path, literal, written_anew) unless clean(File.join(new_base, written)) == (target || reached)
     end
@@ -373,8 +408,12 @@ module Tydy
         return if at && given[at + 1..].to_a.first&.slice.to_s.start_with?("__LINE__")
         return if %i[== != ===].include?(call.name) || (at == 0 && OWN_TEXT.include?(call.name))
       end
-      refuse(path, node.location.start_line, "#{(call || node).slice.lines.first.to_s.strip} reads the place of the file",
-        "write it as File.expand_path(\"...\", __dir__ || \".\"), or move the file by hand")
+      fix = if node.is_a?(Prism::CallNode) && directory_override?(path)
+              "check for a custom __dir__ or a refinement, or move the file by hand"
+            else
+              "write it as File.expand_path(\"...\", __dir__ || \".\"), or move the file by hand"
+            end
+      refuse(path, node.location.start_line, "#{(call || node).slice.lines.first.to_s.strip} reads the place of the file", fix)
     end
 
     # A glob that finds the file now and would not find it after the move.

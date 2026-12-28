@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `tydy move-file` preserves home paths in `File.expand_path` and refuses to use a local or overridden `__dir__` as the file's directory.
+
 - New split files identify the reopened owner after magic comments. Subsequent splits keep adjacent requires together.
 
 - `tydy move-file` adjusts a relative path in `File.expand_path("..", __dir__.to_s)` when it can identify the built-in calls.
