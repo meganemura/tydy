@@ -6,6 +6,8 @@
 
 - `tydy safe` groups skipped replays by the earlier change to checker inputs in the final result.
 
+- `tydy split` moves a literal `Data.define` and its adjacent class reopening together when the body only adds instance methods.
+
 ## [0.7.3]
 
 - `tydy block` refuses to expand a symbol proc when code inside a class or module may change `Symbol#to_proc` through `Symbol` or `Object::Symbol`.
