@@ -205,6 +205,11 @@ module Tydy
     # @rbs name: String
     def select_members: (String name) -> Array[Member]?
 
+    # Only pair consecutive statements. Moving a class body that runs code
+    # could reorder that code with the rest of the enclosing module.
+    # @rbs member: Member
+    def data_opening: (Member member) -> Member?
+
     # @rbs name: String
     def member: (String name) -> Member?
 

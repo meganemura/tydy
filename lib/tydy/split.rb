@@ -366,8 +366,31 @@ module Tydy
         from <= to ? @members[from..to] : nil
       else
         found = member(name)
+        if found && (opening = data_opening(found))
+          return [found, opening]
+        end
         found && [found]
       end
+    end
+
+    # Only pair consecutive statements. Moving a class body that runs code
+    # could reorder that code with the rest of the enclosing module.
+    # @rbs member: Member
+    def data_opening(member) #: Member?
+      write = member.statement
+      return unless write.is_a?(Prism::ConstantWriteNode)
+      call = write.value
+      return unless call.is_a?(Prism::CallNode) && call.name == :define && !call.block &&
+        %w[Data ::Data].include?(call.receiver&.slice) &&
+        call.arguments&.arguments&.all? { _1.is_a?(Prism::SymbolNode) }
+      body = statements_of(@nest.fetch(-1))
+      index = body.index(write) or return
+      node = body[index + 1]
+      return unless node.is_a?(Prism::ClassNode) && !node.superclass &&
+        node.constant_path.is_a?(Prism::ConstantReadNode) && node.constant_path.name == write.name
+      return if node.body && !node.body.is_a?(Prism::StatementsNode)
+      return unless statements_of(node).all? { _1.is_a?(Prism::DefNode) && _1.receiver.nil? }
+      @members.find { _1.statement.equal?(node) }
     end
 
     # @rbs name: String
@@ -428,6 +451,24 @@ module Tydy
             node.is_a?(Prism::DefNode) && node.receiver.nil?
           end
         return no(@path, section.location.start_line, "module_function on its own line changes the defs below it", "name the methods: module_function :a, :b") unless plain
+      end
+      # A later Data = Struct would change the receiver when the new
+      # file loads, even if the signature still says ::Data.
+      @moved.each do |member|
+        write = member.statement
+        next unless write.is_a?(Prism::ConstantWriteNode) && @moved.any? { |other| other.statement.is_a?(Prism::ClassNode) && other.names == member.names }
+        opening = data_opening(member)
+        unless opening && @moved.include?(opening) && counted.fetch("::#{write.name}", []).size == 2
+          return no(@path, write.location.start_line, "#{write.name} has definitions that cannot move as a pair", "keep them together here")
+        end
+        each_node(@nest.fetch(0)) do |node|
+          if (node.is_a?(Prism::ConstantWriteNode) && node.name == :Data) ||
+              (node.is_a?(Prism::ConstantPathWriteNode) && node.target.name == :Data) ||
+              ((node.is_a?(Prism::ClassNode) || node.is_a?(Prism::ModuleNode)) && node.constant_path.slice.split("::").last == "Data") ||
+              (node.is_a?(Prism::CallNode) && %i[const_set remove_const autoload].include?(node.name))
+            return no(@path, node.location.start_line, "Data may name a different constant after the split", "keep #{write.name} here")
+          end
+        end
       end
       locals = @nest.last&.locals.to_a
       statements = @moved.map(&:statement) + @markers
