@@ -209,7 +209,9 @@ module Tydy
         line(commit: { sha: c.sha, subject: c.subject, kinds: c.kinds, verdict: safe ? "safe" : "read" })
       end
       left = judged.count(false)
-      line(result: { commits: judged.size, safe: judged.size - left, read: left, verdict: left.zero? ? "safe" : "read" })
+      skipped = commits.skipped_replays
+      line(result: { commits: judged.size, safe: judged.size - left, read: left, verdict: left.zero? ? "safe" : "read",
+        skipped_replays: skipped.empty? ? nil : skipped }.compact)
       left.zero? ? 0 : 1
     end
 

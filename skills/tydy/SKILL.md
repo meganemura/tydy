@@ -191,6 +191,12 @@ Land a refactoring in a commit of its own, and name each command in the last par
 
 Put refactorings before any commit that changes a signature, a type comment, the Steepfile or the Gemfile: after one, a commit with a `Tydy:` line is `read`. Paths in a step stay inside the project. A step may use `--members`, `--strict`, `--as`, `--type`, `--move-file` and `--in`. If a step you ran is not written on the parent, the commit held something the step needs: put that in a commit before it.
 
+When an earlier change to checker inputs prevents replay, `skipped_replays` counts the affected commits under the original commit and path. For example, in a copy of the shop, tag the initial commit `base`, commit one extra newline in `sig/shop.rbs`, then make two empty commits with rename trailers. The last line of `tydy safe base --checker steep` identifies which change to review first.
+
+```json
+{"result":{"commits":3,"safe":1,"read":2,"verdict":"read","skipped_replays":{"992ade13b (sig/shop.rbs)":2}}}
+```
+
 ## Run and read the result
 
 - Replace uppercase placeholders, omit the brackets around optional flags, and pass comma lists as one argument without spaces. Quote exact Ruby text, defaults and RBS types. Lines and the `fits`, `extract-type` and `rename-type-param` columns start at 1. Recheck positions after every edit.
