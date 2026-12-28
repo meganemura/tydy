@@ -73,7 +73,7 @@ module Tydy
       unless exact_joins?(root, command)
         raise Error, "#{command.join(" ")} does not know --exact-joins, without which a call on a value that may be untyped reads as typed: update scarp to 0.4.0 or later, or pass --checker steep"
       end
-      out, err, status = Open3.capture3(*command, "check", "--format=json", "--calls", "--exact-joins", chdir: root)
+      out, err, status = run_checker(root, command, ["--format=json", "--calls", "--exact-joins"])
       # scarp exits 1 when a diagnostic is an error; the JSON is complete then too.
       raise Error, "#{command.join(" ")} failed: #{err.lines.last(3).join}" unless [0, 1].include?(status.exitstatus) && out.start_with?("{")
       new(JSON.parse(out))
@@ -84,8 +84,21 @@ module Tydy
     # @rbs root: String
     # @rbs command: Array[String]
     def self.exact_joins?(root, command) #: bool
-      out, err, = Open3.capture3(*command, "check", "--help", chdir: root)
+      out, err, = run_checker(root, command, ["--help"])
       (out + err).include?("--exact-joins")
+    end
+
+    # A RubyGems binstub can activate the caller's locked checker even
+    # when the caller supplied a path to a different installation.
+    # @rbs root: String
+    # @rbs command: Array[String]
+    # @rbs flags: Array[String]
+    def self.run_checker(root, command, flags) #: [String, String, Process::Status]
+      if command.first.to_s.end_with?("/scarp") && defined?(Bundler) && ENV["BUNDLE_GEMFILE"]
+        Open3.capture3(Bundler.unbundled_env, *command, "check", *flags, chdir: root, unsetenv_others: true)
+      else
+        Open3.capture3(*command, "check", *flags, chdir: root)
+      end
     end
 
     # @rbs path: String

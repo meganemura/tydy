@@ -52,6 +52,13 @@ module Tydy
     # @rbs command: Array[String]
     def self.exact_joins?: (String root, Array[String] command) -> bool
 
+    # A RubyGems binstub can activate the caller's locked checker even
+    # when the caller supplied a path to a different installation.
+    # @rbs root: String
+    # @rbs command: Array[String]
+    # @rbs flags: Array[String]
+    def self.run_checker: (String root, Array[String] command, Array[String] flags) -> [ String, String, Process::Status ]
+
     # @rbs path: String
     def self.read: (String path) -> Calls
 

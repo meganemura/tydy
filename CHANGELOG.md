@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- An explicit `--checker /path/to/scarp` runs outside the caller’s bundle so its RubyGems wrapper can activate the selected installation.
+
 - `tydy split` carries a bare `module_function` section into the new file for modules of plain methods. It checks both the private instance method and the singleton copy.
 
 ## [0.7.3]
