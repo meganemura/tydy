@@ -432,6 +432,20 @@ module Tydy
       true
     end
 
+    # A parallel assignment has a target for each name, not a write node.
+    # Conditional assignments can also depend on which definition ran first.
+    # @rbs node: Prism::Node
+    def written_constant(node) #: Symbol?
+      case node
+      when Prism::ConstantWriteNode, Prism::ConstantAndWriteNode, Prism::ConstantOrWriteNode,
+           Prism::ConstantOperatorWriteNode, Prism::ConstantTargetNode, Prism::ConstantPathTargetNode
+        node.name
+      when Prism::ConstantPathWriteNode, Prism::ConstantPathAndWriteNode, Prism::ConstantPathOrWriteNode,
+           Prism::ConstantPathOperatorWriteNode
+        node.target.name
+      end
+    end
+
     # Whether each moved member means the same in the new file.
     def movable? #: bool
       top = @source.tree(@path).value.statements.body
@@ -462,8 +476,7 @@ module Tydy
           return no(@path, write.location.start_line, "#{write.name} has definitions that cannot move as a pair", "keep them together here")
         end
         each_node(@nest.fetch(0)) do |node|
-          if (node.is_a?(Prism::ConstantWriteNode) && node.name == :Data) ||
-              (node.is_a?(Prism::ConstantPathWriteNode) && node.target.name == :Data) ||
+          if written_constant(node) == :Data ||
               ((node.is_a?(Prism::ClassNode) || node.is_a?(Prism::ModuleNode)) && node.constant_path.slice.split("::").last == "Data") ||
               (node.is_a?(Prism::CallNode) && %i[const_set remove_const autoload].include?(node.name))
             return no(@path, node.location.start_line, "Data may name a different constant after the split", "keep #{write.name} here")
@@ -562,6 +575,9 @@ module Tydy
         nodes.each do |node|
           at = node.location.start_line
           why = through ? "#{through}, which runs while the class loads," : "code that runs while the class loads"
+          if !constants.empty? && (assigned = written_constant(node)) && constants.include?(assigned.to_s)
+            return no(path, at, "#{why} assigns #{assigned}", "keep the assignments in their original order")
+          end
           case node
           when Prism::SuperNode, Prism::ForwardingSuperNode
             next unless root.is_a?(Prism::DefNode)
