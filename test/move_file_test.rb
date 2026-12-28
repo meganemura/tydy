@@ -95,6 +95,34 @@ class MoveFileTest < Minitest::Test
     assert_equal before, texts
   end
 
+  def test_directory_to_s_with_a_custom_directory_stays
+    pot = FILES.fetch("lib/tea/pot.rb").sub("    ROOT =", "    def self.__dir__ = '/fixed/base/root'\n    ROOT =")
+      .sub('File.expand_path("../..", __dir__ || ".")', 'File.expand_path("../..", __dir__.to_s)')
+    refused("reads the place", { "lib/tea/pot.rb" => pot })
+  end
+
+  def test_directory_to_s_with_a_refinement_stays
+    pot = <<~RUBY + FILES.fetch("lib/tea/pot.rb").sub('File.expand_path("../..", __dir__ || ".")', 'File.expand_path("../..", __dir__.to_s)')
+      module Fixed
+        refine String do
+          def to_s = "/fixed/base/root"
+        end
+      end
+      using Fixed
+    RUBY
+    refused("reads the place", { "lib/tea/pot.rb" => pot })
+  end
+
+  def test_directory_to_s_preserves_the_root
+    pot = FILES.fetch("lib/tea/pot.rb").sub('File.expand_path("../..", __dir__ || ".")', 'File.expand_path("../..", __dir__.to_s)')
+    project("lib/tea/pot.rb" => pot)
+    before = run_it
+    status, rows, = tydy("move-file", "lib/tea/pot.rb", "lib/tea/kitchen", "--write")
+    assert_equal 0, status, rows.inspect
+    assert_includes file("lib/tea/kitchen/pot.rb"), 'File.expand_path("../../..", __dir__.to_s)'
+    assert_equal before, run_it
+  end
+
   def test_a_place_the_file_reads_in_another_form
     refused("reads the place of the file", { "lib/tea/pot.rb" => FILES["lib/tea/pot.rb"] + "FILES = Dir.glob(\"*.json\", base: __dir__)\n",
                                            "sig/files.rbs" => "FILES: Array[String]\n" })

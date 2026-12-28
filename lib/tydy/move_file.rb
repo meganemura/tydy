@@ -252,12 +252,40 @@ module Tydy
       return false unless %i[join expand_path].include?(node.name) && literal.is_a?(Prism::StringNode) && place
       if node.name == :expand_path && place.is_a?(Prism::SourceFileNode)
         relative(path, literal, path, moves.fetch(path, path))
-      elsif own_folder?(place)
+      elsif own_folder?(place) || (node.name == :expand_path && directory_string?(path, place))
         relative(path, literal, File.dirname(path), File.dirname(moves.fetch(path, path)))
       else
         return false
       end
       true
+    end
+
+    # Require the built-in directory and conversion. A local called
+    # __dir__ or a project method can supply a fixed base instead.
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    def directory_string?(path, node) #: bool
+      return false unless node.is_a?(Prism::CallNode) && node.slice == "__dir__.to_s" &&
+        node.receiver.is_a?(Prism::CallNode)
+      calls = @calls.each_call.select do |call|
+        call.path == path && call.line == node.location.start_line && call.column == node.location.start_column
+      end
+      return false unless calls.any? { _1.name == "__dir__" && _1.decls == ["::Kernel#__dir__"] } &&
+        calls.any? { _1.name == "to_s" && _1.decls == ["::String#to_s"] }
+      @source.ruby_paths.none? do |file|
+        next false unless @source.text(file).match?(/__dir__|\bString\b|\busing\b/)
+        @source.tree(file).value.breadth_first_search do |part|
+          case part
+          when Prism::DefNode then part.name == :__dir__
+          when Prism::ClassNode then %w[String ::String].include?(part.constant_path.slice)
+          when Prism::CallNode
+            (file == path && part.name == :using) ||
+              (%w[String ::String].include?(part.receiver&.slice) &&
+                %i[class_eval module_eval class_exec module_exec prepend define_method alias_method].include?(part.name))
+          else false
+          end
+        end
+      end
     end
 
     # `__dir__`, `__dir__ || "."`, and `File.dirname(__FILE__)`.
@@ -346,7 +374,7 @@ module Tydy
         return if %i[== != ===].include?(call.name) || (at == 0 && OWN_TEXT.include?(call.name))
       end
       refuse(path, node.location.start_line, "#{(call || node).slice.lines.first.to_s.strip} reads the place of the file",
-        "write it as File.expand_path(\"...\", __dir__), or move the file by hand")
+        "write it as File.expand_path(\"...\", __dir__ || \".\"), or move the file by hand")
     end
 
     # A glob that finds the file now and would not find it after the move.
