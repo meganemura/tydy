@@ -204,6 +204,24 @@ class SplitTest < Minitest::Test
     assert_match(/Data|Pen/, reason("Pens", NEW, "Pen", "--write"))
   end
 
+  def test_split_does_not_move_data_past_a_parallel_or_conditional_assignment
+    ["Data, = [Struct]", "Pens::Data, = [Struct]", "Data &&= Struct"].each do |assignment|
+      pens(after: assignment)
+      before = pen_result
+      assert_match(/Data/, reason("Pens", NEW, "Pen", "--write"))
+      assert_equal before, pen_result
+    end
+  end
+
+  def test_split_does_not_reverse_writes_to_the_class_name
+    ["Pen, = [String]", "Pens::Pen, = [String]", "Pen &&= String", "Pens::Pen ||= String"].each do |assignment|
+      pens(after: assignment)
+      before = file("lib/pens.rb")
+      assert_match(/Pen/, reason("Pens", NEW, "Pen", "--write"))
+      assert_equal before, file("lib/pens.rb")
+    end
+  end
+
   def test_split_moves_the_data_definition_before_its_methods
     pens
     before = pen_result

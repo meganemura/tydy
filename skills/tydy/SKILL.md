@@ -148,6 +148,13 @@ Start with the row that matches the goal. Open just that group's guide for prere
 | Rename internal storage while keeping public method names and a handwritten RBS type | `tydy rename-ivar CLASS @OLD @NEW` |
 | Centralize instance variable reads behind a private reader, preserving writes | `tydy encapsulate CLASS @NAME` |
 
+Splitting a constant delays its assignment until the new file loads. If the original body later assigns the same name, keep both writes together. For example, with `Pen, = [String]` after a reopened data class, `tydy split Pens lib/till/receipt_tax.rb Pen --checker steep --write` leaves the files unchanged.
+
+```json
+{"blocker":{"path":"lib/pens.rb","line":7,"reason":"code that runs while the class loads assigns Pen","fix":"keep the assignments in their original order"}}
+{"result":{"class":"Pens","file":"lib/till/receipt_tax.rb","members":2,"edits":0,"blockers":1,"assumptions":0,"verdict":"refused"}}
+```
+
 ### [Organize constants and classes](references/names.md)
 
 | When | Plan |
