@@ -6,6 +6,8 @@
 
 - `tydy split` carries a bare `module_function` section into the new file for modules of plain methods. It checks both the private instance method and the singleton copy.
 
+- `tydy safe` groups skipped replays by the earlier change to checker inputs in the final result.
+
 - `tydy split` moves a literal `Data.define` and its adjacent class reopening together when the body only adds instance methods.
 
 ## [0.7.3]

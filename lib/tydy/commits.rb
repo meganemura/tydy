@@ -27,6 +27,10 @@ module Tydy
     # are what a person has to read, as [path, part].
     Judged = Data.define(:sha, :subject, :kinds, :steps, :assumptions, :parts)
 
+    # Count commits we could not replay by the original change on their
+    # ancestry, so a merge can report more than one cause in the range.
+    attr_reader :skipped_replays #: Hash[String, Integer]
+
     LINK = "120000" #: String
     FILES = %w[100644 100755].freeze #: Array[String]
     NONE = "000000" #: String
@@ -44,6 +48,7 @@ module Tydy
       @run = run
       @strings = {} #: Hash[String, Array[[Integer, String]]]
       @unchecked = {} #: Hash[String, String]
+      @skipped_replays = Hash.new(0) #: Hash[String, Integer]
       @top = git("rev-parse", "--show-toplevel", at: root).chomp
       @prefix = git("rev-parse", "--show-prefix", at: root).chomp
     end
@@ -52,6 +57,8 @@ module Tydy
     # @rbs head: String
     # @rbs &block: (Judged) -> void
     def between(base, head, &block) #: void
+      @unchecked.clear
+      @skipped_replays.clear
       from, to = [base, head].map { git("rev-parse", "--verify", "--quiet", "--end-of-options", "#{_1}^{commit}").chomp }
       raise Error, "#{base} and #{head} have no common commit here: fetch the whole history (fetch-depth: 0)" unless
         system("git", "-C", @top, "merge-base", from.to_s, to.to_s, out: File::NULL, err: File::NULL)
@@ -81,6 +88,7 @@ module Tydy
       assumptions = [] #: Array[Hash[String, untyped]]
       parts = [] #: Array[[String, untyped]]
       if earlier && steps.any?
+        @skipped_replays[earlier] += 1
         parts << [".", SameProgram::Part.new(line: 1, name: nil, reason: "#{earlier} changed what the type checker reads, and nobody has checked that yet, so this refactoring was not run again: put it before that commit, or in a change after it")]
         tree = parent
       else

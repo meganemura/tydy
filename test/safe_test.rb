@@ -272,6 +272,17 @@ class SafeTest < Minitest::Test
     assert_match(%r{\(sig/shop.rbs\) changed what the type checker reads}, kind(rows, "read").first.fetch("reason"))
   end
 
+  def test_the_summary_groups_skipped_replays_under_the_original_change
+    commit("Update types", "sig/shop.rbs" => SIG + "\n")
+    blocker = git("rev-parse", "HEAD").strip[0, 9]
+    commit(RENAME, renamed)
+    commit("Rename again\n\nTydy: rename Item#cost price", {})
+    status, rows, = tydy("safe", "base")
+    assert_equal 1, status
+    assert_equal %w[safe read read], kind(rows, "commit").map { _1["verdict"] }
+    assert_equal({ "#{blocker} (sig/shop.rbs)" => 2 }, kind(rows, "result").last.fetch("skipped_replays"))
+  end
+
   def test_a_type_comment_of_the_range
     commit("Say the type", "lib/shop.rb" => SHOP.sub("    @items.map", "    # @type self: Cart\n    @items.map"))
     files = renamed

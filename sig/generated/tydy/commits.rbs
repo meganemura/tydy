@@ -47,6 +47,10 @@ module Tydy
       def members: () -> [ :sha, :subject, :kinds, :steps, :assumptions, :parts ]
     end
 
+    # Count commits we could not replay by the original change on their
+    # ancestry, so a merge can report more than one cause in the range.
+    attr_reader skipped_replays: Hash[String, Integer]
+
     LINK: String
 
     FILES: Array[String]
