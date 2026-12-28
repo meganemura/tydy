@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.7.4]
 
 - `tydy move-file` preserves home paths in `File.expand_path` and refuses to use a local or overridden `__dir__` as the file's directory.
 
