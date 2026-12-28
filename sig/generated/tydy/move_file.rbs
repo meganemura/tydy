@@ -117,6 +117,12 @@ module Tydy
     # @rbs given: Array[Prism::Node]
     def joined: (String path, Prism::CallNode node, Array[Prism::Node] given) -> bool
 
+    # Require the built-in directory and conversion. A local called
+    # __dir__ or a project method can supply a fixed base instead.
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    def directory_string?: (String path, Prism::Node node) -> bool
+
     # `__dir__`, `__dir__ || "."`, and `File.dirname(__FILE__)`.
     # @rbs node: Prism::Node
     def own_folder?: (Prism::Node node) -> bool
