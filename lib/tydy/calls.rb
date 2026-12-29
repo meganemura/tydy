@@ -3,6 +3,7 @@
 
 require "json"
 require "open3"
+require "rbs"
 
 module Tydy
   # What the type checker says about every call: the JSON that
@@ -65,15 +66,33 @@ module Tydy
       # A checker can select the first overload when an argument has no
       # type. A later call on that result cannot rely on the choice.
       def unknown_input? #: bool
-        arguments.any? { unknown_type?(_1["type"]) || unknown_values?(_1["entries"]) } ||
+        arguments.any? { unknown_argument?(_1) } ||
           unknown_values?(data["keywords"]) || Array(data["keyword_splats"]).any?
+      end
+
+      # An entry type can itself be a record supplied by the checker.
+      # Trust a literal record only when the call reports the actual
+      # value of every key, including those spelled as strings.
+      # @rbs arg: Hash[String, untyped]
+      def unknown_argument?(arg) #: bool
+        type = arg["type"].to_s
+        entries = arg["node"] == "kwargs" ? data["keywords"] : arg["entries"]
+        return true if unknown_type?(type) || unknown_values?(entries)
+        return false unless %w[hash kwargs array].include?(arg["node"]) && type.include?("{")
+
+        record = RBS::Parser.parse_type(type, require_eof: true)
+        return true unless record.is_a?(RBS::Types::Record)
+
+        record.fields.keys.any? { |key| !key.is_a?(Symbol) || !entries || !entries.key?(key.to_s) }
+      rescue RBS::ParsingError
+        true
       end
 
       # A record can take its outer type from the selected overload.
       # Its entries still say what the caller put into it.
       # @rbs values: Hash[String, String]?
       def unknown_values?(values) #: bool
-        !!values && values.each_value.any? { unknown_type?(_1) }
+        !!values && values.each_value.any? { _1.to_s.include?("{") || unknown_type?(_1) }
       end
 
       # Array[untyped] is as inconclusive for Array[String] against
