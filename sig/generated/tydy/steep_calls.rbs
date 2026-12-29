@@ -121,6 +121,10 @@ module Tydy
     # @rbs typing: untyped
     def call_json: (untyped node, untyped call, untyped typing) -> Hash[String, untyped]
 
+    # @rbs typing: untyped
+    # @rbs node: untyped
+    def argument_type: (untyped typing, untyped node) -> String
+
     # The receiver, its receiver, and on, while the type is untyped; the
     # last link carries the context of the call, where the type was lost.
     # @rbs node: untyped

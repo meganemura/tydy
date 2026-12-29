@@ -14,6 +14,8 @@
 
 - Refuse to edit the name in `send`, `public_send`, `__send__` or `method` when the project may have replaced the dispatcher. A replacement can pass the name to a different object.
 
+- A rename now checks individual keyword and record values, keyword splats and collection element types before relying on an overload's result. An untyped element or an omitted key can change which method the next call reaches.
+
 ## [0.7.4]
 
 - `tydy move-file` preserves home paths in `File.expand_path` and refuses to use a local or overridden `__dir__` as the file's directory.
