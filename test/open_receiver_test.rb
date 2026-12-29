@@ -15,6 +15,9 @@ class OpenReceiverTest < Minitest::Test
       class Left
         def stamp = 1
       end
+      class Right
+        def stamp = 2
+      end
 
       class Desk
         def go(flag, any, left)
@@ -26,9 +29,15 @@ class OpenReceiverTest < Minitest::Test
       class Left
         def stamp: () -> Integer
       end
+      class Right
+        def stamp: () -> Integer
+      end
       class Desk
+        @stored: untyped
+        @known: Left
         def go: (bool flag, untyped any, Left left) -> untyped
       end
+      $stored: untyped
     CODE
     tydy("rename", "Left#stamp", "mark", *options)
   end
@@ -43,10 +52,41 @@ class OpenReceiverTest < Minitest::Test
     end
   end
 
+  def test_skipped_assignment_can_preserve_another_local
+    ["any ||=", "any &&=", "@stored ||=", "$stored ||="].each do |prefix|
+      body = "x = left; #{prefix} (x = Right.new); x.stamp"
+      status, rows, = rename(body, "--write")
+      assert_equal 1, status, rows.inspect
+      assert_includes file("lib/stamp.rb"), body
+    end
+  end
+
+  def test_skipped_assignment_keeps_a_known_receiver
+    status, rows, = rename("x = left; any ||= (x = Left.new); x.stamp", "--write")
+    assert_equal 0, status, rows.inspect
+    assert_includes file("lib/stamp.rb"), "x.mark"
+  end
+
   def test_conditional_assignment_with_the_same_receiver_type
     status, rows, = rename("x = left; x ||= Left.new; x.stamp", "--write")
     assert_equal 0, status, rows.inspect
     assert_includes file("lib/stamp.rb"), "x.mark"
+  end
+
+  def test_conditional_assignment_expression_can_return_the_old_value
+    ["(@stored ||= left).stamp", "item = (@stored ||= left); item.stamp",
+     "(@stored &&= left).stamp", "($stored ||= left).stamp"].each do |body|
+      status, rows, = rename(body, "--write")
+      assert_equal 1, status, rows.inspect
+      assert_includes file("lib/stamp.rb"), body
+      assert_includes file("sig/stamp.rbs"), "def stamp:"
+    end
+  end
+
+  def test_conditional_assignment_expression_with_one_possible_receiver_type
+    status, rows, = rename("(@known ||= left).stamp", "--write")
+    assert_equal 0, status, rows.inspect
+    assert_includes file("lib/stamp.rb"), "(@known ||= left).mark"
   end
 
   def test_a_receiver_that_may_be_untyped_refuses
