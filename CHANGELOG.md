@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- For an unresolved call from a noted file, `tydy refs` and `tydy rename` now explain when to regenerate the templates folder.
+
 - `tydy refs` and `tydy rename` refuse a call when an untyped argument can select another overload with a different result, including a result passed through parentheses or a local variable in Ruby. The same check applies to a literal method name in `send`, `__send__`, `public_send` and `method`.
 
 ## [0.7.4]
