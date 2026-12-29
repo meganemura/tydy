@@ -486,7 +486,7 @@ module Tydy
     # @rbs decls: Array[String] -- what the call reaches, when that is not what the checker says
     def verdict(call, source: true, decls: call.decls) #: [Symbol, String?, String?]
       nil_place = nil #: String?
-      if call.kind == "typed" && (choice = uncertain_result(call, source ? @calls : @templates&.calls))
+      if %w[typed no_method].include?(call.kind) && (choice = uncertain_result(call, source ? @calls : @templates&.calls))
         return [:refused, "an untyped argument may select another result of #{choice} before #{call.name}",
           "give the argument a type that selects one overload"]
       end
@@ -993,9 +993,71 @@ module Tydy
         if text.match?(path)
           refuse(file, 0, "#{file} names the template #{prefix}/#{target.name} by its path", "change it by hand")
         elsif text.match?(chooser)
+          next if text.scan(chooser).one? && controller_paths?(file)
           refuse(file, 0, "#{file} chooses a template or a view path by name, which tydy does not follow", "rename the action by hand")
         end
       end
+    end
+
+    # Action View stores view paths by class, consulting the superclass
+    # when a class sets none. An empty controller in a separate example
+    # sets its own paths, never those of a mailer. Keep every assignment
+    # whose receiver may stand for another class or have its own writer.
+    # @rbs path: String
+    def controller_paths?(path) #: bool
+      return false unless @source.ruby_paths.include?(path) && File.extname(path) == ".rb"
+      parsed = @source.tree(path)
+      return false unless parsed.success?
+      body = parsed.value.statements.body
+      setter = body.find { _1.is_a?(Prism::CallNode) && _1.name == :view_paths= }
+      return false unless setter.is_a?(Prism::CallNode)
+      owner = setter.receiver
+      return false unless owner.is_a?(Prism::ConstantReadNode) && setter.attribute_write?
+      return false unless separate_view_folder?(setter)
+      name = owner.name
+      before = body.take_while { !_1.equal?(setter) }
+      decl = before.find { _1.is_a?(Prism::ClassNode) && _1.name == name }
+      return false unless decl.is_a?(Prism::ClassNode)
+      return false unless decl.constant_path.is_a?(Prism::ConstantReadNode) && !decl.body &&
+        %w[ActionController::Base ::ActionController::Base].include?(decl.superclass&.slice)
+      return false if @source.ruby_paths.any? { |file| file != path && @source.text(file).b.include?(name.to_s.b) }
+      text = @source.text(path).b
+      return false if text.match?(/\b(?:ActionMailer|class_eval|instance_eval|define_singleton_method|inherited|remove_const)\b/n)
+      reads = 0
+      nodes = [parsed.value] #: Array[Prism::Node]
+      nodes.each do |node|
+        nodes.concat(node.compact_child_nodes)
+        return false if node.is_a?(Prism::DefNode) || node.is_a?(Prism::SingletonClassNode)
+        next unless node.is_a?(Prism::CallNode) && (receiver = node.receiver).is_a?(Prism::ConstantReadNode) && receiver.name == name
+        return false unless node.equal?(setter) || (%i[new view_paths].include?(node.name) && !node.arguments && !node.block)
+        reads += 1
+      end
+      return false unless text.scan(/\b#{Regexp.escape(name.to_s.b)}\b/n).size == reads + 1
+      OwnScripts.new(@source).separate_controller?(path)
+    end
+
+    # An example can render a mailer's template even when it never
+    # mentions the mailer. Require a directory of its own, with no
+    # traversal, interpolation or symbolic link to the application's views.
+    # @rbs setter: Prism::CallNode
+    def separate_view_folder?(setter) #: bool
+      list = setter.arguments&.arguments&.first
+      return false unless list.is_a?(Prism::ArrayNode) && list.elements.one?
+      value = list.elements.first
+      if value.is_a?(Prism::CallNode) && value.name == :expand_path && value.receiver&.slice == "File" && !value.block
+        args = value.arguments&.arguments
+        return false unless args && args.one?
+        value = args.first
+      end
+      return false unless value.is_a?(Prism::StringNode) && value.unescaped.match?(%r{\A[\w-]+(?:/[\w-]+)+\z})
+      parts = value.unescaped.split("/")
+      return false if parts.include?("app")
+      folder = @source.root
+      parts.each do |part|
+        folder = File.join(folder, part)
+        return false if File.symlink?(folder)
+      end
+      File.directory?(folder) && Dir.glob("**/*", File::FNM_DOTMATCH, base: folder).none? { File.symlink?(File.join(folder, _1)) }
     end
 
     # A def in a branch may never run, even if the branch surrounds the
@@ -1158,6 +1220,55 @@ module Tydy
       @member == true
     end
 
+    # Active Record installs the scope on the model class and on
+    # relations. It cannot be an ordinary object's instance method.
+    # A bare call in an included block may instead run on another owner.
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs call: Prism::CallNode
+    def separate_scope?(path, v, call) #: bool
+      return false unless target.kind == :instance && !@interface && !@owners.empty?
+      return false unless call.receiver.nil? && v.scopes.empty? && !v.singleton
+      return false unless @hierarchy.under?(v.owner, "::ActiveRecord::Base") && !@receivers.include?(v.owner)
+      return false unless @hierarchy.reached("singleton(#{v.owner})", "scope") == "::ActiveRecord::Scoping::Named::ClassMethods.scope"
+      # A call with a scope extension can end before its block in the
+      # checker's file. Only a single bare call can start at this byte.
+      found = @calls.named("scope").select do |entry|
+        entry.path == path && @source.offset(path, entry.line, entry.column) == call.location.start_offset
+      end
+      return false unless found.one? && found.first.kind == "typed" &&
+        found.first.decls == ["::ActiveRecord::Scoping::Named::ClassMethods#scope"]
+      return false unless @hierarchy.classes?(@owners)
+      return false unless @owners.all? do |owner|
+        ancestors = @hierarchy.ancestors(owner, :instance)
+        ancestors.include?("::Object") &&
+          !@hierarchy.under?("::Class", owner) && !ancestors.include?("::ActiveRecord::Relation") &&
+          !@hierarchy.under?("::ActiveRecord::Relation", owner)
+      end
+
+      # An app can reopen the library without changing the signature
+      # that the checker sees. Read the value of each literal, since
+      # even a literal name can contain escapes. A name assembled at
+      # run time may install another scope too.
+      @source.ruby_paths.none? do |file|
+        @source.marks(file).any? do |visit|
+          case node = visit.node
+          when Prism::DefNode then node.name == :scope
+          when Prism::StringNode then node.unescaped == "scope"
+          # A label in options, as in uniqueness: { scope: :shop_id },
+          # cannot be the positional name of a method definition.
+          when Prism::SymbolNode then node.unescaped == "scope" && node.closing != ":"
+          when Prism::CallNode
+            next false unless %i[define_method define_singleton_method alias_method].include?(node.name)
+
+            name = node.arguments&.arguments&.first
+            !name.is_a?(Prism::StringNode) && !name.is_a?(Prism::SymbolNode)
+          else false
+          end
+        end
+      end
+    end
+
     # @rbs path: String
     # @rbs v: Source::Visit
     # @rbs n: Prism::CallNode
@@ -1168,8 +1279,12 @@ module Tydy
       if n.name == :scope && (first = n.arguments&.arguments&.first) &&
           (first.is_a?(Prism::SymbolNode) || first.is_a?(Prism::StringNode)) &&
           (names.include?(first.unescaped) || first.unescaped == new_name)
-        refuse(path, first.location.start_line, "scope defines #{first.unescaped} on the model and its relations",
-          "rename the scope and its calls together by hand, then regenerate the signatures")
+        if checked && first.unescaped == target.name && separate_scope?(path, v, n)
+          note_member(path, first.location.start_offset)
+        else
+          refuse(path, first.location.start_line, "scope defines #{first.unescaped} on the model and its relations",
+            "rename the scope and its calls together by hand, then regenerate the signatures")
+        end
       end
       # Generated signatures can give the forwarding class its own method
       # declaration. A call typed to that declaration can reach the target.
@@ -1248,7 +1363,9 @@ module Tydy
         finish = c.data["end"]
         finish.nil? || @source.offset(path, finish["line"].to_i, finish["column"].to_i) == node.location.end_offset
       end
-      found.first if found.size == 1
+      return unless found.one?
+      call = found.fetch(0)
+      call unless uncertain_result(call, @calls)
     end
 
     # `attr_reader :price` names the method and the instance variable at
@@ -1344,6 +1461,7 @@ module Tydy
       hash = Array(n.arguments&.arguments).last
       return unless hash.is_a?(Prism::KeywordHashNode)
       call = @calls.named(n.name.to_s).find { _1.path == path && _1.line == n.location.start_line && @source.offset(path, _1.line, _1.column) == n.location.start_offset }
+      call = nil if call && uncertain_result(call, @calls)
       owner = call&.receiver_type.to_s.sub(/\Asingleton\((.+)\)\z/, '\1')
       reaches = call && call.kind == "typed" && @owners.include?(owner)
       hash.elements.each do |e|
@@ -1430,8 +1548,7 @@ module Tydy
       end
       return test_double(path, call, n, parent) if MOCHA_DOUBLES.key?(parent)
       return unless NAMED_CALLS.include?(parent) && call.arguments&.arguments&.first.equal?(n)
-      typed = @calls.named(parent.to_s).find { _1.path == path && _1.line == call.location.start_line && @source.offset(path, _1.line, _1.column) == call.location.start_offset }
-      return unless typed && typed.kind == "typed"
+      typed = recorded(path, call) or return
       reached = @hierarchy.answered(typed.receiver_type.to_s, target.name, written: written_in(target.name))
       "named call" if reached && one_method.include?(reached)
     end
@@ -1512,10 +1629,11 @@ module Tydy
     # @rbs declaration: String
     def reaching(path, node, declaration) #: Calls::Call?
       at = node.message_loc || node.location
-      @calls.named(node.name.to_s).find do |c|
+      match = @calls.named(node.name.to_s).find do |c|
         c.path == path && c.kind == "typed" && c.decls.include?(declaration) &&
           [node.location.start_offset, at.start_offset].include?(@source.offset(path, c.line, c.column))
       end
+      match if match && !uncertain_result(match, @calls)
     end
 
     # The arguments of a call, with the names in the list that
@@ -1631,6 +1749,7 @@ module Tydy
           @source.offset(path, c.line, c.column) == n.location.start_offset
       end
       return false unless call && call.kind == "typed" && !call.decls.empty?
+      return false if uncertain_result(call, @calls)
       call.decls.all? { ordinary_try_decl?(_1, n.name.to_s) }
     end
 
