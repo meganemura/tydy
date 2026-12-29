@@ -113,6 +113,38 @@ class OverloadedReceiverTest < Minitest::Test
     assert_includes file("lib/dispatch.rb"), "send(:delivery_price)"
   end
 
+  def by_keyword(argument, ambiguous: false)
+    dispatch("value", receiver: "item = pick(#{argument}); item")
+    rb = "lib/dispatch.rb"
+    sig = "sig/dispatch.rbs"
+    body = ambiguous ? "args.fetch(0).fetch(:id).is_a?(String)" : "!args.empty?"
+    File.write(File.join(@copy, rb), file(rb).sub("def pick(value)", "def pick(*args)").sub("value.is_a?(String)", body))
+    choices = ambiguous ? "(id: String) -> Carton\n          | (id: Integer) -> Pouch" :
+      "() -> Pouch\n          | (?id: Integer) -> Carton\n          | (Hash[Symbol, Integer]) -> Carton"
+    File.write(File.join(@copy, sig), file(sig).sub(/\(String\) -> Carton\s+\| \(Integer\) -> Pouch/, choices))
+  end
+
+  def test_a_keyword_splat_can_be_empty
+    by_keyword("**value")
+    status, rows, = tydy("rename", "Carton#parcel_cost", "delivery_price", "--write")
+    assert_equal 1, status, rows.inspect
+    assert_equal "refused", rows.last.dig("result", "verdict")
+  end
+
+  def test_a_positional_splat_can_be_empty
+    by_keyword("*value")
+    status, rows, = tydy("rename", "Carton#parcel_cost", "delivery_price", "--write")
+    assert_equal 1, status, rows.inspect
+    assert_equal "refused", rows.last.dig("result", "verdict")
+  end
+
+  def test_a_keyword_with_unknown_value_can_select_another_result
+    by_keyword("id: value", ambiguous: true)
+    status, rows, = tydy("rename", "Carton#parcel_cost", "delivery_price", "--write")
+    assert_equal 1, status, rows.inspect
+    assert_equal "refused", rows.last.dig("result", "verdict")
+  end
+
   private
 
   def both_choices

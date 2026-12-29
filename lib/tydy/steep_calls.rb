@@ -349,17 +349,36 @@ module Tydy
       out["method_decls"] = call.method_decls.map { _1.method_name.to_s }.uniq if kind == "typed"
       send = %i[block numblock itblock].include?(node.type) ? node.children[0] : node
       if kind == "typed" && %i[send csend].include?(send.type)
+        keywords = {} #: Hash[String, String]
+        splats = [] #: Array[String]
         out["arguments"] = send.children.drop(2).map do |arg|
-          type = begin
-            typing.type_of(node: arg).to_s
-          rescue StandardError
-            "untyped"
+          # The type of the keyword hash as a whole can hide **options.
+          # A nonempty hash may choose a different overload from an empty
+          # one, even when Steep chose the one for a call without arguments.
+          if arg.type == :kwargs
+            arg.children.each do |pair|
+              if pair.type == :pair && pair.children[0].type == :sym
+                keywords[pair.children[0].children[0].to_s] = argument_type(typing, pair.children[1])
+              else
+                splats << argument_type(typing, pair)
+              end
+            end
           end
-          { "node" => arg.type.to_s, "type" => type }
+          { "node" => arg.type.to_s, "type" => argument_type(typing, arg) }
         end
+        out["keywords"] = keywords unless keywords.empty?
+        out["keyword_splats"] = splats unless splats.empty?
       end
       out["receiver_chain"] = chain(node, call, typing) if kind == "untyped"
       out
+    end
+
+    # @rbs typing: untyped
+    # @rbs node: untyped
+    def argument_type(typing, node) #: String
+      typing.type_of(node: node).to_s
+    rescue StandardError
+      "untyped"
     end
 
     # The receiver, its receiver, and on, while the type is untyped; the
