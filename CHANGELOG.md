@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Refuse to edit the name in `send`, `public_send`, `__send__` or `method` when the project may have replaced the dispatcher. A replacement can pass the name to a different object.
+
 - Check the values of record arguments and untyped elements in collections before renaming a method on an overloaded call's result. A record type alone does not identify a nested value or a missing key.
 
 - With Steep, a keyword splat can choose another overload even when the checker gives the entire hash a type. Renames now check the splat and individual keyword values.

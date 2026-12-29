@@ -95,7 +95,20 @@ Check whether callers need the original name before editing by hand. The same ap
 {"blocker":{"path":"lib/sticker.rb","line":3,"reason":"__method__ observes the method name","fix":"decide which name the method should see and rename it by hand"}}
 ```
 
+In a shop copy, both `Box` and `Bag` define `label`.
+The shop also defines `Box#send(key)` as `Bag.new.public_send(key)`.
+Changing `Box.new.send(:label)` to `Box.new.send(:title)` would call the wrong method on the bag.
+Running `tydy rename 'Box#label' title --write --checker scarp` leaves both files alone and reports this blocker.
+
+```json
+{"blocker":{"path":"lib/parcel.rb","line":9,"reason":"send(:label) names the method by a literal","fix":"rename by hand, or call the method directly"}}
+```
+
+The same check applies to `public_send`, `__send__` and `method`.
+A method defined in Ruby can replace the dispatcher even if the RBS does not mention it.
+
 ## Choose by intent
+
 
 Start with the row that matches the goal. Open just that group's guide for prerequisites, examples and ways past a refusal. The examples use independent fixture copies. Use a name like `_Title` for `_NAME`. Omit `--write` on the first pass in your project.
 
