@@ -279,6 +279,20 @@ In a copy of the nil union example, `Shown.included(base)` calls `base.include(L
 {"blocker":{"path":"lib/shelf.rb","line":28,"reason":"the type checker could not resolve the call (no_method) on (::Owner | nil)","fix":"check Ruby::NoMethod at line 28, column 17: Type `(::Owner | nil)` does not have method `label`. lib/shelf.rb:35 may make nil answer label: check what it defines or mixes in before narrowing the receiver"}}
 ```
 
+A command can load a helper with `require_relative "packing"` and then `include PackingTools`. In a copy of the same fixture, the helper defines only `parcel_count`. Running `tydy rename 'Owner#label' title --write --checker steep` edits the call through the optional owner.
+
+```json
+{"edit":{"path":"lib/shelf.rb","line":28,"kind":"call","text":"title"}}
+```
+
+A definition of `Module#included` can include a second module that gives `nil` a method called `label`. With that hook installed by `define_method`, the same command leaves the original call in place.
+
+```json
+{"blocker":{"path":"lib/shelf.rb","line":28,"reason":"the type checker could not resolve the call (no_method) on (::Owner | nil)","fix":"check Ruby::NoMethod at line 28, column 17: Type `(::Owner | nil)` does not have method `label`. script/list.rb:2 may make nil answer label: check what it defines or mixes in before narrowing the receiver"}}
+```
+
+When a command is loaded with `load Rails.root.join("bin/jobs/prepare").to_s`, its definitions still count in the application. A load of that one file need not bring in a separate command. A computed path, link or replacement loader keeps the refusal.
+
 For a noted file, changing a signature and checking the plain Ruby file leaves the calls in DIR unchanged. Regenerate DIR before retrying. On the noted fixture with the self note changed to `::String` before generation, `tydy refs 'Host#label' --templates DIR --checker steep` reports this blocker.
 
 ```json

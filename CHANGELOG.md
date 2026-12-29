@@ -14,6 +14,8 @@
 
 - Before renaming a call on a receiver that may be nil, check whether a module hook can give nil the old or new method.
 
+- Check the methods of a command's local helper before refusing every rename on a receiver that may be nil. Keep the refusal for a helper that can gain other methods. A literal load under the Rails root can identify one command independently of the rest.
+
 - Refuse to edit the name in `send`, `public_send`, `__send__` or `method` when the project may have replaced the dispatcher. A replacement can pass the name to a different object.
 
 - A rename now checks individual keyword and record values, keyword splats and collection element types before relying on an overload's result. An untyped element or an omitted key can change which method the next call reaches.
