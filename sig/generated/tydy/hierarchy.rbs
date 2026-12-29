@@ -229,9 +229,11 @@ module Tydy
     # The public methods that a module gives a class that includes it, and
     # method_missing, or nil when no signature declares the module. Where
     # the project loads none for a library of Ruby's own, the ones that
-    # RBS ships say it.
+    # RBS ships say it. A custom hook can mix in a second module or
+    # define methods directly on the receiving class.
     # @rbs name: String
-    def module_names: (String name) -> Array[String]?
+    # @rbs hooks: Array[Symbol]
+    def module_names: (String name, Array[Symbol] hooks) -> Array[String]?
 
     # The signatures RBS ships for the library of Ruby's own whose name is
     # the module's, such as `fileutils`.

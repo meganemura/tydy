@@ -12,6 +12,8 @@
 
 - `tydy refs` and `tydy rename` refuse a call when an untyped argument can select another overload with a different result, including a result passed through parentheses or a local variable in Ruby. The same check applies to a literal method name in `send`, `__send__`, `public_send` and `method`.
 
+- Before renaming a call on a receiver that may be nil, check whether a module hook can give nil the old or new method.
+
 - Refuse to edit the name in `send`, `public_send`, `__send__` or `method` when the project may have replaced the dispatcher. A replacement can pass the name to a different object.
 
 - A rename now checks individual keyword and record values, keyword splats and collection element types before relying on an overload's result. An untyped element or an omitted key can change which method the next call reaches.

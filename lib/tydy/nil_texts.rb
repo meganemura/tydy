@@ -47,7 +47,7 @@ module Tydy
     def found #: Array[[String?, String, String]]
       @found ||= @source.ruby_paths.flat_map do |path|
         found = [] #: Array[[String?, String, String]]
-        next found unless @source.text(path).match?(/\b(?:NilClass|Object|Kernel|nil)\b|^\s*(?:def|include|extend|prepend)\b/)
+        next found unless @source.text(path).match?(/\b(?:NilClass|Object|Kernel|nil|include|extend|prepend)\b|^\s*def\b/)
         rows = [] #: Array[[String?, Integer]]
         @source.each_visit(path) { |v| read(v, rows) }
         rows.each { |name, line| found << [name, path, "#{path}:#{line}"] }
@@ -102,8 +102,9 @@ module Tydy
       case node.name
       # Extending a class gives the class methods, and at the top of a file
       # the main object, never nil.
-      when :extend then node.receiver.is_a?(Prism::NilNode) ? arguments.flat_map { mixed(_1) } : []
-      when :include, :prepend then arguments.flat_map { mixed(_1) }
+      when :extend then node.receiver.is_a?(Prism::NilNode) ? arguments.flat_map { mixed(_1, %i[extend_object extended]) } : []
+      when :include then arguments.flat_map { mixed(_1, %i[append_features included]) }
+      when :prepend then arguments.flat_map { mixed(_1, %i[prepend_features prepended]) }
       when :class_eval, :class_exec, :module_eval, :module_exec, :instance_eval, :instance_exec, :singleton_class, :refine, :send, :public_send, :__send__ then [nil]
       when :define_method, :define_singleton_method, :alias_method then [literal(arguments.first)]
       else arguments.reject { _1.is_a?(Prism::KeywordHashNode) }.map { literal(_1) }
@@ -115,10 +116,76 @@ module Tydy
     # starts with `include FileUtils`, so a module that any name could come
     # from would take the answer away from every call.
     # @rbs node: Prism::Node
-    def mixed(node) #: Array[String?]
-      name = constant(node)
-      names = name && @hierarchy.module_names(name)
-      names ? names : [nil]
+    # @rbs hooks: Array[Symbol]
+    def mixed(node, hooks) #: Array[String?]
+      name = constant(node) or return [nil]
+      remaining = hooks_to_check(name, hooks) or return [nil]
+      names = @hierarchy.module_names(name, remaining)
+      return [nil] unless names
+      names
+    end
+
+    # A project's signature can omit a singleton method written in its
+    # Ruby. Count a hook on Module too, since every module can inherit it.
+    # @rbs name: String
+    # @rbs hooks: Array[Symbol]
+    def hooks_to_check(name, hooks) #: Array[Symbol]?
+      leaf = name.split("::").last
+      remaining = hooks.dup
+      words = hooks.map(&:to_s)
+      @source.ruby_paths.each do |path|
+        text = @source.text(path)
+        next unless words.any? { text.include?(_1) } || text.b.match?(/Module|define_method|define_singleton_method|alias_method|\\/n)
+        return unless @source.tree(path).success?
+        @source.marks(path).each do |visit|
+          node = visit.node
+          # A hook can be installed on Module itself or in a module
+          # prepended to it. Neither has to mention the helper by name.
+          # Module.new makes a different object.
+          case node
+          when Prism::ClassNode, Prism::ModuleNode
+            return if constant(node.constant_path) == "Module"
+          when Prism::SymbolNode, Prism::StringNode
+            return if words.include?(node.unescaped)
+          when Prism::AliasMethodNode
+            key = literal(node.new_name)
+            return if !key || words.include?(key)
+          when Prism::CallNode
+            return if constant(node.receiver) == "Module" && node.name != :new
+            if %i[define_method define_singleton_method alias_method].include?(node.name)
+              key = literal(node.arguments&.arguments&.first)
+              return if !key || words.include?(key)
+            end
+          end
+          next unless node.is_a?(Prism::DefNode) && hooks.include?(node.name)
+          receiver = node.receiver
+          if receiver && !receiver.is_a?(Prism::SelfNode)
+            owner = constant(receiver)
+            return unless owner && owner.split("::").last != leaf
+          elsif receiver || visit.singleton
+            return if visit.owner.end_with?("::(object)")
+            next unless visit.owner.split("::").last == leaf
+            return unless visit.owner == "::#{name}" && visit.scopes.empty? && receiver && empty_notification?(node)
+            return unless remaining.delete(node.name)
+          else
+            # A module with an instance method can supply a hook by
+            # extension, with no singleton def in the helper itself.
+            return nil
+          end
+        end
+      end
+      remaining
+    end
+
+    # An empty notification cannot add methods. Even an empty replacement
+    # of append_features can change what gets mixed in.
+    # @rbs node: Prism::DefNode
+    def empty_notification?(node) #: bool
+      return false unless %i[included prepended extended].include?(node.name)
+      params = node.parameters&.compact_child_nodes
+      return false unless params && params.one? && params.first.is_a?(Prism::RequiredParameterNode)
+      body = node.body
+      !body || (body.is_a?(Prism::StatementsNode) && body.body.one? && body.body.first.is_a?(Prism::NilNode))
     end
 
     # @rbs node: Prism::Node?

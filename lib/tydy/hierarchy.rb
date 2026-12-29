@@ -293,11 +293,15 @@ module Tydy
     # The public methods that a module gives a class that includes it, and
     # method_missing, or nil when no signature declares the module. Where
     # the project loads none for a library of Ruby's own, the ones that
-    # RBS ships say it.
+    # RBS ships say it. A custom hook can mix in a second module or
+    # define methods directly on the receiving class.
     # @rbs name: String
-    def module_names(name) #: Array[String]?
+    # @rbs hooks: Array[Symbol]
+    def module_names(name, hooks) #: Array[String]?
       type = RBS::TypeName.parse("::#{name}")
       builder = [@builder, shipped(name)].compact.find { _1.env.module_decl?(type) } or return
+      singleton = builder.build_singleton(type)
+      return unless hooks.all? { singleton.methods[_1]&.defined_in.to_s == "::Module" }
       builder.build_instance(type).methods.filter_map do |method, found|
         next if %w[::Object ::Kernel ::BasicObject].include?(found.defined_in.to_s)
         method.to_s if found.public? || method == :method_missing

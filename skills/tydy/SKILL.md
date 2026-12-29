@@ -271,6 +271,14 @@ A top-level `include` can give `nil` a method through `Object`. Check the indica
 {"blocker":{"path":"lib/shelf.rb","line":28,"reason":"the type checker could not resolve the call (no_method) on (::Owner | nil)","fix":"check Ruby::NoMethod at line 28, column 17: Type `(::Owner | nil)` does not have method `label`. script/quiet.rb:2 may make nil answer label: check what it defines or mixes in before narrowing the receiver"}}
 ```
 
+A module can add methods through `included`, `prepended` or `extended`, including hooks inherited from `Module`. Check those methods even when the signature of the module lists no instance methods.
+
+In a copy of the nil union example, `Shown.included(base)` calls `base.include(Labels)` and `Labels#label` returns a fallback string. With `include Shown` at the top level, `tydy rename 'Owner#label' title --write --checker scarp` keeps the call unchanged and reports this blocker.
+
+```json
+{"blocker":{"path":"lib/shelf.rb","line":28,"reason":"the type checker could not resolve the call (no_method) on (::Owner | nil)","fix":"check Ruby::NoMethod at line 28, column 17: Type `(::Owner | nil)` does not have method `label`. lib/shelf.rb:35 may make nil answer label: check what it defines or mixes in before narrowing the receiver"}}
+```
+
 For a noted file, changing a signature and checking the plain Ruby file leaves the calls in DIR unchanged. Regenerate DIR before retrying. On the noted fixture with the self note changed to `::String` before generation, `tydy refs 'Host#label' --templates DIR --checker steep` reports this blocker.
 
 ```json
