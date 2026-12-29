@@ -44,6 +44,12 @@ module Tydy
       # type. A later call on that result cannot rely on the choice.
       def unknown_input?: () -> bool
 
+      # An entry type can itself be a record supplied by the checker.
+      # Trust a literal record only when the call reports the actual
+      # value of every key, including those spelled as strings.
+      # @rbs arg: Hash[String, untyped]
+      def unknown_argument?: (Hash[String, untyped] arg) -> bool
+
       # A record can take its outer type from the selected overload.
       # Its entries still say what the caller put into it.
       # @rbs values: Hash[String, String]?

@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Check the values of record arguments and untyped elements in collections before renaming a method on an overloaded call's result.
+- Check the values of record arguments and untyped elements in collections before renaming a method on an overloaded call's result. A record type alone does not identify a nested value or a missing key.
 
 - With Steep, a keyword splat can choose another overload even when the checker gives the entire hash a type. Renames now check the splat and individual keyword values.
 

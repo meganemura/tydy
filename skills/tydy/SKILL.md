@@ -55,7 +55,7 @@ An anonymous subclass can capture the new name too. On a fresh copy of the shop 
 {"blocker":{"path":"lib/special.rb","line":1,"reason":"Class.new defines price_total inside its block","fix":"give the class or module a name and declare the method in RBS, or rename it by hand"}}
 ```
 
-An untyped argument can select the wrong overload even when the next call has a receiver type. In Ruby, assigning the result to a local before calling it gets the same check. With Steep, a keyword splat can be empty even when its hash has a type. An untyped value in `pick({ id: value })` or `pick([value])` can also select another overload. Check both calls before renaming a method on the result.
+An untyped argument can select the wrong overload even when the next call has a receiver type. In Ruby, assigning the result to a local before calling it gets the same check. With Steep, a keyword splat can be empty even when its hash has a type. An untyped value in `pick({ id: value })` or `pick([value])` can also select another overload. For a nested record or a key missing from the checker output, give the argument a type that selects one overload.
 In a shop where `pick(String)` returns a carton and `pick(Integer)` returns a pouch, `pick(flag ? value : 1).parcel_cost` can reach either method.
 With `value` untyped, `tydy rename 'Carton#parcel_cost' delivery_price --checker steep` reports this blocker.
 

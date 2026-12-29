@@ -147,7 +147,8 @@ class OverloadedReceiverTest < Minitest::Test
 
   def by_contents(argument, key:, shape:)
     dispatch(argument)
-    ruby = file("lib/dispatch.rb").sub("value.is_a?", "value.fetch(#{key}).is_a?")
+    read = Array(key).reduce("value") { |part, field| "#{part}.fetch(#{field})" }
+    ruby = file("lib/dispatch.rb").sub("value.is_a?", "#{read}.is_a?")
     sig = file("sig/dispatch.rbs").sub("(String)", "(#{shape % "String"})")
       .sub("(Integer)", "(#{shape % "Integer"})")
     File.write(File.join(@copy, "lib/dispatch.rb"), ruby)
@@ -161,6 +162,21 @@ class OverloadedReceiverTest < Minitest::Test
 
   def test_a_type_argument_can_be_unknown
     by_contents("[value]", key: "0", shape: "Array[%s]")
+    both_choices
+  end
+
+  def test_the_value_of_a_nested_record_can_take_its_type_from_the_overload
+    by_contents("{ item: { id: value } }", key: %w[:item :id], shape: "{ item: { id: %s } }")
+    both_choices
+  end
+
+  def test_a_string_key_can_be_missing_from_the_checker_entries
+    by_contents('{ "id" => value }', key: '"id"', shape: '{ "id" => %s }')
+    both_choices
+  end
+
+  def test_the_elements_of_a_tuple_can_be_unknown
+    by_contents("[value]", key: "0", shape: "[%s]")
     both_choices
   end
 
