@@ -55,6 +55,20 @@ An anonymous subclass can capture the new name too. On a fresh copy of the shop 
 {"blocker":{"path":"lib/special.rb","line":1,"reason":"Class.new defines price_total inside its block","fix":"give the class or module a name and declare the method in RBS, or rename it by hand"}}
 ```
 
+With RSpec, check the declarations of the allowance target and matcher as well as the subject.
+In a shop where `slip` is a `PackingSlip` parameter, `tydy rename 'PackingSlip#placed' destination --checker scarp --write` edits the literal in both `allow(slip).to receive(:placed).and_return("front")` and `allow_any_instance_of(PackingSlip).to receive(:placed).and_return("back")`.
+
+```jsonl
+{"edit":{"path":"lib/slip.rb","line":7,"kind":"test double","text":"destination"}}
+{"edit":{"path":"lib/slip.rb","line":11,"kind":"test double","text":"destination"}}
+```
+
+If a local can also be assigned an unknown value, inspect the assignment. The same rename with saved calls for `slip = flag ? PackingSlip.new : unknown` reports this blocker.
+
+```json
+{"blocker":{"path":"lib/slip.rb","line":8,"reason":"receive(:placed) names the method by a literal","fix":"rename by hand, or call the method directly"}}
+```
+
 An untyped argument can select the wrong overload even when the next call has a receiver type.
 In a shop where `pick(String)` returns a carton and `pick(Integer)` returns a pouch, `pick(flag ? value : 1).parcel_cost` can reach either method.
 With `value` untyped, `tydy rename 'Carton#parcel_cost' delivery_price --checker steep` reports this blocker.

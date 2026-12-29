@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `tydy rename` follows a literal RSpec `receive` in a checked allowance when the subject and the mock declarations identify the instance method.
+
 - `tydy refs` and `tydy rename` refuse a call in a receiver chain where an untyped argument can select another overload with a different result.
 
 ## [0.7.4]

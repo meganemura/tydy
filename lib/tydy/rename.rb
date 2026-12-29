@@ -13,6 +13,7 @@ module Tydy
     # @rbs @strict: bool
     # @rbs @members: bool
     # @rbs @owners: Array[String]
+    # @rbs @mock_override: bool?
     # @rbs @receivers: Array[String]
     # @rbs @member_symbols: Hash[String, Array[Integer]]
     # @rbs @reader_lines: Hash[String, Hash[Integer, Integer]]
@@ -1415,6 +1416,7 @@ module Tydy
         return "alias" if call.receiver.nil? && target.kind == :instance && @owners.include?(v.owner)
         return
       end
+      return mock_message(path, call) if parent == :receive && n.unescaped == target.name
       return test_double(path, call, n, parent) if MOCHA_DOUBLES.key?(parent)
       return unless NAMED_CALLS.include?(parent) && call.arguments&.arguments&.first.equal?(n)
       typed = @calls.named(parent.to_s).find { _1.path == path && _1.line == call.location.start_line && @source.offset(path, _1.line, _1.column) == call.location.start_offset }
@@ -1464,14 +1466,122 @@ module Tydy
     # The call that makes `C.any_instance` stand for every instance of C.
     MOCHA_ANY_INSTANCE = "::Mocha::ClassMethods#any_instance" #: String
 
+    # Each call must have one declaration, at the exact source range.
+    # A helper of the same name can implement a different protocol.
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    # @rbs owner: String
+    def mock_call(path, node, owner) #: Calls::Call?
+      return if node.block || node.safe_navigation?
+      call = recorded(path, node) or return
+      return unless call.data["end"] && call.decls == ["::RSpec::Mocks::#{owner}##{node.name}"]
+      call
+    end
+
+    # The argument of allow is the object whose method the example
+    # replaces. For allow_any_instance_of the argument is its class.
+    # A receive used in any other expression still blocks the edit.
+    # @rbs path: String
+    # @rbs receive: Prism::CallNode
+    def mock_message(path, receive) #: String?
+      return unless target.kind == :instance && !receive.receiver && receive.arguments&.arguments&.one?
+      return unless mock_call(path, receive, "ExampleMethods")
+      @source.marks(path).each do |visit|
+        to = visit.node
+        next unless to.is_a?(Prism::CallNode) && to.name == :to && to.arguments&.arguments&.one?
+        matcher = to.arguments&.arguments&.first
+        unless matcher.equal?(receive)
+          next unless matcher.is_a?(Prism::CallNode) && matcher.name == :and_return && matcher.receiver.equal?(receive)
+          return unless mock_call(path, matcher, "Matchers::Receive")
+        end
+        allow = to.receiver
+        return unless allow.is_a?(Prism::CallNode) && !allow.receiver && allow.arguments&.arguments&.one?
+        subject = allow.arguments&.arguments&.first
+        call = mock_call(path, allow, "ExampleMethods") or return
+        return unless call.arguments.one?
+        type = call.arguments.fetch(0)["type"].to_s
+        case allow.name
+        when :allow
+          return unless subject.is_a?(Prism::LocalVariableReadNode) && mock_subject?(path, subject, type) && mock_call(path, to, "AllowanceTarget")
+        when :allow_any_instance_of
+          return unless (subject.is_a?(Prism::ConstantReadNode) || subject.is_a?(Prism::ConstantPathNode)) &&
+            mock_call(path, to, "AnyInstanceAllowanceTarget")
+          type = type.delete_prefix("singleton(").delete_suffix(")") if type.start_with?("singleton(") && type.end_with?(")")
+          return unless call.arguments.fetch(0)["type"] == "singleton(#{type})"
+        else
+          return
+        end
+        return unless type.match?(/\A(::[A-Z]\w*)+\z/) && @receivers.include?(type)
+        return unless [type, *@hierarchy.below(type)].all? do |owner|
+          decl = @hierarchy.reached(owner, target.name)
+          decl && one_method.include?(decl)
+        end
+        return if mock_override?
+        return "test double"
+      end
+      nil
+    end
+
+    # A saved calls file can give only one side of a conditional
+    # assignment a type. Trust a parameter that has not been written,
+    # or a single direct construction in the current method or example.
+    # @rbs path: String
+    # @rbs read: Prism::LocalVariableReadNode
+    # @rbs type: String
+    def mock_subject?(path, read, type) #: bool
+      return false unless read.depth.zero? && @source.stable_read?(path, read, read, deferred: true)
+      site = @source.visits_at(path, read.location.start_offset).find { _1.node.equal?(read) } or return false
+      scope = site.scopes.last
+      return false unless scope.is_a?(Prism::DefNode) || scope.is_a?(Prism::BlockNode)
+      list = scope.body
+      return false unless list.is_a?(Prism::StatementsNode)
+      writes = list.body.filter_map { |node| node if node.is_a?(Prism::LocalVariableWriteNode) && node.name == read.name }
+      if writes.empty?
+        return false unless scope.is_a?(Prism::DefNode)
+        return !!scope.parameters&.requireds&.any? { _1.is_a?(Prism::RequiredParameterNode) && _1.name == read.name }
+      end
+      return false unless writes.one?
+      value = writes.first.value
+      return false unless value.is_a?(Prism::CallNode) && value.name == :new && !value.block && !value.safe_navigation?
+      receiver = value.receiver
+      return false unless receiver.is_a?(Prism::ConstantReadNode) || receiver.is_a?(Prism::ConstantPathNode)
+      recorded(path, value)&.receiver_type == "singleton(#{type})"
+    end
+
+    # A project can add a helper in an example group after boot or change
+    # the target's forwarding method without changing the RBS.
+    def mock_override? #: bool
+      cached = @mock_override
+      return cached unless cached.nil?
+      keys = %w[allow allow_any_instance_of receive and_return to]
+      @mock_override = @source.ruby_paths.any? do |path|
+        @source.marks(path).any? do |visit|
+          node = visit.node
+          case node
+          when Prism::DefNode then keys.include?(node.name.to_s)
+          when Prism::AliasMethodNode
+            node.new_name.is_a?(Prism::SymbolNode) && keys.include?(node.new_name.unescaped)
+          when Prism::CallNode
+            next false unless %i[define_method define_singleton_method alias_method attr attr_reader attr_accessor let let! subject subject! delegate].include?(node.name)
+            Array(node.arguments&.arguments).any? do |arg|
+              next false if arg.is_a?(Prism::KeywordHashNode)
+              case arg
+              when Prism::SymbolNode, Prism::StringNode then keys.include?(arg.unescaped)
+              else true
+              end
+            end
+          else false
+          end
+        end
+      end
+    end
+
     # Why a Mocha double names the target, or nil. `obj.stubs(:name)` and
     # `obj.expects(:name)` replace the method obj answers for the name, and
     # `C.any_instance.stubs(:name)` the one every instance of C answers.
     # Both count only when the checker says the calls reach Mocha's own
     # declarations and the subject is of one class whose method of that
-    # name is in the family. RSpec's `receive` is not followed: its subject
-    # is an argument of another call, and the calls JSON gives no argument
-    # types.
+    # name is in the family.
     # @rbs path: String
     # @rbs call: Prism::CallNode
     # @rbs n: Prism::SymbolNode | Prism::StringNode

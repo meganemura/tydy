@@ -15,6 +15,8 @@ module Tydy
 
     @owners: Array[String]
 
+    @mock_override: bool?
+
     @receivers: Array[String]
 
     @member_symbols: Hash[String, Array[Integer]]
@@ -596,14 +598,38 @@ module Tydy
     # The call that makes `C.any_instance` stand for every instance of C.
     MOCHA_ANY_INSTANCE: String
 
+    # Each call must have one declaration, at the exact source range.
+    # A helper of the same name can implement a different protocol.
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    # @rbs owner: String
+    def mock_call: (String path, Prism::CallNode node, String owner) -> Calls::Call?
+
+    # The argument of allow is the object whose method the example
+    # replaces. For allow_any_instance_of the argument is its class.
+    # A receive used in any other expression still blocks the edit.
+    # @rbs path: String
+    # @rbs receive: Prism::CallNode
+    def mock_message: (String path, Prism::CallNode receive) -> String?
+
+    # A saved calls file can give only one side of a conditional
+    # assignment a type. Trust a parameter that has not been written,
+    # or a single direct construction in the current method or example.
+    # @rbs path: String
+    # @rbs read: Prism::LocalVariableReadNode
+    # @rbs type: String
+    def mock_subject?: (String path, Prism::LocalVariableReadNode read, String type) -> bool
+
+    # A project can add a helper in an example group after boot or change
+    # the target's forwarding method without changing the RBS.
+    def mock_override?: () -> bool
+
     # Why a Mocha double names the target, or nil. `obj.stubs(:name)` and
     # `obj.expects(:name)` replace the method obj answers for the name, and
     # `C.any_instance.stubs(:name)` the one every instance of C answers.
     # Both count only when the checker says the calls reach Mocha's own
     # declarations and the subject is of one class whose method of that
-    # name is in the family. RSpec's `receive` is not followed: its subject
-    # is an argument of another call, and the calls JSON gives no argument
-    # types.
+    # name is in the family.
     # @rbs path: String
     # @rbs call: Prism::CallNode
     # @rbs n: Prism::SymbolNode | Prism::StringNode
