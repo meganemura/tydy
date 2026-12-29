@@ -2,9 +2,13 @@
 
 ## [Unreleased]
 
-- A literal Active Record scope on another model can keep its spelling when renaming an unrelated instance method. The scope and its relation methods still need a joint edit.
+- With Steep, a rename now accounts for assignments to other locals skipped by `||=` or `&&=`.
+
+- With Steep, a call on the result of `||=` or `&&=` on an instance or global variable now accounts for the value the variable can keep.
 
 - With Steep, a local assigned by `||=` or `&&=` may keep its previous value. A rename now refuses when the two receiver types differ.
+
+- A literal Active Record scope on another model can keep its spelling when renaming an unrelated instance method. The scope and its relation methods still need a joint edit.
 
 - For an unresolved call from a noted file, `tydy refs` and `tydy rename` now explain when to regenerate the templates folder.
 
