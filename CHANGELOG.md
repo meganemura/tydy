@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- With Steep, a call on the result of `||=` or `&&=` on an instance or global variable now accounts for the value the variable can keep.
+
 - With Steep, a local assigned by `||=` or `&&=` may keep its previous value. A rename now refuses when the two receiver types differ.
 
 - For an unresolved call from a noted file, `tydy refs` and `tydy rename` now explain when to regenerate the templates folder.

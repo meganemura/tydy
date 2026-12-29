@@ -27,8 +27,11 @@ class OpenReceiverTest < Minitest::Test
         def stamp: () -> Integer
       end
       class Desk
+        @stored: untyped
+        @known: Left
         def go: (bool flag, untyped any, Left left) -> untyped
       end
+      $stored: untyped
     CODE
     tydy("rename", "Left#stamp", "mark", *options)
   end
@@ -47,6 +50,22 @@ class OpenReceiverTest < Minitest::Test
     status, rows, = rename("x = left; x ||= Left.new; x.stamp", "--write")
     assert_equal 0, status, rows.inspect
     assert_includes file("lib/stamp.rb"), "x.mark"
+  end
+
+  def test_conditional_assignment_expression_can_return_the_old_value
+    ["(@stored ||= left).stamp", "item = (@stored ||= left); item.stamp",
+     "(@stored &&= left).stamp", "($stored ||= left).stamp"].each do |body|
+      status, rows, = rename(body, "--write")
+      assert_equal 1, status, rows.inspect
+      assert_includes file("lib/stamp.rb"), body
+      assert_includes file("sig/stamp.rbs"), "def stamp:"
+    end
+  end
+
+  def test_conditional_assignment_expression_with_one_possible_receiver_type
+    status, rows, = rename("(@known ||= left).stamp", "--write")
+    assert_equal 0, status, rows.inspect
+    assert_includes file("lib/stamp.rb"), "(@known ||= left).mark"
   end
 
   def test_a_receiver_that_may_be_untyped_refuses
