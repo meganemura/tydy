@@ -250,6 +250,21 @@ A top-level `include` can give `nil` a method through `Object`. Check the indica
 {"blocker":{"path":"lib/shelf.rb","line":28,"reason":"the type checker could not resolve the call (no_method) on (::Owner | nil)","fix":"check Ruby::NoMethod at line 28, column 17: Type `(::Owner | nil)` does not have method `label`. script/quiet.rb:2 may make nil answer label: check what it defines or mixes in before narrowing the receiver"}}
 ```
 
+A command can load a helper with `require_relative "packing"` and then `include PackingTools`.
+In a copy of the same fixture, the helper defines only `parcel_count`.
+Running `tydy rename 'Owner#label' title --write --checker steep` edits the call through the optional owner.
+
+```json
+{"edit":{"path":"lib/shelf.rb","line":28,"kind":"call","text":"title"}}
+```
+
+A definition of `Module#included` can also include a second module that gives `nil` a method called `label`.
+With that hook installed by `define_method`, the same command leaves the original call in place.
+
+```json
+{"blocker":{"path":"lib/shelf.rb","line":28,"reason":"the type checker could not resolve the call (no_method) on (::Owner | nil)","fix":"check Ruby::NoMethod at line 28, column 17: Type `(::Owner | nil)` does not have method `label`. script/list.rb:2 may make nil answer label: check what it defines or mixes in before narrowing the receiver"}}
+```
+
 If `--compile` fails, fix the command and regenerate the folder from the restored files before retrying. Calls without their notes cannot be compared with the original noted calls. On a copy of the noted fixture with its notes generated in DIR, `tydy rename 'Host#label' title --templates DIR --write --compile false --checker steep` exits 3 with these last two records.
 
 ```json

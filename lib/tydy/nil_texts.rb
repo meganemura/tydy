@@ -136,10 +136,31 @@ module Tydy
     def hooks_to_check(name, hooks) #: Array[Symbol]?
       leaf = name.split("::").last
       remaining = hooks.dup
+      words = hooks.map(&:to_s)
       @source.ruby_paths.each do |path|
-        next unless hooks.any? { @source.text(path).include?(_1.to_s) }
+        text = @source.text(path)
+        next unless words.any? { text.include?(_1) } || text.b.match?(/Module|define_method|define_singleton_method|alias_method|\\/n)
+        return unless @source.tree(path).success?
         @source.marks(path).each do |visit|
           node = visit.node
+          # A hook can be installed on Module itself or in a module
+          # prepended to it. Neither has to mention the helper by name.
+          # Module.new makes a different object.
+          case node
+          when Prism::ClassNode, Prism::ModuleNode
+            return if constant(node.constant_path) == "Module"
+          when Prism::SymbolNode, Prism::StringNode
+            return if words.include?(node.unescaped)
+          when Prism::AliasMethodNode
+            key = literal(node.new_name)
+            return if !key || words.include?(key)
+          when Prism::CallNode
+            return if constant(node.receiver) == "Module" && node.name != :new
+            if %i[define_method define_singleton_method alias_method].include?(node.name)
+              key = literal(node.arguments&.arguments&.first)
+              return if !key || words.include?(key)
+            end
+          end
           next unless node.is_a?(Prism::DefNode) && hooks.include?(node.name)
           receiver = node.receiver
           if receiver && !receiver.is_a?(Prism::SelfNode)
@@ -150,7 +171,9 @@ module Tydy
             next unless visit.owner.split("::").last == leaf
             return unless visit.owner == "::#{name}" && visit.scopes.empty? && receiver && empty_notification?(node)
             return unless remaining.delete(node.name)
-          elsif visit.owner == "::Module"
+          else
+            # A module with an instance method can supply a hook by
+            # extension, with no singleton def in the helper itself.
             return nil
           end
         end

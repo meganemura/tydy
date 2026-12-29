@@ -38,6 +38,43 @@ class LocalMixinTest < Minitest::Test
     assert_equal before, [file("lib/shelf.rb"), file("sig/shelf.rbs")]
   end
 
+  # A helper written as a plain module can inherit an include hook.
+  def inherited(text)
+    example
+    File.open(File.join(@copy, "lib/shelf.rb"), "a") do |io|
+      io.puts "\nmodule Labels\n  def label = 'fallback'\nend"
+      io.puts text.sub("base.include(Labels)", 'base.include(Labels) if base == Object && name.start_with?("Pack")')
+    end
+    File.open(File.join(@copy, "sig/shelf.rbs"), "a") { _1.puts "\nmodule Labels\n  def label: () -> String\nend" }
+    refused
+  end
+
+  def test_inherited_notification_defined_with_a_symbol
+    inherited("class Module; define_method(:included) { |base| base.include(Labels) }; end")
+  end
+
+  def test_inherited_notification_spelled_with_an_escape
+    inherited('class Module; define_method(:"includ\x65d") { |base| base.include(Labels) }; end')
+  end
+
+  def test_inherited_notification_named_at_run_time
+    inherited('class Module; define_method(["incl", "uded"].join) { |base| base.include(Labels) }; end')
+  end
+
+  def test_inherited_notification_by_alias
+    inherited("class Module; def notice(base) = base.include(Labels); alias included notice; end")
+  end
+
+  def test_inherited_notification_from_a_prepended_module
+    inherited("module ToolsHook; def included(base) = base.include(Labels); end; Module.prepend(ToolsHook)")
+  end
+
+  def test_a_separate_anonymous_module
+    example(extra: 'Stamp = Module.new { def size = 5 }')
+    status, rows, = rename
+    assert_equal 0, status, rows.inspect
+  end
+
   def test_an_existing_method_on_nil
     example(TOOLS.sub("parcel_count", "label"))
     refused

@@ -6,6 +6,8 @@
 
 - `tydy refs` and `tydy rename` refuse a call when an untyped argument can select another overload with a different result, including a result passed through parentheses or a local variable in Ruby.
 
+- A command can mix a local helper into `Object` without blocking every rename on a receiver that may be nil. Check the methods of the helper and keep the refusal when an inherited or generated hook can change what gets included.
+
 ## [0.7.4]
 
 - `tydy move-file` preserves home paths in `File.expand_path` and refuses to use a local or overridden `__dir__` as the file's directory.
