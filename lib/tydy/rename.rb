@@ -1449,8 +1449,36 @@ module Tydy
       return test_double(path, call, n, parent) if MOCHA_DOUBLES.key?(parent)
       return unless NAMED_CALLS.include?(parent) && call.arguments&.arguments&.first.equal?(n)
       typed = recorded(path, call) or return
+      return unless original_dispatch?(typed, parent)
       reached = @hierarchy.answered(typed.receiver_type.to_s, target.name, written: written_in(target.name))
       "named call" if reached && one_method.include?(reached)
+    end
+
+    # A project can implement send by forwarding the name to another
+    # object. Even when the checker reports Kernel's method a Ruby def
+    # or a generated method may have replaced it without a signature.
+    # @rbs call: Calls::Call
+    # @rbs name: Symbol
+    def original_dispatch?(call, name) #: bool
+      owner = name == :__send__ ? "::BasicObject" : "::Kernel"
+      return false unless call.decls == ["#{owner}##{name}"]
+
+      key = name.to_s
+      @source.ruby_paths.none? do |path|
+        @source.marks(path).any? do |visit|
+          case node = visit.node
+          when Prism::DefNode then node.name == name
+          when Prism::StringNode then node.unescaped == key
+          when Prism::SymbolNode then node.unescaped == key && node.closing != ":"
+          when Prism::CallNode
+            next false unless %i[define_method define_singleton_method alias_method].include?(node.name)
+
+            first = node.arguments&.arguments&.first
+            !first.is_a?(Prism::SymbolNode) && !first.is_a?(Prism::StringNode)
+          else false
+          end
+        end
+      end
     end
 
     # Calls of a class body that change who may call the methods they name.
