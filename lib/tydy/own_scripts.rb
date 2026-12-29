@@ -47,9 +47,14 @@ module Tydy
       @found ||= begin
         scripts, others = @source.ruby_paths.partition { File.extname(_1).empty? && @source.text(_1).b.match?(FIRST) }
         asked = scripts.reject { @source.text(_1).b.match?(NAMING) }
-        if asked.empty? || others.any? { loads_computed?(_1) }
+        loaded = [] #: Array[String]
+        if asked.empty? || others.any? { loads_computed?(_1, loaded) }
           []
         else
+          # A script reached by its literal path runs with the application.
+          # Its constants and its own loads count there too.
+          others |= loaded
+          asked -= loaded
           endings = @source.ruby_paths.to_h { [_1, endings(_1)] }
           constants = others.flat_map { opened(_1) }.uniq
           asked = asked.select { |path| alone?(path, endings.except(path).values.flatten.uniq) && !names?(path, constants) }
@@ -74,17 +79,85 @@ module Tydy
     # `load` takes a file of any name. One that ends in a literal with an
     # ending, as `load Rails.root.join("db/seeds.rb")`, takes no script.
     # @rbs path: String
-    def loads_computed?(path) #: bool
+    # @rbs loaded: Array[String]?
+    def loads_computed?(path, loaded = nil) #: bool
       return false unless @source.text(path).b.match?(/\bload\b/n)
       nodes(path).any? do |node|
         next false unless node.is_a?(Prism::CallNode) && node.name == :load && (node.receiver.nil? || node.receiver&.slice == "Kernel")
         given = node.arguments&.arguments&.first or next false
+        if loaded && node.arguments&.arguments&.size == 1 && !node.block && (file = loaded_script(given))
+          loaded << file
+          next false
+        end
         last = given
         while last.is_a?(Prism::CallNode) || last.is_a?(Prism::InterpolatedStringNode)
           last = last.is_a?(Prism::CallNode) ? last.arguments&.arguments&.first : last.parts.last
         end
         !(last.is_a?(Prism::StringNode) && (given.equal?(last) || !File.extname(last.unescaped).empty?))
       end
+    end
+
+    # Rails.root is the application directory. Pathname#join with one
+    # relative literal and #to_s keep the whole name. Follow it only to a
+    # Ruby script we can read, with no link or further computed load.
+    # @rbs given: Prism::Node
+    def loaded_script(given) #: String?
+      return unless given.is_a?(Prism::CallNode) && given.name == :to_s && !given.arguments && !given.block
+      join = given.receiver
+      return unless join.is_a?(Prism::CallNode) && join.name == :join && !join.block && join.receiver&.slice == "Rails.root"
+      args = join.arguments&.arguments
+      return unless args && args.one? && (literal = args.first).is_a?(Prism::StringNode)
+      file = literal.unescaped
+      return unless file.match?(%r{\A[\w-]+(?:/[\w-]+)+\z}) && @source.ruby_paths.include?(file)
+      return unless @source.text(file).b.match?(FIRST) && @source.tree(file).success?
+      # A require reads a .rb or an extension. A load, an eval, or a
+      # computed send in the loaded script could run the other script
+      # in the same process, under a name no file spells.
+      return if nodes(file).any? do |node|
+        node.is_a?(Prism::CallNode) && !(node.name == :require || node.name == :require_relative) &&
+          (RUNS.include?(node.name) || SENDS.include?(node.name))
+      end
+      full = File.join(File.realpath(@source.root), file)
+      return unless File.realpath(full) == full && File.stat(full).nlink == 1
+      return if @source.ruby_paths.any? do |other|
+        text = @source.text(other).b
+        text.match?(/\beval\b|\broot\s*=|\bdef\s+(?:[\w:]+\s*\.\s*)?(?:root|join|to_s)\b/n) || replaces_load?(other) ||
+          (text.match?(/\b(?:Rails|Pathname)\b/n) && opened(other).intersect?(%i[Rails Pathname]))
+      end
+      file
+    rescue SystemCallError
+      nil
+    end
+
+    # The call has just one path. A singleton method of another class
+    # requiring more than one argument cannot run its body at that call.
+    # Account for every textual definition, including code inside strings.
+    # @rbs path: String
+    def replaces_load?(path) #: bool
+      text = @source.text(path).b
+      count = text.scan(/\bdef\s+(?:[\w:]+\s*\.\s*)?load\b/n).size
+      @source.marks(path).each do |visit|
+        case node = visit.node
+        when Prism::DefNode
+          next unless node.name == :load
+          return true unless visit.scopes.empty? && !visit.singleton && node.receiver.is_a?(Prism::SelfNode)
+          return true if %w[::Kernel ::BasicObject ::Object ::Class ::Module].include?(visit.owner)
+          params = node.parameters
+          return true unless params && params.requireds.size > 1 && params.compact_child_nodes.all?(Prism::RequiredParameterNode)
+          count -= 1
+        when Prism::CallNode
+          next unless %i[define_method define_singleton_method alias_method].include?(node.name)
+
+          name = node.arguments&.arguments&.first
+          return true unless name.is_a?(Prism::StringNode) || name.is_a?(Prism::SymbolNode)
+          return true if %w[load root join to_s].include?(name.unescaped)
+        when Prism::AliasMethodNode
+          name = node.new_name
+          return true unless name.is_a?(Prism::SymbolNode)
+          return true if %w[load root join to_s].include?(name.unescaped)
+        end
+      end
+      !count.zero?
     end
 
     # The ways to end a path with the file's, with and without `.rb`. The name

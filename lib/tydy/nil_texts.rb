@@ -120,7 +120,12 @@ module Tydy
     def mixed(node, hooks) #: Array[String?]
       name = constant(node) or return [nil]
       remaining = hooks_to_check(name, hooks) or return [nil]
-      names = @hierarchy.module_names(name, remaining) or return [nil]
+      names = @hierarchy.module_names(name, remaining)
+      if !names && hooks.include?(:included) && node.is_a?(Prism::ConstantReadNode)
+        local = LocalMixin.new(@source, name, @hierarchy).names
+        names = local if local && !@hierarchy.known?("::#{name}")
+      end
+      return [nil] unless names
       names
     end
 

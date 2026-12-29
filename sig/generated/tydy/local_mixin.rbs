@@ -1,0 +1,55 @@
+# Generated from lib/tydy/local_mixin.rb with RBS::Inline
+
+module Tydy
+  # A command can mix a module from a sibling file into Object. Only
+  # count the module's own names when every mention is the declaration
+  # or a direct include after requiring that same file.
+  class LocalMixin
+    @source: Source
+
+    @hierarchy: Hierarchy
+
+    @name: String
+
+    # @rbs source: Source
+    # @rbs name: String
+    # @rbs hierarchy: Hierarchy
+    def initialize: (Source source, String name, Hierarchy hierarchy) -> void
+
+    # Constant lookup and dynamic definitions can reach the module
+    # without spelling its name.
+    INDIRECT: ::Regexp
+
+    CHANGES: Array[Symbol]
+
+    def names: () -> Array[String]?
+
+    private
+
+    # The result must go straight to a call the helper module cannot
+    # answer, without escaping to an assignment, an argument or a block.
+    # @rbs path: String
+    def unused_lookup?: (String path) -> bool
+
+    # @rbs path: String
+    def regular?: (String path) -> bool
+
+    # @rbs node: Prism::Node
+    # @rbs name: Symbol
+    def require_call?: (Prism::Node node, Symbol name) -> bool
+
+    # @rbs call: Prism::CallNode
+    def uses_module?: (Prism::CallNode call) -> bool
+
+    # @rbs path: String
+    # @rbs call: Prism::CallNode
+    # @rbs file: String
+    def loads_first?: (String path, Prism::CallNode call, String file) -> bool
+
+    # @rbs node: Prism::ModuleNode
+    def methods_of: (Prism::ModuleNode node) -> Array[String]?
+
+    # @rbs value: Prism::Node
+    def literal_path?: (Prism::Node value) -> bool
+  end
+end

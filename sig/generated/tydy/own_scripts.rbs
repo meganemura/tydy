@@ -58,7 +58,20 @@ module Tydy
     # `load` takes a file of any name. One that ends in a literal with an
     # ending, as `load Rails.root.join("db/seeds.rb")`, takes no script.
     # @rbs path: String
-    def loads_computed?: (String path) -> bool
+    # @rbs loaded: Array[String]?
+    def loads_computed?: (String path, ?Array[String]? loaded) -> bool
+
+    # Rails.root is the application directory. Pathname#join with one
+    # relative literal and #to_s keep the whole name. Follow it only to a
+    # Ruby script we can read, with no link or further computed load.
+    # @rbs given: Prism::Node
+    def loaded_script: (Prism::Node given) -> String?
+
+    # The call has just one path. A singleton method of another class
+    # requiring more than one argument cannot run its body at that call.
+    # Account for every textual definition, including code inside strings.
+    # @rbs path: String
+    def replaces_load?: (String path) -> bool
 
     # The ways to end a path with the file's, with and without `.rb`. The name
     # alone is one with `.rb`: without it, it is any word.
