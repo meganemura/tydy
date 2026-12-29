@@ -61,6 +61,17 @@ class NotedTest < Minitest::Test
                  kind(lines, "blocker").map { [_1["path"], _1["line"], _1["reason"]] }
   end
 
+  def test_unresolved_noted_call_explains_which_calls_to_refresh
+    copy("noted")
+    File.write(File.join(@copy, "notes.json"), file("notes.json").sub("::Host", "::String"))
+    write_noted
+    status, lines, = tydy("refs", "Host#label", "--templates", @folder, fixture: "noted")
+    assert_equal 1, status, lines.inspect
+    fix = kind(lines, "blocker").first.fetch("fix")
+    assert_includes fix, "Ruby::NoMethod"
+    assert_includes fix, "regenerate the --templates folder"
+  end
+
   def test_refs_reads_the_noted_text
 
     write_noted
