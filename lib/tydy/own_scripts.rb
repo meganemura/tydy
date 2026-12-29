@@ -41,6 +41,20 @@ module Tydy
     # @rbs path: String
     def include?(path) = found.include?(path) #: bool
 
+    # A stand-alone rendering example can be Ruby with a .rb ending, and
+    # require can find it without that ending. Check both spellings. This
+    # does not make the example a script for changes to Object or nil.
+    # @rbs path: String
+    def separate_controller?(path) #: bool
+      return false unless path.end_with?(".rb") && @source.ruby_paths.include?(path)
+      return false if path.match?(%r{\A(?:app|config|db|lib|test|spec|vendor)/}) || @source.text(path).b.match?(NAMING)
+      others = @source.ruby_paths - [path]
+      return false if others.any? { loads_computed?(_1) }
+      return false if spelled_elsewhere?(path) || spelled_elsewhere?(path, path.delete_suffix(".rb"))
+      return false unless alone?(path, others.flat_map { endings(_1) }.uniq)
+      !names?(path, others.flat_map { opened(_1) }.uniq)
+    end
+
     private
 
     def found #: Array[String]
@@ -157,11 +171,12 @@ module Tydy
     end
 
     # @rbs path: String
-    def spelled_elsewhere?(path) #: bool
-      folder, name = File.split(path)
+    # @rbs spelling: String
+    def spelled_elsewhere?(path, spelling = path) #: bool
+      folder, name = File.split(spelling)
       said = %r{(?:\A|/)#{Regexp.escape(name)}\z|#{Regexp.escape("#{folder}/")}(?:#{Regexp.escape(name)}\b|[*?\[\{]|\z)}n
       (@source.ruby_paths - [path]).any? { |other| strings(other).any? { _1.match?(said) } } ||
-        (@source.template_paths + @source.data_paths).any? { @source.text(_1).b.include?(path.b) }
+        (@source.template_paths + @source.data_paths).any? { @source.text(_1).b.include?(spelling.b) }
     end
   end
 end

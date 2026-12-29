@@ -44,6 +44,12 @@ module Tydy
     # @rbs path: String
     def include?: (String path) -> bool
 
+    # A stand-alone rendering example can be Ruby with a .rb ending, and
+    # require can find it without that ending. Check both spellings. This
+    # does not make the example a script for changes to Object or nil.
+    # @rbs path: String
+    def separate_controller?: (String path) -> bool
+
     private
 
     def found: () -> Array[String]
@@ -88,6 +94,7 @@ module Tydy
     def names?: (String path, Array[Symbol] constants) -> bool
 
     # @rbs path: String
-    def spelled_elsewhere?: (String path) -> bool
+    # @rbs spelling: String
+    def spelled_elsewhere?: (String path, ?String spelling) -> bool
   end
 end

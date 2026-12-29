@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- A separate preview script that sets the view paths of its own empty controller to a private directory no longer prevents a mailer action rename.
+
 ## [0.7.4]
 
 - `tydy move-file` preserves home paths in `File.expand_path` and refuses to use a local or overridden `__dir__` as the file's directory.

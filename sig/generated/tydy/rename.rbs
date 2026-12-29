@@ -445,6 +445,19 @@ module Tydy
     # @rbs prefix: String
     def named_views: (String prefix) -> void
 
+    # Action View stores view paths by class, consulting the superclass
+    # when a class sets none. An empty controller in a separate example
+    # sets its own paths, never those of a mailer. Keep every assignment
+    # whose receiver may stand for another class or have its own writer.
+    # @rbs path: String
+    def controller_paths?: (String path) -> bool
+
+    # An example can render a mailer's template even when it never
+    # mentions the mailer. Require a directory of its own, with no
+    # traversal, interpolation or symbolic link to the application's views.
+    # @rbs setter: Prism::CallNode
+    def separate_view_folder?: (Prism::CallNode setter) -> bool
+
     # A def in a branch may never run, even if the branch surrounds the
     # whole class. Follow only statements directly in the enclosing bodies.
     # @rbs node: Prism::Node?
