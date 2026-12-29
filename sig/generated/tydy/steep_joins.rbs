@@ -19,6 +19,10 @@ module Tydy
     def self.open?: (untyped type) -> bool
 
     interface _Typing
+      def synthesize: (untyped, ?hint: untyped, ?condition: bool) -> untyped
+
+      def context: () -> untyped
+
       def union_type: (*untyped) -> untyped
 
       def union_type_unify: (*untyped) -> untyped
@@ -38,6 +42,13 @@ module Tydy
       UNION: untyped
 
       HASH: untyped
+
+      # Steep 2.2 assigns the right side unconditionally for a local.
+      # Ruby may keep the old value, including an untyped caller's value.
+      # @rbs node: untyped
+      # @rbs hint: untyped
+      # @rbs condition: bool
+      def synthesize: (untyped node, ?hint: untyped, ?condition: bool) -> untyped
 
       # Steep keeps the larger of two types where one holds the other.
       # `::Array[untyped]` and `::Array[::Left]` hold each other for it, so

@@ -1293,3 +1293,11 @@ Running `tydy cop Style/NumericPredicate lib/tydy/source.rb:319` on `tydy` itsel
 Inspect the diff, including new, moved or removed files. `proven` covers an ordinary method or class/module rename under the reported assumptions. `checked` means the command's comparison passed after writing. It covers all other writes, including `--members`. Exercise behavior the types cannot see, especially dispatch by name, evaluation order and loading.
 
 A move can write a fully qualified RBS type such as `::Cart`. If the project generates signatures, check the source annotations and regenerate with its usual tool, such as `rbs-inline`. Rerun the type checker and relevant tests after each write. Keep behavior changes separate. When committing, use one step per commit, include generated files and record the result's `command` with any project-specific flags needed to reproduce it. The reported command normally omits `--write`.
+
+### Conditional assignments
+
+For `json = locals[:json]` followed by `json ||= Builder.new`, check the type of the input as well as the fallback. A truthy Product can reach `json.price(1)`. With untyped input, `tydy rename 'Product#price' cost --checker steep --write` reports this blocker in a shop example.
+
+```json
+{"blocker":{"path":"lib/shop.rb","line":11,"reason":"the receiver is untyped, so the call may reach ::Product#price","fix":"check both values of json: the conditional assignment at line 10 can keep the previous value"}}
+```
