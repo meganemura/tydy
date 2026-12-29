@@ -153,6 +153,25 @@ class NilUnionTest < Minitest::Test
     assert_equal 0, release(RELEASE, PREPARE => SETUP, RUN => LOAD)
   end
 
+  def test_a_class_loader_with_required_arguments_cannot_take_the_path_alone
+    code = "class Inventory; def self.load(code, user, options) = options; end"
+    assert_equal 0, release(RELEASE, PREPARE => SETUP, RUN => LOAD, "lib/inventory.rb" => code)
+  end
+
+  def test_a_loader_that_can_run_the_script
+    [
+      "class Inventory; def self.load(path, opts = nil) = :other; end",
+      "class Inventory; def self.load(path, *rest) = :other; end",
+      "module Kernel; def self.load(path, base, opts) = :other; end",
+      "module Kernel; def load(path) = :other; end",
+      "def self.load(x, y, z) = :other",
+      "module Kernel; define_method(:load) { |path| :other }; end"
+    ].each do |code|
+      put_scripts(RELEASE, PREPARE => SETUP, RUN => LOAD, "lib/inventory.rb" => code)
+      refute Tydy::OwnScripts.new(Tydy::Source.new(@copy, [])).include?("bin/release"), code
+    end
+  end
+
   def test_a_load_may_reach_the_script
     put_scripts(RELEASE, RUN => LOAD)
     refute Tydy::OwnScripts.new(Tydy::Source.new(@copy, [])).include?("bin/release")

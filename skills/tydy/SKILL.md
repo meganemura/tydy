@@ -582,6 +582,7 @@ With `:label` saved first, the same extraction can proceed even if `key` later h
 In a copy of the `nil_union` fixture, give two scripts the first line `#!/usr/bin/env ruby`.
 Let `bin/release` include `Quiet::DSL` and let `bin/jobs/prepare` require `"yaml"`.
 Put `load Rails.root.join("bin/jobs/prepare").to_s` in `lib/start.rb`.
+A separate `Inventory.load(code, user, options)` with three required arguments cannot handle this one-argument call.
 The application loads the second script. The first script runs on its own, so its mixin cannot make nil answer `label` in `lib/shelf.rb`.
 A link, a computed load, or an eval in the loaded script keeps the refusal.
 Here is the output of `tydy rename 'Owner#label' title --checker steep --write`.

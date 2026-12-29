@@ -85,7 +85,7 @@ module Tydy
       nodes(path).any? do |node|
         next false unless node.is_a?(Prism::CallNode) && node.name == :load && (node.receiver.nil? || node.receiver&.slice == "Kernel")
         given = node.arguments&.arguments&.first or next false
-        if loaded && (file = loaded_script(given))
+        if loaded && node.arguments&.arguments&.size == 1 && !node.block && (file = loaded_script(given))
           loaded << file
           next false
         end
@@ -121,12 +121,43 @@ module Tydy
       return unless File.realpath(full) == full && File.stat(full).nlink == 1
       return if @source.ruby_paths.any? do |other|
         text = @source.text(other).b
-        text.match?(/\beval\b|\broot\s*=|\bdef\s+(?:[\w:]+\s*\.\s*)?(?:root|join|to_s|load)\b/n) ||
+        text.match?(/\beval\b|\broot\s*=|\bdef\s+(?:[\w:]+\s*\.\s*)?(?:root|join|to_s)\b/n) || replaces_load?(other) ||
           (text.match?(/\b(?:Rails|Pathname)\b/n) && opened(other).intersect?(%i[Rails Pathname]))
       end
       file
     rescue SystemCallError
       nil
+    end
+
+    # The call has just one path. A singleton method of another class
+    # requiring more than one argument cannot run its body at that call.
+    # Account for every textual definition, including code inside strings.
+    # @rbs path: String
+    def replaces_load?(path) #: bool
+      text = @source.text(path).b
+      count = text.scan(/\bdef\s+(?:[\w:]+\s*\.\s*)?load\b/n).size
+      @source.marks(path).each do |visit|
+        case node = visit.node
+        when Prism::DefNode
+          next unless node.name == :load
+          return true unless visit.scopes.empty? && !visit.singleton && node.receiver.is_a?(Prism::SelfNode)
+          return true if %w[::Kernel ::BasicObject ::Object ::Class ::Module].include?(visit.owner)
+          params = node.parameters
+          return true unless params && params.requireds.size > 1 && params.compact_child_nodes.all?(Prism::RequiredParameterNode)
+          count -= 1
+        when Prism::CallNode
+          next unless %i[define_method define_singleton_method alias_method].include?(node.name)
+
+          name = node.arguments&.arguments&.first
+          return true unless name.is_a?(Prism::StringNode) || name.is_a?(Prism::SymbolNode)
+          return true if %w[load root join to_s].include?(name.unescaped)
+        when Prism::AliasMethodNode
+          name = node.new_name
+          return true unless name.is_a?(Prism::SymbolNode)
+          return true if %w[load root join to_s].include?(name.unescaped)
+        end
+      end
+      !count.zero?
     end
 
     # The ways to end a path with the file's, with and without `.rb`. The name
