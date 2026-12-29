@@ -529,7 +529,20 @@ module Tydy
     # @rbs calls: Calls?
     def uncertain_result(call, calls) #: String?
       return unless calls
-      calls.prefix_calls(call).each do |earlier|
+      inputs = calls.prefix_calls(call)
+      if calls.equal?(@calls)
+        offset = @source.offset(call.path, call.line, call.column)
+        @source.receiver_calls(call.path, offset, call.name).each do |node|
+          loc = node.location
+          calls.starting_at(call.path, loc.start_line, loc.start_character_column).each do |entry|
+            next unless entry.name == node.name.to_s
+            finish = entry.data["end"]
+            next if finish && (finish["line"] != loc.end_line || finish["column"] != loc.end_character_column)
+            inputs << entry unless inputs.include?(entry)
+          end
+        end
+      end
+      inputs.each do |earlier|
         next unless earlier.kind == "typed" && earlier.unknown_input?
         args = earlier.arguments
         count = args.size unless args.any? { %w[splat hash kwargs block_pass].include?(_1["node"]) } ||

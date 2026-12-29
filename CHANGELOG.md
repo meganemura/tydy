@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- `tydy refs` and `tydy rename` refuse a call in a receiver chain where an untyped argument can select another overload with a different result.
+- `tydy refs` and `tydy rename` refuse a call when an untyped argument can select another overload with a different result, including a result passed through parentheses or a local variable in Ruby.
 
 ## [0.7.4]
 

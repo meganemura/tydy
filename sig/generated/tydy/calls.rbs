@@ -114,6 +114,11 @@ module Tydy
     # @rbs name: String
     def named: (String name) -> Array[Call]
 
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs column: Integer
+    def starting_at: (String path, Integer line, Integer column) -> Array[Call]
+
     # The earlier calls of the same receiver chain, including one whose
     # arguments span several lines. A call on an argument of the outer
     # call starts elsewhere.

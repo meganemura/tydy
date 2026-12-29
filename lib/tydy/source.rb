@@ -15,6 +15,7 @@ module Tydy
     # @rbs @trees: Hash[String, Prism::ParseResult]
     # @rbs @starts: Hash[String, Array[Integer]]
     # @rbs @index: Hash[String, Hash[Integer, Array[Visit]]]
+    # @rbs @assigned: Hash[String, Hash[[Integer, Symbol], Array[Prism::Node]]]
     # @rbs @marks: Hash[String, Array[Visit]]
     # @rbs @opened: Set[String]?
 
@@ -124,6 +125,7 @@ module Tydy
       @trees = {} #: Hash[String, Prism::ParseResult]
       @starts = {} #: Hash[String, Array[Integer]]
       @index = {} #: Hash[String, Hash[Integer, Array[Visit]]]
+      @assigned = {}
       @marks = {} #: Hash[String, Array[Visit]]
     end
 
@@ -332,6 +334,57 @@ module Tydy
       each_visit(path) do |visit|
         node = visit.node
         found = node if node.is_a?(Prism::CallNode) && node.message_loc&.start_offset == offset
+      end
+      found
+    end
+
+    # A local can keep a call's result across a line or a block boundary.
+    # Count writes to the same binding, including conditional writes. No
+    # order of the writes is assumed, since a closure can run later.
+    # @rbs path: String
+    # @rbs read: Prism::LocalVariableReadNode
+    def assigned_values(path, read) #: Array[Prism::Node]
+      site = visits_at(path, read.location.start_offset).find { _1.node.equal?(read) } or return []
+      writes = @assigned[path] ||= begin
+        map = {} #: Hash[[Integer, Symbol], Array[Prism::Node]]
+        each_visit(path) do |entry|
+          node = entry.node
+          case node
+          when Prism::LocalVariableWriteNode, Prism::LocalVariableAndWriteNode, Prism::LocalVariableOrWriteNode
+            key = [entry.scopes[-1 - node.depth].object_id, node.name] #: [Integer, Symbol]
+            (map[key] ||= []) << node.value
+          end
+        end
+        map
+      end
+      writes[[site.scopes[-1 - read.depth].object_id, read.name]] || []
+    end
+
+    # Parentheses and local assignments can separate a call from one
+    # on its result. Follow the receiver, leaving its arguments alone.
+    # @rbs path: String
+    # @rbs offset: Integer
+    # @rbs name: String
+    def receiver_calls(path, offset, name) #: Array[Prism::CallNode]
+      queue = [] #: Array[Prism::Node]
+      visits_at(path, offset).each do |entry|
+        node = entry.node
+        queue << node.receiver if node.is_a?(Prism::CallNode) && node.name.to_s == name && node.receiver
+      end
+      seen = Set.new #: Set[Integer]
+      found = [] #: Array[Prism::CallNode]
+      queue.each do |node|
+        next unless seen.add?(node.object_id)
+        case node
+        when Prism::CallNode
+          found << node
+          queue << node.receiver if node.receiver
+        when Prism::LocalVariableReadNode then queue.concat(assigned_values(path, node))
+        when Prism::StatementsNode then queue.concat(node.body.last(1))
+        when Prism::IfNode, Prism::UnlessNode then queue.concat(node.compact_child_nodes - [node.predicate])
+        when Prism::ParenthesesNode, Prism::ElseNode, Prism::AndNode, Prism::OrNode, Prism::LocalVariableWriteNode
+          queue.concat(node.compact_child_nodes)
+        end
       end
       found
     end

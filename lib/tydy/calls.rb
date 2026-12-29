@@ -198,14 +198,21 @@ module Tydy
       (@by_name ||= each_call.group_by(&:name))[name] || []
     end
 
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs column: Integer
+    def starting_at(path, line, column) #: Array[Call]
+      @by_start ||= each_call.group_by { |entry| [entry.path, entry.line, entry.column] }
+      @by_start[[path, line, column]] || []
+    end
+
     # The earlier calls of the same receiver chain, including one whose
     # arguments span several lines. A call on an argument of the outer
     # call starts elsewhere.
     # @rbs call: Call
     def prefix_calls(call) #: Array[Call]
-      @by_start ||= each_call.group_by { |entry| [entry.path, entry.line, entry.column] }
       last = call.data["end"] or return []
-      (@by_start[[call.path, call.line, call.column]] || []).select do |entry|
+      starting_at(call.path, call.line, call.column).select do |entry|
         at = entry.data["end"]
         at && (at["line"] < last["line"] || (at["line"] == last["line"] && at["column"] < last["column"]))
       end

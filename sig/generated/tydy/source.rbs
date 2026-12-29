@@ -9,6 +9,8 @@ module Tydy
 
     @marks: Hash[String, Array[Visit]]
 
+    @assigned: Hash[String, Hash[[ Integer, Symbol ], Array[Prism::Node]]]
+
     @index: Hash[String, Hash[Integer, Array[Visit]]]
 
     @starts: Hash[String, Array[Integer]]
@@ -173,6 +175,20 @@ module Tydy
     # @rbs path: String
     # @rbs offset: Integer
     def call_at: (String path, Integer offset) -> Prism::CallNode?
+
+    # A local can keep a call's result across a line or a block boundary.
+    # Count writes to the same binding, including conditional writes. No
+    # order of the writes is assumed, since a closure can run later.
+    # @rbs path: String
+    # @rbs read: Prism::LocalVariableReadNode
+    def assigned_values: (String path, Prism::LocalVariableReadNode read) -> Array[Prism::Node]
+
+    # Parentheses and local assignments can separate a call from one
+    # on its result. Follow the receiver, leaving its arguments alone.
+    # @rbs path: String
+    # @rbs offset: Integer
+    # @rbs name: String
+    def receiver_calls: (String path, Integer offset, String name) -> Array[Prism::CallNode]
 
     # Can this read cross a computation? The computation can invoke a
     # closure defined elsewhere. Match the binding by Prism's lexical depth
