@@ -6,7 +6,7 @@ require "test_helper"
 class OpenReceiverTest < Minitest::Test
   include FixtureProject
 
-  def rename(body)
+  def rename(body, *options)
     FileUtils.rm_rf(@copy) if @copy
     @copy = Dir.mktmpdir("open")
     %w[lib sig].each { Dir.mkdir(File.join(@copy, _1)) }
@@ -30,7 +30,23 @@ class OpenReceiverTest < Minitest::Test
         def go: (bool flag, untyped any, Left left) -> untyped
       end
     CODE
-    tydy("rename", "Left#stamp", "mark")
+    tydy("rename", "Left#stamp", "mark", *options)
+  end
+
+  def test_conditional_assignment_can_keep_the_previous_receiver
+    ["x = any; x ||= left; x.stamp", "x = any; x &&= left; x.stamp"].each do |body|
+      status, rows, = rename(body, "--write")
+      assert_equal 1, status, rows.inspect
+      assert_includes kind(rows, "blocker").first.fetch("fix"), "can keep the previous value"
+      assert_includes file("lib/stamp.rb"), body
+      assert_includes file("sig/stamp.rbs"), "def stamp:"
+    end
+  end
+
+  def test_conditional_assignment_with_the_same_receiver_type
+    status, rows, = rename("x = left; x ||= Left.new; x.stamp", "--write")
+    assert_equal 0, status, rows.inspect
+    assert_includes file("lib/stamp.rb"), "x.mark"
   end
 
   def test_a_receiver_that_may_be_untyped_refuses

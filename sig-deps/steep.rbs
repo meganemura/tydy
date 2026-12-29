@@ -15,6 +15,9 @@ module Steep
   end
 
   class TypeConstruction
+    def synthesize: (untyped, ?hint: untyped, ?condition: bool) -> untyped
+    def context: () -> untyped
+    def lvasgn: (untyped, untyped) -> untyped
   end
 
   class Typing

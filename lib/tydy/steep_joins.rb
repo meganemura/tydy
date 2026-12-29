@@ -34,6 +34,8 @@ module Tydy
     # methods and not the class.
     # @rbs!
     #   interface _Typing
+    #     def synthesize: (untyped, ?hint: untyped, ?condition: bool) -> untyped
+    #     def context: () -> untyped
     #     def union_type: (*untyped) -> untyped
     #     def union_type_unify: (*untyped) -> untyped
     #     def no_subtyping?: (sub_type: untyped, super_type: untyped, **untyped) -> untyped
@@ -47,6 +49,21 @@ module Tydy
       BOT = Steep::AST::Types::Bot #: untyped
       UNION = Steep::AST::Types::Union #: untyped
       HASH = Steep::AST::Builtin::Hash #: untyped
+
+      # Steep 2.2 assigns the right side unconditionally for a local.
+      # Ruby may keep the old value, including an untyped caller's value.
+      # @rbs node: untyped
+      # @rbs hint: untyped
+      # @rbs condition: bool
+      def synthesize(node, hint: nil, condition: false) #: untyped
+        return super unless Thread.current[KEY] && (node.type == :or_asgn || node.type == :and_asgn)
+        variable, value = node.children
+        return super unless variable.type == :lvasgn
+        previous = context.type_env[variable.children.first]
+        return super if previous.nil? && node.type == :or_asgn
+        pair = synthesize(value, hint: hint)
+        pair.constr.lvasgn(variable, previous == pair.type ? pair.type : ANY.instance)
+      end
 
       # Steep keeps the larger of two types where one holds the other.
       # `::Array[untyped]` and `::Array[::Left]` hold each other for it, so
