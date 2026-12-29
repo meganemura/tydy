@@ -576,6 +576,13 @@ module Tydy
     # @rbs parent: Symbol
     def named_call: (String path, Source::Visit v, Prism::SymbolNode | Prism::StringNode n, Symbol parent) -> String?
 
+    # A project can implement send by forwarding the name to another
+    # object. Even when the checker reports Kernel's method a Ruby def
+    # or a generated method may have replaced it without a signature.
+    # @rbs call: Calls::Call
+    # @rbs name: Symbol
+    def original_dispatch?: (Calls::Call call, Symbol name) -> bool
+
     # Calls of a class body that change who may call the methods they name.
     VISIBILITY: Array[Symbol]
 
