@@ -21,7 +21,7 @@ module Tydy
 
     # Constant lookup and dynamic definitions can reach the module
     # without spelling its name.
-    INDIRECT = /\b(?:ObjectSpace|const_get|const_set|remove_const|autoload|safe_constantize|eval|module_eval|class_eval|class_exec|module_exec)\b/n
+    INDIRECT = /\b(?:ObjectSpace|included_modules|instance_method|public_instance_method|singleton_method|nesting|TracePoint|const_get|const_set|remove_const|autoload|safe_constantize|eval|module_eval|class_eval|class_exec|module_exec)\b/n
     CHANGES = %i[include prepend extend define_method define_singleton_method attr attr_reader attr_writer attr_accessor
       module_function alias_method instance_eval instance_exec binding delegate singleton_class].freeze #: Array[Symbol]
 
@@ -51,6 +51,11 @@ module Tydy
         end
       end
       return unless file && names && !uses.empty?
+      return if @source.ruby_paths.any? { exposes_module?(_1, names) }
+      return if @source.template_paths.any? do |path|
+        text = @source.text(path).b
+        text.include?(@name) || text.match?(INDIRECT) || text.match?(/\b(?:ancestors|constantize)\b|\b(?:public_)?method\s*\(/n)
+      end
       return unless uses.all? { |path, call| loads_first?(path, call, file) }
       names
     rescue SystemCallError, ArgumentError
@@ -58,6 +63,47 @@ module Tydy
     end
 
     private
+
+    # The mixin is also visible to reflection. A bound method can give
+    # its owner away, including by a name spelled with an escape.
+    # Module#ancestors has no parameters. A required positional string
+    # therefore belongs to a different call.
+    # @rbs path: String
+    # @rbs names: Array[String]
+    def exposes_module?(path, names) #: bool
+      return false unless @source.text(path).b.match?(/ancestors|method|\\/n)
+      return true unless @source.tree(path).success?
+      keys = Set.new #: Set[Integer]
+      @source.marks(path).any? do |visit|
+        node = visit.node
+        case node
+        when Prism::CallNode
+          args = node.arguments&.arguments
+          case node.name
+          when :[]
+            # A single string in headers["method"] is a key. Only
+            # exclude that node, since send("method", name) can get
+            # a Method from another occurrence on the very same line.
+            if args && args.one? && args.first.is_a?(Prism::StringNode) && node.receiver.is_a?(Prism::LocalVariableReadNode)
+              keys << args.first.object_id
+            end
+            false
+          when :ancestors
+            !args || !args.one? || !args.first.is_a?(Prism::StringNode)
+          when :method, :public_method
+            next false unless args
+            name = args.first
+            !name.is_a?(Prism::SymbolNode) && !name.is_a?(Prism::StringNode) || names.include?(name.unescaped)
+          else false
+          end
+        when Prism::SymbolNode, Prism::StringNode
+          next false if node.is_a?(Prism::SymbolNode) && node.closing == ":"
+          next false if node.unescaped == "method" && keys.include?(node.object_id)
+          %w[method public_method ancestors included_modules instance_method public_instance_method nesting].include?(node.unescaped)
+        else false
+        end
+      end
+    end
 
     # The result must go straight to a call the helper module cannot
     # answer, without escaping to an assignment, an argument or a block.

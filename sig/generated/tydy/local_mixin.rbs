@@ -26,6 +26,14 @@ module Tydy
 
     private
 
+    # The mixin is also visible to reflection. A bound method can give
+    # its owner away, including by a name spelled with an escape.
+    # Module#ancestors has no parameters. A required positional string
+    # therefore belongs to a different call.
+    # @rbs path: String
+    # @rbs names: Array[String]
+    def exposes_module?: (String path, Array[String] names) -> bool
+
     # The result must go straight to a call the helper module cannot
     # answer, without escaping to an assignment, an argument or a block.
     # @rbs path: String

@@ -78,6 +78,53 @@ class LocalMixinTest < Minitest::Test
     refused
   end
 
+  def through_module(expr, tools = TOOLS)
+    example(tools, first: USE + "#{expr}.include(Labels)\n")
+    File.open(File.join(@copy, "lib/shelf.rb"), "a") { _1.puts "\nmodule Labels\n  def label = 'fallback'\nend" }
+    File.open(File.join(@copy, "sig/shelf.rbs"), "a") { _1.puts "\nmodule Labels\n  def label: () -> String\nend" }
+    refused
+  end
+
+  def test_a_mixin_can_be_found_in_the_included_modules
+    through_module("Object.included_modules.first")
+  end
+
+  def test_a_mixin_can_be_found_in_the_ancestors
+    through_module("Object.ancestors[1]")
+  end
+
+  def test_an_unbound_method_can_reveal_the_module
+    through_module("Object.instance_method(:parcel_count).owner")
+  end
+
+  def test_a_bound_method_can_reveal_the_module
+    through_module("method(:parcel_count).owner")
+  end
+
+  def test_a_method_can_return_its_lexical_module
+    through_module("parcel_count", TOOLS.sub("parcel_count = 1", "parcel_count = Module.nesting.first"))
+  end
+
+  def test_array_splat_can_give_the_ancestor_lookup_zero_arguments
+    through_module("Object.ancestors(*[])[1]")
+  end
+
+  def test_a_different_ancestors_method_requires_a_string
+    example(extra: 'def empty_list?(item) = item.ancestors("shop").empty?')
+    status, rows, = rename
+    assert_equal 0, status, rows.inspect
+  end
+
+  def test_a_method_name_in_a_lookup_is_a_key
+    example(extra: 'def request_name(headers) = headers["method"]')
+    status, rows, = rename
+    assert_equal 0, status, rows.inspect
+  end
+
+  def test_dispatch_to_method_is_different_from_a_lookup
+    through_module('send("method", :parcel_count).owner')
+  end
+
   def test_a_second_mixin_can_be_reached_by_a_name
     example(extra: "type.constantize.include(Labels)")
     refused
