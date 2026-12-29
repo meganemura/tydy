@@ -510,7 +510,12 @@ module Tydy
           detail = "#{nil_place} may make nil answer #{call.name}: check what it defines or mixes in before narrowing the receiver"
           hint = [hint, detail].compact.join(". ")
         end
-        [:refused, "the type checker could not resolve the call (#{call.kind}) on #{call.receiver_type}", hint || "fix the type error first"]
+        hint ||= "fix the type error first"
+        # A fresh check of the plain file cannot replace a noted call.
+        if @templates&.usable(@source.root)&.any? { _1.path == call.path }
+          hint = "#{hint}. This call comes from a noted file: regenerate the --templates folder after changing types or notes"
+        end
+        [:refused, "the type checker could not resolve the call (#{call.kind}) on #{call.receiver_type}", hint]
       else
         if target.separator == "#" && (apart = @templates&.apart) && apart.assumes(call, @owners) && (path = apart.unread(@source))
           return [:refused, "the receiver is untyped, so the call may reach #{target}", "write the templates folder again: #{path} is not as its generator read it"]

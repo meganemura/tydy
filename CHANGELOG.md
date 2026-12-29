@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- For an unresolved call from a noted file, `tydy refs` and `tydy rename` now explain when to regenerate the templates folder.
+
 ## [0.7.4]
 
 - `tydy move-file` preserves home paths in `File.expand_path` and refuses to use a local or overridden `__dir__` as the file's directory.
