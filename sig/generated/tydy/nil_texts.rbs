@@ -61,7 +61,19 @@ module Tydy
     # starts with `include FileUtils`, so a module that any name could come
     # from would take the answer away from every call.
     # @rbs node: Prism::Node
-    def mixed: (Prism::Node node) -> Array[String?]
+    # @rbs hooks: Array[Symbol]
+    def mixed: (Prism::Node node, Array[Symbol] hooks) -> Array[String?]
+
+    # A project's signature can omit a singleton method written in its
+    # Ruby. Count a hook on Module too, since every module can inherit it.
+    # @rbs name: String
+    # @rbs hooks: Array[Symbol]
+    def hooks_to_check: (String name, Array[Symbol] hooks) -> Array[Symbol]?
+
+    # An empty notification cannot add methods. Even an empty replacement
+    # of append_features can change what gets mixed in.
+    # @rbs node: Prism::DefNode
+    def empty_notification?: (Prism::DefNode node) -> bool
 
     # @rbs node: Prism::Node?
     def literal: (Prism::Node? node) -> String?

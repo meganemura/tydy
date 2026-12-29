@@ -293,11 +293,15 @@ module Tydy
     # The public methods that a module gives a class that includes it, and
     # method_missing, or nil when no signature declares the module. Where
     # the project loads none for a library of Ruby's own, the ones that
-    # RBS ships say it.
+    # RBS ships say it. A custom hook can mix in a second module or
+    # define methods directly on the receiving class.
     # @rbs name: String
-    def module_names(name) #: Array[String]?
+    # @rbs hooks: Array[Symbol]
+    def module_names(name, hooks) #: Array[String]?
       type = RBS::TypeName.parse("::#{name}")
       builder = [@builder, shipped(name)].compact.find { _1.env.module_decl?(type) } or return
+      singleton = builder.build_singleton(type)
+      return unless hooks.all? { singleton.methods[_1]&.defined_in.to_s == "::Module" }
       builder.build_instance(type).methods.filter_map do |method, found|
         next if %w[::Object ::Kernel ::BasicObject].include?(found.defined_in.to_s)
         method.to_s if found.public? || method == :method_missing
@@ -454,22 +458,38 @@ module Tydy
     # call that spells out all its positional arguments.
     # @rbs declaration: String
     # @rbs count: Integer?
-    def different_results?(declaration, count) #: bool
+    # @rbs keyword_result: String? -- the result reported for a call with a named keyword
+    def different_results?(declaration, count, keyword_result: nil) #: bool
       target = Target.parse(declaration)
       owner = RBS::TypeName.parse(target.owner)
       definition = target.kind == :singleton ? @builder.build_singleton(owner) : @builder.build_instance(owner)
       method = definition.methods[target.name.to_sym] or return true
       results = method.method_types.filter_map do |overload|
         fn = overload.type
+        # A named keyword cannot disappear. In Ruby it can instead
+        # become a positional hash, so keep every overload that takes
+        # either kind of argument, including optional arguments.
+        next if keyword_result && fn.is_a?(RBS::Types::Function) && takes_nothing?(fn)
         if count && fn.is_a?(RBS::Types::Function)
           least = fn.required_positionals.size + fn.trailing_positionals.size
           next if count < least || (!fn.rest_positionals && count > least + fn.optional_positionals.size)
         end
         fn.return_type.to_s
       end
+      if keyword_result && method.method_types.map { _1.type.return_type.to_s }.uniq.size > 1
+        # Removing the only type the checker actually chose cannot
+        # justify using that choice on the next call.
+        return true unless results.include?(keyword_result) || results.any? { |result| "(#{result})" == keyword_result }
+      end
       results.uniq.size > 1
     rescue StandardError
       true
+    end
+
+    # @rbs fn: RBS::Types::Function
+    def takes_nothing?(fn) #: bool
+      fn.required_positionals.empty? && fn.optional_positionals.empty? && fn.trailing_positionals.empty? &&
+        !fn.rest_positionals && fn.required_keywords.empty? && fn.optional_keywords.empty? && !fn.rest_keywords
     end
 
     # The classes of the one value that a method hands its block, on a

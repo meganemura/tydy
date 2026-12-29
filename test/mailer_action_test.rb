@@ -16,6 +16,104 @@ class MailerActionTest < Minitest::Test
   SIG = "sig/notifier.rbs"
   VIEWS = %w[app/views/notifier/welcome.html.erb app/views/notifier/welcome.text.erb].freeze
 
+  PREVIEW = "examples/preview.rb"
+  CONTROLLER = <<~RUBY
+    class PreviewController < ActionController::Base
+    end
+    PreviewController.view_paths = [File.expand_path("examples/preview/views")]
+    puts PreviewController.view_paths
+    PreviewController.new
+  RUBY
+  CHOOSER = "#{PREVIEW} chooses a template or a view path by name, which tydy does not follow"
+
+  def test_the_own_view_paths_of_a_separate_controller
+    edit(PREVIEW) { CONTROLLER }
+    FileUtils.mkdir_p(File.join(@copy, "examples/preview/views"))
+    status, lines, = tydy("rename", "Notifier#welcome", "greet_guest", "--write", fixture: FIXTURE)
+    assert_equal 0, status, lines.inspect
+    assert_equal CONTROLLER, file(PREVIEW)
+    assert_includes file(RUBY), "    Notifier.greet_guest(name)\n"
+    assert_equal ["app/views/notifier/greet_guest.html.erb", "app/views/notifier/greet_guest.text.erb"], views
+  end
+
+  def test_a_binstub_loads_the_executable_of_a_published_gem
+    edit(PREVIEW) { CONTROLLER }
+    FileUtils.mkdir_p(File.join(@copy, "examples/preview/views"))
+    edit("bin/pack") { "#!/usr/bin/env ruby\nload Gem.bin_path(\"rake\", \"rake\")\n" }
+    edit("bin/bundle") { "#!/usr/bin/env ruby\nload Gem.bin_path(\"bundler\", \"bundle\")\n" }
+    edit("Gemfile.lock") { "GEM\n  remote: https://rubygems.org/\n  specs:\n    rake (13.3.0)\n\nBUNDLED WITH\n   4.0.13\n" }
+    status, rows, = tydy("rename", "Notifier#welcome", "greet_guest", "--write", fixture: FIXTURE)
+    assert_equal 0, status, rows.inspect
+    assert_equal 2, kind(rows, "move").size
+  end
+
+  def test_the_executable_must_be_named_and_outside_the_application
+    edit(PREVIEW) { CONTROLLER }
+    FileUtils.mkdir_p(File.join(@copy, "examples/preview/views"))
+    line = 'load Gem.bin_path("rake", "rake")'
+    text = "#!/usr/bin/env ruby\n#{line}\n"
+    edit("bin/pack") { text }
+    edit("Gemfile.lock") { "PATH\n  remote: .\n  specs:\n    rake (13.3.0)\n" }
+    assert_refused("Notifier#welcome", CHOOSER)
+    edit("Gemfile.lock") { "GEM\n  remote: https://rubygems.org/\n  specs:\n    rake (13.3.0)\n" }
+    [
+      text.sub("Gem.", "other."),
+      text.sub('"rake")', 'script)'),
+      text.sub('"rake")', '"../preview.rb")'),
+      text + "load file\n",
+      text.sub(line, "Gem.define_singleton_method(:bin_path) { 'another' }\n#{line}"),
+      text.sub(line, "class Gem; end\n#{line}"),
+      text.sub(line, "def Gem.bin_path(*) = 'another'\n#{line}")
+    ].each do |source|
+      edit("bin/pack") { source }
+      assert_refused("Notifier#welcome", CHOOSER)
+    end
+  end
+
+  def test_the_setter_needs_a_known_controller_and_a_separate_directory
+    edit(PREVIEW) { CONTROLLER }
+    FileUtils.mkdir_p(File.join(@copy, "examples/preview/views"))
+    [
+      CONTROLLER.sub("ActionController", "ActionMailer"),
+      CONTROLLER.sub("PreviewController.view_paths =", "Notifier.view_paths ="),
+      CONTROLLER.sub("PreviewController.view_paths =", "owner.view_paths ="),
+      CONTROLLER.sub("examples/preview/views", "app/views"),
+      CONTROLLER.sub("examples/preview/views", "examples/../app/views"),
+      CONTROLLER.sub('File.expand_path("examples/preview/views")', "folder"),
+      CONTROLLER.sub("end", "  def self.view_paths=(paths); other(paths); end\nend"),
+      CONTROLLER + "Mailer = PreviewController\n",
+      CONTROLLER + "configure(template_name: name)\n",
+      CONTROLLER + "Notifier.welcome('Sam')\n",
+      CONTROLLER + "class PreviewController; extend Paths; end\n"
+    ].each do |source|
+      edit(PREVIEW) { source }
+      assert_refused("Notifier#welcome", CHOOSER)
+    end
+  end
+
+  def test_the_controller_example_can_run_with_the_application
+    edit(PREVIEW) { CONTROLLER }
+    FileUtils.mkdir_p(File.join(@copy, "examples/preview/views"))
+    ['require "examples/preview"', 'load "examples/preview.rb"', "load file", "class PreviewController; end"].each do |link|
+      edit("setup.rb") { link }
+      assert_refused("Notifier#welcome", CHOOSER)
+    end
+  end
+
+  def test_a_subdirectory_can_link_back_to_a_mailer
+    edit(PREVIEW) { CONTROLLER }
+    FileUtils.mkdir_p(File.join(@copy, "examples/preview/views"))
+    File.symlink("../../../app/views/notifier", File.join(@copy, "examples/preview/views/notifier"))
+    assert_refused("Notifier#welcome", CHOOSER)
+  end
+
+  def test_the_preview_directory_may_be_a_link_to_the_views
+    edit(PREVIEW) { CONTROLLER }
+    FileUtils.mkdir_p(File.join(@copy, "examples/preview"))
+    File.symlink("../../app/views", File.join(@copy, "examples/preview/views"))
+    assert_refused("Notifier#welcome", CHOOSER)
+  end
+
   def test_the_action_its_class_level_calls_and_its_views_are_renamed_together
     status, lines, = tydy("rename", "Notifier#welcome", "greet_guest", "--write", fixture: FIXTURE)
 

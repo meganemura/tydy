@@ -117,9 +117,60 @@ class NilUnionTest < Minitest::Test
     assert_refused("Badge#label", "title", "the type checker could not resolve the call (no_method) on (::Owner | nil)")
   end
 
-  private
+  def test_the_included_hook_can_add_a_second_module_to_object
+    edit(RUBY) do |text|
+      text + <<~RUBY
+        module Labels
+          def label = "fallback"
+        end
+        module Shown
+          def self.included(base) = base.include(Labels)
+        end
+        include Shown
+      RUBY
+    end
+    edit(SIG) do |text|
+      text + <<~RBS
+        module Labels
+          def label: () -> String
+        end
+        module Shown
+          def self.included: (untyped) -> untyped
+        end
+      RBS
+    end
+    assert_refused("Owner#label", "title", "the type checker could not resolve the call (no_method) on (::Owner | nil)")
+  end
 
-  def fresh(text, member)
+  def test_a_hook_written_only_in_the_project_can_add_the_new_name
+    with_text("module Shown\n  def self.prepended(base) = base.include(Other)\nend\nprepend Shown\n")
+    edit(SIG) { _1 + "\nmodule Shown\nend\n" }
+    assert_refused("Owner#label", "title", "the type checker could not resolve the call (no_method) on (::Owner | nil)")
+  end
+
+  def test_include_does_not_run_the_prepend_hooks
+    with_text("module Shown\n  def self.prepended(base) = base.include(Other)\nend\ninclude Shown\n")
+    edit(SIG) { _1 + "\nmodule Shown\n  def self.prepended: (untyped) -> untyped\nend\n" }
+    status, lines, = tydy("rename", "Owner#label", "title", "--write", fixture: FIXTURE)
+    assert_equal 0, status, lines.inspect
+    assert_includes file(RUBY), "shelf.owner.title"
+  end
+
+  def test_an_empty_notification_does_not_add_any_methods
+    with_text("module Shown\n  def self.included(base) = nil\nend\ninclude Shown\n")
+    edit(SIG) { _1 + "\nmodule Shown\n  def self.included: (untyped) -> untyped\nend\n" }
+    status, lines, = tydy("rename", "Owner#label", "title", "--write", fixture: FIXTURE)
+    assert_equal 0, status, lines.inspect
+    assert_includes file(RUBY), "shelf.owner.title"
+  end
+
+  def test_an_included_hook_ending_in_nil_can_still_change_object
+    with_text("module Shown\n  def self.included(base); base.include(Other); nil; end\nend\ninclude Shown\n")
+    edit(SIG) { _1 + "\nmodule Shown\n  def self.included: (untyped) -> untyped\nend\n" }
+    assert_refused("Owner#label", "title", "the type checker could not resolve the call (no_method) on (::Owner | nil)")
+  end
+
+  private def fresh(text, member)
     text.sub("def owner: () -> Owner?", "def owner: () -> ((Owner & Owner::_Fresh) | nil)")
         .sub("class Owner\n", "class Owner\n  interface _Fresh\n    #{member}\n  end\n\n")
   end
@@ -128,18 +179,85 @@ class NilUnionTest < Minitest::Test
 
   # `bin/release` runs in a process of its own, so what it mixes into Object
   # is not there when the project's code runs.
-  def release(script = RELEASE, others = {})
+  private def put_scripts(script, others)
     copy(FIXTURE)
     { "bin/release" => script, **others }.each do |path, text|
       FileUtils.mkdir_p(File.dirname(File.join(@copy, path)))
       File.write(File.join(@copy, path), text)
     end
+  end
+
+  private def release(script = RELEASE, others = {})
+    put_scripts(script, others)
     tydy("rename", "Owner#label", "title", fixture: FIXTURE).first
   end
 
   def test_a_script_that_never_runs_with_the_project_gives_nil_nothing
     assert_equal 0, release
     assert_equal 0, release(RELEASE, "README.md" => "Run bin/release.", ".github/workflows/a.yml" => "run: bin/release", "lib/tasks.rake" => "load Rails.root.join(\"db/seeds.rb\")")
+  end
+
+  PREPARE = "bin/jobs/prepare"
+  RUN = "lib/start.rb"
+  LOAD = 'load Rails.root.join("bin/jobs/prepare").to_s'
+  SETUP = "#!/usr/bin/env ruby\nrequire \"yaml\"\n"
+
+  def test_a_load_of_another_script_at_a_known_path
+    assert_equal 0, release(RELEASE, PREPARE => SETUP, RUN => LOAD)
+  end
+
+  def test_a_class_loader_with_required_arguments_cannot_take_the_path_alone
+    code = "class Inventory; def self.load(code, user, options) = options; end"
+    assert_equal 0, release(RELEASE, PREPARE => SETUP, RUN => LOAD, "lib/inventory.rb" => code)
+  end
+
+  def test_a_loader_that_can_run_the_script
+    [
+      "class Inventory; def self.load(path, opts = nil) = :other; end",
+      "class Inventory; def self.load(path, *rest) = :other; end",
+      "module Kernel; def self.load(path, base, opts) = :other; end",
+      "module Kernel; def load(path) = :other; end",
+      "def self.load(x, y, z) = :other",
+      "module Kernel; define_method(:load) { |path| :other }; end"
+    ].each do |code|
+      put_scripts(RELEASE, PREPARE => SETUP, RUN => LOAD, "lib/inventory.rb" => code)
+      refute Tydy::OwnScripts.new(Tydy::Source.new(@copy, [])).include?("bin/release"), code
+    end
+  end
+
+  def test_a_load_may_reach_the_script
+    put_scripts(RELEASE, RUN => LOAD)
+    refute Tydy::OwnScripts.new(Tydy::Source.new(@copy, [])).include?("bin/release")
+    [
+      { RUN => LOAD.sub(PREPARE, "bin/release") },
+      { RUN => LOAD.sub('"bin/jobs/prepare"', "destination") },
+      { RUN => LOAD.sub("Rails.root", "other.root") },
+      { RUN => LOAD.sub("to_s", "next") },
+      { RUN => LOAD.sub("join", "fetch") },
+      { RUN => LOAD.sub(PREPARE, "bin/jobs/../release") },
+      { RUN => LOAD.sub(").to_s", ', extra).to_s') },
+      { RUN => LOAD + "\nload other" },
+      { RUN => "config.root = elsewhere\n" + LOAD },
+      { RUN => "module Rails; end\n" + LOAD },
+      { RUN => "def Rails.root = elsewhere\n" + LOAD },
+      { PREPARE => SETUP + "load ARGV.first\n" },
+      { PREPARE => SETUP + 'eval(File.read(ENV.fetch("JOB_FILE")))' },
+      { PREPARE => SETUP + 'send(method, path)' },
+      { PREPARE => SETUP + 'load "another.rb"' },
+      { PREPARE => SETUP + "class Owner; end\nload 'bin/release'\n" },
+      { PREPARE => "puts 1" }
+    ].each do |extra|
+      files = { PREPARE => SETUP, RUN => LOAD }.merge(extra)
+      put_scripts(RELEASE, files)
+      refute Tydy::OwnScripts.new(Tydy::Source.new(@copy, [])).include?("bin/release"), extra.inspect
+    end
+  end
+
+  def test_a_load_through_a_link_can_run_the_script
+    copy(FIXTURE)
+    FileUtils.mkdir_p(File.join(@copy, "bin/jobs"))
+    File.symlink("../release", File.join(@copy, PREPARE))
+    assert_equal 1, release(RELEASE, RUN => LOAD)
   end
 
   def test_a_script_that_may_run_with_the_project_counts
@@ -164,12 +282,14 @@ class NilUnionTest < Minitest::Test
     texts = { "bin/release" => RELEASE, "lib/a.rb" => "class A; end\n" }
     Dir.mktmpdir do |dir|
       texts.each { |path, text| FileUtils.mkdir_p(File.dirname(File.join(dir, path))) && File.write(File.join(dir, path), text) }
-      found = Tydy::NilTexts.new(Tydy::Source.new(dir, texts.keys), Class.new { def module_names(_) = nil }.new)
+      found = Tydy::NilTexts.new(Tydy::Source.new(dir, texts.keys), Class.new { def module_names(*) = nil }.new)
 
       assert_nil found.answers("label", "lib/a.rb")
       assert_equal "bin/release:3", found.answers("label", "bin/release")
     end
   end
+
+  private
 
   def with_text(text)
     copy(FIXTURE)
