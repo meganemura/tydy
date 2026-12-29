@@ -486,6 +486,10 @@ module Tydy
     # @rbs decls: Array[String] -- what the call reaches, when that is not what the checker says
     def verdict(call, source: true, decls: call.decls) #: [Symbol, String?, String?]
       nil_place = nil #: String?
+      if %w[typed no_method].include?(call.kind) && (choice = uncertain_result(call, source ? @calls : @templates&.calls))
+        return [:refused, "an untyped argument may select another result of #{choice} before #{call.name}",
+          "give the argument a type that selects one overload"]
+      end
       if call.kind == "typed" && decls.any?
         reached_verdict(decls)
       elsif call.kind == "typed"
@@ -522,6 +526,36 @@ module Tydy
         end
         [:refused, "the receiver is untyped, so the call may reach #{target}", source ? lost_hint(call) : "give the receiver a type"]
       end
+    end
+
+    # A call that appears to reach another family can in fact reach this
+    # one, so check the receiver before leaving the spelling alone too.
+    # @rbs call: Calls::Call
+    # @rbs calls: Calls?
+    def uncertain_result(call, calls) #: String?
+      return unless calls
+      inputs = calls.prefix_calls(call)
+      if calls.equal?(@calls)
+        offset = @source.offset(call.path, call.line, call.column)
+        @source.receiver_calls(call.path, offset, call.name).each do |node|
+          loc = node.location
+          calls.starting_at(call.path, loc.start_line, loc.start_character_column).each do |entry|
+            next unless entry.name == node.name.to_s
+            finish = entry.data["end"]
+            next if finish && (finish["line"] != loc.end_line || finish["column"] != loc.end_character_column)
+            inputs << entry unless inputs.include?(entry)
+          end
+        end
+      end
+      inputs.each do |earlier|
+        next unless earlier.kind == "typed" && earlier.unknown_input?
+        args = earlier.arguments
+        count = args.size unless args.any? { %w[splat hash kwargs block_pass].include?(_1["node"]) } ||
+          (earlier.data["keywords"] || {}).any? || Array(earlier.data["keyword_splats"]).any?
+        choice = earlier.decls.find { @hierarchy.different_results?(_1, count) }
+        return choice if choice
+      end
+      nil
     end
 
     # Look at the selector and argument starts only. An error elsewhere on
@@ -1219,7 +1253,9 @@ module Tydy
         finish = c.data["end"]
         finish.nil? || @source.offset(path, finish["line"].to_i, finish["column"].to_i) == node.location.end_offset
       end
-      found.first if found.size == 1
+      return unless found.one?
+      call = found.fetch(0)
+      call unless uncertain_result(call, @calls)
     end
 
     # `attr_reader :price` names the method and the instance variable at
@@ -1315,6 +1351,7 @@ module Tydy
       hash = Array(n.arguments&.arguments).last
       return unless hash.is_a?(Prism::KeywordHashNode)
       call = @calls.named(n.name.to_s).find { _1.path == path && _1.line == n.location.start_line && @source.offset(path, _1.line, _1.column) == n.location.start_offset }
+      call = nil if call && uncertain_result(call, @calls)
       owner = call&.receiver_type.to_s.sub(/\Asingleton\((.+)\)\z/, '\1')
       reaches = call && call.kind == "typed" && @owners.include?(owner)
       hash.elements.each do |e|
@@ -1401,8 +1438,7 @@ module Tydy
       end
       return test_double(path, call, n, parent) if MOCHA_DOUBLES.key?(parent)
       return unless NAMED_CALLS.include?(parent) && call.arguments&.arguments&.first.equal?(n)
-      typed = @calls.named(parent.to_s).find { _1.path == path && _1.line == call.location.start_line && @source.offset(path, _1.line, _1.column) == call.location.start_offset }
-      return unless typed && typed.kind == "typed"
+      typed = recorded(path, call) or return
       reached = @hierarchy.answered(typed.receiver_type.to_s, target.name, written: written_in(target.name))
       "named call" if reached && one_method.include?(reached)
     end
@@ -1483,10 +1519,11 @@ module Tydy
     # @rbs declaration: String
     def reaching(path, node, declaration) #: Calls::Call?
       at = node.message_loc || node.location
-      @calls.named(node.name.to_s).find do |c|
+      match = @calls.named(node.name.to_s).find do |c|
         c.path == path && c.kind == "typed" && c.decls.include?(declaration) &&
           [node.location.start_offset, at.start_offset].include?(@source.offset(path, c.line, c.column))
       end
+      match if match && !uncertain_result(match, @calls)
     end
 
     # The arguments of a call, with the names in the list that
@@ -1602,6 +1639,7 @@ module Tydy
           @source.offset(path, c.line, c.column) == n.location.start_offset
       end
       return false unless call && call.kind == "typed" && !call.decls.empty?
+      return false if uncertain_result(call, @calls)
       call.decls.all? { ordinary_try_decl?(_1, n.name.to_s) }
     end
 

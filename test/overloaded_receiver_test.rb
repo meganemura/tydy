@@ -1,0 +1,127 @@
+# frozen_string_literal: true
+
+require "test_helper"
+
+class OverloadedReceiverTest < Minitest::Test
+  include FixtureProject
+
+  def dispatch(index, other: "Pouch", receiver: "pick(#{index})", message: "parcel_cost")
+    copy
+    File.write(File.join(@copy, "lib/dispatch.rb"), <<~RUBY)
+      class Carton
+        def parcel_cost = 500
+      end
+      class Pouch
+        def parcel_cost = 200
+      end
+      class DispatchDesk
+        def pick(value)
+          value.is_a?(String) ? Carton.new : #{other}.new
+        end
+        def price(flag, value)
+          #{receiver}.#{message}
+        end
+      end
+    RUBY
+    File.write(File.join(@copy, "sig/dispatch.rbs"), <<~RBS)
+      class Carton
+        def parcel_cost: () -> Integer
+      end
+      class Pouch
+        def parcel_cost: () -> Integer
+      end
+      class DispatchDesk
+        def pick: (String) -> Carton
+                | (Integer) -> #{other}
+        def price: (bool, untyped) -> Integer
+      end
+    RBS
+  end
+
+  def test_an_unknown_argument_can_change_which_parcel_cost_runs
+    dispatch("flag ? value : 1")
+    before = [file("lib/dispatch.rb"), file("sig/dispatch.rbs")]
+    status, rows, = tydy("rename", "Carton#parcel_cost", "delivery_price", "--write")
+    assert_equal 1, status, rows.inspect
+    assert_equal "refused", rows.last.dig("result", "verdict")
+    assert_equal before, [file("lib/dispatch.rb"), file("sig/dispatch.rbs")]
+    assert_includes kind(rows, "blocker").first.fetch("reason"), "DispatchDesk#pick"
+  end
+
+  def test_rejects_leaving_behind_a_call_that_can_reach_the_other_overload
+    dispatch("value")
+    status, rows, = tydy("refs", "Pouch#parcel_cost")
+    assert_equal 1, status, rows.inspect
+    assert_equal false, rows.last.dig("result", "complete")
+    assert_includes file("lib/dispatch.rb"), "pick(value).parcel_cost"
+  end
+
+  def test_a_known_argument_can_choose_between_two_overloads
+    dispatch("1")
+    status, rows, = tydy("rename", "Carton#parcel_cost", "delivery_price", "--write")
+    assert_equal 0, status, rows.inspect
+    assert_includes file("lib/dispatch.rb"), "pick(1).parcel_cost"
+    assert_includes file("lib/dispatch.rb"), "def delivery_price"
+  end
+
+  def test_every_overload_returns_the_same_class
+    dispatch("value", other: "Carton")
+    status, rows, = tydy("rename", "Carton#parcel_cost", "delivery_price", "--write")
+    assert_equal 0, status, rows.inspect
+    assert_includes file("lib/dispatch.rb"), "pick(value).delivery_price"
+  end
+
+  def test_a_local_can_keep_the_result_of_either_overload
+    dispatch("value", receiver: "item = pick(flag ? value : 1)\n    item")
+    both_choices
+  end
+
+  def test_parentheses_do_not_settle_the_choice
+    dispatch("value", receiver: "(pick(value))")
+    both_choices
+  end
+
+  def test_an_alias_of_a_local_inside_a_block
+    dispatch("value", receiver: "item = pick(value); copy = item; 1.times { return copy.parcel_cost }; Carton.new")
+    both_choices
+  end
+
+  def test_an_unrelated_local_does_not_choose_the_receiver
+    dispatch("value", receiver: "item = pick(value); selected = Carton.new; selected")
+    status, rows, = tydy("rename", "Carton#parcel_cost", "delivery_price", "--write")
+    assert_equal 0, status, rows.inspect
+    assert_includes file("lib/dispatch.rb"), "selected.delivery_price"
+  end
+
+  %w[send public_send __send__ method].each do |operation|
+    define_method("test_an_overloaded_receiver_of_#{operation}") do
+      message = "#{operation}(:parcel_cost)"
+      message += ".call" if operation == "method"
+      dispatch("value", receiver: "item = pick(value); item", message: message)
+      before = [file("lib/dispatch.rb"), file("sig/dispatch.rbs")]
+      status, rows, = tydy("rename", "Carton#parcel_cost", "delivery_price", "--write")
+      assert_equal 1, status, rows.inspect
+      assert_equal "refused", rows.last.dig("result", "verdict")
+      assert_equal before, [file("lib/dispatch.rb"), file("sig/dispatch.rbs")]
+    end
+  end
+
+  def test_an_unambiguous_named_call_can_still_be_renamed
+    dispatch('"large"', message: "send(:parcel_cost)")
+    status, rows, = tydy("rename", "Carton#parcel_cost", "delivery_price", "--write")
+    assert_equal 0, status, rows.inspect
+    assert_includes file("lib/dispatch.rb"), "send(:delivery_price)"
+  end
+
+  private
+
+  def both_choices
+    before = [file("lib/dispatch.rb"), file("sig/dispatch.rbs")]
+    %w[Carton Pouch].each do |owner|
+      status, rows, = tydy("rename", "#{owner}#parcel_cost", "delivery_price", "--write")
+      assert_equal 1, status, rows.inspect
+      assert_equal before, [file("lib/dispatch.rb"), file("sig/dispatch.rbs")]
+      assert_includes kind(rows, "blocker").first.fetch("reason"), "DispatchDesk#pick"
+    end
+  end
+end
