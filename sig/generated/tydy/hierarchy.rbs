@@ -310,7 +310,11 @@ module Tydy
     # call that spells out all its positional arguments.
     # @rbs declaration: String
     # @rbs count: Integer?
-    def different_results?: (String declaration, Integer? count) -> bool
+    # @rbs keyword_result: String? -- the result reported for a call with a named keyword
+    def different_results?: (String declaration, Integer? count, ?keyword_result: String?) -> bool
+
+    # @rbs fn: RBS::Types::Function
+    def takes_nothing?: (RBS::Types::Function fn) -> bool
 
     # The classes of the one value that a method hands its block, on a
     # receiver of the type a checker printed: `["::Item"]` for `map` on
