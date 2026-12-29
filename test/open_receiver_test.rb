@@ -6,7 +6,7 @@ require "test_helper"
 class OpenReceiverTest < Minitest::Test
   include FixtureProject
 
-  def rename(body)
+  def rename(body, *options)
     FileUtils.rm_rf(@copy) if @copy
     @copy = Dir.mktmpdir("open")
     %w[lib sig].each { Dir.mkdir(File.join(@copy, _1)) }
@@ -14,6 +14,9 @@ class OpenReceiverTest < Minitest::Test
     File.write(File.join(@copy, "lib/stamp.rb"), <<~CODE)
       class Left
         def stamp = 1
+      end
+      class Right
+        def stamp = 2
       end
 
       class Desk
@@ -26,11 +29,64 @@ class OpenReceiverTest < Minitest::Test
       class Left
         def stamp: () -> Integer
       end
+      class Right
+        def stamp: () -> Integer
+      end
       class Desk
+        @stored: untyped
+        @known: Left
         def go: (bool flag, untyped any, Left left) -> untyped
       end
+      $stored: untyped
     CODE
-    tydy("rename", "Left#stamp", "mark")
+    tydy("rename", "Left#stamp", "mark", *options)
+  end
+
+  def test_conditional_assignment_can_keep_the_previous_receiver
+    ["x = any; x ||= left; x.stamp", "x = any; x &&= left; x.stamp"].each do |body|
+      status, rows, = rename(body, "--write")
+      assert_equal 1, status, rows.inspect
+      assert_includes kind(rows, "blocker").first.fetch("fix"), "can keep the previous value"
+      assert_includes file("lib/stamp.rb"), body
+      assert_includes file("sig/stamp.rbs"), "def stamp:"
+    end
+  end
+
+  def test_skipped_assignment_can_preserve_another_local
+    ["any ||=", "any &&=", "@stored ||=", "$stored ||="].each do |prefix|
+      body = "x = left; #{prefix} (x = Right.new); x.stamp"
+      status, rows, = rename(body, "--write")
+      assert_equal 1, status, rows.inspect
+      assert_includes file("lib/stamp.rb"), body
+    end
+  end
+
+  def test_skipped_assignment_keeps_a_known_receiver
+    status, rows, = rename("x = left; any ||= (x = Left.new); x.stamp", "--write")
+    assert_equal 0, status, rows.inspect
+    assert_includes file("lib/stamp.rb"), "x.mark"
+  end
+
+  def test_conditional_assignment_with_the_same_receiver_type
+    status, rows, = rename("x = left; x ||= Left.new; x.stamp", "--write")
+    assert_equal 0, status, rows.inspect
+    assert_includes file("lib/stamp.rb"), "x.mark"
+  end
+
+  def test_conditional_assignment_expression_can_return_the_old_value
+    ["(@stored ||= left).stamp", "item = (@stored ||= left); item.stamp",
+     "(@stored &&= left).stamp", "($stored ||= left).stamp"].each do |body|
+      status, rows, = rename(body, "--write")
+      assert_equal 1, status, rows.inspect
+      assert_includes file("lib/stamp.rb"), body
+      assert_includes file("sig/stamp.rbs"), "def stamp:"
+    end
+  end
+
+  def test_conditional_assignment_expression_with_one_possible_receiver_type
+    status, rows, = rename("(@known ||= left).stamp", "--write")
+    assert_equal 0, status, rows.inspect
+    assert_includes file("lib/stamp.rb"), "(@known ||= left).mark"
   end
 
   def test_a_receiver_that_may_be_untyped_refuses
