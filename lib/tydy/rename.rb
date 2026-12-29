@@ -1124,6 +1124,55 @@ module Tydy
       @member == true
     end
 
+    # Active Record installs the scope on the model class and on
+    # relations. It cannot be an ordinary object's instance method.
+    # A bare call in an included block may instead run on another owner.
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs call: Prism::CallNode
+    def separate_scope?(path, v, call) #: bool
+      return false unless target.kind == :instance && !@interface && !@owners.empty?
+      return false unless call.receiver.nil? && v.scopes.empty? && !v.singleton
+      return false unless @hierarchy.under?(v.owner, "::ActiveRecord::Base") && !@receivers.include?(v.owner)
+      return false unless @hierarchy.reached("singleton(#{v.owner})", "scope") == "::ActiveRecord::Scoping::Named::ClassMethods.scope"
+      # A call with a scope extension can end before its block in the
+      # checker's file. Only a single bare call can start at this byte.
+      found = @calls.named("scope").select do |entry|
+        entry.path == path && @source.offset(path, entry.line, entry.column) == call.location.start_offset
+      end
+      return false unless found.one? && found.first.kind == "typed" &&
+        found.first.decls == ["::ActiveRecord::Scoping::Named::ClassMethods#scope"]
+      return false unless @hierarchy.classes?(@owners)
+      return false unless @owners.all? do |owner|
+        ancestors = @hierarchy.ancestors(owner, :instance)
+        ancestors.include?("::Object") &&
+          !@hierarchy.under?("::Class", owner) && !ancestors.include?("::ActiveRecord::Relation") &&
+          !@hierarchy.under?("::ActiveRecord::Relation", owner)
+      end
+
+      # An app can reopen the library without changing the signature
+      # that the checker sees. Read the value of each literal, since
+      # even a literal name can contain escapes. A name assembled at
+      # run time may install another scope too.
+      @source.ruby_paths.none? do |file|
+        @source.marks(file).any? do |visit|
+          case node = visit.node
+          when Prism::DefNode then node.name == :scope
+          when Prism::StringNode then node.unescaped == "scope"
+          # A label in options, as in uniqueness: { scope: :shop_id },
+          # cannot be the positional name of a method definition.
+          when Prism::SymbolNode then node.unescaped == "scope" && node.closing != ":"
+          when Prism::CallNode
+            next false unless %i[define_method define_singleton_method alias_method].include?(node.name)
+
+            name = node.arguments&.arguments&.first
+            !name.is_a?(Prism::StringNode) && !name.is_a?(Prism::SymbolNode)
+          else false
+          end
+        end
+      end
+    end
+
     # @rbs path: String
     # @rbs v: Source::Visit
     # @rbs n: Prism::CallNode
@@ -1134,8 +1183,12 @@ module Tydy
       if n.name == :scope && (first = n.arguments&.arguments&.first) &&
           (first.is_a?(Prism::SymbolNode) || first.is_a?(Prism::StringNode)) &&
           (names.include?(first.unescaped) || first.unescaped == new_name)
-        refuse(path, first.location.start_line, "scope defines #{first.unescaped} on the model and its relations",
-          "rename the scope and its calls together by hand, then regenerate the signatures")
+        if checked && first.unescaped == target.name && separate_scope?(path, v, n)
+          note_member(path, first.location.start_offset)
+        else
+          refuse(path, first.location.start_line, "scope defines #{first.unescaped} on the model and its relations",
+            "rename the scope and its calls together by hand, then regenerate the signatures")
+        end
       end
       # Generated signatures can give the forwarding class its own method
       # declaration. A call typed to that declaration can reach the target.

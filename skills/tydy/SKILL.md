@@ -87,6 +87,24 @@ Check whether callers need the original name before editing by hand. The same ap
 {"blocker":{"path":"lib/sticker.rb","line":3,"reason":"__method__ observes the method name","fix":"decide which name the method should see and rename it by hand"}}
 ```
 
+### A model scope with the same name
+
+In the shipping fixture from `test/scope_owner_test.rb`, `Purchase` defines the scope `placed`. The packing slip has an instance method with that spelling. Run the two plans separately.
+
+```sh
+tydy rename 'PackingSlip#placed' destination --checker steep
+tydy rename 'Purchase.placed' destination --checker steep
+```
+
+The first plan changes the slip. The second needs the model and its relations to change together, so it stops. Here are the first plan's result and the second plan's blocker.
+
+```json
+{"result":{"method":"::PackingSlip#placed","to":"destination","family":["::PackingSlip#placed"],"edits":4,"elsewhere":1,"blockers":0,"assumptions":0,"verdict":"renamable"}}
+{"blocker":{"path":"lib/shipping.rb","line":7,"reason":"scope defines placed on the model and its relations","fix":"rename the scope and its calls together by hand, then regenerate the signatures"}}
+```
+
+A custom implementation of `scope`, an unresolved call, or a scope inside an inclusion block can still hold the rename. Check the owner and all the calls before changing the name by hand.
+
 ## Choose by intent
 
 Start with the row that matches the goal. Open just that group's guide for prerequisites, examples and ways past a refusal. The examples use independent fixture copies. Use a name like `_Title` for `_NAME`. Omit `--write` on the first pass in your project.

@@ -482,6 +482,14 @@ module Tydy
 
     def member?: () -> bool
 
+    # Active Record installs the scope on the model class and on
+    # relations. It cannot be an ordinary object's instance method.
+    # A bare call in an included block may instead run on another owner.
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs call: Prism::CallNode
+    def separate_scope?: (String path, Source::Visit v, Prism::CallNode call) -> bool
+
     # @rbs path: String
     # @rbs v: Source::Visit
     # @rbs n: Prism::CallNode
