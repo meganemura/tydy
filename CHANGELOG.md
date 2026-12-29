@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Check the values of record arguments and untyped elements in collections before renaming a method on an overloaded call's result.
+
 - With Steep, a keyword splat can choose another overload even when the checker gives the entire hash a type. Renames now check the splat and individual keyword values.
 
 - For an unresolved call from a noted file, `tydy refs` and `tydy rename` now explain when to regenerate the templates folder.

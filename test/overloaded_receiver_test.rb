@@ -145,6 +145,32 @@ class OverloadedReceiverTest < Minitest::Test
     assert_equal "refused", rows.last.dig("result", "verdict")
   end
 
+  def by_contents(argument, key:, shape:)
+    dispatch(argument)
+    ruby = file("lib/dispatch.rb").sub("value.is_a?", "value.fetch(#{key}).is_a?")
+    sig = file("sig/dispatch.rbs").sub("(String)", "(#{shape % "String"})")
+      .sub("(Integer)", "(#{shape % "Integer"})")
+    File.write(File.join(@copy, "lib/dispatch.rb"), ruby)
+    File.write(File.join(@copy, "sig/dispatch.rbs"), sig)
+  end
+
+  def test_a_record_type_can_come_from_the_first_overload
+    by_contents("{ id: value }", key: ":id", shape: "{ id: %s }")
+    both_choices
+  end
+
+  def test_a_type_argument_can_be_unknown
+    by_contents("[value]", key: "0", shape: "Array[%s]")
+    both_choices
+  end
+
+  def test_a_known_record_can_still_select_one_overload
+    by_contents("{ id: 1 }", key: ":id", shape: "{ id: %s }")
+    status, rows, = tydy("rename", "Pouch#parcel_cost", "delivery_price", "--write")
+    assert_equal 0, status, rows.inspect
+    assert_includes file("lib/dispatch.rb"), "pick({ id: 1 }).delivery_price"
+  end
+
   private
 
   def both_choices

@@ -364,7 +364,17 @@ module Tydy
               end
             end
           end
-          { "node" => arg.type.to_s, "type" => argument_type(typing, arg) }
+          info = { "node" => arg.type.to_s, "type" => argument_type(typing, arg) } #: Hash[String, untyped]
+          if arg.type == :hash
+            entries = {} #: Hash[String, String]
+            arg.children.each do |pair|
+              if pair.type == :pair && pair.children[0].type == :sym
+                entries[pair.children[0].children[0].to_s] = argument_type(typing, pair.children[1])
+              end
+            end
+            info["entries"] = entries unless entries.empty?
+          end
+          info
         end
         out["keywords"] = keywords unless keywords.empty?
         out["keyword_splats"] = splats unless splats.empty?

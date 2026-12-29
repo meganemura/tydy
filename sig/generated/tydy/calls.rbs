@@ -44,6 +44,16 @@ module Tydy
       # type. A later call on that result cannot rely on the choice.
       def unknown_input?: () -> bool
 
+      # A record can take its outer type from the selected overload.
+      # Its entries still say what the caller put into it.
+      # @rbs values: Hash[String, String]?
+      def unknown_values?: (Hash[String, String]? values) -> bool
+
+      # Array[untyped] is as inconclusive for Array[String] against
+      # Array[Integer] as an untyped argument is for String against Integer.
+      # @rbs type: String?
+      def unknown_type?: (String? type) -> bool
+
       # Where along the receiver chain the type was lost, for a call on an
       # `untyped` receiver: the root link, with the context it sits in.
       def lost_at: () -> Hash[String, untyped]?

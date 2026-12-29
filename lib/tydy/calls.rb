@@ -65,8 +65,22 @@ module Tydy
       # A checker can select the first overload when an argument has no
       # type. A later call on that result cannot rely on the choice.
       def unknown_input? #: bool
-        arguments.any? { _1["type"] == "untyped" } ||
-          (data["keywords"] || {}).value?("untyped") || Array(data["keyword_splats"]).any?
+        arguments.any? { unknown_type?(_1["type"]) || unknown_values?(_1["entries"]) } ||
+          unknown_values?(data["keywords"]) || Array(data["keyword_splats"]).any?
+      end
+
+      # A record can take its outer type from the selected overload.
+      # Its entries still say what the caller put into it.
+      # @rbs values: Hash[String, String]?
+      def unknown_values?(values) #: bool
+        !!values && values.each_value.any? { unknown_type?(_1) }
+      end
+
+      # Array[untyped] is as inconclusive for Array[String] against
+      # Array[Integer] as an untyped argument is for String against Integer.
+      # @rbs type: String?
+      def unknown_type?(type) #: bool
+        !!type && type.match?(/(?:\A|[\[({,|&>\s])untyped(?=\z|[\])},|&?\s])/)
       end
 
       # Where along the receiver chain the type was lost, for a call on an
