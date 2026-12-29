@@ -11,6 +11,7 @@ module Tydy
   # the same JSON can stand in for scarp.
   class Calls
     # @rbs @by_name: Hash[String, Array[Call]]
+    # @rbs @by_start: Hash[[String, Integer, Integer], Array[Call]]
     # @rbs @by_position: Hash[[String, Integer, Integer], Array[[String, Hash[String, untyped]]]]
 
     # One call of a Ruby file.
@@ -55,6 +56,17 @@ module Tydy
 
       def built? #: bool
         data["built"] == true
+      end
+
+      def arguments #: Array[Hash[String, untyped]]
+        Array(data["arguments"])
+      end
+
+      # A checker can select the first overload when an argument has no
+      # type. A later call on that result cannot rely on the choice.
+      def unknown_input? #: bool
+        arguments.any? { _1["type"] == "untyped" } ||
+          (data["keywords"] || {}).value?("untyped") || Array(data["keyword_splats"]).any?
       end
 
       # Where along the receiver chain the type was lost, for a call on an
@@ -184,6 +196,26 @@ module Tydy
     # @rbs name: String
     def named(name) #: Array[Call]
       (@by_name ||= each_call.group_by(&:name))[name] || []
+    end
+
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs column: Integer
+    def starting_at(path, line, column) #: Array[Call]
+      @by_start ||= each_call.group_by { |entry| [entry.path, entry.line, entry.column] }
+      @by_start[[path, line, column]] || []
+    end
+
+    # The earlier calls of the same receiver chain, including one whose
+    # arguments span several lines. A call on an argument of the outer
+    # call starts elsewhere.
+    # @rbs call: Call
+    def prefix_calls(call) #: Array[Call]
+      last = call.data["end"] or return []
+      starting_at(call.path, call.line, call.column).select do |entry|
+        at = entry.data["end"]
+        at && (at["line"] < last["line"] || (at["line"] == last["line"] && at["column"] < last["column"]))
+      end
     end
 
     def diagnostics #: Array[[String, Hash[String, untyped]]]

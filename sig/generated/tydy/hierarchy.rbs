@@ -305,6 +305,13 @@ module Tydy
     # @rbs name: String
     def reached_on_object: (String type, String name) -> String?
 
+    # Whether an unknown input can choose between different results.
+    # Two overloads for different argument counts cannot compete at a
+    # call that spells out all its positional arguments.
+    # @rbs declaration: String
+    # @rbs count: Integer?
+    def different_results?: (String declaration, Integer? count) -> bool
+
     # The classes of the one value that a method hands its block, on a
     # receiver of the type a checker printed: `["::Item"]` for `map` on
     # `::Array[::Item]`. Nil when a block of an overload takes another

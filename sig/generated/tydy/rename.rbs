@@ -301,6 +301,12 @@ module Tydy
     # @rbs decls: Array[String] -- what the call reaches, when that is not what the checker says
     def verdict: (Calls::Call call, ?source: bool, ?decls: Array[String]) -> [ Symbol, String?, String? ]
 
+    # A call that appears to reach another family can in fact reach this
+    # one, so check the receiver before leaving the spelling alone too.
+    # @rbs call: Calls::Call
+    # @rbs calls: Calls?
+    def uncertain_result: (Calls::Call call, Calls? calls) -> String?
+
     # Look at the selector and argument starts only. An error elsewhere on
     # the line may be about a different call, even on the same receiver.
     # @rbs call: Calls::Call

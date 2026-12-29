@@ -449,6 +449,29 @@ module Tydy
       nil
     end
 
+    # Whether an unknown input can choose between different results.
+    # Two overloads for different argument counts cannot compete at a
+    # call that spells out all its positional arguments.
+    # @rbs declaration: String
+    # @rbs count: Integer?
+    def different_results?(declaration, count) #: bool
+      target = Target.parse(declaration)
+      owner = RBS::TypeName.parse(target.owner)
+      definition = target.kind == :singleton ? @builder.build_singleton(owner) : @builder.build_instance(owner)
+      method = definition.methods[target.name.to_sym] or return true
+      results = method.method_types.filter_map do |overload|
+        fn = overload.type
+        if count && fn.is_a?(RBS::Types::Function)
+          least = fn.required_positionals.size + fn.trailing_positionals.size
+          next if count < least || (!fn.rest_positionals && count > least + fn.optional_positionals.size)
+        end
+        fn.return_type.to_s
+      end
+      results.uniq.size > 1
+    rescue StandardError
+      true
+    end
+
     # The classes of the one value that a method hands its block, on a
     # receiver of the type a checker printed: `["::Item"]` for `map` on
     # `::Array[::Item]`. Nil when a block of an overload takes another
