@@ -347,6 +347,17 @@ module Tydy
         out["end"] = { "line" => range.last_line, "column" => range.last_column }
       end
       out["method_decls"] = call.method_decls.map { _1.method_name.to_s }.uniq if kind == "typed"
+      send = %i[block numblock itblock].include?(node.type) ? node.children[0] : node
+      if kind == "typed" && %i[send csend].include?(send.type)
+        out["arguments"] = send.children.drop(2).map do |arg|
+          type = begin
+            typing.type_of(node: arg).to_s
+          rescue StandardError
+            "untyped"
+          end
+          { "node" => arg.type.to_s, "type" => type }
+        end
+      end
       out["receiver_chain"] = chain(node, call, typing) if kind == "untyped"
       out
     end

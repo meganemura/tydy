@@ -8,6 +8,8 @@ module Tydy
   class Calls
     @by_position: Hash[[ String, Integer, Integer ], Array[[ String, Hash[String, untyped] ]]]
 
+    @by_start: Hash[[ String, Integer, Integer ], Array[Call]]
+
     @by_name: Hash[String, Array[Call]]
 
     # One call of a Ruby file.
@@ -35,6 +37,12 @@ module Tydy
       def receiver_type: () -> String?
 
       def built?: () -> bool
+
+      def arguments: () -> Array[Hash[String, untyped]]
+
+      # A checker can select the first overload when an argument has no
+      # type. A later call on that result cannot rely on the choice.
+      def unknown_input?: () -> bool
 
       # Where along the receiver chain the type was lost, for a call on an
       # `untyped` receiver: the root link, with the context it sits in.
@@ -105,6 +113,12 @@ module Tydy
     # Calls named `name`, from every file.
     # @rbs name: String
     def named: (String name) -> Array[Call]
+
+    # The earlier calls of the same receiver chain, including one whose
+    # arguments span several lines. A call on an argument of the outer
+    # call starts elsewhere.
+    # @rbs call: Call
+    def prefix_calls: (Call call) -> Array[Call]
 
     def diagnostics: () -> Array[[ String, Hash[String, untyped] ]]
 

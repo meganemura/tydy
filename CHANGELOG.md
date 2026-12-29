@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- `tydy refs` and `tydy rename` refuse a call in a receiver chain where an untyped argument can select another overload with a different result.
+
 ## [0.7.4]
 
 - `tydy move-file` preserves home paths in `File.expand_path` and refuses to use a local or overridden `__dir__` as the file's directory.

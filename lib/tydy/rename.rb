@@ -486,6 +486,10 @@ module Tydy
     # @rbs decls: Array[String] -- what the call reaches, when that is not what the checker says
     def verdict(call, source: true, decls: call.decls) #: [Symbol, String?, String?]
       nil_place = nil #: String?
+      if call.kind == "typed" && (choice = uncertain_result(call, source ? @calls : @templates&.calls))
+        return [:refused, "an untyped argument may select another result of #{choice} before #{call.name}",
+          "give the argument a type that selects one overload"]
+      end
       if call.kind == "typed" && decls.any?
         reached_verdict(decls)
       elsif call.kind == "typed"
@@ -517,6 +521,23 @@ module Tydy
         end
         [:refused, "the receiver is untyped, so the call may reach #{target}", source ? lost_hint(call) : "give the receiver a type"]
       end
+    end
+
+    # A call that appears to reach another family can in fact reach this
+    # one, so check the receiver before leaving the spelling alone too.
+    # @rbs call: Calls::Call
+    # @rbs calls: Calls?
+    def uncertain_result(call, calls) #: String?
+      return unless calls
+      calls.prefix_calls(call).each do |earlier|
+        next unless earlier.kind == "typed" && earlier.unknown_input?
+        args = earlier.arguments
+        count = args.size unless args.any? { %w[splat hash kwargs block_pass].include?(_1["node"]) } ||
+          (earlier.data["keywords"] || {}).any? || Array(earlier.data["keyword_splats"]).any?
+        choice = earlier.decls.find { @hierarchy.different_results?(_1, count) }
+        return choice if choice
+      end
+      nil
     end
 
     # Look at the selector and argument starts only. An error elsewhere on
