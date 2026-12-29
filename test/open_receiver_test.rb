@@ -15,6 +15,9 @@ class OpenReceiverTest < Minitest::Test
       class Left
         def stamp = 1
       end
+      class Right
+        def stamp = 2
+      end
 
       class Desk
         def go(flag, any, left)
@@ -24,6 +27,9 @@ class OpenReceiverTest < Minitest::Test
     CODE
     File.write(File.join(@copy, "sig/stamp.rbs"), <<~CODE)
       class Left
+        def stamp: () -> Integer
+      end
+      class Right
         def stamp: () -> Integer
       end
       class Desk
@@ -44,6 +50,21 @@ class OpenReceiverTest < Minitest::Test
       assert_includes file("lib/stamp.rb"), body
       assert_includes file("sig/stamp.rbs"), "def stamp:"
     end
+  end
+
+  def test_skipped_assignment_can_preserve_another_local
+    ["any ||=", "any &&=", "@stored ||=", "$stored ||="].each do |prefix|
+      body = "x = left; #{prefix} (x = Right.new); x.stamp"
+      status, rows, = rename(body, "--write")
+      assert_equal 1, status, rows.inspect
+      assert_includes file("lib/stamp.rb"), body
+    end
+  end
+
+  def test_skipped_assignment_keeps_a_known_receiver
+    status, rows, = rename("x = left; any ||= (x = Left.new); x.stamp", "--write")
+    assert_equal 0, status, rows.inspect
+    assert_includes file("lib/stamp.rb"), "x.mark"
   end
 
   def test_conditional_assignment_with_the_same_receiver_type

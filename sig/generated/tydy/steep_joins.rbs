@@ -50,6 +50,10 @@ module Tydy
       # @rbs condition: bool
       def synthesize: (untyped node, ?hint: untyped, ?condition: bool) -> untyped
 
+      # Short circuiting also skips writes to other locals inside the RHS.
+      # @rbs pair: untyped
+      def join_skipped_rhs: (untyped pair) -> untyped
+
       # Steep keeps the larger of two types where one holds the other.
       # `::Array[untyped]` and `::Array[::Left]` hold each other for it, so
       # it may keep either: here the one with the untyped part stands.

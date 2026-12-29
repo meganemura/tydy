@@ -62,15 +62,22 @@ module Tydy
         # Steep returns only the right side as the expression's type.
         # Keep its diagnostics even when the result must stay unknown.
         if variable.type == :ivasgn || variable.type == :gvasgn
-          pair = super
+          pair = join_skipped_rhs(super)
           return pair if context.type_env[variable.children.first] == pair.type
           return pair.constr.add_typing(node, type: ANY.instance)
         end
         return super unless variable.type == :lvasgn
         previous = context.type_env[variable.children.first]
         return super if previous.nil? && node.type == :or_asgn
-        pair = synthesize(value, hint: hint)
+        pair = join_skipped_rhs(synthesize(value, hint: hint))
         pair.constr.lvasgn(variable, previous == pair.type ? pair.type : ANY.instance)
+      end
+
+      # Short circuiting also skips writes to other locals inside the RHS.
+      # @rbs pair: untyped
+      def join_skipped_rhs(pair) #: untyped
+        before = context.type_env
+        pair.with(constr: pair.constr.update_type_env { |after| before.join(before, after) })
       end
 
       # Steep keeps the larger of two types where one holds the other.
