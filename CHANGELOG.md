@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `tydy rename` refuses to rely on nil raising when a mixin hook can give it another method.
+
 - `tydy refs` and `tydy rename` refuse a call when an untyped argument can select another overload with a different result, including a result passed through parentheses or a local variable in Ruby.
 
 ## [0.7.4]
