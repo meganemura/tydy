@@ -605,7 +605,7 @@ With `:label` saved first, the same extraction can proceed even if `key` later h
 | Same name reaches several owners | Inspect the RBS family. Check the actual object types before narrowing. An interface call may need a coordinated API change. |
 | A call goes through an interface | An interface is structural, so any object may stand behind it. When a generator knows every class behind it, `%a{implemented_by: ::A, ::B}` on the interface lists them. tydy then reads the call as a call on those classes and the classes below them, and renames the interface member with them. tydy trusts the list as it trusts any other RBS. It refuses a list that names something other than a class, a class that no RBS declares or that lacks a method of the interface, or that leaves out a class that includes a module whose self type is the interface. With no list, name the interface's method: `tydy rename '_Paper#total' amount` renames it in every class that the RBS gives all the interface's methods. Read the assumption, which names those classes ([methods](references/methods.md#when-a-value-is-typed-only-by-an-interface)). |
 | A call reaches a method and a forwarder of it | A relation answers a model's class method by calling it, so a call on a relation, or on a union of both, reaches two declarations. When a generator proved the forwarding, `%a{forwards_to: ::Order.recent}` on the forwarder's member says so. tydy then renames the forwarder's declaration and its calls with the source. Rename the source, not the forwarder. tydy refuses a mark with another name, a source no RBS declares, a chain of marks, an override of the forwarder, and a def of the name in the forwarder's class. |
-| A mailer action is called on the class | Action Mailer answers `Notifier.welcome` through `method_missing` with the instance action `Notifier#welcome`. When a generator writes `%a{mailer_action: notifier application_mailer}` on `def self.welcome`, listing the mailer's view prefixes with its own first, tydy renames the class method with the action as one family and moves the action's views under the first prefix (`move` lines). It refuses a view of the action under a parent's prefix, a view that already has the new name, a locale file that holds the action's key under the mailer's scope, a file that names the template path or chooses templates or view paths, a `def self.welcome` in the project, a rename that starts at the class method, and an annotation that is in a library's signature, names no prefix, or has no instance action beside it. |
+| A mailer action is called on the class | Action Mailer answers `Notifier.welcome` through `method_missing` with the instance action `Notifier#welcome`. When a generator writes `%a{mailer_action: notifier application_mailer}` on `def self.welcome`, listing the mailer's view prefixes with its own first, tydy renames the class method with the action as one family and moves the action's views under the first prefix (`move` lines). It refuses a view of the action under a parent's prefix, a view that already has the new name, a locale file that holds the action's key under the mailer's scope, a file that names the template path or chooses templates or view paths for the application, a `def self.welcome` in the project, a rename that starts at the class method, and an annotation that is in a library's signature, names no prefix, or has no instance action beside it. |
 | A call on a receiver that may be nil | The checker refuses `x.name` on `(::A | nil)` when nil has no such method. tydy reads it as a call on `::A` and the classes below it, since nil would raise, and renames or leaves it as for a typed call. An alternative may be a class with interfaces, `(::A & ::A::_Unsaved)`: the class answers, as long as no interface of it declares the name. It refuses when an alternative is not a class or does not answer the name, when nil answers the name or declares its own `method_missing`, and when the new name is one nil answers. A text of the project that may give nil the name, such as `NilClass.include(Quiet)` or a `def` on Object, counts as well. |
 | Calls with the same name start together | Regenerate calls JSON with end positions or rerun with the checker. In `line.line`, both calls start at the same column. The first may reach `Cart#line` and the second `Line#line`. |
 | An unchecked file, template, callback or route names the target | Find the runtime entry point. Extend check coverage where appropriate. Preserve public names that the framework still uses. |
@@ -613,6 +613,28 @@ With `:label` saved first, the same extraction can proceed even if `key` later h
 | Calls change after extraction | Keep type guards, assignments used later and side effects in the caller. Try a smaller range. |
 | A new RBS diagnostic appears | Follow the signature path and line in `reason`. Check interface requirements, module self types and generated declarations. |
 | Steep reports `Ruby::RBSError` in a Ruby file | Check the type assertion or annotation at the reported line and column. |
+
+A separate preview script may assign its own empty controller a private view directory.
+For example, put these lines in `examples/preview.rb` and create `examples/preview/views`.
+
+```ruby
+class PreviewController < ActionController::Base
+end
+PreviewController.view_paths = [File.expand_path("examples/preview/views")]
+puts PreviewController.view_paths
+PreviewController.new
+```
+
+A preview can render a differently named literal partial with ordinary locals. A computed template name or folder, a link into the application or a script loaded by the application still stops the rename.
+A Ruby binstub may load a named executable with `load Gem.bin_path("rake", "rake")` when the lockfile lists the installed gem in its GEM section.
+A local path dependency or an executable name computed at run time keeps the refusal.
+
+In a shop with this separate preview, `tydy rename 'ReceiptMailer#receipt' payment_received` can move the mailer's own template. With `--write` and a command to recompile the templates, the last two lines were
+
+```jsonl
+{"move":{"from":"app/views/receipt_mailer/receipt.html.erb","to":"app/views/receipt_mailer/payment_received.html.erb"}}
+{"result":{"method":"::ReceiptMailer#receipt","to":"payment_received","family":["::ReceiptMailer#receipt","::ReceiptMailer.receipt"],"edits":3,"elsewhere":0,"blockers":0,"assumptions":0,"moves":1,"verdict":"written","proof":"proven","input":"b9ea5ffbefda8ca5382e82196421916b28a7f5786d75fcc97a49ddd764799e85","command":"tydy rename ::ReceiptMailer#receipt payment_received"}}
+```
 
 With `%a{mailer_action: notifier application_mailer}` on `def self.welcome` and `def self.receipt`, and the templates `app/views/notifier/welcome.html.erb` and `welcome.text.erb`, `tydy rename 'Notifier#welcome' greet_guest --write` prints:
 

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A separate preview script that sets the view paths of its own empty controller to a private directory no longer prevents a mailer action rename. A dynamic template selection still stops it.
+
 - With Steep, a rename now accounts for assignments to other locals skipped by `||=` or `&&=`.
 
 - With Steep, a call on the result of `||=` or `&&=` on an instance or global variable now accounts for the value the variable can keep.

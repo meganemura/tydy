@@ -1008,9 +1008,98 @@ module Tydy
         if text.match?(path)
           refuse(file, 0, "#{file} names the template #{prefix}/#{target.name} by its path", "change it by hand")
         elsif text.match?(chooser)
+          next if text.scan(chooser).one? && controller_paths?(file)
           refuse(file, 0, "#{file} chooses a template or a view path by name, which tydy does not follow", "rename the action by hand")
         end
       end
+    end
+
+    # Action View stores view paths by class, consulting the superclass
+    # when a class sets none. An empty controller in a separate example
+    # sets its own paths, never those of a mailer. Keep every assignment
+    # whose receiver may stand for another class or have its own writer.
+    # @rbs path: String
+    def controller_paths?(path) #: bool
+      return false unless @source.ruby_paths.include?(path) && File.extname(path) == ".rb"
+      parsed = @source.tree(path)
+      return false unless parsed.success?
+      body = parsed.value.statements.body
+      setter = body.find { _1.is_a?(Prism::CallNode) && _1.name == :view_paths= }
+      return false unless setter.is_a?(Prism::CallNode)
+      owner = setter.receiver
+      return false unless owner.is_a?(Prism::ConstantReadNode) && setter.attribute_write?
+      return false unless separate_view_folder?(setter)
+      name = owner.name
+      before = body.take_while { !_1.equal?(setter) }
+      decl = before.find { _1.is_a?(Prism::ClassNode) && _1.name == name }
+      return false unless decl.is_a?(Prism::ClassNode)
+      return false unless decl.constant_path.is_a?(Prism::ConstantReadNode) && !decl.body &&
+        %w[ActionController::Base ::ActionController::Base].include?(decl.superclass&.slice)
+      return false if @source.ruby_paths.any? { |file| file != path && @source.text(file).b.include?(name.to_s.b) }
+      text = @source.text(path).b
+      return false if text.match?(/\b(?:ActionMailer|class_eval|instance_eval|define_singleton_method|inherited|remove_const)\b/n)
+      reads = 0
+      nodes = [parsed.value] #: Array[Prism::Node]
+      nodes.each do |node|
+        nodes.concat(node.compact_child_nodes)
+        return false if node.is_a?(Prism::DefNode) || node.is_a?(Prism::SingletonClassNode)
+        next unless node.is_a?(Prism::CallNode)
+        if node.name.to_s.start_with?("render") || node.name == :partial!
+          return false unless preview_partial?(node)
+        end
+        next unless (receiver = node.receiver).is_a?(Prism::ConstantReadNode) && receiver.name == name
+        return false unless node.equal?(setter) || (%i[new view_paths].include?(node.name) && !node.arguments && !node.block)
+        reads += 1
+      end
+      return false unless text.scan(/\b#{Regexp.escape(name.to_s.b)}\b/n).size == reads + 1
+      OwnScripts.new(@source).separate_controller?(path)
+    end
+
+    # A preview can still choose the mailer's template. Only a single
+    # literal partial of another name with ordinary locals is separate.
+    # @rbs call: Prism::CallNode
+    def preview_partial?(call) #: bool
+      return false unless call.name == :render && !call.block
+
+      args = call.arguments&.arguments
+      return false unless args && (1..2).cover?(args.size)
+
+      name = args.first
+      return false unless name.is_a?(Prism::StringNode) && name.unescaped.match?(/\A[\w-]+\z/)
+      return false if [target.name, new_name].include?(name.unescaped)
+
+      locals = args[1]
+      return true unless locals
+      return false unless locals.is_a?(Prism::KeywordHashNode)
+
+      locals.elements.all? do |pair|
+        pair.is_a?(Prism::AssocNode) && (key = pair.key).is_a?(Prism::SymbolNode) &&
+          !%w[template file action inline partial layout].include?(key.unescaped)
+      end
+    end
+
+    # An example can render a mailer's template even when it never
+    # mentions the mailer. Require a directory of its own, with no
+    # traversal, interpolation or symbolic link to the application's views.
+    # @rbs setter: Prism::CallNode
+    def separate_view_folder?(setter) #: bool
+      list = setter.arguments&.arguments&.first
+      return false unless list.is_a?(Prism::ArrayNode) && list.elements.one?
+      value = list.elements.first
+      if value.is_a?(Prism::CallNode) && value.name == :expand_path && value.receiver&.slice == "File" && !value.block
+        args = value.arguments&.arguments
+        return false unless args && args.one?
+        value = args.first
+      end
+      return false unless value.is_a?(Prism::StringNode) && value.unescaped.match?(%r{\A[\w-]+(?:/[\w-]+)+\z})
+      parts = value.unescaped.split("/")
+      return false if parts.include?("app")
+      folder = @source.root
+      parts.each do |part|
+        folder = File.join(folder, part)
+        return false if File.symlink?(folder)
+      end
+      File.directory?(folder) && Dir.glob("**/*", File::FNM_DOTMATCH, base: folder).none? { File.symlink?(File.join(folder, _1)) }
     end
 
     # A def in a branch may never run, even if the branch surrounds the

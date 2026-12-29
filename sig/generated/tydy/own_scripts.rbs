@@ -44,7 +44,28 @@ module Tydy
     # @rbs path: String
     def include?: (String path) -> bool
 
+    # A stand-alone rendering example can be Ruby with a .rb ending, and
+    # require can find it without that ending. Check both spellings. This
+    # does not make the example a script for changes to Object or nil.
+    # @rbs path: String
+    def separate_controller?: (String path) -> bool
+
     private
+
+    # A RubyGems binstub names an executable in an installed gem.
+    # Require a plain executable name and a published gem, since a path
+    # dependency may point back into the project. This exception is for
+    # the private view directory of a separate controller only.
+    # @rbs path: String
+    def gem_executable?: (String path) -> bool
+
+    # @rbs node: Prism::Node
+    def executable_writer?: (Prism::Node node) -> bool
+
+    # Bundler records its own version separately, even where the gems
+    # that depend on it appear together in the GEM section.
+    # @rbs name: String
+    def published?: (String name) -> bool
 
     def found: () -> Array[String]
 
@@ -88,6 +109,7 @@ module Tydy
     def names?: (String path, Array[Symbol] constants) -> bool
 
     # @rbs path: String
-    def spelled_elsewhere?: (String path) -> bool
+    # @rbs spelling: String
+    def spelled_elsewhere?: (String path, ?String spelling) -> bool
   end
 end
