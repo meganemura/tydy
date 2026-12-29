@@ -579,6 +579,20 @@ With `:label` saved first, the same extraction can proceed even if `key` later h
 | A new RBS diagnostic appears | Follow the signature path and line in `reason`. Check interface requirements, module self types and generated declarations. |
 | Steep reports `Ruby::RBSError` in a Ruby file | Check the type assertion or annotation at the reported line and column. |
 
+In a copy of the `nil_union` fixture, give two scripts the first line `#!/usr/bin/env ruby`.
+Let `bin/release` include `Quiet::DSL` and let `bin/jobs/prepare` require `"yaml"`.
+Put `load Rails.root.join("bin/jobs/prepare").to_s` in `lib/start.rb`.
+The application loads the second script. The first script runs on its own, so its mixin cannot make nil answer `label` in `lib/shelf.rb`.
+A link, a computed load, or an eval in the loaded script keeps the refusal.
+Here is the output of `tydy rename 'Owner#label' title --checker steep --write`.
+
+```jsonl
+{"edit":{"path":"lib/shelf.rb","line":12,"kind":"def","text":"title"}}
+{"edit":{"path":"lib/shelf.rb","line":28,"kind":"call","text":"title"}}
+{"edit":{"path":"sig/shelf.rbs","line":7,"kind":"signature","text":"title"}}
+{"result":{"method":"::Owner#label","to":"title","family":["::Owner#label"],"edits":3,"elsewhere":0,"blockers":0,"assumptions":0,"verdict":"written","proof":"proven","input":"c661ec64ebf29dae782f0a5956db18641647f3df11c6ab8768af9a410f67f337","command":"tydy rename ::Owner#label title"}}
+```
+
 With `%a{mailer_action: notifier application_mailer}` on `def self.welcome` and `def self.receipt`, and the templates `app/views/notifier/welcome.html.erb` and `welcome.text.erb`, `tydy rename 'Notifier#welcome' greet_guest --write` prints:
 
 ```jsonl

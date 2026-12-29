@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- A load of a known script through `Rails.root.join("bin/jobs/prepare").to_s` no longer makes every independent script's top-level mixins affect calls on a possibly nil receiver.
+
 ## [0.7.4]
 
 - `tydy move-file` preserves home paths in `File.expand_path` and refuses to use a local or overridden `__dir__` as the file's directory.
