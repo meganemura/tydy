@@ -5,7 +5,7 @@ require "test_helper"
 class OverloadedReceiverTest < Minitest::Test
   include FixtureProject
 
-  def dispatch(index, other: "Pouch", receiver: "pick(#{index})")
+  def dispatch(index, other: "Pouch", receiver: "pick(#{index})", message: "parcel_cost")
     copy
     File.write(File.join(@copy, "lib/dispatch.rb"), <<~RUBY)
       class Carton
@@ -19,7 +19,7 @@ class OverloadedReceiverTest < Minitest::Test
           value.is_a?(String) ? Carton.new : #{other}.new
         end
         def price(flag, value)
-          #{receiver}.parcel_cost
+          #{receiver}.#{message}
         end
       end
     RUBY
@@ -91,6 +91,26 @@ class OverloadedReceiverTest < Minitest::Test
     status, rows, = tydy("rename", "Carton#parcel_cost", "delivery_price", "--write")
     assert_equal 0, status, rows.inspect
     assert_includes file("lib/dispatch.rb"), "selected.delivery_price"
+  end
+
+  %w[send public_send __send__ method].each do |operation|
+    define_method("test_an_overloaded_receiver_of_#{operation}") do
+      message = "#{operation}(:parcel_cost)"
+      message += ".call" if operation == "method"
+      dispatch("value", receiver: "item = pick(value); item", message: message)
+      before = [file("lib/dispatch.rb"), file("sig/dispatch.rbs")]
+      status, rows, = tydy("rename", "Carton#parcel_cost", "delivery_price", "--write")
+      assert_equal 1, status, rows.inspect
+      assert_equal "refused", rows.last.dig("result", "verdict")
+      assert_equal before, [file("lib/dispatch.rb"), file("sig/dispatch.rbs")]
+    end
+  end
+
+  def test_an_unambiguous_named_call_can_still_be_renamed
+    dispatch('"large"', message: "send(:parcel_cost)")
+    status, rows, = tydy("rename", "Carton#parcel_cost", "delivery_price", "--write")
+    assert_equal 0, status, rows.inspect
+    assert_includes file("lib/dispatch.rb"), "send(:delivery_price)"
   end
 
   private
