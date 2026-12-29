@@ -145,6 +145,13 @@ class OverloadedReceiverTest < Minitest::Test
     assert_equal "refused", rows.last.dig("result", "verdict")
   end
 
+  def test_an_explicit_keyword_rules_out_the_zero_argument_result
+    by_keyword("id: value")
+    status, rows, = tydy("rename", "Carton#parcel_cost", "delivery_price", "--write")
+    assert_equal 0, status, rows.inspect
+    assert_includes file("lib/dispatch.rb"), "item.delivery_price"
+  end
+
   private
 
   def both_choices

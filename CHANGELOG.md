@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A named keyword rules out an overload that takes no arguments. A keyword splat alone can still be empty.
+
 - With Steep, a keyword splat can choose another overload even when the checker gives the entire hash a type. Renames now check the splat and individual keyword values.
 
 - `tydy refs` and `tydy rename` refuse a call when an untyped argument can select another overload with a different result, including a result passed through parentheses or a local variable in Ruby. The same check applies to a literal method name in `send`, `__send__`, `public_send` and `method`.
