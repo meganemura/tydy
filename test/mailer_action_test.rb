@@ -36,6 +36,40 @@ class MailerActionTest < Minitest::Test
     assert_equal ["app/views/notifier/greet_guest.html.erb", "app/views/notifier/greet_guest.text.erb"], views
   end
 
+  def test_a_binstub_loads_the_executable_of_a_published_gem
+    edit(PREVIEW) { CONTROLLER }
+    FileUtils.mkdir_p(File.join(@copy, "examples/preview/views"))
+    edit("bin/pack") { "#!/usr/bin/env ruby\nload Gem.bin_path(\"rake\", \"rake\")\n" }
+    edit("bin/bundle") { "#!/usr/bin/env ruby\nload Gem.bin_path(\"bundler\", \"bundle\")\n" }
+    edit("Gemfile.lock") { "GEM\n  remote: https://rubygems.org/\n  specs:\n    rake (13.3.0)\n\nBUNDLED WITH\n   4.0.13\n" }
+    status, rows, = tydy("rename", "Notifier#welcome", "greet_guest", "--write", fixture: FIXTURE)
+    assert_equal 0, status, rows.inspect
+    assert_equal 2, kind(rows, "move").size
+  end
+
+  def test_the_executable_must_be_named_and_outside_the_application
+    edit(PREVIEW) { CONTROLLER }
+    FileUtils.mkdir_p(File.join(@copy, "examples/preview/views"))
+    line = 'load Gem.bin_path("rake", "rake")'
+    text = "#!/usr/bin/env ruby\n#{line}\n"
+    edit("bin/pack") { text }
+    edit("Gemfile.lock") { "PATH\n  remote: .\n  specs:\n    rake (13.3.0)\n" }
+    assert_refused("Notifier#welcome", CHOOSER)
+    edit("Gemfile.lock") { "GEM\n  remote: https://rubygems.org/\n  specs:\n    rake (13.3.0)\n" }
+    [
+      text.sub("Gem.", "other."),
+      text.sub('"rake")', 'script)'),
+      text.sub('"rake")', '"../preview.rb")'),
+      text + "load file\n",
+      text.sub(line, "Gem.define_singleton_method(:bin_path) { 'another' }\n#{line}"),
+      text.sub(line, "class Gem; end\n#{line}"),
+      text.sub(line, "def Gem.bin_path(*) = 'another'\n#{line}")
+    ].each do |source|
+      edit("bin/pack") { source }
+      assert_refused("Notifier#welcome", CHOOSER)
+    end
+  end
+
   def test_the_setter_needs_a_known_controller_and_a_separate_directory
     edit(PREVIEW) { CONTROLLER }
     FileUtils.mkdir_p(File.join(@copy, "examples/preview/views"))

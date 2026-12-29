@@ -591,6 +591,8 @@ PreviewController.new
 ```
 
 A computed folder, a link into the application or a script loaded by the application still stops the rename.
+A Ruby binstub may load a named executable with `load Gem.bin_path("rake", "rake")` when the lockfile lists the installed gem in its GEM section.
+A local path dependency or an executable name computed at run time keeps the refusal.
 
 With `%a{mailer_action: notifier application_mailer}` on `def self.welcome` and `def self.receipt`, and the templates `app/views/notifier/welcome.html.erb` and `welcome.text.erb`, `tydy rename 'Notifier#welcome' greet_guest --write` prints:
 

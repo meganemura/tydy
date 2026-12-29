@@ -49,13 +49,67 @@ module Tydy
       return false unless path.end_with?(".rb") && @source.ruby_paths.include?(path)
       return false if path.match?(%r{\A(?:app|config|db|lib|test|spec|vendor)/}) || @source.text(path).b.match?(NAMING)
       others = @source.ruby_paths - [path]
-      return false if others.any? { loads_computed?(_1) }
+      return false if others.any? { loads_computed?(_1) && !gem_executable?(_1) }
       return false if spelled_elsewhere?(path) || spelled_elsewhere?(path, path.delete_suffix(".rb"))
       return false unless alone?(path, others.flat_map { endings(_1) }.uniq)
       !names?(path, others.flat_map { opened(_1) }.uniq)
     end
 
     private
+
+    # A RubyGems binstub names an executable in an installed gem.
+    # Require a plain executable name and a published gem, since a path
+    # dependency may point back into the project. This exception is for
+    # the private view directory of a separate controller only.
+    # @rbs path: String
+    def gem_executable?(path) #: bool
+      return false unless File.extname(path).empty? && @source.text(path).b.match?(FIRST)
+      tree = @source.tree(path)
+      return false unless tree.success?
+      loads = nodes(path).select { _1.is_a?(Prism::CallNode) && _1.name == :load }
+      return false unless loads.one? && (load = loads.first).is_a?(Prism::CallNode) && tree.value.statements.body.include?(load)
+      args = load.arguments&.arguments
+      return false unless !load.receiver && !load.block && args && args.one?
+      bin = args.first
+      return false unless bin.is_a?(Prism::CallNode) && bin.name == :bin_path && bin.receiver&.slice == "Gem" && !bin.block
+      parts = bin.arguments&.arguments
+      return false unless parts && parts.size == 2 && parts.all? { _1.is_a?(Prism::StringNode) && _1.unescaped.match?(/\A[\w-]+\z/) }
+      gem = parts.first
+      return false unless gem.is_a?(Prism::StringNode) && published?(gem.unescaped)
+      @source.ruby_paths.none? do |file|
+        text = @source.text(file).b
+        text.match?(/\b(?:loaded_specs|find_spec_for_exe|bin_file)\b|\bdef\s+(?:[\w:]+\.)?(?:load|bin_path)\b/n) ||
+          (text.match?(/\bGem\b/n) && opened(file).include?(:Gem)) ||
+          (text.include?("define_singleton_method") && nodes(file).any? { |node| executable_writer?(node) })
+      end
+    end
+
+    # @rbs node: Prism::Node
+    def executable_writer?(node) #: bool
+      return false unless node.is_a?(Prism::CallNode) && node.name == :define_singleton_method
+      name = node.arguments&.arguments&.first
+      !name.is_a?(Prism::SymbolNode) || %w[load bin_path find_spec_for_exe bin_file].include?(name.unescaped)
+    end
+
+    # Bundler records its own version separately, even where the gems
+    # that depend on it appear together in the GEM section.
+    # @rbs name: String
+    def published?(name) #: bool
+      lock = File.join(@source.root, "Gemfile.lock")
+      return false unless File.file?(lock) && !File.symlink?(lock)
+      section = ""
+      found = false
+      File.foreach(lock, mode: "rb") do |line|
+        section = line.strip unless line.start_with?(" ")
+        found = true if name == "bundler" && section == "BUNDLED WITH" && line.match?(/\A +\d+(?:\.\d+)+\s*\z/n)
+        next unless line.start_with?("    #{name} (")
+        return false unless section == "GEM"
+        found = true
+      end
+      found
+    rescue SystemCallError
+      false
+    end
 
     def found #: Array[String]
       @found ||= begin

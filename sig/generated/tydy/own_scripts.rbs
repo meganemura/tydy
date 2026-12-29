@@ -52,6 +52,21 @@ module Tydy
 
     private
 
+    # A RubyGems binstub names an executable in an installed gem.
+    # Require a plain executable name and a published gem, since a path
+    # dependency may point back into the project. This exception is for
+    # the private view directory of a separate controller only.
+    # @rbs path: String
+    def gem_executable?: (String path) -> bool
+
+    # @rbs node: Prism::Node
+    def executable_writer?: (Prism::Node node) -> bool
+
+    # Bundler records its own version separately, even where the gems
+    # that depend on it appear together in the GEM section.
+    # @rbs name: String
+    def published?: (String name) -> bool
+
     def found: () -> Array[String]
 
     # @rbs path: String
