@@ -4,6 +4,8 @@
 
 - A literal Active Record scope on another model can keep its spelling when renaming an unrelated instance method. The scope and its relation methods still need a joint edit.
 
+- With Steep, a local assigned by `||=` or `&&=` may keep its previous value. A rename now refuses when the two receiver types differ.
+
 - For an unresolved call from a noted file, `tydy refs` and `tydy rename` now explain when to regenerate the templates folder.
 
 - `tydy refs` and `tydy rename` refuse a call when an untyped argument can select another overload with a different result, including a result passed through parentheses or a local variable in Ruby. The same check applies to a literal method name in `send`, `__send__`, `public_send` and `method`.

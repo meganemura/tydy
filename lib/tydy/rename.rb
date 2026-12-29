@@ -776,6 +776,16 @@ module Tydy
       visit = @source.visits_at(call.path, at).find { _1.node.is_a?(Prism::LocalVariableReadNode) } or return nil
       name = visit.node.name
       visit.scopes.reverse_each do |scope|
+        # The default does not tell us the type of a value already bound.
+        if scope.is_a?(Prism::DefNode) && (body = scope.body).is_a?(Prism::StatementsNode)
+          assignment = body.body.reverse.find do |part|
+            (part.is_a?(Prism::LocalVariableOrWriteNode) || part.is_a?(Prism::LocalVariableAndWriteNode)) &&
+              part.name == name && part.location.end_offset <= at
+          end
+          if assignment
+            return "check both values of #{name}: the conditional assignment at line #{assignment.location.start_line} can keep the previous value"
+          end
+        end
         params = scope.is_a?(Prism::DefNode) || scope.is_a?(Prism::BlockNode) ? scope.parameters : nil
         next unless params && parameter_names(params).include?(name)
         return scope.is_a?(Prism::DefNode) ? "the parameter #{name} of #{where} is untyped in its signature: give it a type" : "the block parameter #{name} gets no type from the method that yields it: annotate the block or give that method a signature"
