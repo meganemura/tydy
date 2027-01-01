@@ -140,6 +140,17 @@ The same command with `Shelf.new.method(:heading).call` reports this instead.
 {"blocker":{"path":"lib/desk.rb","line":6,"reason":"method looks up heading, which the rename can change","fix":"use a direct call to the old method or choose another destination"}}
 ```
 
+Changing the reader to `Shelf.new.send(:heading)` would turn a rescued
+`NoMethodError` into a successful call. The same command refuses it.
+
+```json
+{"blocker":{"path":"lib/desk.rb","line":6,"reason":"send can observe the rename through heading","fix":"choose a different destination or call the original method directly"}}
+```
+
+Check for predicates such as `respond_to?(:heading)` too. A forwarded
+selector such as `__send__(:send, key)` needs an explicit name before
+tydy can tell which method the inner send might reach.
+
 ## Choose by intent
 
 Start with the row that matches the goal. Open just that group's guide for prerequisites, examples and ways past a refusal. The examples use independent fixture copies. Use a name like `_Title` for `_NAME`. Omit `--write` on the first pass in your project.

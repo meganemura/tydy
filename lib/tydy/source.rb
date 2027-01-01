@@ -29,7 +29,7 @@ module Tydy
 
     # Calls that name a method by a literal and reach it at run time.
     DISPATCH = (PRIVATE_PROBES + STUB_DISPATCH + %i[try try! define_method alias_method remove_method undef_method delegate
-      method_defined? public_method_defined? instance_variable_get private public protected module_function
+      method_defined? public_method_defined? protected_method_defined? instance_variable_get private public protected module_function
       private_class_method public_class_method]).freeze #: Array[Symbol]
 
     TEMPLATES = %w[erb haml slim jbuilder builder].freeze #: Array[String]

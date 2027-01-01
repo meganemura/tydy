@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Method renames now check whether a send or method predicate uses the destination name, including through another send.
+
 - A method rename now refuses a computed method lookup or a lookup of the destination that may start succeeding after the edit.
 
 - With Steep, a rename now accounts for assignments to other locals skipped by `||=` or `&&=`.
