@@ -235,6 +235,10 @@ module Tydy
       names = Set.new #: Set[String]
       declarations = Set.new #: Set[String]
       ruby_paths.each do |path|
+        unless tree(path).success?
+          names.add("*")
+          next
+        end
         each_visit(path) do |visit|
           case node = visit.node
           when Prism::ClassNode, Prism::ModuleNode

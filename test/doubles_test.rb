@@ -38,6 +38,15 @@ class DoublesTest < Minitest::Test
     assert_shadow_refused("LampTest::Lamp = Torch", "Lamp#glow", "shine", only: "lit.stubs")
   end
 
+  def test_an_unparsed_file_can_hide_a_shadow
+    root = copy("doubles")
+    File.write(File.join(root, "unread.rb"), "class X::; end\n")
+    original = file("lib/lamp.rb")
+    status, rows, = tydy("rename", "Lamp.make", "build", "--write", fixture: "doubles")
+    assert_equal 1, status, rows.inspect
+    assert_equal original, file("lib/lamp.rb")
+  end
+
   def test_const_set_can_redirect_the_double
     assert_shadow_refused("LampTest.const_set(:Lamp, Torch)", "Lamp.make", "build")
   end
