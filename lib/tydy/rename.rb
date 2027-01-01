@@ -1521,6 +1521,9 @@ module Tydy
     def sent_to(classes, name) #: :target | :other | :unknown
       reached = classes.map { @hierarchy.reached_on_object(_1, name) }
       return :unknown if reached.empty? || reached.any?(&:nil?)
+      # An included interface can hide the mixin that supplies the body.
+      # Unlike reached_verdict, this path has no implementer check.
+      return :unknown if reached.compact.any? { |decl| decl.include?("#") && @hierarchy.interface?(decl.partition("#").first) }
       hits = reached.count { one_method.include?(_1) }
       return :other if hits.zero?
       hits == reached.size ? :target : :unknown

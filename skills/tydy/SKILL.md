@@ -1223,6 +1223,20 @@ appears on its own line, Scarp gives this blocker for `tydy rename Shelf#title h
 {"blocker":{"path":"lib/desk.rb","line":7,"reason":"&:title calls the method by name","fix":"the call of map is untyped, so what it yields is not known: the parameter items of ::Desk#read is untyped in its signature: give it a type"}}
 ```
 
+An included RBS interface can hide the module that supplies the Ruby method.
+For example, if Shelf includes Label and then _Record in RBS, both declare
+`title`, and only Label supplies the Ruby body, `items.map(&:title)` on
+`Array[Shelf]` can call Label. In the interface dispatch fixture,
+`tydy rename Label#title heading --strict --write --checker scarp` exits 1.
+The first blocker is
+
+```json
+{"blocker":{"path":"lib/desk.rb","line":9,"reason":"&:title calls the method by name","fix":"run tydy block lib/desk.rb:9 title, which writes the block out so the type checker sees the call"}}
+```
+
+Expanding the block makes the interface call visible. Check which class
+implements it before renaming.
+
 Use the method name already in the symbol proc. In the shop fixture, `tydy block lib/shop.rb:295 item --write --checker steep` exits 1 without edits.
 
 ```json
