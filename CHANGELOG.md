@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- When a symbol proc blocks a rename, the diagnostic points to the block argument and flags an untyped or failing call before suggesting block expansion.
+
 - A method rename now checks for project changes to `Symbol#to_proc` before rewriting `&:name`. Block expansion shares that check. A symbol proc naming the destination also blocks the rename.
 
 - Renames now check computed method predicates with an implicit receiver, including checks inherited from a parent class.

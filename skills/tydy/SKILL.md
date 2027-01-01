@@ -1215,6 +1215,14 @@ RBS directive `module Names = Lib`, run
 {"result":{"type":"Lib::Kept::tea","edits":2,"blockers":0,"verdict":"written","proof":"checked","command":"tydy inline-type Lib::Kept::tea"}}
 ```
 
+If the call receiving the symbol proc has no type, correct its receiver first.
+For example, when `items` is untyped and the argument of `items.map(&:title)`
+appears on its own line, Scarp gives this blocker for `tydy rename Shelf#title heading`.
+
+```json
+{"blocker":{"path":"lib/desk.rb","line":7,"reason":"&:title calls the method by name","fix":"the call of map is untyped, so what it yields is not known: the parameter items of ::Desk#read is untyped in its signature: give it a type"}}
+```
+
 Use the method name already in the symbol proc. In the shop fixture, `tydy block lib/shop.rb:295 item --write --checker steep` exits 1 without edits.
 
 ```json
