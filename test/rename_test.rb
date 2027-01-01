@@ -5,6 +5,35 @@ require "test_helper"
 class RenameTest < Minitest::Test
   include FixtureProject
 
+  def test_indirect_enumerator_dispatch_can_capture_the_destination
+    copy
+    source = <<~RUBY
+      Bin.new.send(:to_enum, :mass).each {}
+      Bin.new.public_send("enum_for", "mass").each {}
+      Bin.new.__send__(:send, :enum_for, :mass)
+      Bin.new.method((:to_enum)).call(:mass)
+      Bin.new.public_method("enum_for").call(:mass)
+      Bin.new.send((:enum_for), :mass)
+      Bin.new.send(:to_enum, :payload)
+      Bin.new.send(*[:to_enum, :mass])
+      Bin.new.send(*[:public_send, *[:enum_for, :mass]])
+      Bin.new.method(*[:to_enum]).call(:mass)
+      Bin.new.send(*[:to_enum, :payload])
+      Bin.new.send(*([:to_enum, :mass]))
+      Bin.new.send(*(([:send, *([:enum_for, :mass])])))
+      Bin.new.method(*(([:to_enum]))).call(:mass)
+      Bin.new.send(*[:to_enum, :tare])
+      Bin.new.send(:to_enum, :tare)
+    RUBY
+    source = "class Bin; def payload = 1; end\n" + source
+    File.write(File.join(@copy, "lib/bin.rb"), source)
+    File.write(File.join(@copy, "sig/bin.rbs"), "class Bin\n  def payload: () -> Integer\nend\n")
+    status, rows, = tydy("rename", "Bin#payload", "mass", "--write")
+    assert_equal 1, status, rows.inspect
+    assert_equal (1..14).to_a, kind(rows, "blocker").map { _1["line"] - 1 }.uniq.sort
+    assert_equal source, file("lib/bin.rb")
+  end
+
   def test_enumerators_can_invoke_a_literal_method_when_consumed
     copy
     source = original("lib/crate.rb") + <<~RUBY

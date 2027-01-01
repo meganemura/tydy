@@ -515,6 +515,9 @@ module Tydy
     # @rbs checked: bool
     def ruby_call: (String path, Source::Visit v, Prism::CallNode n, bool checked) -> void
 
+    # @rbs node: Prism::Node?
+    def dispatch_argument: (Prism::Node? node) -> Prism::Node?
+
     # Follows `items.map(&:total)`, whose proc sends the name to each value
     # the method yields, and says whether it could. The checker records the
     # call of `map` alone, so the RBS of `map` on the receiver's type says

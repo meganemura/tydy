@@ -1319,15 +1319,34 @@ module Tydy
       args = Array(n.arguments&.arguments)
       # The enumerator invokes the selected method later, even if private.
       # A matching old literal is handled by dispatch_parent below.
-      if n.name == :to_enum || n.name == :enum_for
-        selector = args.first
+      dispatch = n.name.to_s
+      forwarded = args
+      index = 0
+      while %w[send public_send __send__ try try! method public_method instance_method public_instance_method].include?(dispatch)
+        key = dispatch_argument(forwarded[index])
+        while key.is_a?(Prism::SplatNode) && (array = dispatch_argument(key.expression)).is_a?(Prism::ArrayNode)
+          forwarded = forwarded.take(index) + array.elements + forwarded.drop(index + 1)
+          key = dispatch_argument(forwarded[index])
+        end
+        break unless key.is_a?(Prism::SymbolNode) || key.is_a?(Prism::StringNode)
+        if %w[method public_method instance_method public_instance_method].include?(dispatch)
+          break unless %w[to_enum enum_for].include?(key.unescaped)
+          refuse(path, n.location.start_line, "#{dispatch} captures #{key.unescaped} for later dispatch",
+            "call the enumerator directly with an explicit method name")
+          break
+        end
+        dispatch = key.unescaped
+        index += 1
+      end
+      if dispatch == "to_enum" || dispatch == "enum_for"
+        selector = forwarded[index]
         unsafe = case selector
         when nil then names.include?("each") || new_name == "each"
-        when Prism::SymbolNode, Prism::StringNode then selector.unescaped == new_name
+        when Prism::SymbolNode, Prism::StringNode then selector.unescaped == new_name || (index.positive? && names.include?(selector.unescaped))
         else true
         end
         if unsafe
-          refuse(path, n.location.start_line, "#{n.name} may invoke the old or new name when enumerated",
+          refuse(path, n.location.start_line, "#{dispatch} may invoke the old or new name when enumerated",
             "use an explicit method name that the rename does not affect")
         end
       end
@@ -1360,6 +1379,15 @@ module Tydy
         block_symbol(path, n, n.block.expression) ||
           refuse(path, n.location.start_line, "&:#{target.bare} calls the method by name", "run tydy block #{path}:#{n.location.start_line} #{target.bare}, which writes the block out so the type checker sees the call")
       end
+    end
+
+    # @rbs node: Prism::Node?
+    def dispatch_argument(node) #: Prism::Node?
+      while node.is_a?(Prism::ParenthesesNode)
+        body = node.body
+        node = body.is_a?(Prism::StatementsNode) ? body.body.last : nil
+      end
+      node
     end
 
     # Follows `items.map(&:total)`, whose proc sends the name to each value
