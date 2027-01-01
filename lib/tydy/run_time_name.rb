@@ -51,10 +51,17 @@ module Tydy
     # @rbs call: Prism::CallNode
     def receivers(path, visit, call) #: Array[[String, bool]]?
       return unless @checked.include?(path)
-      found = @calls.named(call.name.to_s).find do |c|
-        c.path == path && c.line == call.location.start_line && @source.offset(path, c.line, c.column) == call.location.start_offset
+      # Chained sends can share a start. The checkers need not list
+      # inner and outer calls in the same order.
+      matches = @calls.named(call.name.to_s).select do |c|
+        next false unless c.path == path && c.line == call.location.start_line && @source.offset(path, c.line, c.column) == call.location.start_offset
+        finish = c.data["end"]
+        return unless finish && finish["line"].is_a?(Integer) && finish["column"].is_a?(Integer)
+        finish["line"] == call.location.end_line && @source.offset(path, finish["line"], finish["column"]) == call.location.end_offset
       end
-      return unless found && found.kind == "typed"
+      return unless matches.one?
+      found = matches.fetch(0)
+      return unless found.kind == "typed" && !found.built?
       types = split(found.receiver_type.to_s)
       parsed = [] #: Array[[String, bool]]
       types.each do |type|

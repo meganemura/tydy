@@ -8,6 +8,42 @@ require "test_helper"
 class RunTimeNameTest < Minitest::Test
   include FixtureProject
 
+  def test_strict_checks_each_send_in_a_chain_with_a_shared_start
+    source = <<~RUBY
+      class Shelf
+        def title = "tea"
+      end
+      class Robot
+        def shelf = Shelf.new
+      end
+      class Desk
+        def read(robot, first, second)
+          "棚"; robot.send(first).send(second)
+          robot.send(first).send(second)
+        end
+      end
+    RUBY
+    sig = <<~RBS
+      class Shelf
+        def title: () -> String
+      end
+      class Robot
+        def shelf: () -> Shelf
+      end
+      class Desk
+        def read: (Robot, Symbol, Symbol) -> untyped
+      end
+    RBS
+    File.write(File.join(@copy, "lib/desk.rb"), source)
+    File.write(File.join(@copy, "sig/desk.rbs"), sig)
+    assert_equal [9, 10], run_time_lines("Shelf#title", "heading")
+    assert_equal [9, 9, 10, 10], run_time_lines("Robot#shelf", "rack")
+    status, rows, = tydy("rename", "Shelf#title", "heading", "--strict", "--write")
+    assert_equal 1, status, rows.inspect
+    assert_equal source, file("lib/desk.rb")
+    assert_equal sig, file("sig/desk.rbs")
+  end
+
   def setup
     @copy = Dir.mktmpdir("tydy")
     %w[lib sig].each { Dir.mkdir(File.join(@copy, _1)) }
