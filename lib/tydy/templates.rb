@@ -21,6 +21,7 @@ module Tydy
   class Templates
     # @rbs @dir: String
     # @rbs @stale: Hash[String, String]?
+    # @rbs @view_hierarchy: Hierarchy?
     # @rbs @entries: Hash[String, Entry]
     # @rbs @locals: Hash[String, Hash[Integer, Array[Symbol]]]
 
@@ -218,6 +219,23 @@ module Tydy
     # @rbs names: Array[String]
     def calls_on(entry, line, names) #: Array[Calls::Call]
       names.flat_map { calls.named(_1) }.select { _1.path == entry.compiled && _1.line == line }.uniq
+    end
+
+    # The template checker can have declarations the application checker
+    # never saw. An empty class reopening in the project proves nothing
+    # about a superclass in the generated signatures.
+    # @rbs view: String
+    # @rbs owners: Array[String]
+    # @rbs name: String
+    def separate_view?(view, owners, name) #: bool
+      paths = Dir.glob("**/*.rbs", File::FNM_DOTMATCH, base: @dir)
+      return true if paths.empty? && calls.signature_paths.empty?
+      return false unless (paths - calls.signature_paths).empty?
+
+      hierarchy = @view_hierarchy ||= Hierarchy.load(calls, @dir)
+      hierarchy.classes?(owners) && hierarchy.separate_view?(view, owners, name)
+    rescue RBS::BaseError, StandardError
+      false
     end
 
     # A compiler can bind a local from local_assigns before the first

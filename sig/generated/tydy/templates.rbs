@@ -18,6 +18,8 @@ module Tydy
 
     @entries: Hash[String, Entry]
 
+    @view_hierarchy: Hierarchy?
+
     @stale: Hash[String, String]?
 
     @dir: String
@@ -191,6 +193,14 @@ module Tydy
     # @rbs line: Integer
     # @rbs names: Array[String]
     def calls_on: (Entry entry, Integer line, Array[String] names) -> Array[Calls::Call]
+
+    # The template checker can have declarations the application checker
+    # never saw. An empty class reopening in the project proves nothing
+    # about a superclass in the generated signatures.
+    # @rbs view: String
+    # @rbs owners: Array[String]
+    # @rbs name: String
+    def separate_view?: (String view, Array[String] owners, String name) -> bool
 
     # A compiler can bind a local from local_assigns before the first
     # expression. Match the original Ruby to a unique place in the compiled

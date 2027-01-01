@@ -184,6 +184,12 @@ class TemplatesTest < Minitest::Test
     [status, rows, path]
   end
 
+  def test_a_view_can_inherit_the_method_only_in_the_generated_signatures
+    status, rows, path = rename_with_count_partial("display(total)", partial: "_inherited_count.html.erb")
+    assert_equal 1, status, rows.inspect
+    assert_includes kind(rows, "blocker").map { _1["path"] }, path
+  end
+
   def test_a_view_can_inherit_the_method_when_a_render_omits_the_local
     status, rows, path = rename_with_count_partial("display(total)", view_base: " < Shelf")
     assert_equal 1, status, rows.inspect

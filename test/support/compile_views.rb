@@ -60,7 +60,7 @@ Dir.glob("views/**/*.{erb,slim,jbuilder}", base: root).sort.each_with_index do |
          else erb(text)
          end
   # Model a partial compiler that binds its locals before the first tag.
-  local = %w[_count.html.erb _extra_count.html.erb _count.json.jbuilder _forwarded.html.erb].include?(File.basename(path))
+  local = %w[_count.html.erb _inherited_count.html.erb _extra_count.html.erb _count.json.jbuilder _forwarded.html.erb].include?(File.basename(path))
   if local
     extra = File.basename(path) == "_extra_count.html.erb" ? "copy = total; " : ""
     binding_name = File.basename(path) == "_forwarded.html.erb" ? "summary" : "total"
@@ -75,7 +75,8 @@ Dir.glob("views/**/*.{erb,slim,jbuilder}", base: root).sort.each_with_index do |
   FileUtils.mkdir_p(File.dirname(File.join(dir, compiled)))
   File.write(File.join(dir, compiled), lines.join)
   local_helpers = local ? "  def local_assigns: () -> Hash[Symbol, Integer]\n  def display: (Integer?) -> String\n" : ""
-  signatures << "class #{name}\n  @shelf: Shelf\n  @crate: Crate\n  def render: (String, **untyped) -> String\n#{local_helpers}#{helpers.map { "  def #{_1}: () -> String\n" }.join}  def template: (#{"Shelf shelf" if partial}) -> untyped\nend\n"
+  base = File.basename(path) == "_inherited_count.html.erb" ? " < Shelf" : ""
+  signatures << "class #{name}#{base}\n  @shelf: Shelf\n  @crate: Crate\n  def render: (String, **untyped) -> String\n#{local_helpers}#{helpers.map { "  def #{_1}: () -> String\n" }.join}  def template: (#{"Shelf shelf" if partial}) -> untyped\nend\n"
   helpers.each { forwards["::#{name}##{_1}"] = ["::Counter##{_1}"] }
   entries << { path: path, handler: File.extname(path).delete_prefix("."), compiled: compiled }
 end

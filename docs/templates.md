@@ -45,7 +45,7 @@ DIR/<one Ruby file a template>
 A line of a template is a place only when its Ruby spells the name once for each call of that name on the same line of the compiled file, and once for each local or parameter of that name there.
 A compiler may add a binding such as `item = local_assigns[:item]` on the first line.
 For a single ERB tag or a Jbuilder first line, tydy can leave `display(item)` or `cache item do` alone when the exact expression appears once in the compiled line, the argument is a local read at the matching byte offset, and the only other local of that name there is the binding.
-The target must be an instance method on classes outside the declared view ancestry. The view must not declare or inherit the name. A module method can still run when a render omits the local.
+The target must be an instance method on classes outside the declared view ancestry. The view must not declare or inherit the name in either the project or the compiled signatures. A module method can still run when a render omits the local.
 There must be no call of the name on that line. Reflective calls such as `send`, method enumeration and block arguments in the compiled template prevent this exception.
 The compiler must supply code that represents the template wherever it is rendered. If a name is a local in one rendering and a method in another, report the template as uncompiled with a reason.
 Then the calls go through the same rule as the project's calls: all of them reach the method's family, and tydy renames each spelling that is no local; or none does, and the line is left; or one is untyped or goes through an interface, and the line blocks.
