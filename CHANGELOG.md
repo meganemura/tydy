@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A rename now refuses when an included RBS interface hides the Ruby method a symbol proc may call.
+
 - With Steep, a rename now accounts for assignments to other locals skipped by `||=` or `&&=`.
 
 - With Steep, a call on the result of `||=` or `&&=` on an instance or global variable now accounts for the value the variable can keep.

@@ -347,6 +347,12 @@ module Tydy
     # @rbs name: String
     def reached_on_object: (String type, String name) -> String?
 
+    # An included interface can hide a module method in the RBS lookup.
+    # The interface has no Ruby body, so it cannot prove a disjoint call.
+    # @rbs type: String
+    # @rbs name: String
+    def concrete_declaration: (String type, String name) -> String?
+
     # Whether an unknown input can choose between different results.
     # Two overloads for different argument counts cannot compete at a
     # call that spells out all its positional arguments.

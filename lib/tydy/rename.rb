@@ -646,7 +646,7 @@ module Tydy
         next behind_alternative(type, call.name) if @interface && type.match?(/\A[^&]*::_\w+\z/)
         first = @hierarchy.reached_on_object(type, call.name) or return
         owner = type.delete_prefix("(").delete_suffix(")").split(" & ").find { !_1.split("::").last.to_s.start_with?("_") } or return
-        [first, *@hierarchy.below(owner).map { @hierarchy.reached(_1, call.name) }]
+        [first, *@hierarchy.below(owner).map { @hierarchy.reached_on_object(_1, call.name) }]
       end.flatten
       return if reached.empty? || reached.any?(&:nil?)
       reached.compact.uniq.sort

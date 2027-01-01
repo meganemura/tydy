@@ -518,13 +518,23 @@ module Tydy
     # @rbs name: String
     def reached_on_object(type, name) #: String?
       parts = type.delete_prefix("(").delete_suffix(")").split(" & ")
-      return reached(type, name) if parts.size == 1 || type.match?(/[|\[\]]/)
+      return concrete_declaration(type, name) if parts.size == 1 || type.match?(/[|\[\]]/)
       interfaces, classes = parts.partition { _1.split("::").last.to_s.start_with?("_") }
       return unless classes.size == 1 && parts.all? { _1.match?(/\A(::[A-Z_]\w*)+\z/) }
       return if interfaces.any? { @builder.build_interface(RBS::TypeName.parse(_1)).methods.key?(name.to_sym) }
-      reached(classes.fetch(0), name)
+      concrete_declaration(classes.fetch(0), name)
     rescue RBS::BaseError, StandardError
       nil
+    end
+
+    # An included interface can hide a module method in the RBS lookup.
+    # The interface has no Ruby body, so it cannot prove a disjoint call.
+    # @rbs type: String
+    # @rbs name: String
+    def concrete_declaration(type, name) #: String?
+      decl = reached(type, name) or return
+      return if decl.include?("#") && interface?(decl.partition("#").first)
+      decl
     end
 
     # Whether an unknown input can choose between different results.
