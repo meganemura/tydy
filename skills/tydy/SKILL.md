@@ -72,6 +72,14 @@ Running `tydy rename 'Box#label' title --write --checker scarp` keeps both files
 {"blocker":{"path":"lib/parcel.rb","line":12,"reason":"an untyped argument may select another result of ::Parcel#pick before label","fix":"give the argument a type that selects one overload"}}
 ```
 
+A named keyword rules out a call with no arguments. In a shop copy, `PackingSlip#cap` calls its own `limit`. A separate method saves `Order.where(id: value)` and calls `limit(1)` on that relation. Even when the ID has no type, the relation call is separate. With `Order.where(**options)`, an empty hash could give the zero-argument result instead.
+
+Running `tydy rename 'PackingSlip#limit' capacity --write --checker scarp` changes the packing slip, its caller and its signature. It keeps the relation call.
+
+```json
+{"result":{"method":"::PackingSlip#limit","to":"capacity","family":["::PackingSlip#limit"],"edits":3,"elsewhere":1,"blockers":0,"assumptions":0,"verdict":"written","proof":"proven","input":"b5d0888934d9c15a0356fbf04182be1b3b38844702ba71e9fd635b468c007e07","command":"tydy rename ::PackingSlip#limit capacity"}}
+```
+
 When a call has a type error, check the diagnostic in the fix before retrying. The line and column in the hint both start at one. For example, in a shop copy, let `Checkout#charge` take an Integer and have `Checkout#run` call `charge("free")`. Running `tydy rename 'Checkout#charge' bill --checker steep` reports this blocker.
 
 ```json
