@@ -30,6 +30,29 @@ class RenameSymbolProcTest < Minitest::Test
     RBS
   end
 
+  def test_multiline_symbol_on_an_untyped_receiver_needs_a_type_first
+    source = file("lib/desk.rb").sub("items.map(&:title)", "items.map(\n      &:title\n    )")
+    File.write(File.join(@copy, "lib/desk.rb"), source)
+    File.write(File.join(@copy, "sig/desk.rbs"), file("sig/desk.rbs").sub("Array[Shelf]", "untyped"))
+    status, rows, = tydy("rename", "Shelf#title", "heading", "--write")
+    assert_equal 1, status, rows.inspect
+    blocker = kind(rows, "blocker").find { _1["reason"].include?("&:title") }
+    assert_equal 7, blocker.fetch("line")
+    assert_includes blocker.fetch("fix"), "the call of map is untyped"
+    refute_includes blocker.fetch("fix"), "tydy block"
+    assert_equal source, file("lib/desk.rb")
+  end
+
+  def test_unknown_selector_needs_a_correction_first
+    source = file("lib/desk.rb").sub("items.map", "items.collect_missing")
+    File.write(File.join(@copy, "lib/desk.rb"), source)
+    status, rows, = tydy("rename", "Shelf#title", "heading", "--write")
+    assert_equal 1, status, rows.inspect
+    blocker = kind(rows, "blocker").find { _1["reason"].include?("&:title") }
+    assert_includes blocker.fetch("fix"), "fix that call", rows.inspect
+    assert_equal source, file("lib/desk.rb")
+  end
+
   def test_conversion_can_return_the_spelling
     source = file("lib/desk.rb")
     signature = file("sig/desk.rbs")

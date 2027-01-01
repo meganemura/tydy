@@ -1240,8 +1240,22 @@ module Tydy
         return refuse(path, n.location.start_line, "a grouped symbol names #{symbol.unescaped} as a block",
           "make the symbol a direct block argument before renaming")
       end
-      block_symbol(path, n, symbol) ||
-        refuse(path, n.location.start_line, "&:#{target.bare} calls the method by name", "run tydy block #{path}:#{n.location.start_line} #{target.bare}, which writes the block out so the type checker sees the call")
+      return if block_symbol(path, n, symbol)
+      line = n.block.location.start_line
+      call = @calls.named(n.name.to_s).find do |candidate|
+        finish = candidate.data["end"]
+        candidate.path == path && %w[untyped no_method error].include?(candidate.kind) && finish &&
+          @source.offset(path, candidate.line, candidate.column) == n.location.start_offset &&
+          @source.offset(path, finish["line"].to_i, finish["column"].to_i) == n.location.end_offset
+      end
+      fix = if call && call.kind != "untyped"
+        "the checker reports #{call.kind} at the call of #{n.name}: fix that call before expanding the symbol proc"
+      elsif call
+        "the call of #{n.name} is untyped, so what it yields is not known: #{lost_hint(call)}"
+      else
+        "run tydy block #{path}:#{line} #{symbol.unescaped}, which writes the block out so the type checker sees the call"
+      end
+      refuse(path, line, "&:#{symbol.unescaped} calls the method by name", fix)
     end
 
     # Follows `items.map(&:total)`, whose proc sends the name to each value
