@@ -14,6 +14,7 @@ module Tydy
     # @rbs @hierarchy: Hierarchy
     # @rbs @found: Array[[String?, String, String]]?
     # @rbs @scripts: OwnScripts
+    # @rbs @mixed_in: MixedIn
 
     # Where nil finds a method, beside the modules that a text mixes in.
     ANCESTORS = %w[::NilClass ::Object ::Kernel ::BasicObject].freeze #: Array[String]
@@ -30,6 +31,7 @@ module Tydy
       @source = source
       @hierarchy = hierarchy
       @scripts = OwnScripts.new(source)
+      @mixed_in = MixedIn.new(source, hierarchy)
     end
 
     # The place of a text that may make nil answer the name at a call in the
@@ -47,16 +49,16 @@ module Tydy
     def found #: Array[[String?, String, String]]
       @found ||= @source.ruby_paths.flat_map do |path|
         found = [] #: Array[[String?, String, String]]
-        next found unless @source.text(path).match?(/\b(?:NilClass|Object|Kernel|nil)\b|^\s*(?:def|include|extend|prepend)\b/)
-        rows = [] #: Array[[String?, Integer]]
+        next found unless @source.text(path).match?(/\b(?:NilClass|Object|Kernel|nil|include|extend|prepend)\b|^\s*def\b/)
+        rows = [] #: Array[[String?, Integer | String]]
         @source.each_visit(path) { |v| read(v, rows) }
-        rows.each { |name, line| found << [name, path, "#{path}:#{line}"] }
+        rows.each { |name, at| found << [name, path, at.is_a?(String) ? at : "#{path}:#{at}"] }
         found
       end
     end
 
     # @rbs v: Source::Visit
-    # @rbs rows: Array[[String?, Integer]]
+    # @rbs rows: Array[[String?, Integer | String]]
     def read(v, rows) #: void
       node = v.node
       line = node.location.start_line
@@ -78,7 +80,7 @@ module Tydy
 
     # @rbs v: Source::Visit
     # @rbs node: Prism::CallNode
-    # @rbs rows: Array[[String?, Integer]]
+    # @rbs rows: Array[[String?, Integer | String]]
     def read_call(v, node, rows) #: void
       receiver = node.receiver
       line = node.location.start_line
@@ -88,7 +90,12 @@ module Tydy
       # `include Quiet` at the top of a file mixes it into Object, and in a
       # block there, as of `describe`, into what runs the block.
       on_ancestor = receiver.nil? ? ANCESTORS.include?(v.owner) && (v.scopes.empty? || v.owner != "::Object") && !v.singleton : ancestor?(receiver)
-      if (on_nil || on_ancestor) && MAKES.include?(node.name)
+      if (on_nil || on_ancestor) && MixedIn::HOOKS.key?(node.name)
+        # Extending a class gives the class methods, and at the top of a file
+        # the main object, never nil.
+        return if node.name == :extend && !receiver.is_a?(Prism::NilNode)
+        arguments.each { mixed(v, _1, node.name, line, rows) }
+      elsif (on_nil || on_ancestor) && MAKES.include?(node.name)
         rows.concat(made(node, arguments).map { [_1, line] })
       elsif arguments.any? { nil_class?(_1) }
         rows << [nil, line]
@@ -100,10 +107,6 @@ module Tydy
     # @rbs arguments: Array[Prism::Node]
     def made(node, arguments) #: Array[String?]
       case node.name
-      # Extending a class gives the class methods, and at the top of a file
-      # the main object, never nil.
-      when :extend then node.receiver.is_a?(Prism::NilNode) ? arguments.flat_map { mixed(_1) } : []
-      when :include, :prepend then arguments.flat_map { mixed(_1) }
       when :class_eval, :class_exec, :module_eval, :module_exec, :instance_eval, :instance_exec, :singleton_class, :refine, :send, :public_send, :__send__ then [nil]
       when :define_method, :define_singleton_method, :alias_method then [literal(arguments.first)]
       else arguments.reject { _1.is_a?(Prism::KeywordHashNode) }.map { literal(_1) }
@@ -111,14 +114,23 @@ module Tydy
     end
 
     # The names that a module mixed into nil gives it, or nil for any name
-    # where no signature declares the module. A script of an old Rails app
-    # starts with `include FileUtils`, so a module that any name could come
-    # from would take the answer away from every call.
+    # where no signature declares the module or a hook may add others. A
+    # script of an old Rails app starts with `include FileUtils`, so a module
+    # that any name could come from would take the answer away from every call.
+    # @rbs v: Source::Visit
     # @rbs node: Prism::Node
-    def mixed(node) #: Array[String?]
+    # @rbs way: Symbol
+    # @rbs line: Integer
+    # @rbs rows: Array[[String?, Integer | String]]
+    def mixed(v, node, way, line, rows) #: void
       name = constant(node)
-      names = name && @hierarchy.module_names(name)
-      names ? names : [nil]
+      if name
+        # `::Shown` names the one at the top, wherever it is written.
+        top = node.is_a?(Prism::ConstantPathNode) && node.slice.start_with?("::")
+        found = [*@hierarchy.modules_named(name, top ? "" : v.owner), name].uniq.map { @mixed_in.names(_1, way) }
+        names, place = found.find { !_1.first } || [found.flat_map { _1.first || [] }.uniq, nil]
+      end
+      (names || [nil]).each { rows << [_1, place || line] }
     end
 
     # @rbs node: Prism::Node?

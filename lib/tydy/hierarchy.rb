@@ -17,6 +17,7 @@ module Tydy
     # @rbs @signatures: Hash[String, [String, Array[untyped]]]
     # @rbs @implementers: Hash[String, Implementers?]
     # @rbs @forwarders: Array[Forwarder]?
+    # @rbs @modules: Hash[String, RBS::DefinitionBuilder?]
 
     # What an interface's `%a{implemented_by: ...}` annotation says: the
     # classes it names as the only objects behind a call through the
@@ -77,6 +78,7 @@ module Tydy
       @ancestors = {} #: Hash[String, Array[String]]
       @signatures = {} #: Hash[String, [String, Array[untyped]]]
       @fitting = {} #: Hash[String, Array[String]?]
+      @modules = {} #: Hash[String, RBS::DefinitionBuilder?]
       @implementers = {} #: Hash[String, Implementers?]
     end
 
@@ -291,19 +293,95 @@ module Tydy
     end
 
     # The public methods that a module gives a class that includes it, and
-    # method_missing, or nil when no signature declares the module. Where
-    # the project loads none for a library of Ruby's own, the ones that
-    # RBS ships say it.
+    # method_missing, or nil when no signature declares the module, or when
+    # one declares a hook that may add others: one of the first hooks on the
+    # module itself, or any among its methods, which another module may be
+    # extended with.
     # @rbs name: String
-    def module_names(name) #: Array[String]?
+    # @rbs hooks: Array[Symbol]
+    # @rbs every: Array[Symbol]
+    def module_names(name, hooks, every) #: Array[String]?
+      builder = module_builder(name) or return
       type = RBS::TypeName.parse("::#{name}")
-      builder = [@builder, shipped(name)].compact.find { _1.env.module_decl?(type) } or return
-      builder.build_instance(type).methods.filter_map do |method, found|
+      return if hooked?(builder, type, hooks)
+      methods = builder.build_instance(type).methods
+      return if every.any? { (found = methods[_1]) && !%w[::Object ::Kernel ::BasicObject].include?(found.defined_in.to_s) }
+      methods.filter_map do |method, found|
         next if %w[::Object ::Kernel ::BasicObject].include?(found.defined_in.to_s)
         method.to_s if found.public? || method == :method_missing
       end
     rescue RBS::BaseError, StandardError
       nil
+    end
+
+    # The modules that the signature of a module mixes into it.
+    # @rbs name: String
+    def modules_behind(name) #: Array[String]
+      builder = module_builder(name) or return []
+      type = RBS::TypeName.parse("::#{name}")
+      names = builder.ancestor_builder.instance_ancestors(type).ancestors.map(&:name) - [type]
+      names.select { _1.class? && builder.env.module_decl?(_1) }.map { _1.to_s.delete_prefix("::") }
+    end
+
+    # The full names of the modules that a constant in the body of `owner` may
+    # name. Ruby skips the outer module in `class App::Boot`, and the owner
+    # does not say how a body was opened, so each declared one counts.
+    # @rbs name: String
+    # @rbs owner: String
+    def modules_named(name, owner) #: Array[String]
+      nesting = owner.delete_prefix("::").split("::")
+      nesting.size.downto(0).map { [*nesting.take(_1), name].join("::") }.select { module_builder(_1) }
+    end
+
+    # Whether the signature of a module declares an instance method, public
+    # or not, that is no method of every object.
+    # @rbs name: String
+    # @rbs method: String
+    def instance_member?(name, method) #: bool
+      builder = module_builder(name) or return false
+      found = builder.build_instance(RBS::TypeName.parse("::#{name}")).methods[method.to_sym]
+      !found.nil? && !%w[::Object ::Kernel ::BasicObject].include?(found.defined_in.to_s)
+    rescue RBS::BaseError, StandardError
+      false
+    end
+
+    # Whether a module answers a method on itself that is its own, and not
+    # one that every module or every object has.
+    # @rbs name: String
+    # @rbs method: String
+    def own_singleton?(name, method) #: bool
+      builder = module_builder(name) or return false
+      found = builder.build_singleton(RBS::TypeName.parse("::#{name}")).methods[method.to_sym]
+      !found.nil? && !%w[::Module ::Object ::Kernel ::BasicObject].include?(found.defined_in.to_s)
+    rescue RBS::BaseError, StandardError
+      false
+    end
+
+    # Whether every object has the method from Kernel, as `format` or `puts`.
+    # @rbs method: String
+    def kernel?(method) #: bool
+      @builder.build_instance(RBS::TypeName.parse("::Object")).methods[method.to_sym]&.defined_in.to_s == "::Kernel"
+    rescue RBS::BaseError, StandardError
+      false
+    end
+
+    # The signatures that declare a module. Where the project loads none for
+    # a library of Ruby's own, the ones that RBS ships say it.
+    # @rbs name: String
+    def module_builder(name) #: RBS::DefinitionBuilder?
+      return @modules[name] if @modules.key?(name)
+      type = RBS::TypeName.parse("::#{name}")
+      @modules[name] = @builder.env.module_decl?(type) ? @builder : shipped(name)&.then { _1 if _1.env.module_decl?(type) }
+    rescue RBS::BaseError, StandardError
+      nil
+    end
+
+    # @rbs builder: RBS::DefinitionBuilder
+    # @rbs type: RBS::TypeName
+    # @rbs hooks: Array[Symbol]
+    def hooked?(builder, type, hooks) #: bool
+      methods = builder.build_singleton(type).methods
+      hooks.any? { !%w[::Module ::BasicObject].include?(methods[_1]&.defined_in.to_s) }
     end
 
     # The signatures RBS ships for the library of Ruby's own whose name is

@@ -1,0 +1,220 @@
+# Generated from lib/tydy/mixed_in.rb with RBS::Inline
+
+module Tydy
+  # What a module gives nil once a text mixes it into an ancestor of nil:
+  # its methods, or any name where a hook of the module, of a module inside
+  # it, or of Module may add others. It lists the uses of the module that
+  # are known to add no hook, and every other use counts. A list of the ways
+  # to add one would never end: a block, a second constant, a send.
+  class MixedIn
+    @texts: Hash[[ String, Array[Symbol] ], Text]
+
+    @hierarchy: Hierarchy
+
+    @source: Source
+
+    # What the texts say of one module: the instance methods they write, the
+    # modules they mix into it, the hooks they write as empty, and the first
+    # place that may add a hook.
+    class Text
+      attr_reader names: Array[String]
+
+      attr_reader inner: Array[[ String, String, Symbol, bool, String ]]
+
+      attr_reader empty: Array[Symbol]
+
+      attr_accessor place: String?
+
+      # The first place that changes the module where an instance method
+      # runs on the module itself, and whether the body makes that so.
+      attr_accessor on_itself: String?
+
+      attr_accessor extends_itself: bool
+
+      @names: Array[String]
+
+      @inner: Array[[ String, String, Symbol, bool, String ]]
+
+      @empty: Array[Symbol]
+
+      @place: String?
+
+      @on_itself: String?
+
+      @extends_itself: bool
+
+      def initialize: () -> void
+    end
+
+    # The hooks that each way to mix a module in runs on it.
+    HOOKS: Hash[Symbol, Array[Symbol]]
+
+    # Ruby runs these on any module while its body grows.
+    GROWING: Array[Symbol]
+
+    EVERY: Array[Symbol]
+
+    # A signature does not say here how a module came behind another.
+    BEHIND: Array[Symbol]
+
+    # Only these tell a module that something happened. An empty body for
+    # one of the others changes what gets mixed in.
+    NOTICES: Array[Symbol]
+
+    # The calls that only read the module, as the receiver or an argument.
+    READS: Array[Symbol]
+
+    # The calls in a body that change which code sees a method, or load a file.
+    PLAIN: Array[Symbol]
+
+    READERS: Array[Symbol]
+
+    DEFINERS: Array[Symbol]
+
+    # The calls that run or hand on the method that a literal names.
+    SENDS: Array[Symbol]
+
+    # The calls on self that may give the module a method, or hand it on.
+    CHANGES: Array[Symbol]
+
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    def initialize: (Source source, Hierarchy hierarchy) -> void
+
+    # The names that the module gives, or nil for any name, with the place
+    # that may add them where it is not the line that mixes the module in.
+    # @rbs name: String
+    # @rbs way: Symbol
+    def names: (String name, Symbol way) -> [ Array[String]?, String? ]
+
+    private
+
+    # @rbs name: String
+    # @rbs hooks: Array[Symbol]
+    # @rbs seen: Array[String]
+    # @rbs itself: bool
+    def found: (String name, Array[Symbol] hooks, Array[String] seen, ?itself: bool) -> [ Array[String]?, String? ]
+
+    # The names that the modules mixed into one in its body give, or nil and
+    # the place that may add others. Ruby runs the hooks of such a module
+    # while the body around it loads, where they may give the outer module
+    # a hook or a method.
+    # @rbs text: Text
+    # @rbs seen: Array[String]
+    # @rbs itself: bool
+    def mixed: (Text text, Array[String] seen, bool itself) -> [ Array[String]?, String? ]
+
+    # A text may name the module by the last part of its name alone, so each
+    # use of a constant of that name counts.
+    # @rbs name: String
+    # @rbs hooks: Array[Symbol]
+    def text: (String name, Array[Symbol] hooks) -> Text
+
+    # The first line of the file that may add a hook.
+    # @rbs path: String
+    # @rbs name: String
+    # @rbs hooks: Array[Symbol]
+    # @rbs text: Text
+    def read: (String path, String name, Array[Symbol] hooks, Text text) -> Integer?
+
+    # The visit where the node is in code of the module's own: its body, or
+    # a method written on its constant, as `def Shown.label`. A body that
+    # the signatures know as another module of the same last name is none.
+    # @rbs v: Source::Visit
+    # @rbs name: String
+    def own_visit: (Source::Visit v, String name) -> Source::Visit?
+
+    # Whether the node takes the module's constant for a use that may add
+    # a hook, or writes the constant.
+    # @rbs node: Prism::Node
+    # @rbs leaf: String
+    def changed_by?: (Prism::Node node, String leaf) -> bool
+
+    # The name of the constant that a node writes. A path written with `=`
+    # holds its name in a node below.
+    # @rbs node: Prism::Node
+    def written: (Prism::Node node) -> String?
+
+    # A string or a symbol may reach the module by its name, as in
+    # `const_get(:Shown)`, or hold code that opens it.
+    # @rbs node: Prism::Node
+    # @rbs leaf: String
+    def spelled?: (Prism::Node node, String leaf) -> bool
+
+    # Whether a node in the module's own body adds no hook.
+    # @rbs v: Source::Visit
+    # @rbs hooks: Array[Symbol]
+    # @rbs text: Text
+    # @rbs path: String
+    def inside?: (Source::Visit v, Array[Symbol] hooks, Text text, String path) -> bool
+
+    # @rbs v: Source::Visit
+    # @rbs node: Prism::DefNode
+    # @rbs hooks: Array[Symbol]
+    # @rbs text: Text
+    # @rbs path: String
+    def inside_def?: (Source::Visit v, Prism::DefNode node, Array[Symbol] hooks, Text text, String path) -> bool
+
+    # @rbs v: Source::Visit
+    # @rbs node: Prism::CallNode
+    # @rbs hooks: Array[Symbol]
+    # @rbs text: Text
+    # @rbs path: String
+    def inside_call?: (Source::Visit v, Prism::CallNode node, Array[Symbol] hooks, Text text, String path) -> bool
+
+    # The method that a call names by a literal to run it or to hand it on.
+    # @rbs node: Prism::CallNode
+    def sent: (Prism::CallNode node) -> Symbol?
+
+    # @rbs v: Source::Visit
+    # @rbs node: Prism::CallNode
+    # @rbs given: Array[Prism::Node]
+    # @rbs text: Text
+    # @rbs path: String
+    def mixes?: (Source::Visit v, Prism::CallNode node, Array[Prism::Node] given, Text text, String path) -> bool
+
+    # Whether self is the module there. A block in the body runs on the
+    # module unless what takes it says otherwise.
+    # @rbs v: Source::Visit
+    def itself?: (Source::Visit v) -> bool
+
+    # Whether the module itself is among the values. In an instance method
+    # self is the module only where the module has the method on itself.
+    # @rbs v: Source::Visit
+    # @rbs nodes: Array[Prism::Node]
+    # @rbs text: Text
+    # @rbs path: String
+    def hands_self?: (Source::Visit v, Array[Prism::Node] nodes, Text text, String path) -> bool
+
+    # @rbs node: Prism::Node
+    # @rbs path: String
+    def at: (Prism::Node node, String path) -> String
+
+    # @rbs name: String?
+    # @rbs v: Source::Visit
+    # @rbs hooks: Array[Symbol]
+    # @rbs text: Text
+    def given?: (String? name, Source::Visit v, Text text) -> bool
+
+    # @rbs node: Prism::DefNode
+    def empty_notice?: (Prism::DefNode node) -> bool
+
+    # The nodes right below one, with the arguments of a `yield` or a
+    # `return` in place of the node that holds them.
+    # @rbs node: Prism::Node
+    def values: (Prism::Node node) -> Array[Prism::Node]
+
+    # @rbs node: Prism::CallNode
+    def arguments: (Prism::CallNode node) -> Array[Prism::Node]
+
+    # @rbs node: Prism::Node?
+    # @rbs leaf: String
+    def named?: (Prism::Node? node, String leaf) -> bool
+
+    # @rbs node: Prism::Node?
+    def literal: (Prism::Node? node) -> String?
+
+    # @rbs node: Prism::Node?
+    def constant: (Prism::Node? node) -> String?
+  end
+end

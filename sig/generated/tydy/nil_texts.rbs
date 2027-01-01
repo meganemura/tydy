@@ -9,6 +9,8 @@ module Tydy
   # a script that never runs with the project's code, which counts for the
   # calls in it alone (OwnScripts).
   class NilTexts
+    @mixed_in: MixedIn
+
     @scripts: OwnScripts
 
     @found: Array[[ String?, String, String ]]?
@@ -43,13 +45,13 @@ module Tydy
     def found: () -> Array[[ String?, String, String ]]
 
     # @rbs v: Source::Visit
-    # @rbs rows: Array[[String?, Integer]]
-    def read: (Source::Visit v, Array[[ String?, Integer ]] rows) -> void
+    # @rbs rows: Array[[String?, Integer | String]]
+    def read: (Source::Visit v, Array[[ String?, Integer | String ]] rows) -> void
 
     # @rbs v: Source::Visit
     # @rbs node: Prism::CallNode
-    # @rbs rows: Array[[String?, Integer]]
-    def read_call: (Source::Visit v, Prism::CallNode node, Array[[ String?, Integer ]] rows) -> void
+    # @rbs rows: Array[[String?, Integer | String]]
+    def read_call: (Source::Visit v, Prism::CallNode node, Array[[ String?, Integer | String ]] rows) -> void
 
     # The names that a call gives, or nil for one that may give any.
     # @rbs node: Prism::CallNode
@@ -57,11 +59,15 @@ module Tydy
     def made: (Prism::CallNode node, Array[Prism::Node] arguments) -> Array[String?]
 
     # The names that a module mixed into nil gives it, or nil for any name
-    # where no signature declares the module. A script of an old Rails app
-    # starts with `include FileUtils`, so a module that any name could come
-    # from would take the answer away from every call.
+    # where no signature declares the module or a hook may add others. A
+    # script of an old Rails app starts with `include FileUtils`, so a module
+    # that any name could come from would take the answer away from every call.
+    # @rbs v: Source::Visit
     # @rbs node: Prism::Node
-    def mixed: (Prism::Node node) -> Array[String?]
+    # @rbs way: Symbol
+    # @rbs line: Integer
+    # @rbs rows: Array[[String?, Integer | String]]
+    def mixed: (Source::Visit v, Prism::Node node, Symbol way, Integer line, Array[[ String?, Integer | String ]] rows) -> void
 
     # @rbs node: Prism::Node?
     def literal: (Prism::Node? node) -> String?
