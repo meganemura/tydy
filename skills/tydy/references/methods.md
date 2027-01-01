@@ -104,6 +104,8 @@ The checker did not read such a file, often a test, so a spelling there refuses 
 
 ## When a test double names the method
 
+A project definition of `any_instance` can return a proxy for a different class even if the checker reports Mocha. Check the proxy and the implementations of `stubs` and `expects` before changing any selector.
+
 Mocha's `obj.stubs(:name)`, `obj.expects(:name)`, and `C.any_instance.stubs(:name)` are renamed when the checker says the call reaches Mocha's own declaration (`Mocha::ObjectMethods#stubs` or `#expects`, and `Mocha::ClassMethods#any_instance`) and the subject is of one class, or one class with interfaces that do not declare the name, whose method of that name is in the family. In the doubles fixture:
 
 ```sh

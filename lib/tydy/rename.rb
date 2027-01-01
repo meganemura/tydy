@@ -1939,6 +1939,11 @@ module Tydy
       end
       return false unless call.decls == ["#{owner}##{name}"]
 
+      dispatch_unchanged?(name)
+    end
+
+    # @rbs name: Symbol
+    def dispatch_unchanged?(name) #: bool
       # A literal can also name the installer, as in method(:define_method)
       # or __send__(:alias_method, computed_name, :other). Its arguments
       # need not be at the same site, so the new method can be hidden.
@@ -2014,12 +2019,17 @@ module Tydy
     # @rbs n: Prism::SymbolNode | Prism::StringNode
     # @rbs parent: Symbol
     def test_double(path, call, n, parent) #: String?
-      return unless call.arguments&.arguments&.size == 1 && call.block.nil?
+      return unless call.arguments&.arguments == [n] && call.block.nil?
       double = reaching(path, call, MOCHA_DOUBLES.fetch(parent)) or return
+      # A project method can redirect the double without changing the
+      # declarations loaded by the checker.
+      return unless double.decls == [MOCHA_DOUBLES.fetch(parent)] && dispatch_unchanged?(parent)
+      return if implicit_nil_source(double, @calls)
       receiver = call.receiver
       subject =
         if receiver.is_a?(Prism::CallNode) && receiver.name == :any_instance && receiver.arguments.nil? && receiver.block.nil?
           any = reaching(path, receiver, MOCHA_ANY_INSTANCE) or return
+          return unless any.decls == [MOCHA_ANY_INSTANCE] && dispatch_unchanged?(:any_instance)
           any.receiver_type.to_s[/\Asingleton\((::[\w:]+)\)\z/, 1]
         else
           double.receiver_type

@@ -136,6 +136,12 @@ leaves the files unchanged.
 {"blocker":{"path":"lib/parcel.rb","line":6,"reason":"send(:parcel_cost) names the method by a literal","fix":"rename by hand, or call the method directly"}}
 ```
 
+A project method can redirect a Mocha double. In a copy of the doubles fixture with only `Lamp.any_instance.stubs(:glow)` in `doubles`, no `strays` method in Ruby and `def Lamp.any_instance = Torch.any_instance` appended, `tydy rename Lamp#glow shine --strict --write` refuses.
+
+```jsonl
+{"blocker":{"path":"lib/lamp.rb","line":22,"reason":"stubs(:glow) names the method by a literal","fix":"rename by hand, or call the method directly"}}
+```
+
 A method lookup can lose a method or start finding one. In a small project,
 `Shelf#title` returns `"tea"`. A reader calls `Shelf.new.method(key).call`
 and rescues `NameError`. Running

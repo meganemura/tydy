@@ -66,6 +66,22 @@ class DoublesTest < Minitest::Test
     assert_equal original, file("lib/lamp.rb")
   end
 
+  def test_a_project_method_can_redirect_the_proxy
+    assert_shadow_refused("def Lamp.any_instance = Torch.any_instance", "Lamp#glow", "shine", only: "any_instance")
+  end
+
+  def test_a_project_method_can_interpret_the_selector_as_data
+    assert_shadow_refused("Lamp.class_eval do; def stubs(name) = name; end", "Lamp#glow", "shine", only: "lamp.stubs")
+  end
+
+  def test_a_project_expectation_can_interpret_the_selector_as_data
+    assert_shadow_refused("Lamp.class_eval do; def expects(name) = name; end", "Lamp#glow", "shine", only: "lamp.expects")
+  end
+
+  def test_an_alias_can_redirect_the_proxy
+    assert_shadow_refused("class << Lamp; def other = Torch.any_instance; alias any_instance other; end", "Lamp#glow", "shine", only: "any_instance")
+  end
+
   def test_a_shadow_can_redirect_any_instance
     assert_shadow_refused("LampTest::Lamp = Torch", "Lamp#glow", "shine")
   end

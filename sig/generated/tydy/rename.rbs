@@ -637,6 +637,9 @@ module Tydy
     # @rbs name: Symbol
     def original_dispatch?: (Calls::Call call, Symbol name) -> bool
 
+    # @rbs name: Symbol
+    def dispatch_unchanged?: (Symbol name) -> bool
+
     # Calls of a class body that change who may call the methods they name.
     VISIBILITY: Array[Symbol]
 

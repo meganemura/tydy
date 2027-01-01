@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Rename refuses a Mocha selector when project code can redirect the double or its any_instance proxy.
+
 - A rename follows implicitly missing elements through arguments returned by a chain of project methods.
 
 - A rename checks nested literal splats and stops when a mutable array or keyword hash can supply nil to a call whose behavior on nil can change.
