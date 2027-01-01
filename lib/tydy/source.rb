@@ -378,7 +378,7 @@ module Tydy
     # Follow the final expression and explicit returns, including returns
     # from ordinary blocks. A nested method or lambda returns to its caller.
     # @rbs declaration: String
-    # @rbs positions: Set[Integer]
+    # @rbs positions: Set[Integer | String]
     def returned_calls(declaration, positions) #: Array[[String, Prism::CallNode]]
       sites = @return_sites ||= begin
         index = {} #: Hash[String, Array[[String, Prism::DefNode]]]
@@ -415,6 +415,9 @@ module Tydy
           next unless site && site.scopes[-1 - read.depth].equal?(definition)
           params.requireds.each_with_index do |param, index|
             positions << index if param.is_a?(Prism::RequiredParameterNode) && param.name == read.name
+          end
+          params.keywords.each do |keyword|
+            positions << keyword.name.to_s if keyword.name == read.name
           end
         end
       end

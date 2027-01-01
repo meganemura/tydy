@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- A rename checks leading required arguments returned by a project method for lookups that can silently return nil.
+- A rename checks leading required arguments and explicit keywords returned by a project method for lookups that can silently return nil.
 
 - A rename now refuses a literal selector passed to `send`, `__send__`, `public_send` or `method` when a lookup can silently supply nil.
 

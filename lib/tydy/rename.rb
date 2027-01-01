@@ -572,7 +572,7 @@ module Tydy
     def implicit_nil_source(call, calls) #: String?
       return unless calls
       return if call.node == "csend"
-      returned = {} #: Hash[String, Set[Integer]]
+      returned = {} #: Hash[String, Set[Integer | String]]
       inputs = receiver_inputs(call, calls)
       inputs.each do |input|
         next unless input.kind == "typed"
@@ -586,7 +586,7 @@ module Tydy
         input.decls.each do |declaration|
           positions = returned[declaration]
           unless positions
-            positions = Set.new #: Set[Integer]
+            positions = Set.new #: Set[Integer | String]
             returned[declaration] = positions
             @source.returned_calls(declaration, positions).each do |path, node|
               add_input(inputs, @calls, path, node)
@@ -602,6 +602,11 @@ module Tydy
             values = [] #: Array[Prism::Node]
             args.arguments.each_with_index do |arg, index|
               values << arg if positions.include?(index)
+              next unless arg.is_a?(Prism::KeywordHashNode)
+              arg.elements.each do |pair|
+                next unless pair.is_a?(Prism::AssocNode) && pair.key.is_a?(Prism::SymbolNode)
+                values << pair.value if positions.include?(pair.key.unescaped.to_s)
+              end
             end
             @source.value_calls(input.path, values, chain: false).each do |arg_call|
               add_input(inputs, @calls, input.path, arg_call)

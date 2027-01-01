@@ -89,6 +89,13 @@ class ImplicitNilTest < Minitest::Test
     RBS
   end
 
+  def test_returned_keywords_are_matched_by_name
+    File.write(File.join(@copy, "lib/picker.rb"), "class Picker; def self.pick(item:, other:) = item; end\n")
+    File.write(File.join(@copy, "sig/picker.rbs"), "class Picker\n  def self.pick: (item: Shelf, other: Shelf) -> Shelf\nend\n")
+    run_case("Picker.pick(other: Shelf.new, item: items.first).title", destination: "to_i", rescue_error: false)
+    run_case("Picker.pick(other: items.first, item: Shelf.new).title", blocked: false)
+  end
+
   def test_only_arguments_that_supply_the_receiver_block_the_rename
     File.write(File.join(@copy, "lib/picker.rb"), <<~RUBY)
       class Picker

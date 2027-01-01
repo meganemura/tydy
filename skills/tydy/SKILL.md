@@ -659,7 +659,7 @@ of raising. With `items.first&.send(:title)`, Ruby skips the send on nil.
 
 For a call such as `pick(items).title`, it also checks the final expression
 and explicit returns of matching Ruby definitions, including direct delegation.
-When a method returns a leading required parameter, the check follows the
+For leading required parameters and explicit keywords, the check follows the
 corresponding argument at each Ruby call site. With `def pick(item) = item`
 and `pick(items.first).title` on line 7, renaming `Shelf#title` to `to_i`
 with `--strict --write` exits 1 and leaves both files untouched.
@@ -668,7 +668,7 @@ with `--strict --write` exits 1 and leaves both files untouched.
 {"blocker":{"path":"lib/desk.rb","line":7,"reason":"::Array#first can return nil before title despite its return type","fix":"check the implicitly-returns-nil annotation and rule out nil at this call"}}
 ```
 
-Check the empty case separately for splats, keyword or optional parameters,
+Check the empty case separately for splats, omitted defaults, optional positional parameters,
 arguments forwarded through other methods, fields and dynamic definitions.
 
 The check covers rescue bindings in project Ruby, reads of the current
