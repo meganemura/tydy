@@ -640,6 +640,19 @@ selector. For example, in a project with `items: Shelf?`, a call to
 {"blocker":{"path":"lib/desk.rb","line":6,"reason":"lib/desk.rb:7 may observe the name of title in the exception raised on nil","fix":"rule out nil at the call or check how the exception is used"}}
 ```
 
+RBS also marks lookups such as `Array#first` with
+`implicitly-returns-nil`. With an empty array, `items.first.title`
+can raise even when the checker reports a non-null receiver. In the same
+example with `items` typed as `Array[Shelf]` and `items.first.title` on
+line 6, the same command exits 1 with this blocker.
+
+```json
+{"blocker":{"path":"lib/desk.rb","line":6,"reason":"::Array#first can return nil before title despite its return type","fix":"check the implicitly-returns-nil annotation and rule out nil at this call"}}
+```
+
+The check follows recorded receiver chains and simple local assignments.
+Confirm the empty case when a lookup result crosses a method boundary.
+
 The check covers rescue bindings in project Ruby, reads of the current
 exception and possible handlers in template text. A caller can capture the
 exception under a class alias and pass it to another method. Even an

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A rename now checks RBS overloads marked `implicitly-returns-nil` when nil can answer a selector or an exception may reveal its name.
+
 - A rename now refuses a call on a nullable receiver when an exception handler may read the method name.
 
 - With Steep, a rename now accounts for assignments to other locals skipped by `||=` or `&&=`.

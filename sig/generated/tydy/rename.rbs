@@ -301,6 +301,14 @@ module Tydy
     # @rbs decls: Array[String] -- what the call reaches, when that is not what the checker says
     def verdict: (Calls::Call call, ?source: bool, ?decls: Array[String]) -> [ Symbol, String?, String? ]
 
+    # @rbs call: Calls::Call
+    # @rbs calls: Calls
+    def receiver_inputs: (Calls::Call call, Calls calls) -> Array[Calls::Call]
+
+    # @rbs call: Calls::Call
+    # @rbs calls: Calls?
+    def implicit_nil_source: (Calls::Call call, Calls? calls) -> String?
+
     # A call that appears to reach another family can in fact reach this
     # one, so check the receiver before leaving the spelling alone too.
     # @rbs call: Calls::Call

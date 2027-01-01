@@ -491,7 +491,16 @@ module Tydy
           "give the argument a type that selects one overload"]
       end
       if call.kind == "typed" && decls.any?
-        reached_verdict(decls)
+        verdict = reached_verdict(decls)
+        if verdict.first == :reaches && (producer = implicit_nil_source(call, source ? @calls : @templates&.calls))
+          if @hierarchy.nil_answers?(call.name) || @hierarchy.nil_answers?(new_name) ||
+              nil_texts.answers(call.name, call.path) || nil_texts.answers(new_name, call.path) ||
+              nil_texts.exception_reader(call.path)
+            return [:refused, "#{producer} can return nil before #{call.name} despite its return type",
+              "check the implicitly-returns-nil annotation and rule out nil at this call"]
+          end
+        end
+        verdict
       elsif call.kind == "typed"
         [:left, nil, nil]
       elsif apart?(call)
@@ -531,12 +540,9 @@ module Tydy
       end
     end
 
-    # A call that appears to reach another family can in fact reach this
-    # one, so check the receiver before leaving the spelling alone too.
     # @rbs call: Calls::Call
-    # @rbs calls: Calls?
-    def uncertain_result(call, calls) #: String?
-      return unless calls
+    # @rbs calls: Calls
+    def receiver_inputs(call, calls) #: Array[Calls::Call]
       inputs = calls.prefix_calls(call)
       if calls.equal?(@calls)
         offset = @source.offset(call.path, call.line, call.column)
@@ -550,7 +556,34 @@ module Tydy
           end
         end
       end
-      inputs.each do |earlier|
+      inputs
+    end
+
+    # @rbs call: Calls::Call
+    # @rbs calls: Calls?
+    def implicit_nil_source(call, calls) #: String?
+      return unless calls
+      return if call.node == "csend"
+      receiver_inputs(call, calls).each do |input|
+        next unless input.kind == "typed"
+        count = nil #: Integer?
+        if (input.data["keywords"] || {}).empty? && Array(input.data["keyword_splats"]).empty? &&
+            input.arguments.none? { %w[splat kwargs block_pass].include?(_1["node"]) }
+          count = input.arguments.size
+        end
+        source = input.decls.find { @hierarchy.implicit_nil?(_1, count) }
+        return source if source
+      end
+      nil
+    end
+
+    # A call that appears to reach another family can in fact reach this
+    # one, so check the receiver before leaving the spelling alone too.
+    # @rbs call: Calls::Call
+    # @rbs calls: Calls?
+    def uncertain_result(call, calls) #: String?
+      return unless calls
+      receiver_inputs(call, calls).each do |earlier|
         next unless earlier.kind == "typed" && earlier.unknown_input?
         args = earlier.arguments
         count = args.size unless args.any? { %w[splat hash kwargs block_pass].include?(_1["node"]) } ||
