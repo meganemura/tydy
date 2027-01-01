@@ -286,6 +286,8 @@ module Tydy
     # name that the project's Ruby writes in its class.
     def check_forwarders: () -> void
 
+    CONSTANT_WRITERS: Array[Symbol]
+
     # A script can assign an existing class or namespace to a constant and
     # reopen it there. Its RBS need not mention the second spelling at all.
     # @rbs owner: String

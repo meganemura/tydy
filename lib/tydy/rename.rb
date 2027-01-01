@@ -445,6 +445,8 @@ module Tydy
       end
     end
 
+    CONSTANT_WRITERS = %i[const_set send __send__ public_send method public_method singleton_method instance_method public_instance_method alias_method].freeze #: Array[Symbol]
+
     # A script can assign an existing class or namespace to a constant and
     # reopen it there. Its RBS need not mention the second spelling at all.
     # @rbs owner: String
@@ -458,6 +460,9 @@ module Tydy
             case node
             when Prism::CallNode
               assigned_by_call(node, names)
+            when Prism::AliasMethodNode
+              old = node.old_name
+              names << nil unless old.is_a?(Prism::SymbolNode) && !CONSTANT_WRITERS.include?(old.unescaped.to_sym)
             when Prism::ConstantWriteNode, Prism::ConstantOrWriteNode, Prism::ConstantAndWriteNode, Prism::ConstantOperatorWriteNode, Prism::ConstantTargetNode
               names << node.name.to_s
             when Prism::ConstantPathWriteNode, Prism::ConstantPathOrWriteNode, Prism::ConstantPathAndWriteNode, Prism::ConstantPathOperatorWriteNode
@@ -480,7 +485,7 @@ module Tydy
     # @rbs names: Set[String?]
     def assigned_by_call(node, names) #: void
       op = node.name
-      return unless %i[const_set send __send__ public_send method public_method singleton_method].include?(op)
+      return unless CONSTANT_WRITERS.include?(op)
       args = Array(node.arguments&.arguments)
       index = 0
       while %i[send __send__ public_send].include?(op)
@@ -493,14 +498,14 @@ module Tydy
         end
         op = called.unescaped.to_sym
       end
-      key = @source.ungroup(args[index])
+      key = @source.ungroup(args[op == :alias_method ? index + 1 : index])
       value = key.unescaped if key.is_a?(Prism::SymbolNode) || key.is_a?(Prism::StringNode)
       case op
       when :const_set
         names << value
-      when :method, :public_method, :singleton_method
-        # The constant name is supplied later, when the Method is called.
-        names << nil if value.nil? || value == "const_set"
+      when :method, :public_method, :singleton_method, :instance_method, :public_instance_method, :alias_method
+        # The constant name is supplied later, when the method is called.
+        names << nil if value.nil? || CONSTANT_WRITERS.include?(value.to_sym)
       end
       nil
     end
