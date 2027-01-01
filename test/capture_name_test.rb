@@ -98,4 +98,15 @@ class CaptureNameTest < Minitest::Test
     lookup("Shelf.new.method(:respond_to?).call(key)")
     lookup("Shelf.new.respond_to?(:price, true)", expected: 0)
   end
+
+  def test_dynamic_predicates_can_change_for_either_spelling
+    lookup("Shelf.new.respond_to?(key)")
+    lookup("Shelf.new.respond_to?(key, false)")
+    lookup("Shelf.new&.respond_to?(*[key, true])")
+    lookup("Shelf.method_defined?(key)")
+    lookup("Shelf.public_method_defined?(key, false)")
+    lookup("Shelf.protected_method_defined?(key)")
+    lookup("Shelf.private_method_defined?(key)")
+    lookup("Shelf.new.respond_to?(:price, key)", expected: 0)
+  end
 end
