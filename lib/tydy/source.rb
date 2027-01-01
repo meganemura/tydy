@@ -472,9 +472,7 @@ module Tydy
       nil
     end
 
-    private
-
-    # Parentheses can otherwise hide a literal name or a false flag.
+    # Parentheses can hide a literal name, a false flag or a superclass.
     # @rbs node: Prism::Node?
     def ungroup(node) #: Prism::Node?
       while node.is_a?(Prism::ParenthesesNode)
@@ -484,6 +482,8 @@ module Tydy
       end
       node
     end
+
+    private
 
     # @rbs node: Prism::Node
     # @rbs nesting: Array[String]

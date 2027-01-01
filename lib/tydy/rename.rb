@@ -895,6 +895,7 @@ module Tydy
     # @rbs owner: String
     # @rbs parent: Prism::Node?
     def check_subclass(path, v, owner, parent) #: void
+      parent = @source.ungroup(parent)
       return unless parent.is_a?(Prism::ConstantReadNode) || parent.is_a?(Prism::ConstantPathNode)
       name = parent.full_name
       scope = v.owner == "::Object" || name.start_with?("::") ? "" : v.owner

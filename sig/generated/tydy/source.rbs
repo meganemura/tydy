@@ -208,11 +208,11 @@ module Tydy
     # @rbs key: Prism::LocalVariableReadNode
     def local_method_names: (Visit visit, Prism::LocalVariableReadNode key) -> Array[String]?
 
-    private
-
-    # Parentheses can otherwise hide a literal name or a false flag.
+    # Parentheses can hide a literal name, a false flag or a superclass.
     # @rbs node: Prism::Node?
     def ungroup: (Prism::Node? node) -> Prism::Node?
+
+    private
 
     # @rbs node: Prism::Node
     # @rbs nesting: Array[String]

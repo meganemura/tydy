@@ -38,6 +38,11 @@ class ForwardsToTest < Minitest::Test
     assert_refused("Order.recent", "::Order::Narrow may inherit from ::Order::Relation but is missing from its RBS descendants")
   end
 
+  def test_parentheses_can_hide_the_forwarding_parent
+    script("class Order::Narrow < ((Order::Relation)); def newest(limit) = self; end")
+    assert_refused("Order.recent", "::Order::Narrow may inherit from ::Order::Relation but is missing from its RBS descendants")
+  end
+
   def test_the_same_name_in_an_unrelated_class_is_safe
     script("class Other; def newest(limit) = self; end")
     status, lines, = tydy("rename", "Order.recent", "newest", "--write", fixture: FIXTURE)
