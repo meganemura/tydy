@@ -102,6 +102,37 @@ class NamedDispatchTest < Minitest::Test
     keeps_both_files
   end
 
+  def test_an_indirect_reader_can_route_a_label_to_a_delegator
+    label(extra: <<~RUBY_CODE)
+      class Carton
+        extend Forwardable
+        def pouch = Pouch.new
+      end
+      class FormTest
+        send(:attr_reader, :page)
+        def initialize
+          @page = Widget.new
+        end
+      end
+      class Widget
+        def method_missing(action, name)
+          Carton.def_delegator :pouch, :public_send, name
+        end
+      end
+    RUBY_CODE
+    keeps_both_files
+  end
+
+  def test_an_indirect_reader_alone_is_enough_to_refuse
+    label(extra: 'class FormTest; send(:attr_reader, "page"); end')
+    keeps_both_files
+  end
+
+  def test_a_computed_reader_cannot_be_excluded
+    label(extra: 'class FormTest; public_send("attr_" + "reader", "pa" + "ge"); end')
+    keeps_both_files
+  end
+
   def test_a_second_use_of_the_string_still_counts
     label('click_on "send"; keep = "send"')
     keeps_both_files

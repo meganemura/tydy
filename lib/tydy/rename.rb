@@ -1534,8 +1534,15 @@ module Tydy
       when Prism::ClassNode, Prism::ModuleNode
         visit.owner.start_with?("::Capybara") || node.constant_path.slice.match?(/\bCapybara\b/)
       when Prism::StringNode, Prism::SymbolNode
-        %w[click_on click_link_or_button current_session define_method define_singleton_method alias_method class_eval instance_eval module_eval].include?(node.unescaped)
+        %w[click_on click_link_or_button current_session attr attr_reader attr_accessor delegate
+           def_delegator def_delegators define_method define_singleton_method alias_method
+           class_eval instance_eval module_eval].include?(node.unescaped)
       when Prism::CallNode
+        # A computed selector can install a reader on the test itself.
+        if %i[send __send__ public_send method public_method singleton_method].include?(node.name)
+          selector = node.arguments&.arguments&.first
+          return true unless selector.is_a?(Prism::SymbolNode) || selector.is_a?(Prism::StringNode)
+        end
         if node.name == :const_set
           key = node.arguments&.arguments&.first
           return !key.is_a?(Prism::SymbolNode) || %w[Capybara DSL].include?(key.unescaped)
@@ -1552,7 +1559,7 @@ module Tydy
             end
           end
         end
-        %i[add_selector modify_selector register_driver eval].include?(node.name) ||
+        %i[add_selector modify_selector register_driver eval def_delegator def_delegators].include?(node.name) ||
           (%i[instance_eval class_eval module_eval].include?(node.name) && !node.arguments.nil?)
       else false
       end
