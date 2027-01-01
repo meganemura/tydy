@@ -44,6 +44,9 @@ module Tydy
 
     EVERY: Array[Symbol]
 
+    # A signature does not say here how a module came behind another.
+    BEHIND: Array[Symbol]
+
     # Only these tell a module that something happened. An empty body for
     # one of the others changes what gets mixed in.
     NOTICES: Array[Symbol]
@@ -78,6 +81,14 @@ module Tydy
     # @rbs seen: Array[String]
     def found: (String name, Array[Symbol] hooks, Array[String] seen) -> [ Array[String]?, String? ]
 
+    # The names that the modules mixed into one in its body give, or nil and
+    # the place that may add others. Ruby runs the hooks of such a module
+    # while the body around it loads, where they may give the outer module
+    # a hook or a method.
+    # @rbs text: Text
+    # @rbs seen: Array[String]
+    def mixed: (Text text, Array[String] seen) -> [ Array[String]?, String? ]
+
     # The texts know a module by the last part of its name alone, so one of
     # the same last name elsewhere counts too.
     # @rbs leaf: String
@@ -91,11 +102,22 @@ module Tydy
     # @rbs text: Text
     def read: (String path, String leaf, Array[Symbol] hooks, Text text) -> Integer?
 
+    # The visit where the node is in code of the module's own: its body, or
+    # a method written on its constant, as `def Shown.label`.
+    # @rbs v: Source::Visit
+    # @rbs leaf: String
+    def own_visit: (Source::Visit v, String leaf) -> Source::Visit?
+
     # Whether the node takes the module's constant for a use that may add
     # a hook, or writes the constant.
     # @rbs node: Prism::Node
     # @rbs leaf: String
     def changed_by?: (Prism::Node node, String leaf) -> bool
+
+    # The name of the constant that a node writes. A path written with `=`
+    # holds its name in a node below.
+    # @rbs node: Prism::Node
+    def written: (Prism::Node node) -> String?
 
     # A string or a symbol may reach the module by its name, as in
     # `const_get(:Shown)`, or hold code that opens it.
@@ -130,6 +152,11 @@ module Tydy
     # @rbs path: String
     def mixes?: (Source::Visit v, Prism::CallNode node, Array[Prism::Node] given, Text text, String path) -> bool
 
+    # Whether self is the module there. A block in the body runs on the
+    # module unless what takes it says otherwise.
+    # @rbs v: Source::Visit
+    def itself?: (Source::Visit v) -> bool
+
     # Whether the module itself is among the values, where self is the module.
     # @rbs v: Source::Visit
     # @rbs nodes: Array[Prism::Node]
@@ -139,7 +166,7 @@ module Tydy
     # @rbs v: Source::Visit
     # @rbs hooks: Array[Symbol]
     # @rbs text: Text
-    def given?: (String? name, Source::Visit v, Array[Symbol] hooks, Text text) -> bool
+    def given?: (String? name, Source::Visit v, Text text) -> bool
 
     # @rbs node: Prism::DefNode
     def empty_notice?: (Prism::DefNode node) -> bool

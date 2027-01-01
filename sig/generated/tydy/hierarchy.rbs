@@ -231,12 +231,16 @@ module Tydy
     # The public methods that a module gives a class that includes it, and
     # method_missing, or nil when no signature declares the module, or when
     # one declares a hook that may add others: one of the first hooks on the
-    # module itself, or any on a module behind it or among its methods,
-    # which another module may be extended with.
+    # module itself, or any among its methods, which another module may be
+    # extended with.
     # @rbs name: String
     # @rbs hooks: Array[Symbol]
     # @rbs every: Array[Symbol]
     def module_names: (String name, Array[Symbol] hooks, Array[Symbol] every) -> Array[String]?
+
+    # The modules that the signature of a module mixes into it.
+    # @rbs name: String
+    def modules_behind: (String name) -> Array[String]
 
     # The full name of the module that a constant in the body of `owner`
     # names, or nil when no signature declares one.

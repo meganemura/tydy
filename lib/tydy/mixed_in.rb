@@ -39,12 +39,15 @@ module Tydy
     # Ruby runs these on any module while its body grows.
     GROWING = %i[method_added singleton_method_added const_added].freeze #: Array[Symbol]
     EVERY = (HOOKS.values.flatten + GROWING).freeze #: Array[Symbol]
+    # A signature does not say here how a module came behind another.
+    BEHIND = (EVERY - HOOKS.fetch(:extend)).freeze #: Array[Symbol]
     # Only these tell a module that something happened. An empty body for
     # one of the others changes what gets mixed in.
     NOTICES = (%i[included prepended extended] + GROWING).freeze #: Array[Symbol]
     # The calls that only read the module, as the receiver or an argument.
     READS = (NilTexts::READS + %i[include? < <= > >= <=> private_instance_methods public_instance_method constants const_get const_defined? const_source_location
-      respond_to? class frozen? object_id]).freeze #: Array[Symbol]
+      respond_to? class frozen? object_id nesting assert_kind_of assert_instance_of assert_includes be_a be_an be_a_kind_of be_kind_of be_an_instance_of
+      be_instance_of puts p print warn]).freeze #: Array[Symbol]
     # The calls in a body that change which code sees a method, or load a file.
     PLAIN = %i[private public protected module_function private_class_method public_class_method private_constant require require_relative autoload freeze refine raise].freeze #: Array[Symbol]
     READERS = %i[attr_reader attr_accessor attr_writer attr delegate].freeze #: Array[Symbol]
@@ -65,7 +68,9 @@ module Tydy
     # @rbs name: String
     # @rbs way: Symbol
     def names(name, way) #: [Array[String]?, String?]
-      place = text("Module", EVERY).place
+      everyone = text("Module", EVERY)
+      return [nil, everyone.place] if everyone.place
+      _, place = mixed(everyone, [])
       return [nil, place] if place
       found(name, HOOKS.fetch(way) + GROWING, [])
     end
@@ -81,15 +86,30 @@ module Tydy
       return [nil, text.place] if text.place
       names = @hierarchy.module_names(name, hooks - text.empty, EVERY) or return [nil, nil]
       names += text.names.reject { @hierarchy.instance_member?(name, _1) }
+      more, place = mixed(text, seen + [name])
+      return [nil, place] unless more
+      @hierarchy.modules_behind(name).each do |behind|
+        known, place = found(behind, BEHIND, seen + [name])
+        return [nil, place] unless known
+      end
+      [(names + more).uniq, nil]
+    end
+
+    # The names that the modules mixed into one in its body give, or nil and
+    # the place that may add others. Ruby runs the hooks of such a module
+    # while the body around it loads, where they may give the outer module
+    # a hook or a method.
+    # @rbs text: Text
+    # @rbs seen: Array[String]
+    def mixed(text, seen) #: [Array[String]?, String?]
+      names = [] #: Array[String]
       text.inner.each do |inner, owner, way, place|
-        # Ruby runs the hooks of an inner module while the body around it
-        # loads, where they may give the outer module a hook or a method.
         full = @hierarchy.module_named(inner, owner) or return [nil, place]
-        more, at = found(full, HOOKS.fetch(way) + GROWING, seen + [name])
+        more, at = found(full, HOOKS.fetch(way) + GROWING, seen)
         return [nil, at || place] unless more
         names += more unless way == :extend
       end
-      [names.uniq, nil]
+      [names, nil]
     end
 
     # The texts know a module by the last part of its name alone, so one of
@@ -115,13 +135,29 @@ module Tydy
     # @rbs hooks: Array[Symbol]
     # @rbs text: Text
     def read(path, leaf, hooks, text) #: Integer?
+      lists = [] #: Array[Prism::Node]
       @source.each_visit(path) do |v|
-        line = v.node.location.start_line
-        return line if changed_by?(v.node, leaf) || spelled?(v.node, leaf)
-        next unless v.owner.split("::").last == leaf
-        return line unless inside?(v, hooks, text, path)
+        node = v.node
+        line = node.location.start_line
+        # `[Class, Module].include?(kind)` only compares what the list holds.
+        lists << node.receiver if node.is_a?(Prism::CallNode) && node.receiver.is_a?(Prism::ArrayNode) && READS.include?(node.name)
+        next if lists.any? { _1.equal?(node) }
+        return line if changed_by?(node, leaf) || spelled?(node, leaf)
+        own = own_visit(v, leaf) or next
+        return line unless inside?(own, hooks, text, path)
       end
       nil
+    end
+
+    # The visit where the node is in code of the module's own: its body, or
+    # a method written on its constant, as `def Shown.label`.
+    # @rbs v: Source::Visit
+    # @rbs leaf: String
+    def own_visit(v, leaf) #: Source::Visit?
+      return v if v.owner.split("::").last == leaf
+      outer = v.scopes.first
+      return unless outer.is_a?(Prism::DefNode) && named?(outer.receiver, leaf)
+      v.with(owner: "::#{constant(outer.receiver)}", singleton: true)
     end
 
     # Whether the node takes the module's constant for a use that may add
@@ -129,7 +165,7 @@ module Tydy
     # @rbs node: Prism::Node
     # @rbs leaf: String
     def changed_by?(node, leaf) #: bool
-      return node.name.to_s == leaf || named?(node.value, leaf) if node.is_a?(Prism::ConstantWriteNode)
+      return true if written(node) == leaf
       return false unless values(node).any? { named?(_1, leaf) }
       case node
       when Prism::ModuleNode, Prism::ClassNode, Prism::WhenNode, Prism::InNode, Prism::DefinedNode, Prism::ConstantPathNode, Prism::ArgumentsNode then false
@@ -142,6 +178,16 @@ module Tydy
         return false unless receiver && named?(node.receiver, leaf)
         !(receiver == "Module" && node.name == :new) && !@hierarchy.own_singleton?(receiver, node.name.to_s)
       else true
+      end
+    end
+
+    # The name of the constant that a node writes. A path written with `=`
+    # holds its name in a node below.
+    # @rbs node: Prism::Node
+    def written(node) #: String?
+      case node
+      when Prism::ConstantWriteNode, Prism::ConstantOrWriteNode, Prism::ConstantAndWriteNode, Prism::ConstantOperatorWriteNode, Prism::ConstantTargetNode, Prism::ConstantPathTargetNode
+        node.name.to_s
       end
     end
 
@@ -166,7 +212,7 @@ module Tydy
       node = v.node
       case node
       when Prism::DefNode then inside_def?(v, node, hooks, text)
-      when Prism::AliasMethodNode then given?(literal(node.new_name), v, hooks, text)
+      when Prism::AliasMethodNode then given?(literal(node.new_name), v, text)
       when Prism::SingletonClassNode then !node.expression.is_a?(Prism::SelfNode) || v.scopes.empty?
       when Prism::CallNode then inside_call?(v, node, hooks, text, path)
       when Prism::ArgumentsNode then true
@@ -187,7 +233,7 @@ module Tydy
       return !hooks.include?(node.name) if node.receiver || v.singleton
       # `extend self`, or another module that extends itself with this one,
       # makes an instance method a hook as well.
-      !EVERY.include?(node.name) && given?(node.name.to_s, v, hooks, text)
+      given?(node.name.to_s, v, text)
     end
 
     # @rbs v: Source::Visit
@@ -202,11 +248,11 @@ module Tydy
         return READS.include?(name) || HOOKS.key?(name) || !hands_self?(v, given)
       end
       return mixes?(v, node, given, text, path) if HOOKS.key?(name)
-      return given.reject { _1.is_a?(Prism::KeywordHashNode) }.all? { given?(literal(_1), v, hooks, text) } if READERS.include?(name)
-      return given?(literal(given.first), v, hooks, text) if DEFINERS.include?(name)
+      return given.reject { _1.is_a?(Prism::KeywordHashNode) }.all? { given?(literal(_1), v, text) } if READERS.include?(name)
+      return given?(literal(given.first), v, text) if DEFINERS.include?(name)
       return false if CHANGES.include?(name) || hands_self?(v, given)
       # An instance method runs on what the module is mixed into.
-      return true if READS.include?(name) || PLAIN.include?(name) || !(v.singleton || v.scopes.empty?)
+      return true if READS.include?(name) || PLAIN.include?(name) || !itself?(v)
       @hierarchy.own_singleton?(v.owner.delete_prefix("::"), name.to_s) || @hierarchy.kernel?(name.to_s)
     end
 
@@ -225,19 +271,26 @@ module Tydy
       end
     end
 
+    # Whether self is the module there. A block in the body runs on the
+    # module unless what takes it says otherwise.
+    # @rbs v: Source::Visit
+    def itself?(v) #: bool
+      v.singleton || v.scopes.none? { _1.is_a?(Prism::DefNode) }
+    end
+
     # Whether the module itself is among the values, where self is the module.
     # @rbs v: Source::Visit
     # @rbs nodes: Array[Prism::Node]
     def hands_self?(v, nodes) #: bool
-      (v.singleton || v.scopes.empty?) && nodes.any? { _1.is_a?(Prism::SelfNode) }
+      itself?(v) && nodes.any? { _1.is_a?(Prism::SelfNode) }
     end
 
     # @rbs name: String?
     # @rbs v: Source::Visit
     # @rbs hooks: Array[Symbol]
     # @rbs text: Text
-    def given?(name, v, hooks, text) #: bool
-      return false if name.nil? || hooks.include?(name.to_sym)
+    def given?(name, v, text) #: bool
+      return false if name.nil? || EVERY.include?(name.to_sym)
       text.names << name unless v.singleton
       true
     end

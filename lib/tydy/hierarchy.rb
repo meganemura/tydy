@@ -295,16 +295,15 @@ module Tydy
     # The public methods that a module gives a class that includes it, and
     # method_missing, or nil when no signature declares the module, or when
     # one declares a hook that may add others: one of the first hooks on the
-    # module itself, or any on a module behind it or among its methods,
-    # which another module may be extended with.
+    # module itself, or any among its methods, which another module may be
+    # extended with.
     # @rbs name: String
     # @rbs hooks: Array[Symbol]
     # @rbs every: Array[Symbol]
     def module_names(name, hooks, every) #: Array[String]?
       builder = module_builder(name) or return
       type = RBS::TypeName.parse("::#{name}")
-      behind = builder.ancestor_builder.instance_ancestors(type).ancestors.map(&:name) - [type]
-      return if hooked?(builder, type, hooks) || behind.any? { _1.class? && builder.env.module_decl?(_1) && hooked?(builder, _1, every) }
+      return if hooked?(builder, type, hooks)
       methods = builder.build_instance(type).methods
       return if every.any? { (found = methods[_1]) && !%w[::Object ::Kernel ::BasicObject].include?(found.defined_in.to_s) }
       methods.filter_map do |method, found|
@@ -313,6 +312,15 @@ module Tydy
       end
     rescue RBS::BaseError, StandardError
       nil
+    end
+
+    # The modules that the signature of a module mixes into it.
+    # @rbs name: String
+    def modules_behind(name) #: Array[String]
+      builder = module_builder(name) or return []
+      type = RBS::TypeName.parse("::#{name}")
+      names = builder.ancestor_builder.instance_ancestors(type).ancestors.map(&:name) - [type]
+      names.select { _1.class? && builder.env.module_decl?(_1) }.map { _1.to_s.delete_prefix("::") }
     end
 
     # The full name of the module that a constant in the body of `owner`

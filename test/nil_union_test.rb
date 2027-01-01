@@ -208,7 +208,14 @@ class NilUnionTest < Minitest::Test
       "module Shown\n  def self.method_added(name) = Object.include(Labels)\n  def other = 1\nend" => 8,
       "module Shown\n  def included(base) = base.include(Labels)\n  extend self\nend" => 8,
       "def hooked = define_singleton_method(:included) { |base| base.include(Labels) }\nmodule Shown\n  hooked\nend" => 9,
-      "module Shown\n  class << self\n    def included(base) = base.include(Labels)\n  end\nend" => 9 }.each do |text, line|
+      "module Shown\n  class << self\n    def included(base) = base.include(Labels)\n  end\nend" => 9,
+      "Shown ||= Module.new { def self.included(base) = base.include(Labels) }" => 7,
+      "Shown, LIMIT = Module.new { def self.included(base) = base.include(Labels) }, 1" => 7,
+      "def add(mod) = mod.define_singleton_method(:included) { |base| base.include(Labels) }\nmodule Shown\n  1.times { add(self) }\nend" => 9,
+      "module Shown; end\ndef Shown.install = define_singleton_method(:included) { |base| base.include(Labels) }\nShown.install" => 8,
+      "module Aside\n  def notice(base) = base.include(Labels)\n  alias included notice\nend\nmodule Shown\n  extend Aside\nend" => 9,
+      "module Aside\n  def setup = define_singleton_method(:included) { |base| base.include(Labels) }\nend\nmodule Shown\n  extend Aside\n  setup\nend" => 12,
+      "module Aside\n  def included(base) = base.include(Labels)\nend\nclass Module\n  prepend Aside\nend\nmodule Shown; end" => 8 }.each do |text, line|
       with_text(HOOKED + text + "\ninclude Shown\n")
       edit(SIG) { original(SIG, fixture: FIXTURE) + HOOKED_SIG }
       status, lines, = tydy("rename", "Owner#label", "title", fixture: FIXTURE)
@@ -226,12 +233,12 @@ class NilUnionTest < Minitest::Test
 
   # None of these can give FileUtils or Shown a hook.
   def test_a_text_that_has_nothing_to_do_with_the_module
-    ["class Sums\n  %w[a b].each { |n| define_method(\"\#{n}_total\") { 1 } }\nend", "OPTIONS = { included: true }", "puts Module === 1",
+    ["class Sums\n  %w[a b].each { |n| define_method(\"\#{n}_total\") { 1 } }\nend", "OPTIONS = { included: true }", "puts Module === 1, Module.nesting, [Class, Module].include?(1.class)", "module Shown\n  include Empty\nend",
      "module Notes\n  def self.included(base) = base.extend(ClassMethods)\n  module ClassMethods; end\nend",
      "class Module\n  def notes = 1\nend", "Quiet = Module.new { def other = 1 }",
      "module Shown\n  LIMIT = 1\n  attr_reader :size\n  private def other(list) = list.map { format('%d', _1) }\n  module_function\n  def more = Shown.size\nend", "module Aside\n  def self.included(base) = base.extend(self)\nend\nmodule Shown\n  extend Aside\nend"].each do |text|
-      with_text("require 'fileutils'\ninclude FileUtils\nrm_f 'a'\nFileUtils.rm_f('b')\n#{text}\ninclude Shown\n")
-      edit(SIG) { original(SIG, fixture: FIXTURE) + "\nmodule Aside\nend\nmodule Shown\n  def self?.size: () -> Integer\nend\n" }
+      with_text("require 'fileutils'\nmodule Empty\n  def self.included(base) = nil\nend\ninclude FileUtils\nrm_f 'a'\nFileUtils.rm_f('b')\n#{text}\ninclude Shown\n")
+      edit(SIG) { original(SIG, fixture: FIXTURE) + "\nmodule Aside\nend\nmodule Empty\n  def self.included: (untyped) -> untyped\nend\nmodule Shown\n  include Empty\n  def self?.size: () -> Integer\nend\n" }
       status, lines, = tydy("rename", "Owner#label", "title", fixture: FIXTURE)
       assert_equal 0, status, "#{text}\n#{lines.inspect}"
     end
