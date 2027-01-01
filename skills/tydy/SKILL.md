@@ -731,6 +731,9 @@ selector. For example, in a project with `items: Shelf?`, a call to
 
 The check for implicitly nullable lookups follows values returned by `case`, `begin` and `rescue` expressions.
 
+For a receiver returned by an RBS interface method, tydy reads the overloads
+and their annotations from the interface declaration.
+
 RBS also marks lookups such as `Array#first` with
 `implicitly-returns-nil`. With an empty array, `items.first.title`
 can raise even when the checker reports a non-null receiver. In the same

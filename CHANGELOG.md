@@ -10,6 +10,8 @@
 
 - When a method returns an optional parameter, a rename now checks for implicitly missing elements in its default if the caller omits the argument.
 
+- Rename reads overloads on RBS interfaces when checking nullable receivers, avoiding a class lookup error.
+
 - A rename refuses when a local can pass the old or new method name as a symbol block argument.
 
 - A rename now refuses when an included RBS interface hides the Ruby method a symbol proc may call.
