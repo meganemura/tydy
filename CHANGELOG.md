@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- For a computed method name, a rename points to the message in a chain. With `--strict`, two such calls on one line have separate columns.
+
 - A rename now accounts for aliases of forwarding classes made by `const_set`, including computed constant names.
 
 - A rename now checks for constant assignments that can hide a forwarding class behind a second name.
