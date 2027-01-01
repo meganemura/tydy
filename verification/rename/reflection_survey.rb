@@ -63,11 +63,14 @@ end
 survey("tydy", File.expand_path("../..", __dir__), "{lib,test}/**/*.rb")
 # The snapshots below are properties of these gem releases. Revisit
 # the evidence at the named source positions when changing versions.
-[["rbs", "4.3.0", 53, [
+[["rbs", "4.3.0", 134, [
+  ["lib/rbs/ancestor_graph.rb", 52, :enum_for, :literal],
+  ["lib/rbs/diff.rb", 14, :to_enum, :literal],
   ["lib/rbs/cli.rb", 151, :__send__, :computed],
   ["lib/rbs/cli.rb", 961, :public_send, :unresolved],
   ["lib/rbs/cli/diff.rb", 57, :public_send, :computed]
-]], ["steep", "2.1.0", 10, [
+]], ["steep", "2.1.0", 67, [
+  ["lib/steep/ast/types/helper.rb", 28, :enum_for, :literal],
   ["lib/steep/cli.rb", 62, :__send__, :computed],
   ["lib/steep/rake_task.rb", 42, :respond_to?, :unresolved]
 ]]].each do |gem, version, count, examples|
