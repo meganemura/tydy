@@ -196,11 +196,16 @@ module Tydy
           if node.unescaped.valid_encoding? && (mentions?(node.unescaped) || REFLECTION.any? { _1.to_s == node.unescaped })
             refuse(path, line, "a literal could refer to an instance variable by name", "replace reflection with an explicit method")
           end
-        when Prism::ConstantWriteNode, Prism::ConstantPathWriteNode
-          name = node.is_a?(Prism::ConstantWriteNode) ? node.name.to_s : node.target.slice.split("::").last
-          if name == @owner.split("::").last || node.value.slice.split("::").last == @owner.split("::").last
-            refuse(path, line, "a constant assignment may alias #{@owner}", "use a named class with no aliases")
+        when Prism::ConstantWriteNode, Prism::ConstantOrWriteNode, Prism::ConstantAndWriteNode, Prism::ConstantOperatorWriteNode
+          constant_assignment(path, line, node.name.to_s, node.value)
+        when Prism::ConstantPathWriteNode, Prism::ConstantPathOrWriteNode, Prism::ConstantPathAndWriteNode, Prism::ConstantPathOperatorWriteNode
+          constant_assignment(path, line, node.target.name.to_s, node.value)
+        when Prism::MultiWriteNode
+          if node.breadth_first_search { |part| part.is_a?(Prism::ConstantTargetNode) || part.is_a?(Prism::ConstantPathTargetNode) }
+            constant_assignment(path, line, "", node.value)
           end
+        when Prism::ConstantTargetNode, Prism::ConstantPathTargetNode
+          constant_assignment(path, line, node.name.to_s, nil)
         when Prism::SingletonClassNode
           if (!node.expression.is_a?(Prism::SelfNode) || !visit.scopes.empty?) && mentions?(node.slice)
             refuse(path, line, "a singleton class may belong to an instance of #{@owner}", "move the access to the class's own methods")
@@ -220,6 +225,26 @@ module Tydy
     end
 
     # @rbs path: String
+    # @rbs line: Integer
+    # @rbs name: String
+    # @rbs value: Prism::Node?
+    def constant_assignment(path, line, name, value) #: void
+      if name == @owner.split("::").last || (value && mentions_owner?(value))
+        refuse(path, line, "a constant assignment may alias #{@owner}", "use a named class with no aliases")
+      end
+    end
+
+    # Whitespace or comments after :: do not change constant lookup.
+    # @rbs node: Prism::Node
+    def mentions_owner?(node) #: bool
+      return node.name.to_s == @owner.split("::").last if node.is_a?(Prism::ConstantPathNode)
+      leaf = @owner.split("::").last
+      !!node.breadth_first_search do |part|
+        (part.is_a?(Prism::ConstantReadNode) || part.is_a?(Prism::ConstantPathNode)) && part.name.to_s == leaf
+      end
+    end
+
+    # @rbs path: String
     # @rbs parent: String
     # @rbs node: Prism::ClassNode
     def class_body(path, parent, node) #: void
@@ -231,9 +256,9 @@ module Tydy
         unless @typed.include?(path) && (!base || %w[Object ::Object].include?(base))
           refuse(path, line, "a body of #{@owner} is unchecked or inherits state", "check every body and choose a direct subclass of Object")
         end
-      elsif !name.start_with?("::") && name.include?("::") && name.split("::").last == @owner.split("::").last
-        refuse(path, line, "#{name} may reopen #{@owner} through its enclosing namespace", "use absolute class paths")
-      elsif base && base.split("::").last == @owner.split("::").last
+      elsif mentions_owner?(node.constant_path)
+        refuse(path, line, "#{name} may reopen #{@owner} through its enclosing namespace", "use the same class path throughout")
+      elsif (superclass = node.superclass) && mentions_owner?(superclass)
         refuse(path, line, "#{full} can inherit #{@owner}", "choose a class without subclasses")
       end
     end

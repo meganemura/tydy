@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `rename-ivar` now refuses ambiguous reopenings, inheritance and aliases even when a constant path contains spaces after `::`.
+
 - With Steep, a Mocha double stays a blocker when an assignment or a second declaration can shadow the checked class name. Direct uses of `const_set` or `remove_const` also keep doubles as blockers.
 
 - Rename can leave a local read in the first line of ERB or Jbuilder when the compiler binds the local from `local_assigns` and preserves the exact expression, and the target belongs to separate classes outside the view ancestry.
