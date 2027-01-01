@@ -552,7 +552,8 @@ module Tydy
         args = earlier.arguments
         count = args.size unless args.any? { %w[splat hash kwargs block_pass].include?(_1["node"]) } ||
           (earlier.data["keywords"] || {}).any? || Array(earlier.data["keyword_splats"]).any?
-        choice = earlier.decls.find { @hierarchy.different_results?(_1, count) }
+        result = earlier.data["return_type"] if (earlier.data["keywords"] || {}).any?
+        choice = earlier.decls.find { @hierarchy.different_results?(_1, count, keyword_result: result) }
         return choice if choice
       end
       nil

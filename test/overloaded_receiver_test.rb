@@ -120,7 +120,7 @@ class OverloadedReceiverTest < Minitest::Test
     body = ambiguous ? "args.fetch(0).fetch(:id).is_a?(String)" : "!args.empty?"
     File.write(File.join(@copy, rb), file(rb).sub("def pick(value)", "def pick(*args)").sub("value.is_a?(String)", body))
     choices = ambiguous ? "(id: String) -> Carton\n          | (id: Integer) -> Pouch" :
-      "() -> Pouch\n          | (?id: Integer) -> Carton\n          | (Hash[Symbol, Integer]) -> Carton"
+      "() -> Pouch\n          | (id: Integer) -> Carton\n          | (Hash[Symbol, Integer]) -> Carton"
     File.write(File.join(@copy, sig), file(sig).sub(/\(String\) -> Carton\s+\| \(Integer\) -> Pouch/, choices))
   end
 
@@ -140,6 +140,24 @@ class OverloadedReceiverTest < Minitest::Test
 
   def test_a_keyword_with_unknown_value_can_select_another_result
     by_keyword("id: value", ambiguous: true)
+    status, rows, = tydy("rename", "Carton#parcel_cost", "delivery_price", "--write")
+    assert_equal 1, status, rows.inspect
+    assert_equal "refused", rows.last.dig("result", "verdict")
+  end
+
+  def test_an_explicit_keyword_rules_out_the_zero_argument_result
+    by_keyword("id: value")
+    status, rows, = tydy("rename", "Carton#parcel_cost", "delivery_price", "--write")
+    assert_equal 0, status, rows.inspect
+    assert_includes file("lib/dispatch.rb"), "item.delivery_price"
+  end
+
+  def test_a_keyword_may_still_be_a_positional_hash
+    by_keyword("id: value")
+    path = "sig/dispatch.rbs"
+    File.write(File.join(@copy, path), file(path).sub("(Hash[Symbol, Integer]) -> Carton", "(Hash[Symbol, String]) -> Pouch"))
+    ruby = "lib/dispatch.rb"
+    File.write(File.join(@copy, ruby), file(ruby).sub("!args.empty?", "!args.empty? && args.first.fetch(:id).is_a?(Integer)"))
     status, rows, = tydy("rename", "Carton#parcel_cost", "delivery_price", "--write")
     assert_equal 1, status, rows.inspect
     assert_equal "refused", rows.last.dig("result", "verdict")
