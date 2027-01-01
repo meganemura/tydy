@@ -15,6 +15,20 @@ class ForwardsToTest < Minitest::Test
   RUBY = "lib/order.rb"
   MARK = "    %a{forwards_to: ::Order.recent}\n"
 
+  def test_an_alias_can_supply_the_namespace_of_the_superclass
+    script(<<~RUBY)
+      Shortcut = Order
+      class Shortcut
+        class Narrow < Relation
+        end
+      end
+      class Order::Narrow
+        def newest(limit) = self
+      end
+    RUBY
+    assert_refused("Order.recent", "::Shortcut::Narrow may inherit from a forwarding class through ::Shortcut::Relation")
+  end
+
   def test_a_qualified_assignment_can_hide_the_original_name
     script("class Box; end; Box::Shortcut = Order::Relation; class Box::Shortcut; def recent(limit) = self; end")
     assert_refused("Order.recent", "::Box::Shortcut#recent may be defined on a forwarding class")
@@ -22,7 +36,7 @@ class ForwardsToTest < Minitest::Test
 
   def test_a_subclass_can_inherit_through_an_alias
     script("Shortcut = Order::Relation; class Short < Shortcut; def newest(limit) = self; end")
-    assert_refused("Order.recent", "::Short may inherit from a forwarding class through Shortcut")
+    assert_refused("Order.recent", "::Short may inherit from a forwarding class through ::Shortcut")
   end
 
   def test_an_assignment_without_a_matching_definition_does_not_block

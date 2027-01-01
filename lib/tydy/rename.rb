@@ -930,14 +930,14 @@ module Tydy
       parent = @source.ungroup(parent)
       return unless parent.is_a?(Prism::ConstantReadNode) || parent.is_a?(Prism::ConstantPathNode)
       name = parent.full_name
-      if !@forwarding_hosts.empty? && possible_forwarding_alias?(name)
-        refuse(path, parent.location.start_line, "#{owner} may inherit from a forwarding class through #{name}",
-          "check the constant assignment before renaming by hand")
-        return
-      end
       scope = v.owner == "::Object" || name.start_with?("::") ? "" : v.owner
       loop do
         candidate = scope + "::" + name.delete_prefix("::")
+        if !@forwarding_hosts.empty? && possible_forwarding_alias?(candidate)
+          refuse(path, parent.location.start_line, "#{owner} may inherit from a forwarding class through #{candidate}",
+            "check the constant assignment before renaming by hand")
+          return
+        end
         if (@receivers.include?(candidate) || @forwarding_hosts.include?(candidate)) && !@hierarchy.under?(owner, candidate)
           refuse(path, parent.location.start_line,
             "#{owner} may inherit from #{candidate} but is missing from its RBS descendants",
