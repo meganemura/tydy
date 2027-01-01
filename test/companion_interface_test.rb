@@ -73,4 +73,80 @@ class CompanionInterfaceTest < Minitest::Test
     edit(SIG) { _1.sub("_Fresh\n", "_Fresh\n  def title: () -> String\n") }
     assert_includes refused("Owner#label", "title"), "the interface ::Owner::_Fresh has a method title already"
   end
+
+  def test_an_absolute_name_through_a_class_alias_is_not_another_interface
+    companion(more: "class ::Own = ::Owner\nclass Desk\n  def show: (::Own::_Fresh) -> void\nend\n")
+    assert_includes refused("Badge#label", "title").join, "(no_method)"
+  end
+
+  def test_an_alias_in_a_comment_also_counts
+    companion(more: "class ::Own = ::Owner\n")
+    edit(RUBY) { "#{_1}\n# @type var one: ::Own::_Fresh\n" }
+    assert_includes refused("Badge#label", "title").join, "(no_method)"
+  end
+
+  def test_a_non_ascii_namespace_is_part_of_the_class_name
+    companion(more: <<~RBS)
+      module Café
+        class Owner
+        end
+      end
+      class Desk
+        def show: (::Café::Owner & ::Owner::_Fresh) -> void
+      end
+    RBS
+    assert_includes refused("Badge#label", "title").join, "(no_method)"
+  end
+
+  def test_an_unrelated_unicode_interface_does_not_block_a_rename
+    companion(more: "class Café\nend\ninterface ::Café::_Fresh\n  def label: () -> String\nend\n")
+    status, lines, = tydy("rename", "Badge#label", "title", "--write", fixture: FIXTURE)
+    assert_equal 0, status, lines.inspect
+  end
+
+  def movable_label
+    companion(result: TYPED)
+    [SIG, RUBY].each do |path|
+      edit(path) { _1.sub("class Owner", "class Base\nend\nclass Owner < Base") }
+    end
+  end
+
+  def test_pull_up_moves_only_the_class_signature
+    movable_label
+    status, lines, = tydy("pull-up", "Owner#label", "--write", fixture: FIXTURE)
+    assert_equal 0, status, lines.inspect
+    assert_includes file(SIG), "interface ::Owner::_Fresh\n  def label: () -> String"
+  end
+
+  def test_extract_module_moves_only_the_class_signature
+    movable_label
+    status, lines, = tydy("extract-module", "Owner", "Labels", "label", "--write", fixture: FIXTURE)
+    assert_equal 0, status, lines.inspect
+    assert_includes file(SIG), "interface ::Owner::_Fresh\n  def label: () -> String"
+  end
+
+  def test_a_call_through_an_alias_may_reach_another_implementation
+    companion(result: "::Own::_Fresh", more: "class ::Own = ::Owner\n")
+    edit(RUBY) { _1.sub("Owner.new if rand > 0.5", "Badge.new") + "\nOwn = Owner\n" }
+    _, lines, = tydy("refs", "Owner#label", fixture: FIXTURE)
+    assert_equal false, kind(lines, "result").first["complete"]
+    status, lines, = tydy("rename", "Owner#label", "title", "--write", fixture: FIXTURE)
+    assert_equal 1, status, lines.inspect
+    assert_includes file(RUBY), "shelf.owner.label"
+    assert_includes file(SIG), "interface ::Owner::_Fresh\n  def label: () -> String"
+  end
+
+  def test_a_module_alias_in_the_namespace_also_counts
+    companion
+    edit(SIG) do |text|
+      "module Stock\nend\n" + text.gsub("::Owner", "::Stock::Owner").sub("class Owner", "class Stock::Owner") + <<~RBS
+        module ::Depot = ::Stock
+        class Desk
+          def show: (::Depot::Owner::_Fresh) -> void
+        end
+      RBS
+    end
+    edit(RUBY) { "module Stock\nend\n" + _1.gsub("Owner", "Stock::Owner") }
+    assert_includes refused("Badge#label", "title").join, "(no_method)"
+  end
 end

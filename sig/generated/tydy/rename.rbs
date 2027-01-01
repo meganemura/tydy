@@ -55,6 +55,8 @@ module Tydy
 
     @written_in: Hash[String, Array[String]]
 
+    @rename_members: bool
+
     @companions: Hash[String, bool]
 
     @forwarders: Array[String]
@@ -155,8 +157,9 @@ module Tydy
     # @rbs members: bool
     # @rbs templates: Templates?
     # @rbs compiles: bool -- whether templates are compiled again after a write
+    # @rbs rename_members: bool -- only rename and refs can treat the interface as part of the same method
     # @rbs mailer_actions: bool -- whether a mailer action's class-level twin and views are renamed with it
-    def initialize: (Target target, String new_name, calls: Calls, hierarchy: Hierarchy, source: Source, ?strict: bool, ?members: bool, ?templates: Templates?, ?compiles: bool, ?mailer_actions: bool) -> void
+    def initialize: (Target target, String new_name, calls: Calls, hierarchy: Hierarchy, source: Source, ?strict: bool, ?members: bool, ?templates: Templates?, ?compiles: bool, ?mailer_actions: bool, ?rename_members: bool) -> void
 
     # The line of the renamed file that a line of the file before is on. A
     # reader that becomes a def can take a line more.

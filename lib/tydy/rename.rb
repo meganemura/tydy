@@ -33,6 +33,7 @@ module Tydy
     # @rbs @apart_calls: bool
     # @rbs @compiles: bool
     # @rbs @written_in: Hash[String, Array[String]]
+    # @rbs @rename_members: bool
     # @rbs @companions: Hash[String, bool]
     # @rbs @forwarders: Array[String]
     # @rbs @mailer_actions: bool
@@ -74,8 +75,10 @@ module Tydy
     # @rbs members: bool
     # @rbs templates: Templates?
     # @rbs compiles: bool -- whether templates are compiled again after a write
+    # @rbs rename_members: bool -- only rename and refs can treat the interface as part of the same method
     # @rbs mailer_actions: bool -- whether a mailer action's class-level twin and views are renamed with it
-    def initialize(target, new_name, calls:, hierarchy:, source:, strict: false, members: false, templates: nil, compiles: false, mailer_actions: false) #: void
+    def initialize(target, new_name, calls:, hierarchy:, source:, strict: false, members: false, templates: nil, compiles: false, mailer_actions: false, rename_members: false) #: void
+      @rename_members = rename_members
       @mailer_actions = mailer_actions
       @members = members
       @templates = templates
@@ -636,6 +639,7 @@ module Tydy
     # (Hierarchy#companion?), by the signatures and by the comments of the Ruby.
     # @rbs interface: String
     def companion?(interface) #: bool
+      return false unless @rename_members
       @companions.fetch(interface) do
         @companions[interface] = @hierarchy.interface?(interface) && @hierarchy.companion?(interface, @source.ruby_paths.map { @source.text(_1) })
       end

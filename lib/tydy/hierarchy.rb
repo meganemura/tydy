@@ -546,15 +546,22 @@ module Tydy
     def companion?(interface, rubies) #: bool
       owner, _, leaf = interface.rpartition("::")
       return false unless !owner.empty? && leaf.start_with?("_") && classes?([owner])
-      word = /(?:::)?(?:[A-Z]\w*::)*#{Regexp.escape(leaf)}\b/n
-      beside = /(?:\binterface |(?<![\w:])#{Regexp.escape(owner)} & )\z/n
-      (@own_files.map { signature(_1).first } + rubies).all? do |text|
-        text.b.to_enum(:scan, word).all? do
+      # Signature and Ruby files are read as bytes for edits. Match names as
+      # characters so a qualified name cannot lose a non-ASCII namespace.
+      word = /(?:::)?(?:[[:word:]]+::)*#{Regexp.escape(leaf)}\b/
+      beside = /(?:^[ \t]*interface |(?<![[:word:]:])#{Regexp.escape(owner)} & )\z/
+      (@own_files.map { signature(_1).first } + rubies).all? do |bytes|
+        text = bytes.dup.force_encoding(Encoding::UTF_8)
+        next false unless text.valid_encoding?
+        text.to_enum(:scan, word).all? do
           found = Regexp.last_match or next false
           name = found[0].to_s
-          # A name with no leading `::` may be this one.
-          next name.start_with?("::") if name != interface
-          found.pre_match.match?(beside)
+          # Relative names can depend on the nesting. Even an absolute
+          # name can go through a class or module alias.
+          next false unless name.start_with?("::")
+          resolved = env.normalize_type_name?(RBS::TypeName.parse(name))
+          next false unless resolved
+          resolved.to_s != interface || found.pre_match.match?(beside)
         end
       end
     end
