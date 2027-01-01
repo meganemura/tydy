@@ -199,7 +199,8 @@ module Tydy
     # @rbs bare: String
     # @rbs code: String
     # @rbs offset: Integer
-    def bound_local?: (Entry entry, String bare, String code, Integer offset) -> bool
+    # @rbs &separate: (String) -> bool
+    def bound_local?: (Entry entry, String bare, String code, Integer offset) { (String) -> bool } -> bool
 
     # How many locals and parameters named `bare` the compiled text has on
     # a line: those spellings in the template are no call.

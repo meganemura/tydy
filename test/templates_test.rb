@@ -143,17 +143,51 @@ class TemplatesTest < Minitest::Test
     assert_equal 2, kind(lines, "result").first["elsewhere"]
   end
 
-  def rename_with_count_partial(expression, partial: "_count.html.erb")
+  def test_a_helper_can_supply_a_bare_argument_when_a_render_omits_the_local
+    root = copy("views")
+    path = "views/shelves/_count.html.erb"
+    File.write(File.join(root, path), "<%= display(total) %>\n")
+    File.write(File.join(root, "views/shelves/mixed.html.erb"), <<~ERB)
+      <%= render "shelves/count", total: 3 %>
+      <%= render "shelves/count" %>
+    ERB
+    ruby = "module GreetingHelper\n  def total = 7\nend\n"
+    File.write(File.join(root, "lib/greeting.rb"), ruby)
+    compile
+    view = File.read(File.join(@compiled, "#{path}.rb"))[/class (View\d+)/, 1]
+    File.write(File.join(root, "sig/greeting.rbs"), <<~RBS)
+      module GreetingHelper
+        def total: () -> Integer
+      end
+      class #{view}
+        include GreetingHelper
+      end
+    RBS
+    status, rows, = tydy("rename", "GreetingHelper#total", "amount", "--templates", @compiled, "--write", "--compile", compile_command, fixture: "views")
+    assert_equal 1, status, rows.inspect
+    assert_includes kind(rows, "blocker").map { _1["path"] }, path
+    assert_equal ruby, file("lib/greeting.rb")
+  end
+
+  def rename_with_count_partial(expression, partial: "_count.html.erb", view_base: "")
     path = "views/shelves/#{partial}"
     text = partial.end_with?(".jbuilder") ? "#{expression}\n" : "<%= #{expression} %>\n"
     File.write(File.join(copy("views"), path), text)
     compile
     generated = File.read(File.join(@compiled, "#{path}.rb")).lines.first
+    view = generated[/class (View\d+)/, 1]
+    File.write(File.join(@copy, "sig/view.rbs"), "class #{view}#{view_base}\nend\n")
     assert_includes generated, "total = local_assigns[:total]; "
     assert_equal 1, generated.scan(expression.lines.first.chomp).size
     status, rows, = tydy("rename", "Shelf#total", "amount", "--templates", @compiled, "--write", "--compile", compile_command, fixture: "views")
     assert_equal text, file(path)
     [status, rows, path]
+  end
+
+  def test_a_view_can_inherit_the_method_when_a_render_omits_the_local
+    status, rows, path = rename_with_count_partial("display(total)", view_base: " < Shelf")
+    assert_equal 1, status, rows.inspect
+    assert_includes kind(rows, "blocker").map { _1["path"] }, path
   end
 
   def test_a_compiler_local_in_a_jbuilder_argument_is_left

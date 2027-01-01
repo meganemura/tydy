@@ -2156,7 +2156,13 @@ module Tydy
       calls = spellings.reject { _1.kind == :local }
       if line == 1 && verdicts.empty? && locals == 2 && spellings.one?
         original = TemplateText.first_expression(path, @source.text(path), spellings.fetch(0))
-        return if original && templates.bound_local?(entry, target.bare, original[0], original[1])
+        # A render can omit a local and dispatch to a helper. Only a
+        # separate class can be ruled out even if the view mixes in a module.
+        if original && target.kind == :instance && @forwarders.empty? && @hierarchy.classes?(@owners)
+          return if templates.bound_local?(entry, target.bare, original[0], original[1]) { |view|
+            @hierarchy.separate_view?(view, @owners, target.bare)
+          }
+        end
       end
       if verdicts.size + locals != spellings.size
         refuse(path, line, "the line spells #{target.bare} #{spellings.size} times in its Ruby, and the compiled template has #{verdicts.size} calls and #{locals} locals of the name there",

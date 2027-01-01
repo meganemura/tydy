@@ -227,6 +227,7 @@ module Tydy
     # @rbs bare: String
     # @rbs code: String
     # @rbs offset: Integer
+    # @rbs &separate: (String) -> bool
     def bound_local?(entry, bare, code, offset) #: bool
       # Some renders can omit a local and fall back to a forwarded helper.
       return false if forwards.any? { |key, methods| key.end_with?("##{bare}") || methods.any? { _1.end_with?("##{bare}") } }
@@ -236,6 +237,8 @@ module Tydy
       return false unless code.match?(/#{helper}(?:\(#{Regexp.escape(bare)}\)| +#{Regexp.escape(bare)} +do)\z/)
       text = File.binread(path)
       line = text.lines.first or return false
+      view = line[/\Aclass ((?:::)?[A-Z]\w*(?:::[A-Z]\w*)*); def template\(/, 1] or return false
+      return false unless yield("::#{view.delete_prefix("::")}")
       start = line.index(code) or return false
       return false unless start == line.rindex(code)
       result = Prism.parse(text)
