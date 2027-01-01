@@ -5,6 +5,8 @@ module Tydy
   # which class or module body a node is written in. It knows nothing of
   # types: the calls JSON and the hierarchy give those.
   class Source
+    @symbol_proc_override: [ String, Prism::Location ]?
+
     @opened: Set[String]?
 
     @marks: Hash[String, Array[Visit]]
@@ -208,7 +210,17 @@ module Tydy
     # @rbs key: Prism::LocalVariableReadNode
     def local_method_names: (Visit visit, Prism::LocalVariableReadNode key) -> Array[String]?
 
+    # The symbol conversion can itself run a project-defined method.
+    # Recognize ordinary reopenings of the core class and direct evals.
+    def symbol_proc_override: () -> [ String, Prism::Location ]?
+
     private
+
+    def find_symbol_proc_override: () -> [ String, Prism::Location ]?
+
+    # @rbs node: Prism::Node
+    # @rbs explicit: bool
+    def changes_symbol_proc?: (Prism::Node node, ?explicit: bool) -> bool
 
     # Parentheses can otherwise hide a literal name or a false flag.
     # @rbs node: Prism::Node?

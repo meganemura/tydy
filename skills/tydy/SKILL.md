@@ -1230,6 +1230,28 @@ produces the following refusal.
 {"result":{"block":"size","at":"lib/items.rb:7","edits":0,"blockers":1,"verdict":"refused"}}
 ```
 
+The same check protects a rename. A project can define
+`Symbol#to_proc` as `def to_proc = ->(*) { to_s }`. Then
+`items.map(&:title)` on one item returns `["title"]` even when
+`Shelf#title` returns `"tea"`. In a small project with the call on line 6
+and the override on line 10 of `lib/desk.rb`, running
+`tydy rename 'Shelf#title' heading --strict --write --checker scarp`
+leaves the spelling alone.
+
+```jsonl
+{"blocker":{"path":"lib/desk.rb","line":6,"reason":"Symbol#to_proc may change at lib/desk.rb:10","fix":"check the symbol conversion before renaming this method"}}
+{"result":{"method":"::Shelf#title","to":"heading","family":["::Shelf#title"],"edits":2,"elsewhere":0,"blockers":1,"assumptions":0,"verdict":"refused"}}
+```
+
+A call can also start working after the rename. Without the override,
+suppose `items.map(&:heading)` rescues `NoMethodError` and returns `[]`.
+When the element type is unknown, the checker can miss the change to
+`["tea"]`. The same rename command refuses before writing.
+
+```jsonl
+{"blocker":{"path":"lib/desk.rb","line":6,"reason":"&:heading can start calling the renamed method","fix":"choose another destination or check the symbol proc by hand"}}
+```
+
 In a copy of the shop, add `class TeaHolder` with `BASE = "Tea"` and a matching `BASE: String` declaration. Add an empty `TeaShelf` class to Ruby and RBS. Only `lib/tea_shelf.rb` begins with `# frozen_string_literal: true`. Running `tydy move-constant TeaHolder::BASE TeaShelf --write --checker steep` would turn a mutable string into a frozen one.
 
 ```jsonl

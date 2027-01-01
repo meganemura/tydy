@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A method rename now checks for project changes to `Symbol#to_proc` before rewriting `&:name`. Block expansion shares that check. A symbol proc naming the destination also blocks the rename.
+
 - With Steep, a rename now accounts for assignments to other locals skipped by `||=` or `&&=`.
 
 - With Steep, a call on the result of `||=` or `&&=` on an instance or global variable now accounts for the value the variable can keep.
