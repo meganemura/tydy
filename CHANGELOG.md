@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A rename refuses a literal call on a class when an extended module supplies the method. A module singleton of the same name is a separate method.
+
 - With Steep, a Mocha double stays a blocker when an assignment or a second declaration can shadow the checked class name. Direct uses of `const_set` or `remove_const` also keep doubles as blockers.
 
 - With Steep, a rename now accounts for assignments to other locals skipped by `||=` or `&&=`.
