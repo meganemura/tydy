@@ -606,6 +606,10 @@ module Tydy
           if @hierarchy.nil_answers?(call.name) || @hierarchy.nil_answers?(new_name) ||
               nil_texts.answers(call.name, call.path) || nil_texts.answers(new_name, call.path) ||
               nil_texts.exception_reader(call.path)
+            if producer == :splat
+              return [:refused, "an expanded argument can supply nil before #{call.name}",
+                "pass the arguments explicitly and check for implicitly-returns-nil lookups before renaming"]
+            end
             return [:refused, "#{producer} can return nil before #{call.name} despite its return type",
               "check the implicitly-returns-nil annotation and rule out nil at this call"]
           end
@@ -683,7 +687,7 @@ module Tydy
 
     # @rbs call: Calls::Call
     # @rbs calls: Calls?
-    def implicit_nil_source(call, calls) #: String?
+    def implicit_nil_source(call, calls) #: (String | :splat)?
       return unless calls
       return if call.node == "csend"
       inputs = receiver_inputs(call, calls)
@@ -696,8 +700,15 @@ module Tydy
             node = entry.node
             next unless node.is_a?(Prism::CallNode) && node.name.to_s == input.name
             node.arguments&.arguments&.each do |arg|
-              next unless arg.is_a?(Prism::SplatNode)
-              @source.value_calls(input.path, @source.splat_values(input.path, arg), chain: false).each do |producer|
+              if arg.is_a?(Prism::SplatNode)
+                expanded = @source.splat_values(arg) or return :splat
+              elsif arg.is_a?(Prism::KeywordHashNode) && arg.elements.any?(Prism::AssocSplatNode)
+                pairs = @source.expanded_keywords(arg) or return :splat
+                expanded = pairs.values.flatten
+              else
+                next
+              end
+              @source.value_calls(input.path, expanded, chain: false).each do |producer|
                 add_input(inputs, @calls, input.path, producer)
               end
             end
@@ -728,15 +739,17 @@ module Tydy
           end
           sites.each do |node|
             arguments = [] #: Array[Prism::Node]
+            unknown_keywords = false
             keywords = {} #: Hash[String, Array[Prism::Node]]
             (node.arguments&.arguments || []).each do |arg|
               if arg.is_a?(Prism::KeywordHashNode)
-                arg.elements.each do |pair|
-                  next unless pair.is_a?(Prism::AssocNode) && pair.key.is_a?(Prism::SymbolNode)
-                  (keywords[pair.key.unescaped.to_s] ||= []) << pair.value
+                if (known = @source.expanded_keywords(arg))
+                  keywords = known
+                else
+                  unknown_keywords = true
                 end
-              elsif arg.is_a?(Prism::SplatNode) && arg.expression.is_a?(Prism::ArrayNode)
-                arguments.concat(arg.expression.elements)
+              elsif arg.is_a?(Prism::SplatNode) && (elements = @source.splat_values(arg))
+                arguments.concat(elements)
               else
                 arguments << arg
               end
@@ -747,15 +760,10 @@ module Tydy
               add_input(inputs, @calls, path, call_node)
             end
             values = [] #: Array[Prism::Node]
-            # With an unknown expansion length, later arguments can shift.
-            if positions.any? { _1.is_a?(Integer) } && (start = arguments.index { _1.is_a?(Prism::SplatNode) })
-              arguments.drop(start).each do |candidate|
-                if candidate.is_a?(Prism::SplatNode)
-                  values.concat(@source.splat_values(input.path, candidate))
-                else
-                  values << candidate
-                end
-              end
+            return :splat if unknown_keywords && positions.any?(String)
+            # A nonliteral splat can change every following position.
+            if (start = arguments.index { _1.is_a?(Prism::SplatNode) })
+              return :splat if positions.any? { _1.is_a?(Integer) && _1 >= start }
             end
             positions.each do |key|
               if key.is_a?(Integer)

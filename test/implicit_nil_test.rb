@@ -110,7 +110,18 @@ class ImplicitNilTest < Minitest::Test
     File.write(File.join(@copy, "sig/picker.rbs"), "class Picker\n  def self.pick: (Shelf) -> Shelf\nend\n")
     run_case("Picker.pick(*[items.first]).title", destination: "to_i", rescue_error: false)
     run_case("args = [items.first]; Picker.pick(*args).title", destination: "to_i", rescue_error: false)
-    run_case("Picker.pick(*[Shelf.new]).title", blocked: false)
+    run_case("args = []; args << items.first; Picker.pick(*args).title", destination: "to_i", rescue_error: false)
+    run_case("args = []; other = args; other.push(items.first); Picker.pick(*args).title", destination: "to_i", rescue_error: false)
+    run_case("Picker.pick(*[*[items.first]]).title", destination: "to_i", rescue_error: false)
+    run_case("Picker.pick(*[*[Shelf.new]]).title; Picker.pick(*[Shelf.new]).title", blocked: false)
+  end
+
+  def test_a_double_splat_can_supply_a_missing_keyword
+    File.write(File.join(@copy, "lib/picker.rb"), "class Picker; def self.pick(item:) = item; end\n")
+    File.write(File.join(@copy, "sig/picker.rbs"), "class Picker\n  def self.pick: (item: Shelf) -> Shelf\nend\n")
+    run_case("Picker.pick(**{item: items.first}).title", destination: "to_i", rescue_error: false)
+    run_case("args = {item: items.first}; Picker.pick(**args).title", destination: "to_i", rescue_error: false)
+    run_case("Picker.pick(**{item: Shelf.new}).title", blocked: false)
   end
 
   def test_an_omitted_argument_can_supply_a_missing_element

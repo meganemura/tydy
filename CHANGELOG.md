@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A rename checks nested literal splats and stops when a mutable array or keyword hash can supply nil to a call whose behavior on nil can change.
+
 - A rename checks earlier arguments used as defaults and array literals expanded into a call for implicitly missing elements.
 
 - When a method returns an optional parameter, a rename now checks for implicitly missing elements in its default if the caller omits the argument.

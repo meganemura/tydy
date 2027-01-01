@@ -765,11 +765,23 @@ keyword whose default reads a missing element.
 With `def pick(item, chosen = item) = chosen`, the check follows the earlier
 argument in `pick(items.first).title`. Supplying `chosen` skips that default.
 For `def pick(item) = item`, both `pick(*[items.first]).title` and
-`args = [items.first]; pick(*args).title` on line 7 give the same blocker.
+`pick(*[*[items.first]]).title` on line 7 give the same blocker.
 When a type error hides the selected method, any expanded element can
 supply the result.
 
-Check the empty case separately for dynamically assembled arrays, nested splats,
+A local array can change through another reference. With
+`args = []; args << items.first; pick(*args).title` on line 7, the same
+command refuses because the expanded argument can change the result.
+
+```json
+{"blocker":{"path":"lib/desk.rb","line":7,"reason":"an expanded argument can supply nil before title","fix":"pass the arguments explicitly and check for implicitly-returns-nil lookups before renaming"}}
+```
+
+For `def pick(item:) = item`, the check also follows the keyword in
+`pick(**{item: items.first}).title`. A mutable hash can change before
+the call just as an array can.
+
+Check the empty case separately for
 arguments forwarded through other methods, fields and dynamic definitions.
 
 The check covers rescue bindings in project Ruby, reads of the current

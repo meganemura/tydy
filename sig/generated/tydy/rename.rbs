@@ -334,7 +334,7 @@ module Tydy
 
     # @rbs call: Calls::Call
     # @rbs calls: Calls?
-    def implicit_nil_source: (Calls::Call call, Calls? calls) -> String?
+    def implicit_nil_source: (Calls::Call call, Calls? calls) -> (String | :splat)?
 
     # A call that appears to reach another family can in fact reach this
     # one, so check the receiver before leaving the spelling alone too.

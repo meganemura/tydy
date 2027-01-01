@@ -413,15 +413,39 @@ module Tydy
       value_calls(path, queue, chain: true)
     end
 
-    # The checker can lose the element types when a local is expanded.
-    # @rbs path: String
+    # Literal arrays have a fixed expansion. A local can be mutated
+    # through another reference after its assignment.
     # @rbs splat: Prism::SplatNode
-    def splat_values(path, splat) #: Array[Prism::Node]
-      arrays = [splat.expression].compact #: Array[Prism::Node]
-      value_calls(path, arrays, chain: false)
+    def splat_values(splat) #: Array[Prism::Node]?
+      pending = [splat] #: Array[Prism::Node]
       values = [] #: Array[Prism::Node]
-      arrays.each do |array|
-        values.concat(array.elements) if array.is_a?(Prism::ArrayNode)
+      while (element = pending.pop)
+        if element.is_a?(Prism::SplatNode)
+          array = element.expression
+          return unless array.is_a?(Prism::ArrayNode)
+          pending.concat(array.elements.reverse)
+        else
+          values << element
+        end
+      end
+      values
+    end
+
+    # A double splat can supply a keyword even when the call has no
+    # explicit label for it. Keep every candidate for duplicate keys.
+    # @rbs hash: Prism::KeywordHashNode
+    def expanded_keywords(hash) #: Hash[String, Array[Prism::Node]]?
+      pending = hash.elements.dup
+      values = {} #: Hash[String, Array[Prism::Node]]
+      while (pair = pending.pop)
+        if pair.is_a?(Prism::AssocSplatNode)
+          nested = pair.value
+          return unless nested.is_a?(Prism::HashNode)
+          pending.concat(nested.elements)
+        elsif pair.is_a?(Prism::AssocNode)
+          return unless pair.key.is_a?(Prism::SymbolNode)
+          (values[pair.key.unescaped.to_s] ||= []) << pair.value
+        end
       end
       values
     end
