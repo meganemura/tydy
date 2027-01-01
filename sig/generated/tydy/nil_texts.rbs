@@ -62,11 +62,12 @@ module Tydy
     # where no signature declares the module or a hook may add others. A
     # script of an old Rails app starts with `include FileUtils`, so a module
     # that any name could come from would take the answer away from every call.
+    # @rbs v: Source::Visit
     # @rbs node: Prism::Node
     # @rbs way: Symbol
     # @rbs line: Integer
     # @rbs rows: Array[[String?, Integer | String]]
-    def mixed: (Prism::Node node, Symbol way, Integer line, Array[[ String?, Integer | String ]] rows) -> void
+    def mixed: (Source::Visit v, Prism::Node node, Symbol way, Integer line, Array[[ String?, Integer | String ]] rows) -> void
 
     # @rbs node: Prism::Node?
     def literal: (Prism::Node? node) -> String?

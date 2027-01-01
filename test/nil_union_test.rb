@@ -192,7 +192,7 @@ class NilUnionTest < Minitest::Test
   end
 
   HOOKED = "module Labels\n  def title = 'fallback'\nend\nmodule Inner\n  def self.included(base) = base.include(Labels)\nend\n"
-  HOOKED_SIG = "\nmodule Labels\n  def title: () -> String\nend\nmodule Inner\n  def self.included: (untyped) -> untyped\nend\nmodule Aside\nend\nmodule Shown\nend\n"
+  HOOKED_SIG = "\nmodule Labels\n  def title: () -> String\nend\nmodule Inner\n  def self.included: (untyped) -> untyped\nend\nmodule Aside\nend\nmodule Shown\nend\nmodule Web\n  module Shown\n  end\nend\n"
 
   # Each text gives nil a title through a hook that the signature of Shown
   # does not show. Every line that adds the hook is named.
@@ -223,6 +223,7 @@ class NilUnionTest < Minitest::Test
       "module Shown\n  def self.extended(mod) = mod.define_singleton_method(:included) { |base| base.include(Labels) }\n  extend self\nend" => 8,
       "module Aside\n  def install = add(self)\nend\nmodule Shown\n  include Aside\n  extend self\nend" => 8,
       "module Shown\n  extend self\n  def setup = method(:define_method).call(:included) { |base| base.include(Labels) }\nend" => 9,
+      "module Web\n  module Shown\n    def self.included(base) = base.include(Labels)\n  end\n  Object.include(Shown)\nend" => 9,
       "module Shown; end\nShown.send(:define_singleton_method, :included) { |base| base.include(Labels) }" => 8,
       "module Aside\n  def included(base) = base.include(Labels)\nend\nclass Module\n  prepend Aside\nend\nmodule Shown; end" => 8 }.each do |text, line|
       with_text(HOOKED + text + "\ninclude Shown\n")
@@ -245,7 +246,7 @@ class NilUnionTest < Minitest::Test
     ["class Sums\n  %w[a b].each { |n| define_method(\"\#{n}_total\") { 1 } }\nend", "OPTIONS = { included: true }", "puts Module === 1, Module.nesting, [Class, Module].include?(1.class)", "module Shown\n  include Empty\nend",
      "module Notes\n  def self.included(base) = base.extend(ClassMethods)\n  module ClassMethods; end\nend",
      "class Module\n  def notes = 1\nend", "allow(FileUtils).to receive(:rm_f)", "%w[a].each(&FileUtils.method(:rm_f))", "module Web\n  module Shown\n    def self.included(base) = base.extend(Hash)\n  end\nend",
-     "module Shown\n  def size(one, text) = [[one].map(&method(:size)), send(:size, text), public_send(one, text)]\nend", "module Ast\n  class Module\n    child :name, :body\n  end\nend",
+     "module Shown\n  def size(one, text) = [[one].map(&method(:size)), send(:size, text), public_send(one, text), text.to_s.send(:define_method, :one), one.send(:eval, '1'), binding]\nend", "module Ast\n  class Module\n    child :name, :body\n  end\nend",
      "module Shown\n  def size = warn(self)\n  def add(list) = list.push(self, hooked)\nend", "Quiet = Module.new { def other = 1 }",
      "module Shown\n  LIMIT = 1\n  attr_reader :size\n  private def other(list) = list.map { format('%d', _1) }\n  module_function\n  def more = Shown.size\nend", "module Aside\n  def self.included(base) = base.extend(self)\nend\nmodule Shown\n  extend Aside\nend"].each do |text|
       with_text("require 'fileutils'\nmodule Empty\n  def self.included(base) = nil\nend\ninclude FileUtils\nrm_f 'a'\nFileUtils.rm_f('b')\n#{text}\ninclude Shown\n")

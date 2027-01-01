@@ -94,7 +94,7 @@ module Tydy
         # Extending a class gives the class methods, and at the top of a file
         # the main object, never nil.
         return if node.name == :extend && !receiver.is_a?(Prism::NilNode)
-        arguments.each { mixed(_1, node.name, line, rows) }
+        arguments.each { mixed(v, _1, node.name, line, rows) }
       elsif (on_nil || on_ancestor) && MAKES.include?(node.name)
         rows.concat(made(node, arguments).map { [_1, line] })
       elsif arguments.any? { nil_class?(_1) }
@@ -117,13 +117,18 @@ module Tydy
     # where no signature declares the module or a hook may add others. A
     # script of an old Rails app starts with `include FileUtils`, so a module
     # that any name could come from would take the answer away from every call.
+    # @rbs v: Source::Visit
     # @rbs node: Prism::Node
     # @rbs way: Symbol
     # @rbs line: Integer
     # @rbs rows: Array[[String?, Integer | String]]
-    def mixed(node, way, line, rows) #: void
+    def mixed(v, node, way, line, rows) #: void
       name = constant(node)
-      names, place = @mixed_in.names(name, way) if name
+      if name
+        # `::Shown` names the one at the top, wherever it is written.
+        top = node.is_a?(Prism::ConstantPathNode) && node.slice.start_with?("::")
+        names, place = @mixed_in.names(@hierarchy.module_named(name, top ? "" : v.owner) || name, way)
+      end
       (names || [nil]).each { rows << [_1, place || line] }
     end
 

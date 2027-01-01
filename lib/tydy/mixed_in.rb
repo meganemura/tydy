@@ -267,18 +267,19 @@ module Tydy
     def inside_call?(v, node, hooks, text, path) #: bool
       name = node.name
       given = arguments(node)
-      if (called = sent(node))
+      itself = node.receiver.nil? || node.receiver.is_a?(Prism::SelfNode)
+      if itself && (called = sent(node))
         # `method(:define_method)` hands on what `define_method` may do.
         return false if (NilTexts::MAKES + CHANGES + EVERY).include?(called)
         name = called
       end
-      unless node.receiver.nil? || node.receiver.is_a?(Prism::SelfNode)
+      unless itself
         return READS.include?(name) || HOOKS.key?(name) || !hands_self?(v, given, text, path)
       end
       return mixes?(v, node, given, text, path) if HOOKS.key?(name)
       return given.reject { _1.is_a?(Prism::KeywordHashNode) }.all? { given?(literal(_1), v, text) } if READERS.include?(name)
       return given?(literal(given.first), v, text) if DEFINERS.include?(name)
-      if SENDS.include?(name) && !itself?(v)
+      if CHANGES.include?(name) && !itself?(v)
         text.on_itself ||= at(node, path)
         return true
       end
