@@ -1265,8 +1265,10 @@ module Tydy
           when Prism::DefNode
             %i[map each to_proc].include?(mark.name)
           when Prism::StringNode, Prism::SymbolNode
-            %w[map each to_proc].include?(mark.unescaped)
+            %w[map each to_proc eval instance_eval module_eval class_eval define_method define_singleton_method alias_method].include?(mark.unescaped)
           when Prism::CallNode
+            next true if mark.name == :eval
+            next true if %i[class_eval instance_eval module_eval].include?(mark.name) && mark.arguments
             next false unless %i[define_method define_singleton_method alias_method].include?(mark.name)
             first = mark.arguments&.arguments&.first
             !first.is_a?(Prism::SymbolNode) && !first.is_a?(Prism::StringNode)

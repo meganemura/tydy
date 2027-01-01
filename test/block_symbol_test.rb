@@ -133,6 +133,20 @@ class BlockSymbolTest < Minitest::Test
     assert_equal 1, status
   end
 
+  def test_an_evaluated_definition_can_change_the_elements
+    ['items.instance_eval("def each = yield Bill.new")',
+     'Box.class_eval("def each = yield Bill.new")',
+     'Box.class_eval("def map = [yield(Bill.new)]")'].each do |change|
+      shelves("Item")
+      path = File.join(@copy, "lib/desk.rb")
+      File.write(path, file("lib/desk.rb").sub("items.map", "#{change}; items.map"))
+      before = shelf_values
+      status, = tydy("rename", "Item#total", "amount", "--write")
+      assert_equal 1, status, change
+      assert_equal before, shelf_values
+    end
+  end
+
   def test_subclass_with_its_own_map
     shelves("Item", "class Bin < Box\n  def map: () { (Bill) -> Integer } -> Array[Integer]\nend")
     status, = tydy("rename", "Item#total", "amount", "--write")
