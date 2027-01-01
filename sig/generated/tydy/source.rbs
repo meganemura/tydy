@@ -5,6 +5,8 @@ module Tydy
   # which class or module body a node is written in. It knows nothing of
   # types: the calls JSON and the hierarchy give those.
   class Source
+    @ambiguous_constants: Set[String]?
+
     @opened: Set[String]?
 
     @marks: Hash[String, Array[Visit]]
@@ -142,6 +144,10 @@ module Tydy
     # plans thousands of methods on one source.
     # @rbs path: String
     def marks: (String path) -> Array[Visit]
+
+    # A test can bind a constant absent from the signatures. In that
+    # case the checked owner alone cannot identify a double's subject.
+    def ambiguous_constants: () -> Set[String]
 
     # The last names of the classes and modules that the project's Ruby opens.
     def opened: () -> Set[String]

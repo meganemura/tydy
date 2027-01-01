@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- With Steep, a Mocha double stays a blocker when an assignment or a second declaration can shadow the checked class name. Direct uses of `const_set` or `remove_const` also keep doubles as blockers.
+
 - With Steep, a rename now accounts for assignments to other locals skipped by `||=` or `&&=`.
 
 - With Steep, a call on the result of `||=` or `&&=` on an instance or global variable now accounts for the value the variable can keep.

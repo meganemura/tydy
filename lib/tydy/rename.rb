@@ -1547,6 +1547,8 @@ module Tydy
           double.receiver_type
         end
       return unless subject
+      ambiguous = @source.ambiguous_constants
+      return if ambiguous.include?("*") || subject.delete_prefix("singleton(").delete_suffix(")").split("::").any? { ambiguous.include?(_1) }
       reached = @hierarchy.reached_on_object(subject, target.name)
       "test double" if reached && one_method.include?(reached)
     end

@@ -18,6 +18,7 @@ module Tydy
     # @rbs @assigned: Hash[String, Hash[[Integer, Symbol], Array[Prism::Node]]]
     # @rbs @marks: Hash[String, Array[Visit]]
     # @rbs @opened: Set[String]?
+    # @rbs @ambiguous_constants: Set[String]?
 
     # Even a public-only lookup can distinguish a missing method from a
     # private one by the reason for its exception.
@@ -224,6 +225,32 @@ module Tydy
         each_visit(path) { found << _1 if MARKS.include?(_1.node.class) }
         found
       end
+    end
+
+    # A test can bind a constant absent from the signatures. In that
+    # case the checked owner alone cannot identify a double's subject.
+    def ambiguous_constants #: Set[String]
+      return @ambiguous_constants if @ambiguous_constants
+      names = Set.new #: Set[String]
+      declarations = Set.new #: Set[String]
+      ruby_paths.each do |path|
+        each_visit(path) do |visit|
+          case node = visit.node
+          when Prism::ClassNode, Prism::ModuleNode
+            name = node.constant_path.slice.split("::").last.to_s
+            names.add(name) unless declarations.add?(name)
+          when Prism::ConstantWriteNode, Prism::ConstantOrWriteNode, Prism::ConstantAndWriteNode, Prism::ConstantOperatorWriteNode, Prism::ConstantTargetNode, Prism::ConstantPathTargetNode
+            names.add(node.name.to_s)
+          when Prism::ConstantPathWriteNode, Prism::ConstantPathOrWriteNode, Prism::ConstantPathAndWriteNode, Prism::ConstantPathOperatorWriteNode
+            names.add(node.target.name.to_s)
+          when Prism::CallNode
+            names.add("*") if %i[const_set remove_const].include?(node.name)
+          when Prism::SymbolNode, Prism::StringNode
+            names.add("*") if %w[const_set remove_const].include?(node.unescaped)
+          end
+        end
+      end
+      @ambiguous_constants = names
     end
 
     # The last names of the classes and modules that the project's Ruby opens.
