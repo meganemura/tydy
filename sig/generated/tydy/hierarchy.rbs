@@ -249,7 +249,7 @@ module Tydy
     def module_named: (String name, String owner) -> String?
 
     # Whether the signature of a module declares an instance method, public
-    # or not.
+    # or not, that is no method of every object.
     # @rbs name: String
     # @rbs method: String
     def instance_member?: (String name, String method) -> bool

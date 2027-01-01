@@ -17,20 +17,28 @@ module Tydy
     # place that may add a hook.
     class Text
       attr_reader :names #: Array[String]
-      attr_reader :inner #: Array[[String, String, Symbol, String]]
+      attr_reader :inner #: Array[[String, String, Symbol, bool, String]]
       attr_reader :empty #: Array[Symbol]
       attr_accessor :place #: String?
+      # The first place that changes the module where an instance method
+      # runs on the module itself, and whether the body makes that so.
+      attr_accessor :on_itself #: String?
+      attr_accessor :extends_itself #: bool
 
       # @rbs @names: Array[String]
-      # @rbs @inner: Array[[String, String, Symbol, String]]
+      # @rbs @inner: Array[[String, String, Symbol, bool, String]]
       # @rbs @empty: Array[Symbol]
       # @rbs @place: String?
+      # @rbs @on_itself: String?
+      # @rbs @extends_itself: bool
 
       def initialize #: void
         @names = []
         @inner = []
         @empty = []
         @place = nil
+        @on_itself = nil
+        @extends_itself = false
       end
     end
 
@@ -47,7 +55,7 @@ module Tydy
     # The calls that only read the module, as the receiver or an argument.
     READS = (NilTexts::READS + %i[include? < <= > >= <=> private_instance_methods public_instance_method constants const_get const_defined? const_source_location
       respond_to? class frozen? object_id nesting assert_kind_of assert_instance_of assert_includes be_a be_an be_a_kind_of be_kind_of be_an_instance_of
-      be_instance_of puts p print warn]).freeze #: Array[Symbol]
+      be_instance_of puts p print warn describe context allow expect stub stubs expects unstub]).freeze #: Array[Symbol]
     # The calls in a body that change which code sees a method, or load a file.
     PLAIN = %i[private public protected module_function private_class_method public_class_method private_constant require require_relative autoload freeze refine raise].freeze #: Array[Symbol]
     READERS = %i[attr_reader attr_accessor attr_writer attr delegate].freeze #: Array[Symbol]
@@ -80,10 +88,12 @@ module Tydy
     # @rbs name: String
     # @rbs hooks: Array[Symbol]
     # @rbs seen: Array[String]
-    def found(name, hooks, seen) #: [Array[String]?, String?]
+    # @rbs way: Symbol?
+    def found(name, hooks, seen, way: nil) #: [Array[String]?, String?]
       return [[], nil] if seen.include?(name)
       text = text(name.split("::").last.to_s, hooks)
       return [nil, text.place] if text.place
+      return [nil, text.on_itself] if text.on_itself && (text.extends_itself || way == :extend)
       names = @hierarchy.module_names(name, hooks - text.empty, EVERY) or return [nil, nil]
       names += text.names.reject { @hierarchy.instance_member?(name, _1) }
       more, place = mixed(text, seen + [name])
@@ -103,11 +113,11 @@ module Tydy
     # @rbs seen: Array[String]
     def mixed(text, seen) #: [Array[String]?, String?]
       names = [] #: Array[String]
-      text.inner.each do |inner, owner, way, place|
+      text.inner.each do |inner, owner, way, gives, place|
         full = @hierarchy.module_named(inner, owner) or return [nil, place]
-        more, at = found(full, HOOKS.fetch(way) + GROWING, seen)
+        more, at = found(full, HOOKS.fetch(way) + GROWING, seen, way: way)
         return [nil, at || place] unless more
-        names += more unless way == :extend
+        names += more if gives
       end
       [names, nil]
     end
@@ -154,7 +164,7 @@ module Tydy
     # @rbs v: Source::Visit
     # @rbs leaf: String
     def own_visit(v, leaf) #: Source::Visit?
-      return v if v.owner.split("::").last == leaf
+      return v if leaf == "Module" ? v.owner == "::Module" : v.owner.split("::").last == leaf
       outer = v.scopes.first
       return unless outer.is_a?(Prism::DefNode) && named?(outer.receiver, leaf)
       v.with(owner: "::#{constant(outer.receiver)}", singleton: true)
@@ -211,12 +221,12 @@ module Tydy
     def inside?(v, hooks, text, path) #: bool
       node = v.node
       case node
-      when Prism::DefNode then inside_def?(v, node, hooks, text)
+      when Prism::DefNode then inside_def?(v, node, hooks, text, path)
       when Prism::AliasMethodNode then given?(literal(node.new_name), v, text)
       when Prism::SingletonClassNode then !node.expression.is_a?(Prism::SelfNode) || v.scopes.empty?
       when Prism::CallNode then inside_call?(v, node, hooks, text, path)
       when Prism::ArgumentsNode then true
-      else !hands_self?(v, values(node))
+      else !hands_self?(v, values(node), text, path)
       end
     end
 
@@ -224,12 +234,15 @@ module Tydy
     # @rbs node: Prism::DefNode
     # @rbs hooks: Array[Symbol]
     # @rbs text: Text
-    def inside_def?(v, node, hooks, text) #: bool
+    # @rbs path: String
+    def inside_def?(v, node, hooks, text, path) #: bool
       mine = node.receiver ? node.receiver.is_a?(Prism::SelfNode) : v.singleton
       if mine && v.scopes.empty? && empty_notice?(node)
         text.empty << node.name
         return true
       end
+      # `extend self` runs the hook for it.
+      text.on_itself ||= at(node, path) if HOOKS.fetch(:extend).include?(node.name)
       return !hooks.include?(node.name) if node.receiver || v.singleton
       # `extend self`, or another module that extends itself with this one,
       # makes an instance method a hook as well.
@@ -245,15 +258,18 @@ module Tydy
       name = node.name
       given = arguments(node)
       unless node.receiver.nil? || node.receiver.is_a?(Prism::SelfNode)
-        return READS.include?(name) || HOOKS.key?(name) || !hands_self?(v, given)
+        return READS.include?(name) || HOOKS.key?(name) || !hands_self?(v, given, text, path)
       end
       return mixes?(v, node, given, text, path) if HOOKS.key?(name)
       return given.reject { _1.is_a?(Prism::KeywordHashNode) }.all? { given?(literal(_1), v, text) } if READERS.include?(name)
       return given?(literal(given.first), v, text) if DEFINERS.include?(name)
-      return false if CHANGES.include?(name) || hands_self?(v, given)
-      # An instance method runs on what the module is mixed into.
-      return true if READS.include?(name) || PLAIN.include?(name) || !itself?(v)
-      @hierarchy.own_singleton?(v.owner.delete_prefix("::"), name.to_s) || @hierarchy.kernel?(name.to_s)
+      return false if CHANGES.include?(name) || hands_self?(v, given, text, path)
+      text.extends_itself = true if name == :module_function
+      owner = v.owner.delete_prefix("::")
+      return true if READS.include?(name) || PLAIN.include?(name) || @hierarchy.own_singleton?(owner, name.to_s) || @hierarchy.kernel?(name.to_s)
+      return false if itself?(v)
+      text.on_itself ||= at(node, path) unless @hierarchy.instance_member?(owner, name.to_s)
+      true
     end
 
     # @rbs v: Source::Visit
@@ -264,9 +280,12 @@ module Tydy
     def mixes?(v, node, given, text, path) #: bool
       return false unless v.scopes.empty?
       given.all? do |argument|
-        next node.name == :extend && !v.singleton if argument.is_a?(Prism::SelfNode)
+        if argument.is_a?(Prism::SelfNode)
+          text.extends_itself = true
+          next node.name == :extend && !v.singleton
+        end
         inner = constant(argument) or next false
-        text.inner << [inner, v.owner, v.singleton ? :extend : node.name, "#{path}:#{node.location.start_line}"]
+        text.inner << [inner, v.owner, node.name, !v.singleton && node.name != :extend, at(node, path)]
         true
       end
     end
@@ -278,11 +297,23 @@ module Tydy
       v.singleton || v.scopes.none? { _1.is_a?(Prism::DefNode) }
     end
 
-    # Whether the module itself is among the values, where self is the module.
+    # Whether the module itself is among the values. In an instance method
+    # self is the module only where the module has the method on itself.
     # @rbs v: Source::Visit
     # @rbs nodes: Array[Prism::Node]
-    def hands_self?(v, nodes) #: bool
-      itself?(v) && nodes.any? { _1.is_a?(Prism::SelfNode) }
+    # @rbs text: Text
+    # @rbs path: String
+    def hands_self?(v, nodes, text, path) #: bool
+      given = nodes.find { _1.is_a?(Prism::SelfNode) } or return false
+      return true if itself?(v)
+      text.on_itself ||= at(given, path)
+      false
+    end
+
+    # @rbs node: Prism::Node
+    # @rbs path: String
+    def at(node, path) #: String
+      "#{path}:#{node.location.start_line}"
     end
 
     # @rbs name: String?

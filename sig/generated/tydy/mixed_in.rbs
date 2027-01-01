@@ -19,19 +19,29 @@ module Tydy
     class Text
       attr_reader names: Array[String]
 
-      attr_reader inner: Array[[ String, String, Symbol, String ]]
+      attr_reader inner: Array[[ String, String, Symbol, bool, String ]]
 
       attr_reader empty: Array[Symbol]
 
       attr_accessor place: String?
 
+      # The first place that changes the module where an instance method
+      # runs on the module itself, and whether the body makes that so.
+      attr_accessor on_itself: String?
+
+      attr_accessor extends_itself: bool
+
       @names: Array[String]
 
-      @inner: Array[[ String, String, Symbol, String ]]
+      @inner: Array[[ String, String, Symbol, bool, String ]]
 
       @empty: Array[Symbol]
 
       @place: String?
+
+      @on_itself: String?
+
+      @extends_itself: bool
 
       def initialize: () -> void
     end
@@ -79,7 +89,8 @@ module Tydy
     # @rbs name: String
     # @rbs hooks: Array[Symbol]
     # @rbs seen: Array[String]
-    def found: (String name, Array[Symbol] hooks, Array[String] seen) -> [ Array[String]?, String? ]
+    # @rbs way: Symbol?
+    def found: (String name, Array[Symbol] hooks, Array[String] seen, ?way: Symbol?) -> [ Array[String]?, String? ]
 
     # The names that the modules mixed into one in its body give, or nil and
     # the place that may add others. Ruby runs the hooks of such a module
@@ -136,7 +147,8 @@ module Tydy
     # @rbs node: Prism::DefNode
     # @rbs hooks: Array[Symbol]
     # @rbs text: Text
-    def inside_def?: (Source::Visit v, Prism::DefNode node, Array[Symbol] hooks, Text text) -> bool
+    # @rbs path: String
+    def inside_def?: (Source::Visit v, Prism::DefNode node, Array[Symbol] hooks, Text text, String path) -> bool
 
     # @rbs v: Source::Visit
     # @rbs node: Prism::CallNode
@@ -157,10 +169,17 @@ module Tydy
     # @rbs v: Source::Visit
     def itself?: (Source::Visit v) -> bool
 
-    # Whether the module itself is among the values, where self is the module.
+    # Whether the module itself is among the values. In an instance method
+    # self is the module only where the module has the method on itself.
     # @rbs v: Source::Visit
     # @rbs nodes: Array[Prism::Node]
-    def hands_self?: (Source::Visit v, Array[Prism::Node] nodes) -> bool
+    # @rbs text: Text
+    # @rbs path: String
+    def hands_self?: (Source::Visit v, Array[Prism::Node] nodes, Text text, String path) -> bool
+
+    # @rbs node: Prism::Node
+    # @rbs path: String
+    def at: (Prism::Node node, String path) -> String
 
     # @rbs name: String?
     # @rbs v: Source::Visit

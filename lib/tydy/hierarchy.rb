@@ -333,12 +333,13 @@ module Tydy
     end
 
     # Whether the signature of a module declares an instance method, public
-    # or not.
+    # or not, that is no method of every object.
     # @rbs name: String
     # @rbs method: String
     def instance_member?(name, method) #: bool
       builder = module_builder(name) or return false
-      builder.build_instance(RBS::TypeName.parse("::#{name}")).methods.key?(method.to_sym)
+      found = builder.build_instance(RBS::TypeName.parse("::#{name}")).methods[method.to_sym]
+      !found.nil? && !%w[::Object ::Kernel ::BasicObject].include?(found.defined_in.to_s)
     rescue RBS::BaseError, StandardError
       false
     end

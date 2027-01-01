@@ -215,6 +215,12 @@ class NilUnionTest < Minitest::Test
       "module Shown; end\ndef Shown.install = define_singleton_method(:included) { |base| base.include(Labels) }\nShown.install" => 8,
       "module Aside\n  def notice(base) = base.include(Labels)\n  alias included notice\nend\nmodule Shown\n  extend Aside\nend" => 9,
       "module Aside\n  def setup = define_singleton_method(:included) { |base| base.include(Labels) }\nend\nmodule Shown\n  extend Aside\n  setup\nend" => 12,
+      "module Shown\n  module_function\n  def install = add(self)\nend" => 9,
+      "module Shown\n  def install = add(self)\n  extend self\nend" => 8,
+      "module Aside\n  def install = yield(self)\nend\nmodule Shown\n  extend Aside\nend" => 8,
+      "module Aside\n  def install = hooked\nend\nmodule Shown\n  extend Aside\nend" => 8,
+      "module Aside\n  def self.included(base) = base.define_method(:included) { |one| one.include(Labels) }\nend\nmodule Shown\n  class << self\n    include Aside\n  end\nend" => 8,
+      "module Shown\n  def self.extended(mod) = mod.define_singleton_method(:included) { |base| base.include(Labels) }\n  extend self\nend" => 8,
       "module Aside\n  def included(base) = base.include(Labels)\nend\nclass Module\n  prepend Aside\nend\nmodule Shown; end" => 8 }.each do |text, line|
       with_text(HOOKED + text + "\ninclude Shown\n")
       edit(SIG) { original(SIG, fixture: FIXTURE) + HOOKED_SIG }
@@ -235,7 +241,8 @@ class NilUnionTest < Minitest::Test
   def test_a_text_that_has_nothing_to_do_with_the_module
     ["class Sums\n  %w[a b].each { |n| define_method(\"\#{n}_total\") { 1 } }\nend", "OPTIONS = { included: true }", "puts Module === 1, Module.nesting, [Class, Module].include?(1.class)", "module Shown\n  include Empty\nend",
      "module Notes\n  def self.included(base) = base.extend(ClassMethods)\n  module ClassMethods; end\nend",
-     "class Module\n  def notes = 1\nend", "Quiet = Module.new { def other = 1 }",
+     "class Module\n  def notes = 1\nend", "allow(FileUtils).to receive(:rm_f)", "module Ast\n  class Module\n    child :name, :body\n  end\nend",
+     "module Shown\n  def size = warn(self)\n  def add(list) = list.push(self, hooked)\nend", "Quiet = Module.new { def other = 1 }",
      "module Shown\n  LIMIT = 1\n  attr_reader :size\n  private def other(list) = list.map { format('%d', _1) }\n  module_function\n  def more = Shown.size\nend", "module Aside\n  def self.included(base) = base.extend(self)\nend\nmodule Shown\n  extend Aside\nend"].each do |text|
       with_text("require 'fileutils'\nmodule Empty\n  def self.included(base) = nil\nend\ninclude FileUtils\nrm_f 'a'\nFileUtils.rm_f('b')\n#{text}\ninclude Shown\n")
       edit(SIG) { original(SIG, fixture: FIXTURE) + "\nmodule Aside\nend\nmodule Empty\n  def self.included: (untyped) -> untyped\nend\nmodule Shown\n  include Empty\n  def self?.size: () -> Integer\nend\n" }
