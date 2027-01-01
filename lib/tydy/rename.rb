@@ -1201,9 +1201,14 @@ module Tydy
       # The enumerator invokes the selected method later, even if private.
       # A matching old literal is handled by dispatch_parent below.
       dispatch = n.name.to_s
+      forwarded = args
       index = 0
       while %w[send public_send __send__ try try! method public_method instance_method public_instance_method].include?(dispatch)
-        key = args[index]
+        key = forwarded[index]
+        while key.is_a?(Prism::SplatNode) && (array = key.expression).is_a?(Prism::ArrayNode)
+          forwarded = forwarded.take(index) + array.elements + forwarded.drop(index + 1)
+          key = forwarded[index]
+        end
         while key.is_a?(Prism::ParenthesesNode)
           body = key.body
           key = body.is_a?(Prism::StatementsNode) ? body.body.last : nil
@@ -1219,7 +1224,7 @@ module Tydy
         index += 1
       end
       if dispatch == "to_enum" || dispatch == "enum_for"
-        selector = args[index]
+        selector = forwarded[index]
         unsafe = case selector
         when nil then names.include?("each") || new_name == "each"
         when Prism::SymbolNode, Prism::StringNode then selector.unescaped == new_name || (index.positive? && names.include?(selector.unescaped))
