@@ -238,7 +238,7 @@ module Tydy
         each_visit(path) do |visit|
           case node = visit.node
           when Prism::ClassNode, Prism::ModuleNode
-            name = node.constant_path.slice.split("::").last.to_s
+            name = node.constant_path.name.to_s
             names.add(name) unless declarations.add?(name)
           when Prism::ConstantWriteNode, Prism::ConstantOrWriteNode, Prism::ConstantAndWriteNode, Prism::ConstantOperatorWriteNode, Prism::ConstantTargetNode, Prism::ConstantPathTargetNode
             names.add(node.name.to_s)
