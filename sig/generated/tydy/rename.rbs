@@ -291,8 +291,11 @@ module Tydy
     # A script can assign an existing class or namespace to a constant and
     # reopen it there. Its RBS need not mention the second spelling at all.
     # @rbs owner: String
-    # @rbs definition: bool
-    def possible_forwarding_alias?: (String owner, ?definition: bool) -> bool
+    def possible_forwarding_alias?: (String owner) -> bool
+
+    # A computed constant might name any class. Count every matching
+    # definition except the exact source def already being renamed.
+    def check_computed_forwarders: () -> void
 
     # A computed constant can have any spelling. Keep that uncertainty
     # separate from the literal names a script assigns to unrelated classes.

@@ -15,6 +15,15 @@ class ForwardsToTest < Minitest::Test
   RUBY = "lib/order.rb"
   MARK = "    %a{forwards_to: ::Order.recent}\n"
 
+  def test_a_computed_constant_does_not_duplicate_the_source_definition
+    edit(SIG) { _1.sub("def self.recent", "def recent").sub("::Order.recent", "::Order#recent").sub("singleton(Order)", "Order") }
+    edit(RUBY) { _1.sub("def self.recent", "def recent").sub("Order.recent", "Order.new.recent") }
+    script("Object.const_set('Short' + 'cut', Order::Relation)")
+    status, lines, = tydy("rename", "Order#recent", "newest", "--write", fixture: FIXTURE)
+    assert_equal 0, status, lines.inspect
+    assert_includes file(RUBY), "def newest(limit)"
+  end
+
   def test_an_empty_splat_can_shift_the_name_of_an_aliased_writer
     script("Object.singleton_class.alias_method(*[], :make, :const_set); Object.make(:Shortcut, Order::Relation); class Shortcut; def newest(limit) = self; end")
     assert_refused("Order.recent", "::Shortcut#newest may be defined on a forwarding class")

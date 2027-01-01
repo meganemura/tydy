@@ -114,6 +114,7 @@ module Tydy
       plan_mailer_actions
       plan_calls
       plan_ruby
+      check_computed_forwarders
       plan_written_declarations
       plan_signatures
       plan_forwarder_signatures
@@ -438,7 +439,7 @@ module Tydy
       end
       definitions.each do |(kind, name), owners|
         owners.each do |owner|
-          next if @forwarding_hosts.include?(owner) || !possible_forwarding_alias?(owner, definition: true)
+          next if @forwarding_hosts.include?(owner) || !possible_forwarding_alias?(owner)
           sep = kind == :singleton ? "." : "#"
           refuse("", 0, "#{owner}#{sep}#{name} may be defined on a forwarding class", "check the constant assignment before renaming by hand")
         end
@@ -450,8 +451,7 @@ module Tydy
     # A script can assign an existing class or namespace to a constant and
     # reopen it there. Its RBS need not mention the second spelling at all.
     # @rbs owner: String
-    # @rbs definition: bool
-    def possible_forwarding_alias?(owner, definition: false) #: bool
+    def possible_forwarding_alias?(owner) #: bool
       assigned = @assigned_constants ||= begin
         names = Set.new #: Set[String?]
         @source.ruby_paths.each do |path|
@@ -474,9 +474,28 @@ module Tydy
         end
         names
       end
-      # With a computed name, any matching Ruby definition can be on
-      # the forwarder. There is no specific parent constant to follow.
-      (definition && assigned.include?(nil)) || owner.split("::").any? { assigned.include?(_1) }
+      owner.split("::").any? { assigned.include?(_1) }
+    end
+
+    # A computed constant might name any class. Count every matching
+    # definition except the exact source def already being renamed.
+    def check_computed_forwarders #: void
+      return if @forwarders.empty? || !@assigned_constants&.include?(nil)
+      @forwarders.map { Target.parse(_1).kind }.uniq.each do |kind|
+        [target.name, new_name].each do |name|
+          method = Target.new("::Object", name, kind)
+          writers(method).each do |path, visit|
+            node = visit.node
+            if name == target.name && kind == target.kind && @owners.include?(visit.owner) &&
+                node.is_a?(Prism::DefNode) && node.receiver.nil?
+              loc = node.name_loc
+              next if @edits.any? { _1.path == path && _1.from == loc.start_offset && _1.to == loc.end_offset && _1.text == new_name && _1.why == "def" }
+            end
+            refuse(path, node.location.start_line, "#{method.in(visit.owner)} may be defined on a forwarding class",
+              "check the constant assignment before renaming by hand")
+          end
+        end
+      end
     end
 
     # A computed constant can have any spelling. Keep that uncertainty
