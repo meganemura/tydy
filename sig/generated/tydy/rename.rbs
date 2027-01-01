@@ -498,13 +498,6 @@ module Tydy
 
     LOOKUPS: Array[String]
 
-    # An inherited method can check a name on a subclass. A block can
-    # run with a different self, as can a def installed on another object.
-    # Only rule out a direct def in a known, disjoint class hierarchy.
-    # @rbs path: String
-    # @rbs v: Source::Visit
-    def unrelated_probe?: (String path, Source::Visit v) -> bool
-
     # @rbs path: String
     # @rbs v: Source::Visit
     # @rbs n: Prism::CallNode

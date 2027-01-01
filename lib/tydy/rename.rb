@@ -1181,27 +1181,6 @@ module Tydy
     PROBES = %w[respond_to? method_defined? public_method_defined? protected_method_defined? private_method_defined?].freeze #: Array[String]
     LOOKUPS = (SENDS + CAPTURES + PROBES).freeze #: Array[String]
 
-    # An inherited method can check a name on a subclass. A block can
-    # run with a different self, as can a def installed on another object.
-    # Only rule out a direct def in a known, disjoint class hierarchy.
-    # @rbs path: String
-    # @rbs v: Source::Visit
-    def unrelated_probe?(path, v) #: bool
-      scope = v.scopes.first
-      return false unless v.scopes.one? && scope.is_a?(Prism::DefNode)
-      return false unless scope.receiver.nil? || scope.receiver.is_a?(Prism::SelfNode)
-      return false unless direct_definition?(@source.tree(path).value, scope)
-      return false unless @hierarchy.known?(v.owner) && @hierarchy.classes?([v.owner])
-
-      owners = @owners | @forwarders.map { Target.parse(_1).owner }
-      [v.owner, *@hierarchy.below(v.owner)].all? do |receiver|
-        # A failed ancestor lookup falls back to the receiver alone.
-        instance = @hierarchy.ancestors(receiver, :instance)
-        singleton = @hierarchy.ancestors(receiver, :singleton)
-        instance.size > 1 && singleton.size > 1 && !instance.intersect?(owners) && !singleton.intersect?(owners)
-      end
-    end
-
     # @rbs path: String
     # @rbs v: Source::Visit
     # @rbs n: Prism::CallNode
@@ -1257,7 +1236,9 @@ module Tydy
         end
         unless key.is_a?(Prism::SymbolNode) || key.is_a?(Prism::StringNode)
           # The ordinary runtime-name check sees only the outer selector.
-          if forwarded[index] && PROBES.include?(dispatch) && (n.receiver || !checked || !unrelated_probe?(path, v))
+          # An implicit receiver can inherit through a computed superclass
+          # or an include missing from RBS. Treat it like an explicit one.
+          if forwarded[index] && PROBES.include?(dispatch)
             refuse(path, n.location.start_line, "#{dispatch} checks a computed method name that the rename can change",
               "use a literal name so the method check can be verified")
           elsif forwarded[index] && (index.positive? || dispatch == "try!")
