@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A rename refuses when a local can pass the old or new method name as a symbol block argument.
+
 - A rename now refuses when an included RBS interface hides the Ruby method a symbol proc may call.
 
 - When a symbol proc blocks a rename, the diagnostic points to the block argument and flags an untyped or failing call before suggesting block expansion.

@@ -1545,7 +1545,19 @@ module Tydy
         body = symbol.body
         symbol = body.is_a?(Prism::StatementsNode) ? body.body.last : nil
       end
-      return unless symbol.is_a?(Prism::SymbolNode)
+      unless symbol.is_a?(Prism::SymbolNode)
+        # The same local can also be used as data. Rewriting its
+        # assignment would change those uses as well as the dispatch.
+        values = [symbol].compact #: Array[Prism::Node]
+        @source.value_calls(path, values, chain: false)
+        values.each do |value|
+          next unless value.is_a?(Prism::SymbolNode)
+          next unless names.include?(value.unescaped) || value.unescaped == new_name
+          return refuse(path, n.block.location.start_line, "the block argument can pass :#{value.unescaped} as a method name",
+            "check where the symbol is used as data and write the method call in an explicit block")
+        end
+        return
+      end
       # A missing method can start answering even when the checker has
       # no element type and its report stays the same.
       if symbol.unescaped == new_name

@@ -1409,6 +1409,12 @@ When the element type is unknown, the checker can miss the change to
 {"blocker":{"path":"lib/desk.rb","line":6,"reason":"&:heading can start calling the renamed method","fix":"choose another destination or check the symbol proc by hand"}}
 ```
 
+A symbol can also reach a block through a local. With `x = :title; items.map(&x)` on line 7, `tydy rename Shelf#title heading --write` refuses even without `--strict`. The assignment can also supply data elsewhere.
+
+```json
+{"blocker":{"path":"lib/desk.rb","line":7,"reason":"the block argument can pass :title as a method name","fix":"check where the symbol is used as data and write the method call in an explicit block"}}
+```
+
 In a copy of the shop, add `class TeaHolder` with `BASE = "Tea"` and a matching `BASE: String` declaration. Add an empty `TeaShelf` class to Ruby and RBS. Only `lib/tea_shelf.rb` begins with `# frozen_string_literal: true`. Running `tydy move-constant TeaHolder::BASE TeaShelf --write --checker steep` would turn a mutable string into a frozen one.
 
 ```jsonl
