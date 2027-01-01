@@ -1198,6 +1198,20 @@ module Tydy
         unread_call(path, v, n)
       end
       args = Array(n.arguments&.arguments)
+      # The enumerator invokes the selected method later, even if private.
+      # A matching old literal is handled by dispatch_parent below.
+      if n.name == :to_enum || n.name == :enum_for
+        selector = args.first
+        unsafe = case selector
+        when nil then names.include?("each") || new_name == "each"
+        when Prism::SymbolNode, Prism::StringNode then selector.unescaped == new_name
+        else true
+        end
+        if unsafe
+          refuse(path, n.location.start_line, "#{n.name} may invoke the old or new name when enumerated",
+            "use an explicit method name that the rename does not affect")
+        end
+      end
       if %i[attr_reader attr_writer attr_accessor].include?(n.name) && n.receiver.nil?
         args.each do |a|
           next unless (a.is_a?(Prism::SymbolNode) || a.is_a?(Prism::StringNode)) && a.unescaped == target.bare

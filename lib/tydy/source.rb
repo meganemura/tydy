@@ -22,7 +22,7 @@ module Tydy
     # Even a public-only lookup can distinguish a missing method from a
     # private one by the reason for its exception.
     PUBLIC_LOOKUPS = %i[public_send public_method public_instance_method].freeze #: Array[Symbol]
-    PRIVATE_PROBES = (PUBLIC_LOOKUPS + %i[send __send__ method instance_method respond_to? private_method_defined?]).freeze #: Array[Symbol]
+    PRIVATE_PROBES = (PUBLIC_LOOKUPS + %i[send __send__ to_enum enum_for method instance_method respond_to? private_method_defined?]).freeze #: Array[Symbol]
 
     # Test-double calls whose symbol/string arguments or hash keys name a method.
     STUB_DISPATCH = %i[stub stubs expects unstub receive receive_messages have_received].freeze #: Array[Symbol]
