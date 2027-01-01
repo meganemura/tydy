@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- When more than one source location can make nil answer a method, a refused rename now points to up to three additional locations and counts the rest.
+
 - A rename refuses a literal call on a class when an extended module supplies the method. A module singleton of the same name is a separate method.
 
 - `rename-ivar` now refuses ambiguous reopenings, inheritance and aliases even when a constant path contains spaces after `::`.

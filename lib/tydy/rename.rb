@@ -512,6 +512,9 @@ module Tydy
         hint = unresolved_hint(call) if source
         if nil_place
           detail = "#{nil_place} may make nil answer #{call.name}: check what it defines or mixes in before narrowing the receiver"
+          others = nil_texts.places(call.name, call.path) - [nil_place]
+          detail += ". Also check #{others.take(3).join(", ")}" unless others.empty?
+          detail += " and #{others.size - 3} more" if others.size > 3
           hint = [hint, detail].compact.join(". ")
         end
         hint ||= "fix the type error first"

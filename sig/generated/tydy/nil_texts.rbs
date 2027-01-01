@@ -38,6 +38,10 @@ module Tydy
     # @rbs path: String
     def answers: (String name, String path) -> String?
 
+    # @rbs name: String
+    # @rbs path: String
+    def places: (String name, String path) -> Array[String]
+
     private
 
     # Each method that a text gives nil, with its file and place. The name is nil
