@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Renames now check computed method predicates with an implicit receiver, including checks inherited from a parent class.
+
 - A rename now refuses a computed name in a method predicate with an explicit receiver, including `respond_to?` and `method_defined?`.
 
 - Method renames now check whether a send or method predicate uses the destination name, including through another send.

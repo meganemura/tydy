@@ -1380,7 +1380,9 @@ module Tydy
         end
         unless key.is_a?(Prism::SymbolNode) || key.is_a?(Prism::StringNode)
           # The ordinary runtime-name check sees only the outer selector.
-          if forwarded[index] && n.receiver && PROBES.include?(dispatch)
+          # An implicit receiver can inherit through a computed superclass
+          # or an include missing from RBS. Treat it like an explicit one.
+          if forwarded[index] && PROBES.include?(dispatch)
             refuse(path, n.location.start_line, "#{dispatch} checks a computed method name that the rename can change",
               "use a literal name so the method check can be verified")
           elsif forwarded[index] && (index.positive? || dispatch == "try!")

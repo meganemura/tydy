@@ -38,10 +38,6 @@ class Notice
   def self.method_missing(name, *args)
     super
   end
-
-  def self.respond_to_missing?(name, include_private = false)
-    public_method_defined?(name) || super
-  end
 end
 
 class ReceiptNotice < Notice

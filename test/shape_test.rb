@@ -509,6 +509,20 @@ class ShapeTest < Minitest::Test
   end
 
   def test_refuses_an_instance_method_a_class_level_method_missing_may_reach
+    copy
+    # Keep this open-ended method probe local to the forwarding example.
+    ruby = file("lib/kiosk.rb").sub("class Notice\n", <<~RUBY)
+      class Notice
+        def self.respond_to_missing?(name, include_private = false)
+          public_method_defined?(name) || super
+        end
+    RUBY
+    sig = file("sig/kiosk.rbs").sub("class Notice\n", <<~RBS)
+      class Notice
+        def self.respond_to_missing?: (Symbol name, ?bool include_private) -> bool
+    RBS
+    File.write(File.join(@copy, "lib/kiosk.rb"), ruby)
+    File.write(File.join(@copy, "sig/kiosk.rbs"), sig)
     status, lines, = tydy("delete", "ReceiptNotice#receipt")
 
     assert_equal 1, status
