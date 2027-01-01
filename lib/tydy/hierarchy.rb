@@ -271,11 +271,6 @@ module Tydy
       true
     end
 
-    # The modules whose method_missing answers for methods of their own alone,
-    # and hands any other name on with super. Rails draws the routes there
-    # before it looks for the helper of a mounted engine.
-    PASSES_ON = %w[::Rails::Engine::LazyRouteSet::MountedHelpers].freeze #: Array[String]
-
     # Whether an object of exactly this class raises for `name`: a class
     # that the RBS declares, with no method of the name and no hook that
     # answers for one. Rails calls action_missing for an action that is none.
@@ -286,7 +281,6 @@ module Tydy
       return false unless @builder.env.class_decl?(parsed)
       methods = @builder.build_instance(parsed).methods
       missing = methods[:method_missing]
-      missing = missing.super_method while missing && PASSES_ON.include?(missing.defined_in.to_s)
       !methods.key?(name.to_sym) && !methods.key?(:action_missing) && (missing.nil? || missing.defined_in.to_s == "::BasicObject")
     rescue RBS::BaseError, StandardError
       false

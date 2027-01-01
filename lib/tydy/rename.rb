@@ -2286,11 +2286,11 @@ module Tydy
         spelled = literals.fetch(line, [])
         if spelled.empty?
           refuse(path, line, "a route on this line reaches #{target} without spelling its name", "name the action in the route, or keep the name")
-        elsif (fixed = spelled.find { _1[2] == :resource })
-          refuse(path, line, "#{fixed[3]} reaches #{target.bare} by its conventional name", "keep the name")
         elsif spelled.size != verdicts.size || reaching != verdicts.size
           refuse(path, line, "this line spells #{target.bare} #{spelled.size} times, and its routes call #{target.bare} #{verdicts.size} times, #{reaching} of them on #{target}",
             "split the line, or rename it in the route by hand")
+        elsif (fixed = spelled.find { _1[2] == :resource })
+          refuse(path, line, "#{fixed[3]} reaches #{target.bare} by its conventional name", "keep the name")
         elsif !@compiles
           refuse(path, line, "the write changes a route, and no command compiles the routes after it", "pass --compile with the command that writes the templates folder")
         else

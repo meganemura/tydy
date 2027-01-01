@@ -31,8 +31,7 @@ def walk(node, resource, calls)
     when :resources
       resource = args.first.unescaped
       only = options["only"] ? symbols(options["only"]) : RESOURCE
-      # Rails draws update for PATCH and for PUT.
-      (only + (only & %w[update])).each { calls[line] << [controller(resource), _1] }
+      only.each { calls[line] << [controller(resource), _1] }
     when :post, :get
       if (to = options["to"])
         c, a = to.unescaped.split("#")

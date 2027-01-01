@@ -217,11 +217,6 @@ module Tydy
     # @rbs name: String
     def nil_answers?: (String name) -> bool
 
-    # The modules whose method_missing answers for methods of their own alone,
-    # and hands any other name on with super. Rails draws the routes there
-    # before it looks for the helper of a mounted engine.
-    PASSES_ON: Array[String]
-
     # Whether an object of exactly this class raises for `name`: a class
     # that the RBS declares, with no method of the name and no hook that
     # answers for one. Rails calls action_missing for an action that is none.
