@@ -5,6 +5,35 @@ require "test_helper"
 class RenameTest < Minitest::Test
   include FixtureProject
 
+  def test_an_untyped_receiver_points_to_the_failing_call_in_its_own_chain
+    copy
+    source = <<~RUBY
+      class Parcel
+        def label = "post"
+        def refresh = self
+        def read(item)
+          missing; item.refresh.label
+        end
+      end
+    RUBY
+    File.write(File.join(@copy, "lib/parcel.rb"), source)
+    File.write(File.join(@copy, "sig/parcel.rbs"), <<~RBS)
+      class Parcel
+        def label: () -> String
+        def refresh: () -> self
+        def read: (Parcel?) -> untyped
+      end
+    RBS
+    status, rows, = tydy("rename", "Parcel#label", "caption", "--write")
+    assert_equal 1, status, rows.inspect
+    fix = kind(rows, "blocker").first.fetch("fix")
+    assert_includes fix, "Ruby::NoMethod"
+    assert_includes fix, "refresh"
+    assert_includes fix, "line 5, column 19"
+    refute_includes fix, "missing"
+    assert_equal source, file("lib/parcel.rb")
+  end
+
   def test_an_unresolved_call_points_to_its_own_argument_error
     copy
     File.write(File.join(@copy, "lib/checkout.rb"), <<~RUBY)
