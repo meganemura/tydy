@@ -118,10 +118,13 @@ module Tydy
     def mixed(text, seen, itself) #: [Array[String]?, String?]
       names = [] #: Array[String]
       text.inner.each do |inner, owner, way, gives, place|
-        full = @hierarchy.module_named(inner, owner) or return [nil, place]
-        more, at = found(full, HOOKS.fetch(way) + GROWING, seen, itself: itself || way == :extend)
-        return [nil, at || place] unless more
-        names += more if gives
+        full = @hierarchy.modules_named(inner, owner)
+        return [nil, place] if full.empty?
+        full.each do |one|
+          more, at = found(one, HOOKS.fetch(way) + GROWING, seen, itself: itself || way == :extend)
+          return [nil, at || place] unless more
+          names += more if gives
+        end
       end
       [names, nil]
     end

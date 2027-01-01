@@ -127,7 +127,8 @@ module Tydy
       if name
         # `::Shown` names the one at the top, wherever it is written.
         top = node.is_a?(Prism::ConstantPathNode) && node.slice.start_with?("::")
-        names, place = @mixed_in.names(@hierarchy.module_named(name, top ? "" : v.owner) || name, way)
+        found = [*@hierarchy.modules_named(name, top ? "" : v.owner), name].uniq.map { @mixed_in.names(_1, way) }
+        names, place = found.find { !_1.first } || [found.flat_map { _1.first || [] }.uniq, nil]
       end
       (names || [nil]).each { rows << [_1, place || line] }
     end

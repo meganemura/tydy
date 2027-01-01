@@ -224,6 +224,7 @@ class NilUnionTest < Minitest::Test
       "module Aside\n  def install = add(self)\nend\nmodule Shown\n  include Aside\n  extend self\nend" => 8,
       "module Shown\n  extend self\n  def setup = method(:define_method).call(:included) { |base| base.include(Labels) }\nend" => 9,
       "module Web\n  module Shown\n    def self.included(base) = base.include(Labels)\n  end\n  Object.include(Shown)\nend" => 9,
+      "class Web::Boot\n  def self.run = Object.include(Shown)\nend\nmodule Web\n  module Shown\n  end\nend\nmodule Shown\n  def self.included(base) = base.include(Labels)\nend" => 15,
       "module Shown; end\nShown.send(:define_singleton_method, :included) { |base| base.include(Labels) }" => 8,
       "module Aside\n  def included(base) = base.include(Labels)\nend\nclass Module\n  prepend Aside\nend\nmodule Shown; end" => 8 }.each do |text, line|
       with_text(HOOKED + text + "\ninclude Shown\n")

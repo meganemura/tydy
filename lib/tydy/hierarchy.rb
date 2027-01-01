@@ -323,13 +323,14 @@ module Tydy
       names.select { _1.class? && builder.env.module_decl?(_1) }.map { _1.to_s.delete_prefix("::") }
     end
 
-    # The full name of the module that a constant in the body of `owner`
-    # names, or nil when no signature declares one.
+    # The full names of the modules that a constant in the body of `owner` may
+    # name. Ruby skips the outer module in `class App::Boot`, and the owner
+    # does not say how a body was opened, so each declared one counts.
     # @rbs name: String
     # @rbs owner: String
-    def module_named(name, owner) #: String?
+    def modules_named(name, owner) #: Array[String]
       nesting = owner.delete_prefix("::").split("::")
-      nesting.size.downto(0).map { [*nesting.take(_1), name].join("::") }.find { module_builder(_1) }
+      nesting.size.downto(0).map { [*nesting.take(_1), name].join("::") }.select { module_builder(_1) }
     end
 
     # Whether the signature of a module declares an instance method, public

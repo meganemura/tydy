@@ -242,11 +242,12 @@ module Tydy
     # @rbs name: String
     def modules_behind: (String name) -> Array[String]
 
-    # The full name of the module that a constant in the body of `owner`
-    # names, or nil when no signature declares one.
+    # The full names of the modules that a constant in the body of `owner` may
+    # name. Ruby skips the outer module in `class App::Boot`, and the owner
+    # does not say how a body was opened, so each declared one counts.
     # @rbs name: String
     # @rbs owner: String
-    def module_named: (String name, String owner) -> String?
+    def modules_named: (String name, String owner) -> Array[String]
 
     # Whether the signature of a module declares an instance method, public
     # or not, that is no method of every object.
