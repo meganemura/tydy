@@ -19,6 +19,22 @@ class NilUnionTest < Minitest::Test
     assert_includes file(RUBY), "shelf.owner.title; Badge.new.label"
   end
 
+  def test_the_exception_hint_identifies_the_nullable_receiver
+    { "shelf.owner.label" => "check why ::Shelf#owner can return nil before calling label",
+      "who = shelf.owner; who.label" => "check whether who can be nil before calling label",
+      "text = '茶'; shelf.owner.label" => "check why ::Shelf#owner can return nil before calling label",
+      "shelf.owner\n      .label" => "check why ::Shelf#owner can return nil before calling label" }.each do |body, hint|
+      edit(RUBY) do
+        original(RUBY, fixture: FIXTURE).sub("shelf.owner.label", "#{body}\n  rescue NoMethodError => error\n    error.name.to_s")
+      end
+      before = [file(RUBY), file(SIG)]
+      status, rows, = tydy("rename", "Owner#label", "title", "--strict", "--write", fixture: FIXTURE)
+      assert_equal 1, status, rows.inspect
+      assert_includes kind(rows, "blocker").first.fetch("fix"), hint
+      assert_equal before, [file(RUBY), file(SIG)]
+    end
+  end
+
   def test_the_exception_exposes_the_selector
     ["rescue NoMethodError => error\n    error.name.to_s",
      "rescue => error\n    error.message",
