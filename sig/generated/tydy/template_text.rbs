@@ -72,6 +72,12 @@ module Tydy
     # @rbs at: Integer
     def line_at: (Integer at) -> Integer
 
+    # The exact Ruby of a single ERB tag or a Jbuilder line and the spelling's byte offset in it.
+    # @rbs path: String
+    # @rbs text: String
+    # @rbs spelling: Spelling
+    def self.first_expression: (String path, String text, Spelling spelling) -> [ String, Integer ]?
+
     # Every local and parameter a tree names, at the place of its name.
     # @rbs node: Prism::Node
     # @rbs found: Array[[Prism::Location, Symbol]]

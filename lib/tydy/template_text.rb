@@ -105,6 +105,23 @@ module Tydy
       @text.byteslice(0, at).to_s.count("\n") + 1
     end
 
+    # The exact Ruby of a single ERB tag or a Jbuilder line and the spelling's byte offset in it.
+    # @rbs path: String
+    # @rbs text: String
+    # @rbs spelling: Spelling
+    def self.first_expression(path, text, spelling) #: [String, Integer]?
+      return unless spelling.line == 1 && spelling.kind == :code
+      line = text.b.lines.first or return
+      return [line.chomp, spelling.from] if path.end_with?(".jbuilder")
+      return unless path.end_with?(".erb")
+      return unless line.scan("<%").one? && line.scan("%>").one?
+      tag = /<%=?[ \t]*(.*?)[ \t]*%>/.match(line) or return
+      code = tag[1].to_s
+      at = spelling.from - tag.begin(1).to_i
+      return unless at >= 0 && spelling.to <= tag.end(1).to_i
+      [code, at]
+    end
+
     # Every local and parameter a tree names, at the place of its name.
     # @rbs node: Prism::Node
     # @rbs found: Array[[Prism::Location, Symbol]]

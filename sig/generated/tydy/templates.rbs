@@ -192,6 +192,15 @@ module Tydy
     # @rbs names: Array[String]
     def calls_on: (Entry entry, Integer line, Array[String] names) -> Array[Calls::Call]
 
+    # A compiler can bind a local from local_assigns before the first
+    # expression. Match the original Ruby to a unique place in the compiled
+    # line and require an actual local read at the same byte in that Ruby.
+    # @rbs entry: Entry
+    # @rbs bare: String
+    # @rbs code: String
+    # @rbs offset: Integer
+    def bound_local?: (Entry entry, String bare, String code, Integer offset) -> bool
+
     # How many locals and parameters named `bare` the compiled text has on
     # a line: those spellings in the template are no call.
     # @rbs entry: Entry

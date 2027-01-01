@@ -2154,6 +2154,10 @@ module Tydy
       reaching = verdicts.count(:reaches)
       locals = templates.locals_on(entry, line, target.bare)
       calls = spellings.reject { _1.kind == :local }
+      if line == 1 && verdicts.empty? && locals == 2 && spellings.one?
+        original = TemplateText.first_expression(path, @source.text(path), spellings.fetch(0))
+        return if original && templates.bound_local?(entry, target.bare, original[0], original[1])
+      end
       if verdicts.size + locals != spellings.size
         refuse(path, line, "the line spells #{target.bare} #{spellings.size} times in its Ruby, and the compiled template has #{verdicts.size} calls and #{locals} locals of the name there",
           "rename it in the template by hand")

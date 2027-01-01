@@ -143,4 +143,79 @@ class TemplatesTest < Minitest::Test
     assert_equal 2, kind(lines, "result").first["elsewhere"]
   end
 
+  def rename_with_count_partial(expression, partial: "_count.html.erb")
+    path = "views/shelves/#{partial}"
+    text = partial.end_with?(".jbuilder") ? "#{expression}\n" : "<%= #{expression} %>\n"
+    File.write(File.join(copy("views"), path), text)
+    compile
+    generated = File.read(File.join(@compiled, "#{path}.rb")).lines.first
+    assert_includes generated, "total = local_assigns[:total]; "
+    assert_equal 1, generated.scan(expression.lines.first.chomp).size
+    status, rows, = tydy("rename", "Shelf#total", "amount", "--templates", @compiled, "--write", "--compile", compile_command, fixture: "views")
+    assert_equal text, file(path)
+    [status, rows, path]
+  end
+
+  def test_a_compiler_local_in_a_jbuilder_argument_is_left
+    status, rows, path = rename_with_count_partial("display(total)", partial: "_count.json.jbuilder")
+    assert_equal 0, status, rows.inspect
+    assert_equal "written", kind(rows, "result").first["verdict"]
+    refute kind(rows, "edit").any? { _1["path"] == path }
+  end
+
+  def test_a_compiler_local_binding_and_one_argument_read_are_not_calls
+    status, rows, path = rename_with_count_partial("display(total)")
+    assert_equal 0, status, rows.inspect
+    assert_equal "written", kind(rows, "result").first["verdict"]
+    refute kind(rows, "edit").any? { _1["path"] == path }
+    assert_includes file("lib/shelf.rb"), "def amount"
+  end
+
+  def test_a_compiler_local_can_contribute_to_a_dynamic_method_name
+    status, rows, path = rename_with_count_partial("@shelf.public_send(('to' + 'tal') * total)")
+    assert_equal 1, status
+    assert_includes kind(rows, "blocker").map { _1["path"] }, path
+  end
+
+  def test_a_jbuilder_local_can_contribute_to_a_method_lookup
+    status, rows, path = rename_with_count_partial("@shelf.method(('to' + 'tal') * total).call", partial: "_count.json.jbuilder")
+    assert_equal 1, status
+    assert_includes kind(rows, "blocker").map { _1["path"] }, path
+  end
+
+  def test_a_jbuilder_local_can_build_a_symbol_proc
+    status, rows, path = rename_with_count_partial("(('to' + 'tal') * total).to_sym.to_proc.call(@shelf)", partial: "_count.json.jbuilder")
+    assert_equal 1, status
+    assert_includes kind(rows, "blocker").map { _1["path"] }, path
+  end
+
+  def test_a_local_read_cannot_hide_method_enumeration_on_a_later_line
+    expression = "display(total)\n@shelf.public_methods.include?(('to' + 'tal').to_sym)"
+    status, rows, path = rename_with_count_partial(expression, partial: "_count.json.jbuilder")
+    assert_equal 1, status
+    assert_includes kind(rows, "blocker").map { _1["path"] }, path
+  end
+
+  def test_a_local_and_a_forwarded_helper_can_share_a_name
+    path = "views/shelves/_forwarded.html.erb"
+    File.write(File.join(copy("views"), path), "<%= display(summary) %>\n")
+    compile
+    status, rows, = tydy("rename", "Counter#summary", "caption", "--templates", @compiled, "--write", "--compile", compile_command, fixture: "views")
+    assert_equal 1, status
+    assert_includes kind(rows, "blocker").map { _1["path"] }, path
+  end
+
+  def test_a_compiler_local_cannot_hide_a_call_on_an_explicit_receiver
+    status, rows, path = rename_with_count_partial("display(@shelf.total)")
+    assert_equal 1, status, rows.inspect
+    assert_equal [[path, 1]], kind(rows, "blocker").map { [_1["path"], _1["line"]] }
+    assert_equal original("lib/shelf.rb", fixture: "views"), file("lib/shelf.rb")
+  end
+
+  def test_a_compiler_local_does_not_explain_an_extra_read
+    status, rows, path = rename_with_count_partial("display(total)", partial: "_extra_count.html.erb")
+    assert_equal 1, status, rows.inspect
+    assert_equal [[path, 1]], kind(rows, "blocker").map { [_1["path"], _1["line"]] }
+    assert_equal original("lib/shelf.rb", fixture: "views"), file("lib/shelf.rb")
+  end
 end
