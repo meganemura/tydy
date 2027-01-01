@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- A rename now stops when a compiler adds a local that can hide a helper call on a later template line.
+- A rename now stops when a compiler adds a local that can hide a helper call on a later template line. The refusal explains how to check each render for the missing local.
 
 - With Steep, a rename now accounts for assignments to other locals skipped by `||=` or `&&=`.
 

@@ -146,7 +146,13 @@ tydy rename 'Shelf#total' amount --templates /tmp/vp-compiled --write --compile 
 {"result":{"method":"::Shelf#total","to":"amount","family":["::Shelf#total"],"edits":9,"elsewhere":0,"blockers":0,"assumptions":0,"verdict":"written","proof":"proven","input":"4dbe3fb1b1ed1c7be0ce8aea4ab5303cfe77c5851ef7708f8eb913e03717c050","command":"tydy rename ::Shelf#total amount"}}
 ```
 
-A template line whose calls reach the method and another method, or whose Ruby spells the name more often than the compiled line calls it, still blocks: rename it by hand.
+If one line mixes calls to different methods or the compiler cannot account for each spelling, separate the expressions and recompile before retrying.
+
+A compiler can supply a local for one render while another render omits it. Check each render before changing a bare name. In the views fixture, a partial with a blank line followed by `<%= summary %>` gives this blocker when renaming `Counter#summary` to `caption` with the compiled templates.
+
+```jsonl
+{"blocker":{"path":"views/shelves/_optional.html.erb","line":2,"reason":"tydy and the compiled template do not agree which spellings of summary on this line are locals","fix":"check whether every render supplies summary as a local. If omitted, the name may call a helper"}}
+```
 
 ## When only a generator's note resolves the call
 
