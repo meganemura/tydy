@@ -1204,14 +1204,10 @@ module Tydy
       forwarded = args
       index = 0
       while %w[send public_send __send__ try try! method public_method instance_method public_instance_method].include?(dispatch)
-        key = forwarded[index]
-        while key.is_a?(Prism::SplatNode) && (array = key.expression).is_a?(Prism::ArrayNode)
+        key = dispatch_argument(forwarded[index])
+        while key.is_a?(Prism::SplatNode) && (array = dispatch_argument(key.expression)).is_a?(Prism::ArrayNode)
           forwarded = forwarded.take(index) + array.elements + forwarded.drop(index + 1)
-          key = forwarded[index]
-        end
-        while key.is_a?(Prism::ParenthesesNode)
-          body = key.body
-          key = body.is_a?(Prism::StatementsNode) ? body.body.last : nil
+          key = dispatch_argument(forwarded[index])
         end
         break unless key.is_a?(Prism::SymbolNode) || key.is_a?(Prism::StringNode)
         if %w[method public_method instance_method public_instance_method].include?(dispatch)
@@ -1255,6 +1251,15 @@ module Tydy
         block_symbol(path, n, n.block.expression) ||
           refuse(path, n.location.start_line, "&:#{target.bare} calls the method by name", "run tydy block #{path}:#{n.location.start_line} #{target.bare}, which writes the block out so the type checker sees the call")
       end
+    end
+
+    # @rbs node: Prism::Node?
+    def dispatch_argument(node) #: Prism::Node?
+      while node.is_a?(Prism::ParenthesesNode)
+        body = node.body
+        node = body.is_a?(Prism::StatementsNode) ? body.body.last : nil
+      end
+      node
     end
 
     # Follows `items.map(&:total)`, whose proc sends the name to each value

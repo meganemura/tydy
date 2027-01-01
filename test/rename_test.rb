@@ -19,6 +19,9 @@ class RenameTest < Minitest::Test
       Bin.new.send(*[:public_send, *[:enum_for, :mass]])
       Bin.new.method(*[:to_enum]).call(:mass)
       Bin.new.send(*[:to_enum, :payload])
+      Bin.new.send(*([:to_enum, :mass]))
+      Bin.new.send(*(([:send, *([:enum_for, :mass])])))
+      Bin.new.method(*(([:to_enum]))).call(:mass)
       Bin.new.send(*[:to_enum, :tare])
       Bin.new.send(:to_enum, :tare)
     RUBY
@@ -27,7 +30,7 @@ class RenameTest < Minitest::Test
     File.write(File.join(@copy, "sig/bin.rbs"), "class Bin\n  def payload: () -> Integer\nend\n")
     status, rows, = tydy("rename", "Bin#payload", "mass", "--write")
     assert_equal 1, status, rows.inspect
-    assert_equal (1..11).to_a, kind(rows, "blocker").map { _1["line"] - 1 }.uniq.sort
+    assert_equal (1..14).to_a, kind(rows, "blocker").map { _1["line"] - 1 }.uniq.sort
     assert_equal source, file("lib/bin.rb")
   end
 
