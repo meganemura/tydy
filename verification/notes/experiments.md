@@ -308,7 +308,7 @@ source positions. The following counts use tydy at `57aed99`.
 | Steep 2.1.0 | 142 | 19 | 10 | 8 | 0 | 2 | 0 |
 | Total | 385 | 23 | 96 | 38 | 0 | 58 | 37 |
 
-The survey matches the nine operation names in
+The original survey matched the nine operation names then in
 `Tydy::Source::PRIVATE_PROBES`. A zero-argument call like `plan.method`
 has no name to inspect. Candidate counts further exclude
 `respond_to?` when its second argument is missing, false or nil.
@@ -323,6 +323,12 @@ was resolved by the limited assignment model. The name in
 `lib/rbs/cli.rb:151` combines a fixed prefix with a command selected by
 a finite list. This offers a way to check real dispatch targets and
 their signatures with explicit assumptions.
+
+Adding deferred dispatch through `enum_for` and `to_enum` brings the
+counts with a first argument to 134 for RBS (66 and 15 additional
+sites respectively) and 67 for Steep (57 additional `enum_for` sites).
+The replay checks the expanded counts and examples of both operations.
+The table above records the earlier survey.
 
 ## Checking the RBS CLI's finite dispatch
 
