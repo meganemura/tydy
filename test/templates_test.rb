@@ -169,6 +169,38 @@ class TemplatesTest < Minitest::Test
     assert_equal ruby, file("lib/greeting.rb")
   end
 
+  def rename_nested_field(text)
+    path = "views/shelves/summary.json.jbuilder"
+    File.write(File.join(copy("views"), path), text)
+    File.write(File.join(@copy, "sig/field.rbs"), "class Crate\n  def total: (Integer) -> String\nend\n")
+    compile
+    yield File.join(@compiled, "#{path}.rb") if block_given?
+    status, rows, = tydy("rename", "Shelf#total", "amount", "--templates", @compiled, "--write", "--compile", compile_command, fixture: "views")
+    [status, rows, file(path)]
+  end
+
+  def test_a_jbuilder_field_and_its_argument_have_the_same_name
+    status, rows, text = rename_nested_field("# payload\n  @crate.total @shelf.total\nnil;\n")
+    assert_equal 0, status, rows.inspect
+    assert_equal "# payload\n  @crate.total @shelf.amount\nnil;\n", text
+  end
+
+  def test_separate_calls_on_one_jbuilder_line_are_still_ambiguous
+    source = "# payload\n@crate.total(1); @shelf.total\nnil;\n"
+    status, rows, text = rename_nested_field(source)
+    assert_equal 1, status, rows.inspect
+    assert_equal source, text
+  end
+
+  def test_a_shifted_compiled_line_keeps_the_refusal
+    source = "# payload\n@crate.total @shelf.total\nnil;\n"
+    status, rows, text = rename_nested_field(source) do |path|
+      File.write(path, File.read(path).sub("@crate.total", " @crate.total"))
+    end
+    assert_equal 1, status, rows.inspect
+    assert_equal source, text
+  end
+
   def rename_with_count_partial(expression, partial: "_count.html.erb", view_base: "", project_only: false)
     path = "views/shelves/#{partial}"
     text = partial.end_with?(".jbuilder") ? "#{expression}\n" : "<%= #{expression} %>\n"

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- In a Jbuilder line such as `json.total shelf.total`, rename can change the typed argument call while preserving the field name when the source and compiled calls agree.
+
 - Rename can leave a local read in the first line of ERB or Jbuilder when the compiler binds the local from `local_assigns` and preserves the exact expression, and the target belongs to separate classes outside the view ancestry.
 
 - With Steep, a rename now accounts for assignments to other locals skipped by `||=` or `&&=`.

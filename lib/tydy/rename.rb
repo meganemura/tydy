@@ -2136,8 +2136,8 @@ module Tydy
 
     # A line is a place only when every spelling of the name in its Ruby
     # is a call, a local, or a parameter of the compiled text, the template and the compiled text agree on which are locals, and the calls
-    # either all reach the target or none does. Columns of the compiled text
-    # do not match the template's, so a line that mixes them is refused.
+    # either all reach the target or none does, unless both Ruby trees
+    # identify the argument of a Jbuilder field at the same position.
     # @rbs path: String
     # @rbs entry: Templates::Entry
     # @rbs line: Integer
@@ -2145,7 +2145,8 @@ module Tydy
     def plan_template_line(path, entry, line, spellings) #: void
       templates = @templates or return
       return refuse(path, line, "the type checker did not type the compiled text of this template", "fix the compiled template so the checker reads it") unless templates.typed?(entry)
-      verdicts = templates.calls_on(entry, line, names).map do |call|
+      checked = templates.calls_on(entry, line, names)
+      verdicts = checked.map do |call|
         verdict, reason, fix = verdict(call, source: false, decls: templates.decls(call))
         return refuse(path, line, reason.to_s, fix) if verdict == :refused
         return refuse(path, line, "the compiler made a call named #{target.bare} that the template does not spell", "rename it in the template by hand") if call.built?
@@ -2170,10 +2171,18 @@ module Tydy
       elsif reaching.positive? && locals != spellings.size - calls.size
         refuse(path, line, "tydy and the compiled template do not agree which spellings of #{target.bare} on this line are locals",
           "rename it in the template by hand")
-      elsif reaching.positive? && reaching != calls.size
-        refuse(path, line, "on this line, a spelling of #{target.bare} reaches #{target} and another does not, and the compiled template does not say which is which",
-          "split the line, or rename it in the template by hand")
       elsif reaching.positive?
+        if reaching != calls.size
+          field = verdicts.index(:left)
+          value = verdicts.index(:reaches)
+          unless field && value && verdicts.size == 2 && locals.zero? &&
+              templates.field_argument?(entry, @source.text(path), checked.fetch(field), checked.fetch(value), calls.fetch(1).from)
+            return refuse(path, line, "on this line, a spelling of #{target.bare} reaches #{target} and another does not, and the compiled template does not say which is which",
+              "split the line, or rename it in the template by hand")
+          end
+          calls = [calls.fetch(1)]
+          @left += 1
+        end
         return refuse(path, line, "the write changes a template, and no command compiles the templates after it", "pass --compile with the command that writes the templates folder") unless @compiles
         calls.each { @edits << Edit.new(path: path, from: _1.from, to: _1.to, text: new_bare, why: "template call") }
       else

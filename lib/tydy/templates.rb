@@ -292,6 +292,58 @@ module Tydy
       end.nil?
     end
 
+    # A Jbuilder line can name a field and a call that supplies its
+    # value. Only the argument may change. Check both Ruby trees since
+    # a compiler can move an expression or give it a different parse.
+    # @rbs entry: Entry
+    # @rbs source: String
+    # @rbs field: Calls::Call
+    # @rbs value: Calls::Call
+    # @rbs at: Integer
+    def field_argument?(entry, source, field, value, at) #: bool
+      return false unless entry.handler == "jbuilder" && entry.path.end_with?(".jbuilder")
+      return false unless field.name == value.name && field.line == value.line && field.line.positive?
+      return false unless [field, value].all? { _1.kind == "typed" && _1.node == "send" && _1.decls.any? }
+      path = File.join(@dir, entry.compiled.to_s)
+      return false unless File.file?(path)
+
+      compiled = File.binread(path)
+      line = source.lines[field.line - 1]
+      return false unless line && line.ascii_only? && line == compiled.lines[field.line - 1]
+
+      nested_at?(source, field, value, at) && nested_at?(compiled, field, value, nil)
+    end
+
+    # @rbs text: String
+    # @rbs field: Calls::Call
+    # @rbs value: Calls::Call
+    # @rbs at: Integer?
+    def nested_at?(text, field, value, at) #: bool
+      parsed = Prism.parse(text.dup.force_encoding(Encoding::UTF_8))
+      return false unless parsed.success?
+
+      !parsed.value.breadth_first_search do |node|
+        next false unless node.is_a?(Prism::CallNode) && matches_call?(node, field)
+        args = node.arguments&.arguments
+        next false unless args && args.one?
+        arg = args.first
+        next false unless arg.is_a?(Prism::CallNode) && matches_call?(arg, value)
+        next false unless arg.arguments.nil? && node.location.end_offset == arg.location.end_offset
+
+        at.nil? || arg.message_loc&.start_offset == at
+      end.nil?
+    end
+
+    # @rbs node: Prism::CallNode
+    # @rbs call: Calls::Call
+    def matches_call?(node, call) #: bool
+      loc = node.location
+      !node.receiver.nil? && !node.block && node.call_operator == "." && node.message == call.name &&
+        loc.start_line == call.line && loc.start_column == call.column &&
+        loc.end_line == call.line && call.data.dig("end", "line") == loc.end_line &&
+        call.data.dig("end", "column") == loc.end_column
+    end
+
     # How many locals and parameters named `bare` the compiled text has on
     # a line: those spellings in the template are no call.
     # @rbs entry: Entry
