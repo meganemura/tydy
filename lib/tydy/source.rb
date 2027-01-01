@@ -378,7 +378,8 @@ module Tydy
     # Follow the final expression and explicit returns, including returns
     # from ordinary blocks. A nested method or lambda returns to its caller.
     # @rbs declaration: String
-    def returned_calls(declaration) #: Array[[String, Prism::CallNode]]
+    # @rbs positions: Set[Integer]
+    def returned_calls(declaration, positions) #: Array[[String, Prism::CallNode]]
       sites = @return_sites ||= begin
         index = {} #: Hash[String, Array[[String, Prism::DefNode]]]
         ruby_paths.each do |path|
@@ -405,6 +406,17 @@ module Tydy
           nodes.concat(node.compact_child_nodes)
         end
         value_calls(path, values, chain: false).each { |call| result << [path, call] }
+        # The traversal leaves the reads that can supply the result in
+        # values. A leading required parameter has a fixed argument index.
+        params = definition.parameters or next
+        values.each do |read|
+          next unless read.is_a?(Prism::LocalVariableReadNode)
+          site = visits_at(path, read.location.start_offset).find { _1.node.equal?(read) }
+          next unless site && site.scopes[-1 - read.depth].equal?(definition)
+          params.requireds.each_with_index do |param, index|
+            positions << index if param.is_a?(Prism::RequiredParameterNode) && param.name == read.name
+          end
+        end
       end
       result
     end

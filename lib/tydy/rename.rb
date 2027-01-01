@@ -572,7 +572,7 @@ module Tydy
     def implicit_nil_source(call, calls) #: String?
       return unless calls
       return if call.node == "csend"
-      seen = Set.new #: Set[String]
+      returned = {} #: Hash[String, Set[Integer]]
       inputs = receiver_inputs(call, calls)
       inputs.each do |input|
         next unless input.kind == "typed"
@@ -584,9 +584,28 @@ module Tydy
         source = input.decls.find { @hierarchy.implicit_nil?(_1, count) }
         return source if source
         input.decls.each do |declaration|
-          next unless seen.add?(declaration)
-          @source.returned_calls(declaration).each do |path, node|
-            add_input(inputs, @calls, path, node)
+          positions = returned[declaration]
+          unless positions
+            positions = Set.new #: Set[Integer]
+            returned[declaration] = positions
+            @source.returned_calls(declaration, positions).each do |path, node|
+              add_input(inputs, @calls, path, node)
+            end
+          end
+          # Two calls to the same definition can pass different values.
+          next if positions.empty? || !@source.ruby_paths.include?(input.path)
+          offset = @source.offset(input.path, input.line, input.column)
+          @source.visits_at(input.path, offset).each do |entry|
+            node = entry.node
+            next unless node.is_a?(Prism::CallNode) && node.name.to_s == input.name
+            args = node.arguments or next
+            values = [] #: Array[Prism::Node]
+            args.arguments.each_with_index do |arg, index|
+              values << arg if positions.include?(index)
+            end
+            @source.value_calls(input.path, values, chain: false).each do |arg_call|
+              add_input(inputs, @calls, input.path, arg_call)
+            end
           end
         end
       end

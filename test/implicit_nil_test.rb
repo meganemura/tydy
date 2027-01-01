@@ -89,6 +89,26 @@ class ImplicitNilTest < Minitest::Test
     RBS
   end
 
+  def test_only_arguments_that_supply_the_receiver_block_the_rename
+    File.write(File.join(@copy, "lib/picker.rb"), <<~RUBY)
+      class Picker
+        def self.pick(other, item)
+          chosen = item
+          return chosen
+        end
+      end
+    RUBY
+    File.write(File.join(@copy, "sig/picker.rbs"), <<~RBS)
+      class Picker
+        def self.pick: (Shelf, Shelf) -> Shelf
+      end
+    RBS
+
+    run_case("Picker.pick(Shelf.new, items.first).title", destination: "to_i", rescue_error: false)
+    run_case("(items.empty? ? Picker.pick(Shelf.new, Shelf.new) : Picker.pick(Shelf.new, lookup[:missing])).title")
+    run_case("Picker.pick(items.first, Shelf.new).title", blocked: false)
+  end
+
   def test_another_method_can_return_an_implicitly_missing_element
     define_picker("items.first")
     run_case("Picker.pick(items).title", destination: "to_i", rescue_error: false)
