@@ -474,7 +474,8 @@ module Tydy
     # @rbs positions: Set[Integer | String]
     # @rbs positional: Integer
     # @rbs keywords: Set[String]
-    def returned_calls(declaration, positions, positional, keywords) #: Array[[String, Prism::CallNode]]
+    # @rbs forwarded: Hash[Integer, Array[Prism::Node]]
+    def returned_calls(declaration, positions, positional, keywords, forwarded) #: Array[[String, Prism::CallNode]]
       result = [] #: Array[[String, Prism::CallNode]]
       return_sites(declaration).each do |path, definition|
         body = definition.body or next
@@ -487,7 +488,7 @@ module Tydy
           end
           nodes.concat(node.compact_child_nodes)
         end
-        value_calls(path, values, chain: false).each { |call| result << [path, call] }
+        value_calls(path, values, chain: false, forwarded: forwarded).each { |call| result << [path, call] }
         # The traversal leaves the reads that can supply the result in
         # values. A leading required parameter has a fixed argument index.
         params = definition.parameters or next
@@ -508,7 +509,7 @@ module Tydy
             positions << position
             if positional <= position + params.posts.size
               omitted = [optional.value] #: Array[Prism::Node]
-              value_calls(path, omitted, chain: false).each { |call| result << [path, call] }
+              value_calls(path, omitted, chain: false, forwarded: forwarded).each { |call| result << [path, call] }
               values.concat(omitted)
             end
           end
@@ -517,7 +518,7 @@ module Tydy
             positions << keyword.name.to_s
             if keyword.is_a?(Prism::OptionalKeywordParameterNode) && !keywords.include?(keyword.name.to_s)
               fallback = [keyword.value] #: Array[Prism::Node]
-              value_calls(path, fallback, chain: false).each { |call| result << [path, call] }
+              value_calls(path, fallback, chain: false, forwarded: forwarded).each { |call| result << [path, call] }
               values.concat(fallback)
             end
           end
@@ -529,7 +530,8 @@ module Tydy
     # @rbs path: String
     # @rbs queue: Array[Prism::Node]
     # @rbs chain: bool
-    def value_calls(path, queue, chain:) #: Array[Prism::CallNode]
+    # @rbs forwarded: Hash[Integer, Array[Prism::Node]]?
+    def value_calls(path, queue, chain:, forwarded: nil) #: Array[Prism::CallNode]
       seen = Set.new #: Set[Integer]
       found = [] #: Array[Prism::CallNode]
       queue.each do |node|
@@ -537,6 +539,7 @@ module Tydy
         case node
         when Prism::CallNode
           found << node
+          queue.concat(forwarded[node.object_id] || []) if forwarded
           queue << node.receiver if chain && node.receiver
         when Prism::LocalVariableReadNode then queue.concat(assigned_values(path, node))
         when Prism::StatementsNode then queue.concat(node.body.last(1))

@@ -691,6 +691,20 @@ module Tydy
       return unless calls
       return if call.node == "csend"
       inputs = receiver_inputs(call, calls)
+      # A callee can return an argument of its caller. Revisit the callers
+      # when a new argument reaches a result. There are only finitely many
+      # call sites and argument nodes, including in recursive definitions.
+      forwarded = {} #: Hash[Integer, Array[Prism::Node]]
+      loop do
+        before = forwarded.values.sum(&:size)
+        result = trace_nil_inputs(inputs, forwarded)
+        return result if result || forwarded.values.sum(&:size) == before
+      end
+    end
+
+    # @rbs inputs: Array[Calls::Call]
+    # @rbs forwarded: Hash[Integer, Array[Prism::Node]]
+    def trace_nil_inputs(inputs, forwarded) #: (String | :splat)?
       inputs.each do |input|
         # A failed splat can lose the selected declaration even though
         # the outer receiver still has a type. Any element may be returned.
@@ -733,7 +747,7 @@ module Tydy
             end
           end
           if sites.empty?
-            @source.returned_calls(declaration, Set.new, 0, Set.new).each do |path, node|
+            @source.returned_calls(declaration, Set.new, 0, Set.new, forwarded).each do |path, node|
               add_input(inputs, @calls, path, node)
             end
           end
@@ -756,7 +770,7 @@ module Tydy
             end
             positions = Set.new #: Set[Integer | String]
             supplied = arguments.count { !_1.is_a?(Prism::SplatNode) }
-            @source.returned_calls(declaration, positions, supplied, keywords.keys.to_set).each do |path, call_node|
+            @source.returned_calls(declaration, positions, supplied, keywords.keys.to_set, forwarded).each do |path, call_node|
               add_input(inputs, @calls, path, call_node)
             end
             values = [] #: Array[Prism::Node]
@@ -773,7 +787,11 @@ module Tydy
                 values.concat(keywords[key] || [])
               end
             end
-            @source.value_calls(input.path, values, chain: false).each do |arg_call|
+            unless values.empty?
+              previous = forwarded[node.object_id] ||= []
+              values.each { |value| previous << value unless previous.include?(value) }
+            end
+            @source.value_calls(input.path, values, chain: false, forwarded: forwarded).each do |arg_call|
               add_input(inputs, @calls, input.path, arg_call)
             end
           end

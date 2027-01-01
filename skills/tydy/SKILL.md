@@ -781,8 +781,16 @@ For `def pick(item:) = item`, the check also follows the keyword in
 `pick(**{item: items.first}).title`. A mutable hash can change before
 the call just as an array can.
 
-Check the empty case separately for
-arguments forwarded through other methods, fields and dynamic definitions.
+A method can return an argument through another method. With
+`def pass(item) = item`, `def pick(item) = pass(item)` and
+`pick(items.first).title` on line 8, the same rename stops here.
+
+```json
+{"blocker":{"path":"lib/desk.rb","line":8,"reason":"::Array#first can return nil before title despite its return type","fix":"check the implicitly-returns-nil annotation and rule out nil at this call"}}
+```
+
+Check the empty case separately for fields, dynamic definitions and calls
+whose implementation the checker cannot identify.
 
 The check covers rescue bindings in project Ruby, reads of the current
 exception and possible handlers in template text. A caller can capture the

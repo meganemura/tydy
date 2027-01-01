@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A rename follows implicitly missing elements through arguments returned by a chain of project methods.
+
 - A rename checks nested literal splats and stops when a mutable array or keyword hash can supply nil to a call whose behavior on nil can change.
 
 - A rename checks earlier arguments used as defaults and array literals expanded into a call for implicitly missing elements.

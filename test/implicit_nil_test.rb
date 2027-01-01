@@ -89,6 +89,28 @@ class ImplicitNilTest < Minitest::Test
     RBS
   end
 
+  def test_returned_arguments_cross_calls_and_keep_their_position
+    File.write(File.join(@copy, "lib/picker.rb"), <<~RUBY)
+      class Picker
+        def self.pass(other, item) = item
+        def self.forward(item, other) = pass(other, item)
+        def self.pick(item, other) = forward(item, other)
+        def self.repeat(item, stop) = stop ? item : repeat(item, true)
+      end
+    RUBY
+    File.write(File.join(@copy, "sig/picker.rbs"), <<~RBS)
+      class Picker
+        def self.pass: (Shelf, Shelf) -> Shelf
+        def self.forward: (Shelf, Shelf) -> Shelf
+        def self.pick: (Shelf, Shelf) -> Shelf
+        def self.repeat: (Shelf, bool) -> Shelf
+      end
+    RBS
+    run_case("Picker.pick(items.first, Shelf.new).title", destination: "to_i", rescue_error: false)
+    run_case("Picker.repeat(items.first, false).title", destination: "to_i", rescue_error: false)
+    run_case("Picker.pick(Shelf.new, items.first).title; Picker.repeat(Shelf.new, false).title", blocked: false)
+  end
+
   def test_defaults_can_return_earlier_arguments
     File.write(File.join(@copy, "lib/picker.rb"), <<~RUBY)
       class Picker

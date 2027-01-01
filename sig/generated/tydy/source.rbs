@@ -219,12 +219,14 @@ module Tydy
     # @rbs positions: Set[Integer | String]
     # @rbs positional: Integer
     # @rbs keywords: Set[String]
-    def returned_calls: (String declaration, Set[Integer | String] positions, Integer positional, Set[String] keywords) -> Array[[ String, Prism::CallNode ]]
+    # @rbs forwarded: Hash[Integer, Array[Prism::Node]]
+    def returned_calls: (String declaration, Set[Integer | String] positions, Integer positional, Set[String] keywords, Hash[Integer, Array[Prism::Node]] forwarded) -> Array[[ String, Prism::CallNode ]]
 
     # @rbs path: String
     # @rbs queue: Array[Prism::Node]
     # @rbs chain: bool
-    def value_calls: (String path, Array[Prism::Node] queue, chain: bool) -> Array[Prism::CallNode]
+    # @rbs forwarded: Hash[Integer, Array[Prism::Node]]?
+    def value_calls: (String path, Array[Prism::Node] queue, chain: bool, ?forwarded: Hash[Integer, Array[Prism::Node]]?) -> Array[Prism::CallNode]
 
     # Can this read cross a computation? The computation can invoke a
     # closure defined elsewhere. Match the binding by Prism's lexical depth
