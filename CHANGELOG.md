@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A rename can now keep a call on a known receiver beside a same-named call on a receiver that may be nil when checking the edited file.
+
 - With Steep, a rename now accounts for assignments to other locals skipped by `||=` or `&&=`.
 
 - With Steep, a call on the result of `||=` or `&&=` on an instance or global variable now accounts for the value the variable can keep.
