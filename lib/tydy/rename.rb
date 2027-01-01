@@ -635,7 +635,7 @@ module Tydy
           node = visit.node
           case node
           when Prism::StringNode, Prism::SymbolNode
-            return false if %w[define_singleton_method define_method alias_method undef_method remove_method].include?(node.unescaped)
+            return false if %w[define_singleton_method define_method alias_method undef_method remove_method attr attr_accessor attr_reader eval instance_eval class_eval module_eval].include?(node.unescaped)
           when Prism::DefNode
             return false if node.name.to_s == method.name
           when Prism::AliasMethodNode
@@ -644,9 +644,14 @@ module Tydy
             return false if node.names.any? { !_1.is_a?(Prism::SymbolNode) || _1.unescaped == method.name }
           when Prism::CallNode
             case node.name
-            when :define_singleton_method, :define_method, :alias_method, :stub, :undef_method, :remove_method
+            when :eval
+              return false
+            when :class_eval, :module_eval, :instance_eval
+              return false unless node.arguments.nil? && node.block.is_a?(Prism::BlockNode)
+            when :attr, :attr_reader, :attr_accessor, :define_singleton_method, :define_method, :alias_method,
+                 :stub, :stubs, :expects, :receive, :receive_messages, :undef_method, :remove_method
               args = Array(node.arguments&.arguments)
-              args = args.take(1) unless %i[undef_method remove_method].include?(node.name)
+              args = args.take(1) if %i[define_singleton_method define_method alias_method stub stubs expects receive].include?(node.name)
               return false if args.empty?
               args.each do |arg|
                 case arg

@@ -12,6 +12,18 @@ class NilUnionTest < Minitest::Test
   SIG = "sig/shelf.rbs"
   RUBY = "lib/shelf.rb"
 
+  def test_library_self_rejects_attr_on_a_single_object
+    refuse_chain("if x; x.singleton_class.class_eval { attr :refresh }; x.instance_variable_set(:@refresh, Badge.new); end; x.refresh.label")
+  end
+
+  def test_library_self_rejects_string_eval
+    refuse_chain('if x; x.instance_eval("def refresh = Badge.new"); end; x.refresh.label')
+  end
+
+  def test_library_self_rejects_computed_attributes
+    refuse_chain('if x; x.singleton_class.attr_reader("re" + "fresh"); end; x.refresh.label')
+  end
+
   def test_library_self_checks_the_second_interface
     chain
     edit(SIG) do |text|
