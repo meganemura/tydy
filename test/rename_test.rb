@@ -5,6 +5,39 @@ require "test_helper"
 class RenameTest < Minitest::Test
   include FixtureProject
 
+  def test_enumerators_can_invoke_a_literal_method_when_consumed
+    copy
+    source = original("lib/crate.rb") + <<~RUBY
+      Crate.new.to_enum(:weight).each {}
+      Crate.new.enum_for("weight").each {}
+    RUBY
+    File.write(File.join(@copy, "lib/crate.rb"), source)
+    status, rows, = tydy("rename", "Crate#weight", "mass", "--write")
+
+    assert_equal 1, status, rows.inspect
+    assert_equal %w[enum_for to_enum].map { "#{_1}(:weight) names the method by a literal" },
+      kind(rows, "blocker").map { _1["reason"] }.sort
+    assert_equal source, file("lib/crate.rb")
+    assert_equal original("sig/crate.rbs"), file("sig/crate.rbs")
+  end
+
+  def test_enumerators_can_compute_or_capture_the_destination_name
+    copy
+    source = original("lib/crate.rb") + <<~RUBY
+      Crate.new.to_enum(("wei" + "ght").to_sym)
+      Crate.new.enum_for(:mass)
+      Crate.new.to_enum
+      Crate.new.enum_for(:tare)
+    RUBY
+    File.write(File.join(@copy, "lib/crate.rb"), source)
+    %w[mass each].each do |name|
+      status, rows, = tydy("rename", "Crate#weight", name, "--write")
+      assert_equal 1, status, rows.inspect
+      assert_equal [1, name == "mass" ? 2 : 3], kind(rows, "blocker").map { _1["line"] - original("lib/crate.rb").lines.size }.sort
+      assert_equal source, file("lib/crate.rb")
+    end
+  end
+
   def test_an_unresolved_call_points_to_its_own_argument_error
     copy
     File.write(File.join(@copy, "lib/checkout.rb"), <<~RUBY)
