@@ -236,9 +236,10 @@ module Tydy
     def mixin_host(v, n) #: String
       receiver = n.receiver
       return module_name(v, receiver) || UNKNOWN_HOST if receiver && !receiver.is_a?(Prism::SelfNode)
-      v.scopes.reverse_each do |scope|
+      if (scope = v.scopes.last)
         return @evaluated_in[scope] if @evaluated_in.key?(scope)
-        return UNKNOWN_HOST if scope.is_a?(Prism::DefNode)
+        # Any helper can run a block or lambda with instance_exec.
+        return UNKNOWN_HOST
       end
       v.singleton ? UNKNOWN_HOST : v.owner
     end

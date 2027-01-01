@@ -115,6 +115,19 @@ class MixinOverrideTest < Minitest::Test
     stays
   end
 
+  def test_an_instance_eval_include_missing_from_rbs
+    child(declared: false)
+    File.write(File.join(@copy, RUBY), file(RUBY).sub("  include Labels\nend", "end\nChild.instance_eval { include Labels }"))
+    stays
+  end
+
+  def test_a_helper_can_run_its_block_with_a_different_self
+    child(declared: false)
+    code = "end\ndef install(&block) = Child.instance_exec(&block)\ninstall { include Labels }"
+    File.write(File.join(@copy, RUBY), file(RUBY).sub("  include Labels\nend", code))
+    stays
+  end
+
   def test_an_omitted_wrapper_and_prepend
     child(declared: false)
     File.write(File.join(@copy, RUBY), file(RUBY).sub("class Child < Owner\n  include Labels",
