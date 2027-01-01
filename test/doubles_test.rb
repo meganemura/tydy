@@ -8,6 +8,49 @@ require "test_helper"
 class DoublesTest < Minitest::Test
   include FixtureProject
 
+  def assert_shadow_refused(extra, target, replacement, only: nil)
+    path = File.join(copy("doubles"), "lib/lamp.rb")
+    original = File.read(path).sub(/  def strays.*\z/m, "end\n") + extra + "\n"
+    original = original.lines.reject { |line| line.include?(":glow") && !line.include?(only) }.join if only
+    File.write(path, original)
+    status, rows, = tydy("rename", target, replacement, "--write", fixture: "doubles")
+    assert_equal 1, status, rows.inspect
+    assert_equal original, file("lib/lamp.rb")
+  end
+
+  def test_a_shadow_can_redirect_any_instance
+    assert_shadow_refused("LampTest::Lamp = Torch", "Lamp#glow", "shine")
+  end
+
+  def test_a_shadow_can_redirect_a_class_double
+    assert_shadow_refused("class LampTest; Lamp = Torch; end", "Lamp.make", "build")
+  end
+
+  def test_a_nested_class_can_shadow_the_subject
+    assert_shadow_refused("class LampTest::Lamp; end", "Lamp#glow", "shine")
+  end
+
+  def test_spaces_in_a_nested_declaration_do_not_hide_a_shadow
+    assert_shadow_refused("class LampTest:: Lamp < Torch; end", "Lamp#glow", "shine", only: "any_instance")
+  end
+
+  def test_a_shadow_of_a_class_in_an_intersection
+    assert_shadow_refused("LampTest::Lamp = Torch", "Lamp#glow", "shine", only: "lit.stubs")
+  end
+
+  def test_an_unparsed_file_can_hide_a_shadow
+    root = copy("doubles")
+    File.write(File.join(root, "unread.rb"), "class X::; end\n")
+    original = file("lib/lamp.rb")
+    status, rows, = tydy("rename", "Lamp.make", "build", "--write", fixture: "doubles")
+    assert_equal 1, status, rows.inspect
+    assert_equal original, file("lib/lamp.rb")
+  end
+
+  def test_const_set_can_redirect_the_double
+    assert_shadow_refused("LampTest.const_set(:Lamp, Torch)", "Lamp.make", "build")
+  end
+
   def test_renames_the_literal_of_a_double_on_a_typed_subject
     status, lines, = tydy("rename", "Lamp#glow", "shine", "--write", fixture: "doubles")
 

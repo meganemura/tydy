@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- With Steep, a Mocha double stays a blocker when an assignment or a second declaration can shadow the checked class name. Direct uses of `const_set` or `remove_const` also keep doubles as blockers.
+
 - Rename can leave a local read in the first line of ERB or Jbuilder when the compiler binds the local from `local_assigns` and preserves the exact expression, and the target belongs to separate classes outside the view ancestry.
 
 - When Rails draws both PATCH and PUT for the same resource update, rename now reports the conventional action name as fixed.
