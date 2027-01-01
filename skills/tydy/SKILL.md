@@ -49,6 +49,14 @@ Running `tydy rename 'Item#total' price_total --checker steep` reports this bloc
 {"blocker":{"path":"","line":0,"reason":"::SaleItem#price_total already exists","fix":"choose another name"}}
 ```
 
+A subclass may also answer the old name through a module outside the family.
+On a fresh copy, define `SalePricing#total` in a module and include it in `SaleItem < Item` in Ruby and RBS.
+Running `tydy rename 'Item#total' price_total --checker steep` reports this blocker.
+
+```json
+{"blocker":{"path":"","line":0,"reason":"::SaleItem can answer ::Item#total through ::SalePricing#total outside the family","fix":"rename the method and its overrides together by hand"}}
+```
+
 An anonymous subclass can capture the new name too. On a fresh copy of the shop with `Class.new(Item) { def price_total = 42 }` in `lib/special.rb`, `tydy rename 'Item#total' price_total --checker steep --write` refuses before writing.
 
 ```json
