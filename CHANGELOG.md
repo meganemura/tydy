@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- `tydy rename` renames the member of an interface that a class holds, such as `::Order::_Unsaved`, with the method of the class, when the signatures name the interface only as `::Order & ::Order::_Unsaved`. Before, each call on such a value blocked every method of the name.
+
+- A route to an action that its controller lacks no longer blocks a rename in a Rails app whose signatures declare the `method_missing` of Rails' mounted helpers.
+
+- A rename of an action that `resource` or `resources` draws twice, as `update` for PATCH and PUT, now says that the name is fixed by convention in place of asking to split the line.
+
 - With Steep, a rename now accounts for assignments to other locals skipped by `||=` or `&&=`.
 
 - With Steep, a call on the result of `||=` or `&&=` on an instance or global variable now accounts for the value the variable can keep.

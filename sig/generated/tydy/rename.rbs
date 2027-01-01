@@ -55,6 +55,8 @@ module Tydy
 
     @written_in: Hash[String, Array[String]]
 
+    @companions: Hash[String, bool]
+
     @forwarders: Array[String]
 
     @mailer_actions: bool
@@ -321,6 +323,16 @@ module Tydy
     # @rbs decls: Array[String] -- what a typed call reaches
     def reached_verdict: (Array[String] decls) -> [ Symbol, String?, String? ]
 
+    # A member of a companion interface is the method of its class: the
+    # checker names both for a call on `::Order & ::Order::_Unsaved`.
+    # @rbs decl: String
+    def answered_by_class: (String decl) -> String
+
+    # Whether only objects of the class that holds the interface have it
+    # (Hierarchy#companion?), by the signatures and by the comments of the Ruby.
+    # @rbs interface: String
+    def companion?: (String interface) -> bool
+
     # What a call the checker refused on a receiver that may be nil reaches
     # when it runs. Nil would raise NoMethodError, so the call runs only
     # on the other alternatives, and reaches what each of them, and each
@@ -331,7 +343,8 @@ module Tydy
     # or nil itself answering the name or anything through method_missing,
     # by a signature or by a text of the project.
     # An intersection of a class with interfaces is an object of the class,
-    # as long as no interface of it declares the name.
+    # as long as no interface of it declares the name, or the one that does
+    # is a companion of the class.
     # @rbs call: Calls::Call
     # @rbs &block: (String) -> void
     def past_nil: (Calls::Call call) { (String) -> void } -> Array[String]?

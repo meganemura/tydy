@@ -33,6 +33,7 @@ module Tydy
     # @rbs @apart_calls: bool
     # @rbs @compiles: bool
     # @rbs @written_in: Hash[String, Array[String]]
+    # @rbs @companions: Hash[String, bool]
     # @rbs @forwarders: Array[String]
     # @rbs @mailer_actions: bool
     # @rbs @twins: Hash[String, Hierarchy::MailerAction]
@@ -90,6 +91,7 @@ module Tydy
       @strict = strict
       @blockers = []
       @written_in = {} #: Hash[String, Array[String]]
+      @companions = {} #: Hash[String, bool]
       seeds = hierarchy.interface?(target.owner) ? behind_interface : [target]
       @family = seeds.flat_map { hierarchy.family(_1) }.uniq
       @owners = @family.map { _1.delete_suffix(target.separator + target.name) }
@@ -607,6 +609,7 @@ module Tydy
 
     # @rbs decls: Array[String] -- what a typed call reaches
     def reached_verdict(decls) #: [Symbol, String?, String?]
+      decls = decls.map { answered_by_class(_1) }.uniq
       inside = decls & (one_method + @twins.keys)
       interface = decls.find { _1.split(/[#.]/).first.to_s.split("::").last.to_s.start_with?("_") }
       if inside.empty? && interface
@@ -620,6 +623,24 @@ module Tydy
       end
     end
 
+    # A member of a companion interface is the method of its class: the
+    # checker names both for a call on `::Order & ::Order::_Unsaved`.
+    # @rbs decl: String
+    def answered_by_class(decl) #: String
+      interface, name = decl.split("#", 2)
+      return decl unless name && companion?(interface.to_s)
+      @hierarchy.reached(interface.to_s.rpartition("::").first, name) || decl
+    end
+
+    # Whether only objects of the class that holds the interface have it
+    # (Hierarchy#companion?), by the signatures and by the comments of the Ruby.
+    # @rbs interface: String
+    def companion?(interface) #: bool
+      @companions.fetch(interface) do
+        @companions[interface] = @hierarchy.interface?(interface) && @hierarchy.companion?(interface, @source.ruby_paths.map { @source.text(_1) })
+      end
+    end
+
     # What a call the checker refused on a receiver that may be nil reaches
     # when it runs. Nil would raise NoMethodError, so the call runs only
     # on the other alternatives, and reaches what each of them, and each
@@ -630,7 +651,8 @@ module Tydy
     # or nil itself answering the name or anything through method_missing,
     # by a signature or by a text of the project.
     # An intersection of a class with interfaces is an object of the class,
-    # as long as no interface of it declares the name.
+    # as long as no interface of it declares the name, or the one that does
+    # is a companion of the class.
     # @rbs call: Calls::Call
     # @rbs &block: (String) -> void
     def past_nil(call, &block) #: Array[String]?
@@ -644,7 +666,7 @@ module Tydy
       end
       reached = others.map do |type|
         next behind_alternative(type, call.name) if @interface && type.match?(/\A[^&]*::_\w+\z/)
-        first = @hierarchy.reached_on_object(type, call.name) or return
+        first = @hierarchy.reached_on_object(type, call.name) { |one| companion?(one) } or return
         owner = type.delete_prefix("(").delete_suffix(")").split(" & ").find { !_1.split("::").last.to_s.start_with?("_") } or return
         [first, *@hierarchy.below(owner).map { @hierarchy.reached(_1, call.name) }]
       end.flatten
@@ -1247,7 +1269,7 @@ module Tydy
     # @rbs classes: Array[String]
     # @rbs name: String
     def sent_to(classes, name) #: :target | :other | :unknown
-      reached = classes.map { @hierarchy.reached_on_object(_1, name) }
+      reached = classes.map { |one| @hierarchy.reached_on_object(one, name) { companion?(_1) } }
       return :unknown if reached.empty? || reached.any?(&:nil?)
       hits = reached.count { one_method.include?(_1) }
       return :other if hits.zero?
@@ -1752,16 +1774,18 @@ module Tydy
       return unless target.kind == :instance
       @hierarchy.interface_members(target.name).each do |interface, full, member|
         found = @hierarchy.implementers(interface)
-        if found.nil? && @interface
+        beside = found.nil? && companion?(interface)
+        next if beside && !one_method.include?(answered_by_class("#{interface}##{target.name}"))
+        if found.nil? && !beside && @interface
           found = fitting(interface)
           assume_fitting(found) if found && !(reached_through(found, target.name) & one_method).empty?
         end
-        next unless found
+        next unless found || beside
         path = relative(full)
         line = member.location&.start_line.to_i
-        verdict, reason, fix = implementers_verdict(found, target.name)
+        verdict, reason, fix = implementers_verdict(found, target.name) if found
         # A wrong list says nothing about a rename of a class it does not name.
-        verdict, reason, fix = :refused, found.problem, "correct the annotation at #{relative(found.file)}:#{found.line}" if found.problem && verdict != :left
+        verdict, reason, fix = :refused, found.problem, "correct the annotation at #{relative(found.file)}:#{found.line}" if found&.problem && verdict != :left
         next if verdict == :left
         next refuse(path, line, reason.to_s, fix) if verdict == :refused
         if @hierarchy.interface_answers?(interface, new_name)
@@ -2242,11 +2266,11 @@ module Tydy
         spelled = literals.fetch(line, [])
         if spelled.empty?
           refuse(path, line, "a route on this line reaches #{target} without spelling its name", "name the action in the route, or keep the name")
+        elsif (fixed = spelled.find { _1[2] == :resource })
+          refuse(path, line, "#{fixed[3]} reaches #{target.bare} by its conventional name", "keep the name")
         elsif spelled.size != verdicts.size || reaching != verdicts.size
           refuse(path, line, "this line spells #{target.bare} #{spelled.size} times, and its routes call #{target.bare} #{verdicts.size} times, #{reaching} of them on #{target}",
             "split the line, or rename it in the route by hand")
-        elsif (fixed = spelled.find { _1[2] == :resource })
-          refuse(path, line, "#{fixed[3]} reaches #{target.bare} by its conventional name", "keep the name")
         elsif !@compiles
           refuse(path, line, "the write changes a route, and no command compiles the routes after it", "pass --compile with the command that writes the templates folder")
         else

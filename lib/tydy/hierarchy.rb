@@ -271,6 +271,11 @@ module Tydy
       true
     end
 
+    # The modules whose method_missing answers for methods of their own alone,
+    # and hands any other name on with super. Rails draws the routes there
+    # before it looks for the helper of a mounted engine.
+    PASSES_ON = %w[::Rails::Engine::LazyRouteSet::MountedHelpers].freeze #: Array[String]
+
     # Whether an object of exactly this class raises for `name`: a class
     # that the RBS declares, with no method of the name and no hook that
     # answers for one. Rails calls action_missing for an action that is none.
@@ -281,6 +286,7 @@ module Tydy
       return false unless @builder.env.class_decl?(parsed)
       methods = @builder.build_instance(parsed).methods
       missing = methods[:method_missing]
+      missing = missing.super_method while missing && PASSES_ON.include?(missing.defined_in.to_s)
       !methods.key?(name.to_sym) && !methods.key?(:action_missing) && (missing.nil? || missing.defined_in.to_s == "::BasicObject")
     rescue RBS::BaseError, StandardError
       false
@@ -513,18 +519,44 @@ module Tydy
     # intersection of one class with interfaces, such as `(::Order &
     # ::Order::_Unsaved)`: the object is an instance of that class, so the
     # class answers the name. When an interface of the intersection also
-    # declares the name, the checker could mean either, so nil.
+    # declares the name, the checker could mean either, so nil, unless the
+    # block says that only objects of the class have the interface.
     # @rbs type: String
     # @rbs name: String
-    def reached_on_object(type, name) #: String?
+    # @rbs &companion: ? (String) -> bool
+    def reached_on_object(type, name, &companion) #: String?
       parts = type.delete_prefix("(").delete_suffix(")").split(" & ")
       return reached(type, name) if parts.size == 1 || type.match?(/[|\[\]]/)
       interfaces, classes = parts.partition { _1.split("::").last.to_s.start_with?("_") }
       return unless classes.size == 1 && parts.all? { _1.match?(/\A(::[A-Z_]\w*)+\z/) }
-      return if interfaces.any? { @builder.build_interface(RBS::TypeName.parse(_1)).methods.key?(name.to_sym) }
+      return if interfaces.any? { !companion&.call(_1) && @builder.build_interface(RBS::TypeName.parse(_1)).methods.key?(name.to_sym) }
       reached(classes.fetch(0), name)
     rescue RBS::BaseError, StandardError
       nil
+    end
+
+    # Whether an interface speaks of the objects of one class alone, the class
+    # that holds it. A generator may write an interface beside a class for what
+    # an object in one state gives, as `::Order::_Unsaved`, and names it only as
+    # `::Order & ::Order::_Unsaved`. Then only an object of the class has the
+    # type, and the class answers each call. One other use, in a signature or
+    # in a comment of the Ruby, and any object may stand behind it.
+    # @rbs interface: String
+    # @rbs rubies: Array[String] -- the project's Ruby texts
+    def companion?(interface, rubies) #: bool
+      owner, _, leaf = interface.rpartition("::")
+      return false unless !owner.empty? && leaf.start_with?("_") && classes?([owner])
+      word = /(?:::)?(?:[A-Z]\w*::)*#{Regexp.escape(leaf)}\b/n
+      beside = /(?:\binterface |(?<![\w:])#{Regexp.escape(owner)} & )\z/n
+      (@own_files.map { signature(_1).first } + rubies).all? do |text|
+        text.b.to_enum(:scan, word).all? do
+          found = Regexp.last_match or next false
+          name = found[0].to_s
+          # A name with no leading `::` may be this one.
+          next name.start_with?("::") if name != interface
+          found.pre_match.match?(beside)
+        end
+      end
     end
 
     # Whether an unknown input can choose between different results.
