@@ -499,7 +499,7 @@ module Tydy
       elsif call.kind == "no_method" && (reached = past_nil(call) { |place| nil_place = place })
         verdict = reached_verdict(reached)
         @past_nil_calls[[call.path, call.line, call.name]] = verdict.first == :reaches
-        if verdict.first == :reaches && (reader = nil_texts.exception_reader(call.path, call.line))
+        if verdict.first == :reaches && (reader = nil_texts.exception_reader(call.path))
           [:refused, "#{reader} may observe the name of #{call.name} in the exception raised on nil",
            "rule out nil at the call or check how the exception is used"]
         elsif verdict.first == :reaches && @hierarchy.nil_answers?(new_name)

@@ -41,8 +41,7 @@ module Tydy
     # Nil still raises after a rename, but the exception carries the old
     # selector. A caller can read it even if the callee has no rescue.
     # @rbs path: String
-    # @rbs line: Integer
-    def exception_reader: (String path, Integer line) -> String?
+    def exception_reader: (String path) -> String?
 
     private
 

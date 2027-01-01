@@ -33,6 +33,21 @@ class NilUnionTest < Minitest::Test
     end
   end
 
+  def test_a_caller_can_forward_the_error_through_an_alias
+    ["Failure", "StandardError", "*[Failure]", "KeyError, Failure"].each do |type|
+      with_text(<<~CODE)
+        Failure = NoMethodError
+        def report(error) = error.name.to_s
+        begin
+          Window.new.show(Shelf.new)
+        rescue #{type} => error
+          report(error)
+        end
+      CODE
+      assert_refused("Owner#label", "title", "script/quiet.rb:5 may observe the name of label in the exception raised on nil")
+    end
+  end
+
   def test_an_enclosing_handler_can_pass_the_exception_to_another_method
     edit(RUBY) { _1.sub("shelf.owner.label", "shelf.owner.label\n  rescue Failure => error\n    report(error)") }
     assert_refused("Owner#label", "title", "lib/shelf.rb:29 may observe the name of label in the exception raised on nil")

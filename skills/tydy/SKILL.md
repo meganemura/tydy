@@ -640,10 +640,10 @@ selector. For example, in a project with `items: Shelf?`, a call to
 {"blocker":{"path":"lib/desk.rb","line":6,"reason":"lib/desk.rb:7 may observe the name of title in the exception raised on nil","fix":"rule out nil at the call or check how the exception is used"}}
 ```
 
-The check includes handlers around the call, named error handlers in callers,
-reads of the current exception and possible handlers in template text.
-An unrelated handler can also cause refusal. Check exception forwarding and
-aliases separately when reading a plan.
+The check covers rescue bindings in project Ruby, reads of the current
+exception and possible handlers in template text. A caller can capture the
+exception under a class alias and pass it to another method. Even an
+unrelated binding can block a rename. Check external error handlers too.
 
 With `%a{mailer_action: notifier application_mailer}` on `def self.welcome` and `def self.receipt`, and the templates `app/views/notifier/welcome.html.erb` and `welcome.text.erb`, `tydy rename 'Notifier#welcome' greet_guest --write` prints:
 

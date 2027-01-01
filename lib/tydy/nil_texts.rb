@@ -45,8 +45,7 @@ module Tydy
     # Nil still raises after a rename, but the exception carries the old
     # selector. A caller can read it even if the callee has no rescue.
     # @rbs path: String
-    # @rbs line: Integer
-    def exception_reader(path, line) #: String?
+    def exception_reader(path) #: String?
       # The template text is not a Ruby syntax tree. A handler or the
       # current exception there is enough to keep the refusal.
       @source.template_paths.each do |file|
@@ -58,22 +57,10 @@ module Tydy
         @source.each_visit(file) do |visit|
           node = visit.node
           case node
-          when Prism::BeginNode
-            next unless file == path && (body = node.statements)
-            next unless body.location.start_line <= line && line <= body.location.end_line
-            handler = node.rescue_clause
-            while handler
-              return "#{file}:#{handler.location.start_line}" if handler.reference
-              handler = handler.subsequent
-            end
-            next
           when Prism::RescueNode
+            # Even a handler in another file can pass the exception on.
+            # Its class list can include aliases, splats or expressions.
             next unless node.reference
-            # A named error can escape its handler. For more general
-            # handlers also look for an observation inside the handler.
-            specific = node.exceptions.empty? || node.exceptions.any? { _1.slice.match?(/\b(?:NoMethodError|NameError)\b/) }
-            broad = node.exceptions.any? { _1.slice.match?(/\b(?:StandardError|Exception)\b/) }
-            next unless specific || (broad && node.statements&.slice&.match?(/\b(?:name|message|original_message|full_message|inspect|to_s)\b/))
           when Prism::GlobalVariableReadNode
             next unless %w[$! $@ $ERROR_INFO $ERROR_POSITION].include?(node.name.to_s)
           else
