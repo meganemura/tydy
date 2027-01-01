@@ -73,4 +73,29 @@ class CaptureNameTest < Minitest::Test
     lookup("Shelf.new.method(:price).call", expected: 0)
     assert_includes file("lib/desk.rb"), "method(:price)"
   end
+
+  def test_a_missing_send_can_start_succeeding
+    lookup("Shelf.new.send(:heading)")
+    lookup('Shelf.new.public_send("hea\\x64ing")')
+    lookup("Shelf.new.__send__((:heading))")
+    lookup("Shelf.new.try(:heading)")
+    lookup("Shelf.new.try!(key)")
+  end
+
+  def test_a_forwarded_send_can_observe_either_name
+    lookup("Shelf.new.__send__(:send, key)")
+    lookup("Shelf.new.send(*[:public_send, :heading])")
+    lookup("Shelf.new.send(*[:title])")
+    lookup("Shelf.new.send(:send, (:title))")
+    lookup("Shelf.new.send(:price)", expected: 0)
+  end
+
+  def test_probes_observe_the_destination
+    lookup("Shelf.new.respond_to?(:heading)")
+    lookup("Shelf.public_method_defined?(:heading)")
+    lookup("Shelf.protected_method_defined?(:heading)")
+    lookup("Shelf.send(:method_defined?, :heading)")
+    lookup("Shelf.new.method(:respond_to?).call(key)")
+    lookup("Shelf.new.respond_to?(:price, true)", expected: 0)
+  end
 end

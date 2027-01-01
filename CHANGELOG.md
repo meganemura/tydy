@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Method renames now check whether a send or method predicate uses the destination name, including through another send.
+
 - A method rename now refuses a computed method lookup or a lookup of the destination that may start succeeding after the edit.
 
 - A rename now refuses a literal call through `send` or a related method when an indirect definition or alias could have replaced it.

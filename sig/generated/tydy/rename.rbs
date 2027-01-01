@@ -514,6 +514,16 @@ module Tydy
 
     def member?: () -> bool
 
+    # A send can forward its remaining arguments to another send. A
+    # predicate observes the name once and does not forward the flag.
+    SENDS: Array[String]
+
+    CAPTURES: Array[String]
+
+    PROBES: Array[String]
+
+    LOOKUPS: Array[String]
+
     # @rbs path: String
     # @rbs v: Source::Visit
     # @rbs n: Prism::CallNode

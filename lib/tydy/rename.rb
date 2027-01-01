@@ -1318,6 +1318,13 @@ module Tydy
       @member == true
     end
 
+    # A send can forward its remaining arguments to another send. A
+    # predicate observes the name once and does not forward the flag.
+    SENDS = %w[send public_send __send__ try try!].freeze #: Array[String]
+    CAPTURES = %w[method public_method instance_method public_instance_method].freeze #: Array[String]
+    PROBES = %w[respond_to? method_defined? public_method_defined? protected_method_defined? private_method_defined?].freeze #: Array[String]
+    LOOKUPS = (SENDS + CAPTURES + PROBES).freeze #: Array[String]
+
     # @rbs path: String
     # @rbs v: Source::Visit
     # @rbs n: Prism::CallNode
@@ -1347,18 +1354,18 @@ module Tydy
       dispatch = n.name.to_s
       forwarded = args
       index = 0
-      while %w[send public_send __send__ try try! method public_method instance_method public_instance_method].include?(dispatch)
+      while LOOKUPS.include?(dispatch)
         key = dispatch_argument(forwarded[index])
         while key.is_a?(Prism::SplatNode) && (array = dispatch_argument(key.expression)).is_a?(Prism::ArrayNode)
           forwarded = forwarded.take(index) + array.elements + forwarded.drop(index + 1)
           key = dispatch_argument(forwarded[index])
         end
-        if %w[method public_method instance_method public_instance_method].include?(dispatch)
+        if CAPTURES.include?(dispatch)
           # A lookup can start succeeding under the destination name.
           # Only an old literal passed directly goes through named_call.
           # A captured dispatcher can receive its arguments elsewhere.
           if key.is_a?(Prism::SymbolNode) || key.is_a?(Prism::StringNode)
-            if %w[to_enum enum_for send public_send __send__ try try! method public_method instance_method public_instance_method].include?(key.unescaped)
+            if LOOKUPS.include?(key.unescaped) || %w[to_enum enum_for].include?(key.unescaped)
               refuse(path, n.location.start_line, "#{dispatch} captures #{key.unescaped} for later dispatch",
                 "call the dispatcher directly with an explicit method name")
             elsif key.unescaped == new_name || (names.include?(key.unescaped) && !key.equal?(args.first))
@@ -1371,7 +1378,22 @@ module Tydy
           end
           break
         end
-        break unless key.is_a?(Prism::SymbolNode) || key.is_a?(Prism::StringNode)
+        unless key.is_a?(Prism::SymbolNode) || key.is_a?(Prism::StringNode)
+          # The ordinary runtime-name check sees only the outer selector.
+          if forwarded[index] && (index.positive? || dispatch == "try!")
+            refuse(path, n.location.start_line, "#{dispatch} receives a computed method name",
+              "use a direct call with an explicit method name")
+          end
+          break
+        end
+        # A missing destination may be intentional, for example when
+        # rescuing NoMethodError or guarding a fallback with respond_to?.
+        if key.unescaped == new_name || (names.include?(key.unescaped) && !key.equal?(args.first))
+          refuse(path, n.location.start_line, "#{dispatch} can observe the rename through #{key.unescaped}",
+            "choose a different destination or call the original method directly")
+          break
+        end
+        break if PROBES.include?(dispatch)
         dispatch = key.unescaped
         index += 1
       end
