@@ -230,7 +230,8 @@ module Tydy
     # A test can bind a constant absent from the signatures. In that
     # case the checked owner alone cannot identify a double's subject.
     def ambiguous_constants #: Set[String]
-      return @ambiguous_constants if @ambiguous_constants
+      cached = @ambiguous_constants
+      return cached if cached
       names = Set.new #: Set[String]
       declarations = Set.new #: Set[String]
       ruby_paths.each do |path|
