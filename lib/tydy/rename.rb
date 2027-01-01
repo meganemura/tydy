@@ -1824,6 +1824,17 @@ module Tydy
       end
       return test_double(path, call, n, parent) if MOCHA_DOUBLES.key?(parent)
       return unless NAMED_CALLS.include?(parent) && call.arguments&.arguments&.first.equal?(n)
+      # A retained Method exposes the old selector through name,
+      # original_name and inspect, even if the method body is unchanged.
+      if parent == :method
+        invoked = @source.visits_at(path, call.location.start_offset).any? do |entry|
+          outer = entry.node
+          next false unless outer.is_a?(Prism::CallNode) && outer.receiver.equal?(call) && outer.name == :call
+          invocation = recorded(path, outer)
+          invocation && original_dispatch?(invocation, :call)
+        end
+        return unless invoked
+      end
       typed = recorded(path, call) or return
       # Kernel can receive the selector on nil even if RBS gives the
       # lookup a non-null result. In particular method(:name) can capture
@@ -1840,7 +1851,11 @@ module Tydy
     # @rbs call: Calls::Call
     # @rbs name: Symbol
     def original_dispatch?(call, name) #: bool
-      owner = name == :__send__ ? "::BasicObject" : "::Kernel"
+      owner = case name
+      when :__send__ then "::BasicObject"
+      when :call then "::Method"
+      else "::Kernel"
+      end
       return false unless call.decls == ["#{owner}##{name}"]
 
       # A literal can also name the installer, as in method(:define_method)
