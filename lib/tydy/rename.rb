@@ -33,7 +33,7 @@ module Tydy
     # @rbs @apart_calls: bool
     # @rbs @compiles: bool
     # @rbs @written_in: Hash[String, Array[String]]
-    # @rbs @assigned_constants: Set[String]?
+    # @rbs @assigned_constants: Set[String?]?
     # @rbs @forwarding_hosts: Set[String]
     # @rbs @forwarders: Array[String]
     # @rbs @mailer_actions: bool
@@ -114,6 +114,7 @@ module Tydy
       plan_mailer_actions
       plan_calls
       plan_ruby
+      check_computed_forwarders
       plan_written_declarations
       plan_signatures
       plan_forwarder_signatures
@@ -445,16 +446,23 @@ module Tydy
       end
     end
 
+    CONSTANT_WRITERS = %i[const_set send __send__ public_send method public_method singleton_method instance_method public_instance_method alias_method].freeze #: Array[Symbol]
+
     # A script can assign an existing class or namespace to a constant and
     # reopen it there. Its RBS need not mention the second spelling at all.
     # @rbs owner: String
     def possible_forwarding_alias?(owner) #: bool
       assigned = @assigned_constants ||= begin
-        names = Set.new #: Set[String]
+        names = Set.new #: Set[String?]
         @source.ruby_paths.each do |path|
           @source.each_visit(path) do |visit|
             node = visit.node
             case node
+            when Prism::CallNode
+              assigned_by_call(node, names)
+            when Prism::AliasMethodNode
+              old = node.old_name
+              names << nil unless old.is_a?(Prism::SymbolNode) && !CONSTANT_WRITERS.include?(old.unescaped.to_sym)
             when Prism::ConstantWriteNode, Prism::ConstantOrWriteNode, Prism::ConstantAndWriteNode, Prism::ConstantOperatorWriteNode, Prism::ConstantTargetNode
               names << node.name.to_s
             when Prism::ConstantPathWriteNode, Prism::ConstantPathOrWriteNode, Prism::ConstantPathAndWriteNode, Prism::ConstantPathOperatorWriteNode
@@ -467,6 +475,63 @@ module Tydy
         names
       end
       owner.split("::").any? { assigned.include?(_1) }
+    end
+
+    # A computed constant might name any class. Count every matching
+    # definition except the exact source def already being renamed.
+    def check_computed_forwarders #: void
+      return if @forwarders.empty? || !@assigned_constants&.include?(nil)
+      @forwarders.map { Target.parse(_1).kind }.uniq.each do |kind|
+        [target.name, new_name].each do |name|
+          method = Target.new("::Object", name, kind)
+          writers(method).each do |path, visit|
+            node = visit.node
+            if name == target.name && kind == target.kind && @owners.include?(visit.owner) &&
+                node.is_a?(Prism::DefNode) && node.receiver.nil?
+              loc = node.name_loc
+              next if @edits.any? { _1.path == path && _1.from == loc.start_offset && _1.to == loc.end_offset && _1.text == new_name && _1.why == "def" }
+            end
+            refuse(path, node.location.start_line, "#{method.in(visit.owner)} may be defined on a forwarding class",
+              "check the constant assignment before renaming by hand")
+          end
+        end
+      end
+    end
+
+    # A computed constant can have any spelling. Keep that uncertainty
+    # separate from the literal names a script assigns to unrelated classes.
+    # @rbs node: Prism::CallNode
+    # @rbs names: Set[String?]
+    def assigned_by_call(node, names) #: void
+      op = node.name
+      return unless CONSTANT_WRITERS.include?(op)
+      args = Array(node.arguments&.arguments)
+      index = 0
+      while %i[send __send__ public_send].include?(op)
+        called = @source.ungroup(args[index])
+        index += 1
+        unless called.is_a?(Prism::SymbolNode) || called.is_a?(Prism::StringNode)
+          # Even one argument can retrieve method(:const_set).
+          names << nil if args.size > index || args.any? { _1.is_a?(Prism::SplatNode) || _1.is_a?(Prism::ForwardingArgumentsNode) }
+          return
+        end
+        op = called.unescaped.to_sym
+      end
+      # An empty splat before the new name shifts the old name left.
+      if op == :alias_method && args[index].is_a?(Prism::SplatNode)
+        names << nil
+        return
+      end
+      key = @source.ungroup(args[op == :alias_method ? index + 1 : index])
+      value = key.unescaped if key.is_a?(Prism::SymbolNode) || key.is_a?(Prism::StringNode)
+      case op
+      when :const_set
+        names << value
+      when :method, :public_method, :singleton_method, :instance_method, :public_instance_method, :alias_method
+        # The constant name is supplied later, when the method is called.
+        names << nil if value.nil? || CONSTANT_WRITERS.include?(value.to_sym)
+      end
+      nil
     end
 
     # The forwarders' own declarations, named with the family.

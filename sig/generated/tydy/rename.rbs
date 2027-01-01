@@ -55,7 +55,7 @@ module Tydy
 
     @written_in: Hash[String, Array[String]]
 
-    @assigned_constants: Set[String]?
+    @assigned_constants: Set[String?]?
 
     @forwarding_hosts: Set[String]
 
@@ -286,10 +286,22 @@ module Tydy
     # name that the project's Ruby writes in its class.
     def check_forwarders: () -> void
 
+    CONSTANT_WRITERS: Array[Symbol]
+
     # A script can assign an existing class or namespace to a constant and
     # reopen it there. Its RBS need not mention the second spelling at all.
     # @rbs owner: String
     def possible_forwarding_alias?: (String owner) -> bool
+
+    # A computed constant might name any class. Count every matching
+    # definition except the exact source def already being renamed.
+    def check_computed_forwarders: () -> void
+
+    # A computed constant can have any spelling. Keep that uncertainty
+    # separate from the literal names a script assigns to unrelated classes.
+    # @rbs node: Prism::CallNode
+    # @rbs names: Set[String?]
+    def assigned_by_call: (Prism::CallNode node, Set[String?] names) -> void
 
     # The forwarders' own declarations, named with the family.
     def plan_forwarder_signatures: () -> void

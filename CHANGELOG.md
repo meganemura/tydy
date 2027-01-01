@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A rename now accounts for aliases of forwarding classes made by `const_set`, including computed constant names.
+
 - A rename now checks for constant assignments that can hide a forwarding class behind a second name.
 
 - A rename now refuses when a Ruby file outside the checker defines the destination on a marked forwarder or its subclass.
