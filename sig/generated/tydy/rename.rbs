@@ -55,7 +55,7 @@ module Tydy
 
     @written_in: Hash[String, Array[String]]
 
-    @assigned_constants: Set[String]?
+    @assigned_constants: Set[String?]?
 
     @forwarding_hosts: Set[String]
 
@@ -290,6 +290,12 @@ module Tydy
     # reopen it there. Its RBS need not mention the second spelling at all.
     # @rbs owner: String
     def possible_forwarding_alias?: (String owner) -> bool
+
+    # A computed constant can have any spelling. Keep that uncertainty
+    # separate from the literal names a script assigns to unrelated classes.
+    # @rbs node: Prism::CallNode
+    # @rbs names: Set[String?]
+    def assigned_by_call: (Prism::CallNode node, Set[String?] names) -> void
 
     # The forwarders' own declarations, named with the family.
     def plan_forwarder_signatures: () -> void

@@ -33,7 +33,7 @@ module Tydy
     # @rbs @apart_calls: bool
     # @rbs @compiles: bool
     # @rbs @written_in: Hash[String, Array[String]]
-    # @rbs @assigned_constants: Set[String]?
+    # @rbs @assigned_constants: Set[String?]?
     # @rbs @forwarding_hosts: Set[String]
     # @rbs @forwarders: Array[String]
     # @rbs @mailer_actions: bool
@@ -450,11 +450,13 @@ module Tydy
     # @rbs owner: String
     def possible_forwarding_alias?(owner) #: bool
       assigned = @assigned_constants ||= begin
-        names = Set.new #: Set[String]
+        names = Set.new #: Set[String?]
         @source.ruby_paths.each do |path|
           @source.each_visit(path) do |visit|
             node = visit.node
             case node
+            when Prism::CallNode
+              assigned_by_call(node, names)
             when Prism::ConstantWriteNode, Prism::ConstantOrWriteNode, Prism::ConstantAndWriteNode, Prism::ConstantOperatorWriteNode, Prism::ConstantTargetNode
               names << node.name.to_s
             when Prism::ConstantPathWriteNode, Prism::ConstantPathOrWriteNode, Prism::ConstantPathAndWriteNode, Prism::ConstantPathOperatorWriteNode
@@ -466,7 +468,38 @@ module Tydy
         end
         names
       end
-      owner.split("::").any? { assigned.include?(_1) }
+      assigned.include?(nil) || owner.split("::").any? { assigned.include?(_1) }
+    end
+
+    # A computed constant can have any spelling. Keep that uncertainty
+    # separate from the literal names a script assigns to unrelated classes.
+    # @rbs node: Prism::CallNode
+    # @rbs names: Set[String?]
+    def assigned_by_call(node, names) #: void
+      op = node.name
+      return unless %i[const_set send __send__ public_send method public_method singleton_method].include?(op)
+      args = Array(node.arguments&.arguments)
+      index = 0
+      while %i[send __send__ public_send].include?(op)
+        called = @source.ungroup(args[index])
+        index += 1
+        unless called.is_a?(Prism::SymbolNode) || called.is_a?(Prism::StringNode)
+          # A direct dispatch of const_set takes a name and a value.
+          names << nil if args.size - index >= 2 || args.any? { _1.is_a?(Prism::SplatNode) || _1.is_a?(Prism::ForwardingArgumentsNode) }
+          return
+        end
+        op = called.unescaped.to_sym
+      end
+      key = @source.ungroup(args[index])
+      value = key.unescaped if key.is_a?(Prism::SymbolNode) || key.is_a?(Prism::StringNode)
+      case op
+      when :const_set
+        names << value
+      when :method, :public_method, :singleton_method
+        # The constant name is supplied later, when the Method is called.
+        names << nil if value.nil? || value == "const_set"
+      end
+      nil
     end
 
     # The forwarders' own declarations, named with the family.

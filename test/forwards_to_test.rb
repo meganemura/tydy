@@ -15,6 +15,37 @@ class ForwardsToTest < Minitest::Test
   RUBY = "lib/order.rb"
   MARK = "    %a{forwards_to: ::Order.recent}\n"
 
+  def test_a_saved_constant_writer_can_change_the_forwarder
+    script("writer = Object.send(:method, :const_set); writer.call(:Shortcut, Order::Relation); class Shortcut; def newest(limit) = self; end")
+    assert_refused("Order.recent", "::Shortcut#newest may be defined on a forwarding class")
+  end
+
+  def test_a_computed_send_can_set_a_constant
+    script("op = :const_set; Object.__send__(op, :Shortcut, Order::Relation); class Shortcut; def newest(limit) = self; end")
+    assert_refused("Order.recent", "::Shortcut#newest may be defined on a forwarding class")
+  end
+
+  def test_const_set_can_give_the_forwarder_a_second_spelling
+    script("Object.const_set(:Shortcut, Order::Relation); class Shortcut; def newest(limit) = self; end")
+    assert_refused("Order.recent", "::Shortcut#newest may be defined on a forwarding class")
+  end
+
+  def test_the_constant_name_can_be_computed
+    script("Object.const_set('Short' + 'cut', Order::Relation); class Shortcut; def recent(limit) = self; end")
+    assert_refused("Order.recent", "::Shortcut#recent may be defined on a forwarding class")
+  end
+
+  def test_const_set_can_be_called_by_name
+    script("Object.public_send(:const_set, 'Shortcut', Order::Relation); class Shortcut; def newest(limit) = self; end")
+    assert_refused("Order.recent", "::Shortcut#newest may be defined on a forwarding class")
+  end
+
+  def test_const_set_with_an_unrelated_name_does_not_hide_a_forwarded_call
+    script("Object.const_set(:Elsewhere, Order::Relation); class Other; def newest(limit) = self; end")
+    status, lines, = tydy("rename", "Order.recent", "newest", "--write", fixture: FIXTURE)
+    assert_equal 0, status, lines.inspect
+  end
+
   def test_an_alias_can_supply_the_namespace_of_the_superclass
     script(<<~RUBY)
       Shortcut = Order
