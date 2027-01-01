@@ -1232,13 +1232,66 @@ module Tydy
       type = call.receiver_type.to_s
       # `&.` calls nothing on nil.
       type = (alternatives_of(type) - ["nil"]).then { _1.size == 1 ? _1.fetch(0) : type } if node.safe_navigation?
-      return false unless call.decls == [@hierarchy.reached(type, call.name)]
-      classes = @hierarchy.yielded(type, call.name) or return false
-      sent = sent_to(classes, symbol.unescaped)
+      if (arms = union_alternatives(type))
+        return false unless union_map?(arms, call, node, symbol.unescaped)
+        sent = :target
+      else
+        return false unless call.decls == [@hierarchy.reached(type, call.name)]
+        classes = @hierarchy.yielded(type, call.name) or return false
+        sent = sent_to(classes, symbol.unescaped)
+      end
       return false if sent == :unknown || (sent == :target && private?)
       note_member(path, symbol.location.start_offset)
       loc = symbol.value_loc
       edit(path, loc, new_name, "block symbol") if sent == :target && loc
+      true
+    end
+
+    # @rbs arms: Array[String]
+    # @rbs call: Calls::Call
+    # @rbs node: Prism::CallNode
+    # @rbs name: String
+    def union_map?(arms, call, node, name) #: bool
+      # A shared declaration alone does not tell us what the block
+      # receives: two classes can include Enumerable with different
+      # element types. Check each specialization and its subclasses.
+      return false unless call.decls == ["::Enumerable#map"] && call.name == "map" && !node.arguments
+      return false unless arms.all? { _1.match?(/\A(::[A-Z]\w*)+\z/) } && @hierarchy.classes?(arms)
+      # The signature of Enumerable cannot rule out an unsigned
+      # replacement on a class or a single object in the project.
+      return false if @source.ruby_paths.any? do |path|
+        @source.marks(path).any? do |visit|
+          case mark = visit.node
+          when Prism::DefNode
+            %i[map each to_proc].include?(mark.name)
+          when Prism::StringNode, Prism::SymbolNode
+            %w[map each to_proc].include?(mark.unescaped)
+          when Prism::CallNode
+            next false unless %i[define_method define_singleton_method alias_method].include?(mark.name)
+            first = mark.arguments&.arguments&.first
+            !first.is_a?(Prism::SymbolNode) && !first.is_a?(Prism::StringNode)
+          else false
+          end
+        end
+      end
+      receivers = arms.flat_map { [_1, *@hierarchy.below(_1)] }.uniq
+      yields = receivers.map do |receiver|
+        return false unless @hierarchy.reached(receiver, call.name) == call.decls.first
+        elements = @hierarchy.yielded(receiver, call.name) or return false
+        return false unless @hierarchy.yielded(receiver, "each") == elements
+        elements
+      end
+      return false unless yields.uniq.size == 1
+      classes = yields.fetch(0)
+      return false unless classes.size == 1 && classes.first.to_s.match?(/\A(::[A-Z]\w*)+\z/)
+      element = classes.fetch(0)
+      return false unless @hierarchy.classes?([element])
+      [element, *@hierarchy.below(element)].each do |item|
+        decl = @hierarchy.reached(item, name) or return false
+        return false unless reached_verdict([decl]).first == :reaches
+        answer = @hierarchy.answered(item, name, written: written_in(name)) or return false
+        return false unless one_method.include?(answer)
+      end
       true
     end
 

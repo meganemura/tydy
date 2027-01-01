@@ -503,6 +503,12 @@ module Tydy
     # @rbs symbol: Prism::SymbolNode
     def block_symbol: (String path, Prism::CallNode node, Prism::SymbolNode symbol) -> bool
 
+    # @rbs arms: Array[String]
+    # @rbs call: Calls::Call
+    # @rbs node: Prism::CallNode
+    # @rbs name: String
+    def union_map?: (Array[String] arms, Calls::Call call, Prism::CallNode node, String name) -> bool
+
     # What a name sent to an object of one of the classes reaches: the
     # target, another method on each of them, or not one of the two.
     # @rbs classes: Array[String]

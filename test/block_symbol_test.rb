@@ -74,6 +74,72 @@ class BlockSymbolTest < Minitest::Test
     out
   end
 
+  def shelves(second, extra = "")
+    plan("items.map(&:total)", "refs", "Item#total")
+    ruby = RUBY.sub("BODY", "items.map(&:total)")
+    @library = <<~CODE
+      class Box
+        include Enumerable
+        def each = yield Item.new
+      end
+      class Tray
+        include Enumerable
+        def each = yield #{second}.new
+      end
+    CODE
+    sig = SIG.sub("Array[Item] items", "(Box | Tray) items") + <<~CODE
+      class Box
+        include Enumerable[Item]
+        def each: () { (Item) -> void } -> untyped
+      end
+      class Tray
+        include Enumerable[#{second}]
+        def each: () { (#{second}) -> void } -> untyped
+      end
+      #{extra}
+    CODE
+    File.write(File.join(@copy, "lib/desk.rb"), ruby)
+    File.write(File.join(@copy, "sig/desk.rbs"), sig)
+  end
+
+  def shelf_values
+    out, status = Open3.capture2e(RbConfig.ruby, "-r./lib/desk.rb", "-e", @library +
+      "[Box.new, Tray.new].each { |x| p Desk.new.go(x, *[nil] * 6) }", chdir: @copy)
+    assert status.success?, out
+    out
+  end
+
+  def test_two_receivers_with_the_same_element
+    shelves("Item")
+    before = shelf_values
+    status, rows, = tydy("rename", "Item#total", "amount", "--write")
+    assert_equal 0, status, rows.inspect
+    assert_includes file("lib/desk.rb"), "items.map(&:amount)"
+    assert_equal before, shelf_values
+  end
+
+  def test_same_map_with_distinct_elements
+    shelves("Bill")
+    before = file("lib/desk.rb")
+    status, = tydy("rename", "Item#total", "amount", "--write")
+    assert_equal 1, status
+    assert_equal before, file("lib/desk.rb")
+  end
+
+  def test_an_unsigned_each_can_replace_the_library_method
+    shelves("Item")
+    File.open(File.join(@copy, "lib/desk.rb"), "a") { _1.puts "class Box; def each = yield Bill.new; end" }
+    status, = tydy("rename", "Item#total", "amount", "--write")
+    assert_equal 1, status
+  end
+
+  def test_subclass_with_its_own_map
+    shelves("Item", "class Bin < Box\n  def map: () { (Bill) -> Integer } -> Array[Integer]\nend")
+    status, = tydy("rename", "Item#total", "amount", "--write")
+    assert_equal 1, status
+  end
+
+
   def test_a_symbol_that_reaches_the_method_is_renamed
     ["items.map(&:total)", "items.sum(&:total)", "items.select(&:raw).map(&:raw).size + items.sort_by(&:total).map(&:total).sum",
      "items.each_with_index.map { |i, _| i }.max_by(&:total).raw", "rows.map { |row| row.map(&:total) }", "rows.first&.map(&:total)",
