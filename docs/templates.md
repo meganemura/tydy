@@ -43,6 +43,7 @@ DIR/<one Ruby file a template>
 ## What a template line becomes
 
 A line of a template is a place only when its Ruby spells the name once for each call of that name on the same line of the compiled file, and once for each local or parameter of that name there.
+If the compiler counts more locals than the template spells, the line blocks even when the compiler sees no call. A render that omits a local can call a helper instead.
 Then the calls go through the same rule as the project's calls: all of them reach the method's family, and tydy renames each spelling that is no local; or none does, and the line is left; or one is untyped or goes through an interface, and the line blocks.
 A line whose calls reach the method and another one blocks, because the compiled columns do not say which spelling is which.
 A template that names the method in its Ruby and has no entry in `templates.json` blocks.

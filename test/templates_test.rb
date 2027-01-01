@@ -87,6 +87,17 @@ class TemplatesTest < Minitest::Test
     assert_includes file("views/shelves/show.html.erb"), "<p><%= caption %></p>"
   end
 
+  def test_a_later_line_can_call_a_helper_when_a_render_omits_the_local
+    path = "views/shelves/_optional.html.erb"
+    File.write(File.join(copy("views"), path), "\n<%= summary %>\n")
+    compile
+    status, rows, = tydy("rename", "Counter#summary", "caption", "--templates", @compiled, "--write", "--compile", compile_command, fixture: "views")
+
+    assert_equal 1, status, rows.inspect
+    assert_includes kind(rows, "blocker").map { [_1["path"], _1["line"]] }, [path, 2]
+    assert_equal original("lib/shelf.rb", fixture: "views"), file("lib/shelf.rb")
+  end
+
   def test_refuses_a_template_the_caller_could_not_compile
     compile
     manifest = File.join(@compiled, "templates.json")

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A rename now stops when a compiler adds a local that can hide a helper call on a later template line.
+
 - With Steep, a rename now accounts for assignments to other locals skipped by `||=` or `&&=`.
 
 - With Steep, a call on the result of `||=` or `&&=` on an instance or global variable now accounts for the value the variable can keep.
