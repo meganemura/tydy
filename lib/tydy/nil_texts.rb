@@ -42,6 +42,49 @@ module Tydy
       found.find { |given, file, _| (given.nil? || given == name || given == "method_missing") && (file == path || !@scripts.include?(file)) }&.last
     end
 
+    # Nil still raises after a rename, but the exception carries the old
+    # selector. A caller can read it even if the callee has no rescue.
+    # @rbs path: String
+    # @rbs line: Integer
+    def exception_reader(path, line) #: String?
+      # The template text is not a Ruby syntax tree. A handler or the
+      # current exception there is enough to keep the refusal.
+      @source.template_paths.each do |file|
+        return file if @source.text(file).match?(/\brescue\b|\$(?:!|@|ERROR_)/)
+      end
+      @source.ruby_paths.each do |file|
+        next unless @source.text(file).match?(/rescue|\$(?:!|@|ERROR_)/)
+        next if file != path && @scripts.include?(file)
+        @source.each_visit(file) do |visit|
+          node = visit.node
+          case node
+          when Prism::BeginNode
+            next unless file == path && (body = node.statements)
+            next unless body.location.start_line <= line && line <= body.location.end_line
+            handler = node.rescue_clause
+            while handler
+              return "#{file}:#{handler.location.start_line}" if handler.reference
+              handler = handler.subsequent
+            end
+            next
+          when Prism::RescueNode
+            next unless node.reference
+            # A named error can escape its handler. For more general
+            # handlers also look for an observation inside the handler.
+            specific = node.exceptions.empty? || node.exceptions.any? { _1.slice.match?(/\b(?:NoMethodError|NameError)\b/) }
+            broad = node.exceptions.any? { _1.slice.match?(/\b(?:StandardError|Exception)\b/) }
+            next unless specific || (broad && node.statements&.slice&.match?(/\b(?:name|message|original_message|full_message|inspect|to_s)\b/))
+          when Prism::GlobalVariableReadNode
+            next unless %w[$! $@ $ERROR_INFO $ERROR_POSITION].include?(node.name.to_s)
+          else
+            next
+          end
+          return "#{file}:#{node.location.start_line}"
+        end
+      end
+      nil
+    end
+
     private
 
     # Each method that a text gives nil, with its file and place. The name is nil
