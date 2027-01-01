@@ -200,12 +200,21 @@ module Tydy
     # @rbs name: String
     def receiver_calls: (String path, Integer offset, String name) -> Array[Prism::CallNode]
 
+    # The checker can lose the element types when a local is expanded.
+    # @rbs path: String
+    # @rbs splat: Prism::SplatNode
+    def splat_values: (String path, Prism::SplatNode splat) -> Array[Prism::Node]
+
+    # @rbs declaration: String
+    def return_sites: (String declaration) -> Array[[ String, Prism::DefNode ]]
+
     # Follow the final expression and explicit returns, including returns
     # from ordinary blocks. A nested method or lambda returns to its caller.
     # @rbs declaration: String
     # @rbs positions: Set[Integer | String]
-    # @rbs defaults: Array[[Integer | String, Integer, String, Prism::Node]]
-    def returned_calls: (String declaration, Set[Integer | String] positions, Array[[ Integer | String, Integer, String, Prism::Node ]] defaults) -> Array[[ String, Prism::CallNode ]]
+    # @rbs positional: Integer
+    # @rbs keywords: Set[String]
+    def returned_calls: (String declaration, Set[Integer | String] positions, Integer positional, Set[String] keywords) -> Array[[ String, Prism::CallNode ]]
 
     # @rbs path: String
     # @rbs queue: Array[Prism::Node]

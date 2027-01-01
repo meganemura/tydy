@@ -413,12 +413,21 @@ module Tydy
       value_calls(path, queue, chain: true)
     end
 
-    # Follow the final expression and explicit returns, including returns
-    # from ordinary blocks. A nested method or lambda returns to its caller.
+    # The checker can lose the element types when a local is expanded.
+    # @rbs path: String
+    # @rbs splat: Prism::SplatNode
+    def splat_values(path, splat) #: Array[Prism::Node]
+      arrays = [splat.expression].compact #: Array[Prism::Node]
+      value_calls(path, arrays, chain: false)
+      values = [] #: Array[Prism::Node]
+      arrays.each do |array|
+        values.concat(array.elements) if array.is_a?(Prism::ArrayNode)
+      end
+      values
+    end
+
     # @rbs declaration: String
-    # @rbs positions: Set[Integer | String]
-    # @rbs defaults: Array[[Integer | String, Integer, String, Prism::Node]]
-    def returned_calls(declaration, positions, defaults) #: Array[[String, Prism::CallNode]]
+    def return_sites(declaration) #: Array[[String, Prism::DefNode]]
       sites = @return_sites ||= begin
         index = {} #: Hash[String, Array[[String, Prism::DefNode]]]
         ruby_paths.each do |path|
@@ -432,8 +441,18 @@ module Tydy
         end
         index
       end
+      sites[declaration] || []
+    end
+
+    # Follow the final expression and explicit returns, including returns
+    # from ordinary blocks. A nested method or lambda returns to its caller.
+    # @rbs declaration: String
+    # @rbs positions: Set[Integer | String]
+    # @rbs positional: Integer
+    # @rbs keywords: Set[String]
+    def returned_calls(declaration, positions, positional, keywords) #: Array[[String, Prism::CallNode]]
       result = [] #: Array[[String, Prism::CallNode]]
-      (sites[declaration] || []).each do |path, definition|
+      return_sites(declaration).each do |path, definition|
         body = definition.body or next
         values = [body] #: Array[Prism::Node]
         nodes = [body] #: Array[Prism::Node]
@@ -448,10 +467,14 @@ module Tydy
         # The traversal leaves the reads that can supply the result in
         # values. A leading required parameter has a fixed argument index.
         params = definition.parameters or next
+        # A default can read another parameter. Follow only defaults that
+        # this call can evaluate, at most once even for repeated reads.
+        expanded = Set.new #: Set[Symbol]
         values.each do |read|
           next unless read.is_a?(Prism::LocalVariableReadNode)
           site = visits_at(path, read.location.start_offset).find { _1.node.equal?(read) }
           next unless site && site.scopes[-1 - read.depth].equal?(definition)
+          next unless expanded.add?(read.name)
           params.requireds.each_with_index do |param, index|
             positions << index if param.is_a?(Prism::RequiredParameterNode) && param.name == read.name
           end
@@ -459,13 +482,19 @@ module Tydy
             next unless optional.name == read.name
             position = params.requireds.size + index
             positions << position
-            defaults << [position, params.posts.size, path, optional.value]
+            if positional <= position + params.posts.size
+              omitted = [optional.value] #: Array[Prism::Node]
+              value_calls(path, omitted, chain: false).each { |call| result << [path, call] }
+              values.concat(omitted)
+            end
           end
           params.keywords.each do |keyword|
             next unless keyword.name == read.name
             positions << keyword.name.to_s
-            if keyword.is_a?(Prism::OptionalKeywordParameterNode)
-              defaults << [keyword.name.to_s, 0, path, keyword.value]
+            if keyword.is_a?(Prism::OptionalKeywordParameterNode) && !keywords.include?(keyword.name.to_s)
+              fallback = [keyword.value] #: Array[Prism::Node]
+              value_calls(path, fallback, chain: false).each { |call| result << [path, call] }
+              values.concat(fallback)
             end
           end
         end

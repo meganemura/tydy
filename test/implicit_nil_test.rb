@@ -89,6 +89,30 @@ class ImplicitNilTest < Minitest::Test
     RBS
   end
 
+  def test_defaults_can_return_earlier_arguments
+    File.write(File.join(@copy, "lib/picker.rb"), <<~RUBY)
+      class Picker
+        def self.pick(item, copy = item, chosen: copy) = chosen
+      end
+    RUBY
+    File.write(File.join(@copy, "sig/picker.rbs"), <<~RBS)
+      class Picker
+        def self.pick: (Shelf, ?Shelf, ?chosen: Shelf) -> Shelf
+      end
+    RBS
+    run_case("Picker.pick(items.first).title", destination: "to_i", rescue_error: false)
+    run_case("Picker.pick(Shelf.new, items.last).title")
+    run_case("Picker.pick(items.first, Shelf.new).title; Picker.pick(items.last, chosen: Shelf.new).title", blocked: false)
+  end
+
+  def test_an_array_splat_can_supply_a_missing_argument
+    File.write(File.join(@copy, "lib/picker.rb"), "class Picker; def self.pick(item) = item; end\n")
+    File.write(File.join(@copy, "sig/picker.rbs"), "class Picker\n  def self.pick: (Shelf) -> Shelf\nend\n")
+    run_case("Picker.pick(*[items.first]).title", destination: "to_i", rescue_error: false)
+    run_case("args = [items.first]; Picker.pick(*args).title", destination: "to_i", rescue_error: false)
+    run_case("Picker.pick(*[Shelf.new]).title", blocked: false)
+  end
+
   def test_an_omitted_argument_can_supply_a_missing_element
     File.write(File.join(@copy, "lib/picker.rb"), <<~RUBY)
       class Picker

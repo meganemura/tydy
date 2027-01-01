@@ -686,10 +686,23 @@ module Tydy
     def implicit_nil_source(call, calls) #: String?
       return unless calls
       return if call.node == "csend"
-      returned = {} #: Hash[String, Set[Integer | String]]
-      defaults = {} #: Hash[String, Array[[Integer | String, Integer, String, Prism::Node]]]
       inputs = receiver_inputs(call, calls)
       inputs.each do |input|
+        # A failed splat can lose the selected declaration even though
+        # the outer receiver still has a type. Any element may be returned.
+        if input.kind == "error" && @source.ruby_paths.include?(input.path)
+          failed_offset = @source.offset(input.path, input.line, input.column)
+          @source.visits_at(input.path, failed_offset).each do |entry|
+            node = entry.node
+            next unless node.is_a?(Prism::CallNode) && node.name.to_s == input.name
+            node.arguments&.arguments&.each do |arg|
+              next unless arg.is_a?(Prism::SplatNode)
+              @source.value_calls(input.path, @source.splat_values(input.path, arg), chain: false).each do |producer|
+                add_input(inputs, @calls, input.path, producer)
+              end
+            end
+          end
+        end
         next unless input.kind == "typed"
         count = nil #: Integer?
         if (input.data["keywords"] || {}).empty? && Array(input.data["keyword_splats"]).empty? &&
@@ -699,40 +712,57 @@ module Tydy
         source = input.decls.find { @hierarchy.implicit_nil?(_1, count) }
         return source if source
         input.decls.each do |declaration|
-          positions = returned[declaration]
-          unless positions
-            positions = Set.new #: Set[Integer | String]
-            returned[declaration] = positions
-            defaults[declaration] = []
-            @source.returned_calls(declaration, positions, defaults.fetch(declaration)).each do |path, node|
+          next if @source.return_sites(declaration).empty?
+          sites = [] #: Array[Prism::CallNode]
+          if @source.ruby_paths.include?(input.path)
+            offset = @source.offset(input.path, input.line, input.column)
+            @source.visits_at(input.path, offset).each do |entry|
+              node = entry.node
+              sites << node if node.is_a?(Prism::CallNode) && node.name.to_s == input.name
+            end
+          end
+          if sites.empty?
+            @source.returned_calls(declaration, Set.new, 0, Set.new).each do |path, node|
               add_input(inputs, @calls, path, node)
             end
           end
-          # Two calls to the same definition can pass different values.
-          next if positions.empty? || !@source.ruby_paths.include?(input.path)
-          offset = @source.offset(input.path, input.line, input.column)
-          @source.visits_at(input.path, offset).each do |entry|
-            node = entry.node
-            next unless node.is_a?(Prism::CallNode) && node.name.to_s == input.name
-            args = node.arguments&.arguments || []
-            keywords = Set.new #: Set[String]
-            positional = 0
-            values = [] #: Array[Prism::Node]
-            args.each_with_index do |arg, index|
-              positional += 1 unless arg.is_a?(Prism::KeywordHashNode) || arg.is_a?(Prism::SplatNode)
-              values << arg if positions.include?(index)
-              next unless arg.is_a?(Prism::KeywordHashNode)
-              arg.elements.each do |pair|
-                next unless pair.is_a?(Prism::AssocNode) && pair.key.is_a?(Prism::SymbolNode)
-                keywords << pair.key.unescaped.to_s
-                values << pair.value if positions.include?(pair.key.unescaped.to_s)
+          sites.each do |node|
+            arguments = [] #: Array[Prism::Node]
+            keywords = {} #: Hash[String, Array[Prism::Node]]
+            (node.arguments&.arguments || []).each do |arg|
+              if arg.is_a?(Prism::KeywordHashNode)
+                arg.elements.each do |pair|
+                  next unless pair.is_a?(Prism::AssocNode) && pair.key.is_a?(Prism::SymbolNode)
+                  (keywords[pair.key.unescaped.to_s] ||= []) << pair.value
+                end
+              elsif arg.is_a?(Prism::SplatNode) && arg.expression.is_a?(Prism::ArrayNode)
+                arguments.concat(arg.expression.elements)
+              else
+                arguments << arg
               end
             end
-            # Ruby binds trailing required parameters before optionals.
-            defaults.fetch(declaration).each do |key, trailing, path, expression|
-              next if key.is_a?(Integer) ? positional > key + trailing : keywords.include?(key)
-              @source.value_calls(path, [expression], chain: false).each do |producer|
-                add_input(inputs, @calls, path, producer)
+            positions = Set.new #: Set[Integer | String]
+            supplied = arguments.count { !_1.is_a?(Prism::SplatNode) }
+            @source.returned_calls(declaration, positions, supplied, keywords.keys.to_set).each do |path, call_node|
+              add_input(inputs, @calls, path, call_node)
+            end
+            values = [] #: Array[Prism::Node]
+            # With an unknown expansion length, later arguments can shift.
+            if positions.any? { _1.is_a?(Integer) } && (start = arguments.index { _1.is_a?(Prism::SplatNode) })
+              arguments.drop(start).each do |candidate|
+                if candidate.is_a?(Prism::SplatNode)
+                  values.concat(@source.splat_values(input.path, candidate))
+                else
+                  values << candidate
+                end
+              end
+            end
+            positions.each do |key|
+              if key.is_a?(Integer)
+                argument = arguments[key]
+                values << argument if argument && !argument.is_a?(Prism::SplatNode)
+              else
+                values.concat(keywords[key] || [])
               end
             end
             @source.value_calls(input.path, values, chain: false).each do |arg_call|

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A rename checks earlier arguments used as defaults and array literals expanded into a call for implicitly missing elements.
+
 - When a method returns an optional parameter, a rename now checks for implicitly missing elements in its default if the caller omits the argument.
 
 - A rename refuses when a local can pass the old or new method name as a symbol block argument.
