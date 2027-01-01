@@ -1353,13 +1353,25 @@ module Tydy
           forwarded = forwarded.take(index) + array.elements + forwarded.drop(index + 1)
           key = dispatch_argument(forwarded[index])
         end
-        break unless key.is_a?(Prism::SymbolNode) || key.is_a?(Prism::StringNode)
         if %w[method public_method instance_method public_instance_method].include?(dispatch)
-          break unless %w[to_enum enum_for].include?(key.unescaped)
-          refuse(path, n.location.start_line, "#{dispatch} captures #{key.unescaped} for later dispatch",
-            "call the enumerator directly with an explicit method name")
+          # A lookup can start succeeding under the destination name.
+          # Only an old literal passed directly goes through named_call.
+          # A captured dispatcher can receive its arguments elsewhere.
+          if key.is_a?(Prism::SymbolNode) || key.is_a?(Prism::StringNode)
+            if %w[to_enum enum_for send public_send __send__ try try! method public_method instance_method public_instance_method].include?(key.unescaped)
+              refuse(path, n.location.start_line, "#{dispatch} captures #{key.unescaped} for later dispatch",
+                "call the dispatcher directly with an explicit method name")
+            elsif key.unescaped == new_name || (names.include?(key.unescaped) && !key.equal?(args.first))
+              refuse(path, n.location.start_line, "#{dispatch} looks up #{key.unescaped}, which the rename can change",
+                "use a direct call to the old method or choose another destination")
+            end
+          elsif forwarded[index]
+            refuse(path, n.location.start_line, "#{dispatch} looks up a method by a computed name",
+              "use an explicit method name so the lookup can be checked")
+          end
           break
         end
+        break unless key.is_a?(Prism::SymbolNode) || key.is_a?(Prism::StringNode)
         dispatch = key.unescaped
         index += 1
       end
