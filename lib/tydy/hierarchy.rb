@@ -540,17 +540,23 @@ module Tydy
     # an object in one state gives, as `::Order::_Unsaved`, and names it only as
     # `::Order & ::Order::_Unsaved`. Then only an object of the class has the
     # type, and the class answers each call. One other use, in a signature or
-    # in a comment of the Ruby, and any object may stand behind it.
+    # in a comment of the Ruby or a template, and any object may stand behind it.
     # @rbs interface: String
-    # @rbs rubies: Array[String] -- the project's Ruby texts
+    # @rbs rubies: Array[String] -- the project's Ruby and template texts
     def companion?(interface, rubies) #: bool
       owner, _, leaf = interface.rpartition("::")
       return false unless !owner.empty? && leaf.start_with?("_") && classes?([owner])
+      # A library can use a project interface without its owner. Conversely
+      # a library interface cannot be renamed with a project class.
+      entry = env.interface_decls[RBS::TypeName.parse(interface)] or return false
+      loc = entry.decl.location or return false
+      return false unless @own_files.include?(File.expand_path(loc.buffer.name.to_s, @root))
       # Signature and Ruby files are read as bytes for edits. Match names as
       # characters so a qualified name cannot lose a non-ASCII namespace.
       word = /(?:::)?(?:[[:word:]]+::)*#{Regexp.escape(leaf)}\b/
       beside = /(?:^[ \t]*interface |(?<![[:word:]:])#{Regexp.escape(owner)} & )\z/
-      (@own_files.map { signature(_1).first } + rubies).all? do |bytes|
+      (env.buffers.map(&:content) + rubies).all? do |bytes|
+        next true unless bytes.b.include?(leaf.b)
         text = bytes.dup.force_encoding(Encoding::UTF_8)
         next false unless text.valid_encoding?
         text.to_enum(:scan, word).all? do

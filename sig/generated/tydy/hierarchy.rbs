@@ -359,9 +359,9 @@ module Tydy
     # an object in one state gives, as `::Order::_Unsaved`, and names it only as
     # `::Order & ::Order::_Unsaved`. Then only an object of the class has the
     # type, and the class answers each call. One other use, in a signature or
-    # in a comment of the Ruby, and any object may stand behind it.
+    # in a comment of the Ruby or a template, and any object may stand behind it.
     # @rbs interface: String
-    # @rbs rubies: Array[String] -- the project's Ruby texts
+    # @rbs rubies: Array[String] -- the project's Ruby and template texts
     def companion?: (String interface, Array[String] rubies) -> bool
 
     # Whether an unknown input can choose between different results.

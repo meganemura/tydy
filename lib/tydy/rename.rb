@@ -641,7 +641,9 @@ module Tydy
     def companion?(interface) #: bool
       return false unless @rename_members
       @companions.fetch(interface) do
-        @companions[interface] = @hierarchy.interface?(interface) && @hierarchy.companion?(interface, @source.ruby_paths.map { @source.text(_1) })
+        return false unless @hierarchy.interface?(interface)
+        paths = @source.ruby_paths + @source.template_paths
+        @companions[interface] = @hierarchy.companion?(interface, paths.map { @source.text(_1) })
       end
     end
 

@@ -149,4 +149,25 @@ class CompanionInterfaceTest < Minitest::Test
     edit(RUBY) { "module Stock\nend\n" + _1.gsub("Owner", "Stock::Owner") }
     assert_includes refused("Badge#label", "title").join, "(no_method)"
   end
+
+  def test_a_template_can_name_the_interface_without_the_class
+    companion
+    File.write(File.join(copy(FIXTURE), "show.html.erb"), "<%# @type var one: ::Owner::_Fresh %>")
+    assert_includes refused("Badge#label", "title").join, "(no_method)"
+  end
+
+  def test_a_library_can_give_another_object_the_interface
+    companion
+    edit(SIG) { _1.lines.reject { |line| line.include?("def owner:") }.join }
+    edit(RUBY) { _1.sub("Owner.new if rand > 0.5", "Object.const_get(:Badge).new") }
+    repo = File.join(copy(FIXTURE), "repo")
+    folder = File.join(repo, "shelves", "1.0")
+    FileUtils.mkdir_p(folder)
+    File.write(File.join(folder, "api.rbs"), "class Shelf\n  def owner: () -> ::Owner::_Fresh\nend\n")
+    edit("Steepfile") { _1.sub("  check", "  repo_path #{repo.inspect}\n  library \"shelves\"\n  check") }
+    status, lines, = tydy("rename", "Owner#label", "title", "--write", fixture: FIXTURE)
+    assert_equal 1, status, lines.inspect
+    assert_includes kind(lines, "blocker").map { _1["reason"] }.join, "interface"
+    assert_includes file(RUBY), "shelf.owner.label"
+  end
 end
