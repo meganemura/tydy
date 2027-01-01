@@ -527,6 +527,21 @@ module Tydy
       nil
     end
 
+    # @rbs owner: String
+    # @rbs name: String
+    def returns_self?(owner, name) #: bool
+      return false unless class?(owner)
+      method = @builder.build_instance(RBS::TypeName.parse(owner)).methods[name.to_sym] or return false
+      return false unless method.accessibility == :public && !method.alias_of && method.method_types.size == 1
+      signature = method.method_types.fetch(0)
+      fn = signature.type
+      !signature.block && signature.type_params.empty? && fn.is_a?(RBS::Types::Function) &&
+        fn.required_positionals.empty? && fn.trailing_positionals.empty? && fn.required_keywords.empty? &&
+        fn.return_type.is_a?(RBS::Types::Bases::Self)
+    rescue StandardError
+      false
+    end
+
     # Whether an unknown input can choose between different results.
     # Two overloads for different argument counts cannot compete at a
     # call that spells out all its positional arguments.

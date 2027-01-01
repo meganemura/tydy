@@ -347,6 +347,10 @@ module Tydy
     # @rbs name: String
     def reached_on_object: (String type, String name) -> String?
 
+    # @rbs owner: String
+    # @rbs name: String
+    def returns_self?: (String owner, String name) -> bool
+
     # Whether an unknown input can choose between different results.
     # Two overloads for different argument counts cannot compete at a
     # call that spells out all its positional arguments.

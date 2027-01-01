@@ -139,6 +139,8 @@ module Tydy
 
     attr_reader left: Integer
 
+    attr_reader self_calls: Hash[[ String, Integer, Integer, String ], bool]
+
     # The calls refused on a receiver that may be nil, by file, line, and name,
     # with whether the rename rewrites them. The checker names no
     # declaration for them, so the sameness check reads the rename from here.
@@ -320,6 +322,18 @@ module Tydy
 
     # @rbs decls: Array[String] -- what a typed call reaches
     def reached_verdict: (Array[String] decls) -> [ Symbol, String?, String? ]
+
+    # A project method may replace a library self result, even on just
+    # one object. Check singleton definitions and computed writers too.
+    # @rbs method: Target
+    def library_step?: (Target method) -> bool
+
+    # An ordinary call on nil raises before the next selector. On the
+    # other arm, require a single self result from the library and check
+    # both selectors against the same concrete class. Keep the original
+    # NoMethod diagnostic on the first call.
+    # @rbs call: Calls::Call
+    def through_self?: (Calls::Call call) -> bool
 
     # What a call the checker refused on a receiver that may be nil reaches
     # when it runs. Nil would raise NoMethodError, so the call runs only

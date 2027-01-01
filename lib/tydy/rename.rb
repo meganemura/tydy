@@ -59,6 +59,7 @@ module Tydy
     attr_reader :blockers #: Array[Blocker]
     attr_reader :assumptions #: Array[Assumption]
     attr_reader :left #: Integer
+    attr_reader :self_calls #: Hash[[String, Integer, Integer, String], bool]
     # The calls refused on a receiver that may be nil, by file, line, and name,
     # with whether the rename rewrites them. The checker names no
     # declaration for them, so the sameness check reads the rename from here.
@@ -98,6 +99,7 @@ module Tydy
       @assumptions = []
       @spelled = []
       @left = 0
+      @self_calls = {}
       @past_nil_calls = {}
       @member_symbols = {} #: Hash[String, Array[Integer]]
       @reader_lines = {} #: Hash[String, Hash[Integer, Integer]]
@@ -494,6 +496,9 @@ module Tydy
         reached_verdict(decls)
       elsif call.kind == "typed"
         [:left, nil, nil]
+      elsif source && call.kind == "untyped" && through_self?(call)
+        @self_calls[[call.path, call.line, call.column, call.name]] = true
+        [:reaches, nil, nil]
       elsif apart?(call)
         [:left, nil, nil]
       elsif call.kind == "no_method" && (reached = past_nil(call) { |place| nil_place = place })
@@ -617,6 +622,90 @@ module Tydy
         [:refused, "the call reaches #{inside.join(", ")} and also #{(decls - inside).join(", ")}", "narrow the receiver's type to one side"]
       else
         [:reaches, nil, nil]
+      end
+    end
+
+    # A project method may replace a library self result, even on just
+    # one object. Check singleton definitions and computed writers too.
+    # @rbs method: Target
+    def library_step?(method) #: bool
+      return false unless writers(method).empty?
+      @source.ruby_paths.each do |path|
+        @source.each_visit(path) do |visit|
+          node = visit.node
+          case node
+          when Prism::StringNode, Prism::SymbolNode
+            return false if %w[define_singleton_method define_method alias_method undef_method remove_method].include?(node.unescaped)
+          when Prism::DefNode
+            return false if node.name.to_s == method.name
+          when Prism::AliasMethodNode
+            return false unless node.new_name.is_a?(Prism::SymbolNode) && node.new_name.unescaped != method.name
+          when Prism::UndefNode
+            return false if node.names.any? { !_1.is_a?(Prism::SymbolNode) || _1.unescaped == method.name }
+          when Prism::CallNode
+            case node.name
+            when :define_singleton_method, :define_method, :alias_method, :stub, :undef_method, :remove_method
+              args = Array(node.arguments&.arguments)
+              args = args.take(1) unless %i[undef_method remove_method].include?(node.name)
+              return false if args.empty?
+              args.each do |arg|
+                case arg
+                when Prism::StringNode, Prism::SymbolNode
+                  return false if arg.unescaped == method.name
+                else
+                  return false
+                end
+              end
+            else
+              return false if written_by_call?(node, method)
+            end
+          end
+        end
+      end
+      true
+    end
+
+    # An ordinary call on nil raises before the next selector. On the
+    # other arm, require a single self result from the library and check
+    # both selectors against the same concrete class. Keep the original
+    # NoMethod diagnostic on the first call.
+    # @rbs call: Calls::Call
+    def through_self?(call) #: bool
+      return false unless call.node == "send" && !call.built? && call.decls.empty?
+      prefixes = @calls.prefix_calls(call)
+      return false unless prefixes.size == 1
+      step = prefixes.fetch(0)
+      return false unless step.kind == "no_method" && step.node == "send" && !step.built?
+      types = union_alternatives(step.receiver_type.to_s) or return false
+      return false unless types.size == 2 && types.include?("nil")
+      type = (types - ["nil"]).first or return false
+      interfaces, owners = type.delete_prefix("(").delete_suffix(")").split(" & ").partition { _1.split("::").last.to_s.start_with?("_") }
+      return false unless owners == [target.owner] && target.kind == :instance
+      owner = target.owner
+      return false unless @hierarchy.below(owner).empty?
+      reached = @hierarchy.reached(owner, call.name) or return false
+      return false unless reached_verdict([reached]).first == :reaches
+      interfaces.each do |name|
+        return false unless @hierarchy.interface?(name)
+        next unless @hierarchy.interface_answers?(name, call.name)
+        found = @hierarchy.implementers(name) or return false
+        return false unless !found.problem && found.classes == [owner] && implementers_verdict(found, call.name).first == :reaches
+      end
+      return false unless @hierarchy.returns_self?(owner, step.name)
+      first = past_nil(step) { |_| } or return false
+      return false unless first.size == 1 && library_step?(Target.parse(first.fetch(0)))
+      at = @source.offset(call.path, call.line, call.column)
+      nodes = @source.visits_at(call.path, at).map(&:node).grep(Prism::CallNode)
+      nodes.any? do |outer|
+        inner = outer.receiver
+        next false unless inner.is_a?(Prism::CallNode) && inner.name.to_s == step.name && outer.name.to_s == call.name
+        next false unless [outer, inner].all? { _1.call_operator == "." && !_1.arguments && !_1.block }
+        next false unless inner.receiver.is_a?(Prism::LocalVariableReadNode) || inner.receiver.is_a?(Prism::InstanceVariableReadNode)
+        pairs = [[outer, call], [inner, step]] #: Array[[Prism::CallNode, Calls::Call]]
+        pairs.all? do |node, entry|
+          node.location.end_line == entry.data.dig("end", "line") &&
+            node.location.end_character_column == entry.data.dig("end", "column")
+        end
       end
     end
 

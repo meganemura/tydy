@@ -12,6 +12,82 @@ class NilUnionTest < Minitest::Test
   SIG = "sig/shelf.rbs"
   RUBY = "lib/shelf.rb"
 
+  def test_library_self_checks_the_second_interface
+    chain
+    edit(SIG) do |text|
+      fresh(text, "def label: () -> String").sub("interface _Fresh", "%a{implemented_by: ::Owner}\n  interface _Fresh")
+    end
+    status, lines, = tydy("rename", "Owner#label", "title", "--write", fixture: FIXTURE)
+    assert_equal 0, status, lines.inspect
+    assert_includes file(RUBY), "x.refresh.title"
+    assert_includes file(SIG), "interface _Fresh\n    def title:"
+  end
+
+  def test_library_self_requires_the_interface_to_agree
+    chain
+    edit(SIG) { fresh(_1, "def label: () -> String") }
+    assert_refused("Owner#label", "title", "the receiver is untyped, so the call may reach ::Owner#label")
+  end
+
+  def test_library_self_no_singleton_override
+    refuse_chain("if x; def x.refresh = Badge.new; end\n    x.refresh.label")
+  end
+
+  def test_library_self_no_indirect_override
+    refuse_chain("x.send(:define_singleton_method, :refresh) { Badge.new }; x.refresh.label")
+  end
+
+  def test_library_self_no_computed_override
+    refuse_chain('x.define_singleton_method("re" + "fresh") { Badge.new }; x.refresh.label')
+  end
+
+  def test_library_self_no_subclass
+    chain
+    full = File.join(@copy, SIG)
+    File.write(full, file(SIG) + "\nclass Child < Owner\nend\n")
+    assert_refused("Owner#label", "title", "the receiver is untyped, so the call may reach ::Owner#label")
+  end
+
+  def test_library_self_same_line
+    chain("Badge.new.label; x.refresh.label")
+    status, lines, = tydy("rename", "Owner#label", "title", "--write", fixture: FIXTURE)
+    assert_equal 0, status, lines.inspect
+    assert_includes file(RUBY), "Badge.new.label; x.refresh.title"
+  end
+
+  def refuse_chain(...)
+    chain(...)
+    assert_refused("Owner#label", "title", "the receiver is untyped, so the call may reach ::Owner#label")
+  end
+
+  def test_library_self_requires_one_result
+    refuse_chain("x.refresh.label", "() -> self | () -> Badge")
+  end
+
+  def test_library_self_no_block
+    refuse_chain("x.refresh { 1 }.label")
+  end
+
+  def test_library_self_no_project_override
+    refuse_chain("x.refresh.label", "() -> self", "\nclass Owner\n  def refresh = Badge.new\nend\n")
+  end
+
+  def test_library_self_no_nil_extension
+    refuse_chain("x.refresh.label", "() -> self", "\nclass NilClass\n  def refresh = Badge.new\nend\n")
+  end
+
+  def chain(expression = "x.refresh.label", signature = "() -> self", extra = "")
+    edit(SIG) { _1.sub("class Owner", "class Owner\n  def refresh: #{signature}") }
+    edit(RUBY) { _1.sub("shelf.owner.label", "x = shelf.owner\n    #{expression}") + extra }
+  end
+
+  def test_library_self_after_nil
+    chain
+    status, lines, = tydy("rename", "Owner#label", "title", "--write", fixture: FIXTURE)
+    assert_equal 0, status, lines.inspect
+    assert_includes file(RUBY), "x.refresh.title"
+  end
+
   def test_another_class_of_the_name_leaves_the_call
     status, lines, = tydy("rename", "Badge#label", "title", "--write", fixture: FIXTURE)
     assert_equal 0, status, lines.inspect
