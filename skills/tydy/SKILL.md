@@ -130,6 +130,8 @@ Start with the row that matches the goal. Open just that group's guide for prere
 
 ### [Find callers, rename, restrict access or delete](references/methods.md)
 
+When `--strict` reports a method named at run time, inspect the receiver and the names the call can use. The line and one-based character column point to the message, such as `send` in a chain. Check both the old name and the proposed name.
+
 | When | Plan |
 | --- | --- |
 | Check who reaches a declaration, including overrides and uncertain sites | `tydy refs METHOD [--strict] [--members]` |

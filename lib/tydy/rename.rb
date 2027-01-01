@@ -1211,7 +1211,16 @@ module Tydy
       end
       if (Source::DISPATCH.include?(n.name) || n.name.to_s.start_with?("instance_variable")) && args.first && !args.first.is_a?(Prism::SymbolNode) && !args.first.is_a?(Prism::StringNode) && %i[send public_send __send__ try].include?(n.name) && !ordinary_try?(path, n) &&
          run_time_names.may_reach?(path, v, n, spellings: names | [new_name, new_bare], owners: @owners, kind: target.kind, private: private?)
-        assume(path, n.location.start_line, "#{n.name} names a method at run time")
+        # A chain can start on an earlier line. Two sends on one line
+        # also need distinct locations before identical blockers are folded.
+        loc = n.message_loc || n.location
+        reason = "#{n.name} names a method at run time"
+        if @strict
+          refuse(path, loc.start_line, reason,
+            "check the receiver and possible method names at column #{loc.start_character_column + 1} before renaming")
+        else
+          assume(path, loc.start_line, reason)
+        end
       end
       keyword_labels(path, n) if member?
       if n.block.is_a?(Prism::BlockArgumentNode) && n.block.expression.is_a?(Prism::SymbolNode) && names.include?(n.block.expression.unescaped)

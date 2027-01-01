@@ -95,6 +95,31 @@ class RunTimeNameTest < Minitest::Test
     RBS
   end
 
+  def test_strict_points_to_both_runtime_messages_after_a_multibyte_character
+    row = '    "茶"; thing.send(name); thing.send(name)'
+    path = "lib/desk.rb"
+    File.write(File.join(@copy, path), file(path).sub("    thing.send(name)", row))
+    before = [file(path), file("sig/desk.rbs")]
+    status, lines, = tydy("rename", "Shelf#title", "heading", "--strict", "--write")
+    assert_equal 1, status, lines.inspect
+    calls = kind(lines, "blocker").select { _1["reason"] == "send names a method at run time" }
+    columns = [row.index("send") + 1, row.rindex("send") + 1]
+    assert_equal columns, calls.map { _1["fix"][/column (\d+)/, 1].to_i }
+    assert_equal before, [file(path), file("sig/desk.rbs")]
+  end
+
+  def test_a_chained_send_is_reported_on_the_line_of_the_message
+    path = "lib/desk.rb"
+    File.write(File.join(@copy, path), file(path).sub("thing.send(name)", "thing\n      .send(name)"))
+    assert_equal [21], run_time_lines("Shelf#title", "heading")
+    status, lines, = tydy("rename", "Shelf#title", "heading", "--strict")
+    assert_equal 1, status
+    call = kind(lines, "blocker").find { _1["reason"] == "send names a method at run time" }
+    assert_equal 21, call.fetch("line")
+    assert_includes call.fetch("fix"), "receiver"
+    refute_includes call.fetch("fix"), "leave out"
+  end
+
   def run_time_lines(method, new_name)
     status, lines, err = tydy("rename", method, new_name)
     assert_includes [0, 1], status, err
