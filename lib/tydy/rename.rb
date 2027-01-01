@@ -438,7 +438,7 @@ module Tydy
       end
       definitions.each do |(kind, name), owners|
         owners.each do |owner|
-          next if @forwarding_hosts.include?(owner) || !possible_forwarding_alias?(owner)
+          next if @forwarding_hosts.include?(owner) || !possible_forwarding_alias?(owner, definition: true)
           sep = kind == :singleton ? "." : "#"
           refuse("", 0, "#{owner}#{sep}#{name} may be defined on a forwarding class", "check the constant assignment before renaming by hand")
         end
@@ -448,7 +448,8 @@ module Tydy
     # A script can assign an existing class or namespace to a constant and
     # reopen it there. Its RBS need not mention the second spelling at all.
     # @rbs owner: String
-    def possible_forwarding_alias?(owner) #: bool
+    # @rbs definition: bool
+    def possible_forwarding_alias?(owner, definition: false) #: bool
       assigned = @assigned_constants ||= begin
         names = Set.new #: Set[String?]
         @source.ruby_paths.each do |path|
@@ -468,7 +469,9 @@ module Tydy
         end
         names
       end
-      assigned.include?(nil) || owner.split("::").any? { assigned.include?(_1) }
+      # With a computed name, any matching Ruby definition can be on
+      # the forwarder. There is no specific parent constant to follow.
+      (definition && assigned.include?(nil)) || owner.split("::").any? { assigned.include?(_1) }
     end
 
     # A computed constant can have any spelling. Keep that uncertainty
@@ -484,8 +487,8 @@ module Tydy
         called = @source.ungroup(args[index])
         index += 1
         unless called.is_a?(Prism::SymbolNode) || called.is_a?(Prism::StringNode)
-          # A direct dispatch of const_set takes a name and a value.
-          names << nil if args.size - index >= 2 || args.any? { _1.is_a?(Prism::SplatNode) || _1.is_a?(Prism::ForwardingArgumentsNode) }
+          # Even one argument can retrieve method(:const_set).
+          names << nil if args.size > index || args.any? { _1.is_a?(Prism::SplatNode) || _1.is_a?(Prism::ForwardingArgumentsNode) }
           return
         end
         op = called.unescaped.to_sym

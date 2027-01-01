@@ -15,6 +15,11 @@ class ForwardsToTest < Minitest::Test
   RUBY = "lib/order.rb"
   MARK = "    %a{forwards_to: ::Order.recent}\n"
 
+  def test_a_computed_send_can_save_the_constant_writer
+    script("op = :method; writer = Object.send(op, :const_set); writer.call(:Shortcut, Order::Relation); class Shortcut; def newest(limit) = self; end")
+    assert_refused("Order.recent", "::Shortcut#newest may be defined on a forwarding class")
+  end
+
   def test_a_saved_constant_writer_can_change_the_forwarder
     script("writer = Object.send(:method, :const_set); writer.call(:Shortcut, Order::Relation); class Shortcut; def newest(limit) = self; end")
     assert_refused("Order.recent", "::Shortcut#newest may be defined on a forwarding class")
