@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A rename now refuses a literal call through `send` or a related method when an indirect definition or alias could have replaced it.
+
 - With Steep, a rename now accounts for assignments to other locals skipped by `||=` or `&&=`.
 
 - With Steep, a call on the result of `||=` or `&&=` on an instance or global variable now accounts for the value the variable can keep.

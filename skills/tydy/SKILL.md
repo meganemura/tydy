@@ -124,6 +124,18 @@ Running `tydy rename 'Box#label' title --write --checker scarp` leaves both file
 The same check applies to `public_send`, `__send__` and `method`.
 A method defined in Ruby can replace the dispatcher even if the RBS does not mention it.
 
+In another shop copy, Carton defines `parcel_cost` and replaces `send` with
+`__send__(:define_method, [:se, :nd].join) { |key| key }`. The argument to
+`Carton.new.send(:parcel_cost)` is data. A literal naming `define_method`,
+`define_singleton_method` or `alias_method` anywhere in the Ruby sources
+can hide such a replacement, even when the name is computed elsewhere.
+Running `tydy rename 'Carton#parcel_cost' delivery_price --write --strict --checker steep`
+leaves the files unchanged.
+
+```json
+{"blocker":{"path":"lib/parcel.rb","line":6,"reason":"send(:parcel_cost) names the method by a literal","fix":"rename by hand, or call the method directly"}}
+```
+
 ## Choose by intent
 
 Start with the row that matches the goal. Open just that group's guide for prerequisites, examples and ways past a refusal. The examples use independent fixture copies. Use a name like `_Title` for `_NAME`. Omit `--write` on the first pass in your project.

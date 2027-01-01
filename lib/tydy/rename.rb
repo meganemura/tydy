@@ -1464,13 +1464,16 @@ module Tydy
       owner = name == :__send__ ? "::BasicObject" : "::Kernel"
       return false unless call.decls == ["#{owner}##{name}"]
 
-      key = name.to_s
+      # A literal can also name the installer, as in method(:define_method)
+      # or __send__(:alias_method, computed_name, :other). Its arguments
+      # need not be at the same site, so the new method can be hidden.
+      installers = %w[define_method define_singleton_method alias_method]
       @source.ruby_paths.none? do |path|
         @source.marks(path).any? do |visit|
           case node = visit.node
           when Prism::DefNode then node.name == name
-          when Prism::StringNode then node.unescaped == key
-          when Prism::SymbolNode then node.unescaped == key && node.closing != ":"
+          when Prism::StringNode then installers.include?(node.unescaped) || node.unescaped == name.to_s
+          when Prism::SymbolNode then installers.include?(node.unescaped) || (node.unescaped == name.to_s && node.closing != ":")
           when Prism::CallNode
             next false unless %i[define_method define_singleton_method alias_method].include?(node.name)
 
