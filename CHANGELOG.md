@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Rename can follow a single Mocha `any_instance.unstub` selector when the class and dispatch are known and the statement discards the returned names.
+
 - Rename refuses a Mocha selector when project code can redirect the double or its any_instance proxy.
 
 - A rename follows implicitly missing elements through arguments returned by a chain of project methods.

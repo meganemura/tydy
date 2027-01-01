@@ -136,6 +136,19 @@ leaves the files unchanged.
 {"blocker":{"path":"lib/parcel.rb","line":6,"reason":"send(:parcel_cost) names the method by a literal","fix":"rename by hand, or call the method directly"}}
 ```
 
+Mocha returns the names removed by `unstub`. A standalone
+`Lamp.any_instance.unstub(:glow)` followed by another statement can be
+renamed with `Lamp#glow` when the proxy, subject and cleanup are resolved.
+In the doubles fixture, use a method body with
+`Lamp.any_instance.stubs(:glow).returns(99)`, `first = Lamp.new.glow` and
+`Lamp.any_instance.unstub(:glow)` on lines 22–24, and omit `strays` from Ruby.
+The last expression returns the old name, so
+`tydy rename Lamp#glow shine --strict --write` exits 1.
+
+```jsonl
+{"blocker":{"path":"lib/lamp.rb","line":24,"reason":"unstub(:glow) names the method by a literal","fix":"check the proxy and whether the returned list of names is used before renaming"}}
+```
+
 A project method can redirect a Mocha double. In a copy of the doubles fixture with only `Lamp.any_instance.stubs(:glow)` in `doubles`, no `strays` method in Ruby and `def Lamp.any_instance = Torch.any_instance` appended, `tydy rename Lamp#glow shine --strict --write` refuses.
 
 ```jsonl

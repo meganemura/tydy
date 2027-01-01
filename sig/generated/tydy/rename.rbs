@@ -668,6 +668,14 @@ module Tydy
     # The call that makes `C.any_instance` stand for every instance of C.
     MOCHA_ANY_INSTANCE: String
 
+    # Mocha returns the names it removed. A nonfinal statement discards
+    # that array, unlike a return, assignment or last expression.
+    # @rbs path: String
+    # @rbs call: Prism::CallNode
+    # @rbs receiver: Prism::CallNode
+    # @rbs type: String
+    def discarded_unstub?: (String path, Prism::CallNode call, Prism::CallNode receiver, String type) -> bool
+
     # Why a Mocha double names the target, or nil. `obj.stubs(:name)` and
     # `obj.expects(:name)` replace the method obj answers for the name, and
     # `C.any_instance.stubs(:name)` the one every instance of C answers.

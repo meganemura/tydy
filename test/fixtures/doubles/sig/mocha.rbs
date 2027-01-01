@@ -5,6 +5,7 @@
 module Mocha
   module ObjectMethods : BasicObject
     def stubs: (untyped) -> untyped
+    def unstub: (*untyped) -> untyped
     def expects: (untyped) -> untyped
   end
 

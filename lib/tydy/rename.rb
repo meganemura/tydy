@@ -1868,7 +1868,12 @@ module Tydy
         loc = n.is_a?(Prism::SymbolNode) ? n.value_loc : n.content_loc
         edit(path, loc, text, why) if loc
       elsif parent
-        refuse(path, line, "#{parent}(:#{n.unescaped}) names the method by a literal", "rename by hand, or call the method directly")
+        fix = if parent == :unstub
+          "check the proxy and whether the returned list of names is used before renaming"
+        else
+          "rename by hand, or call the method directly"
+        end
+        refuse(path, line, "#{parent}(:#{n.unescaped}) names the method by a literal", fix)
       elsif !checked && !private? && !unread.key?(path, n)
         refuse(path, line, "#{n.is_a?(Prism::SymbolNode) ? "the symbol :#{n.unescaped}" : "the string #{n.unescaped.inspect}"} in a file the type checker did not read", "add the file to the Steepfile's check")
       else
@@ -2001,10 +2006,49 @@ module Tydy
     # Mocha's calls that replace a method of their receiver, named by the
     # literal they take, with the declaration each must reach. A call that
     # only shares the name, such as a stubs of the app's own, names nothing.
-    MOCHA_DOUBLES = { stubs: "::Mocha::ObjectMethods#stubs", expects: "::Mocha::ObjectMethods#expects" }.freeze #: Hash[Symbol, String]
+    MOCHA_DOUBLES = { stubs: "::Mocha::ObjectMethods#stubs", expects: "::Mocha::ObjectMethods#expects", unstub: "::Mocha::ObjectMethods#unstub" }.freeze #: Hash[Symbol, String]
 
     # The call that makes `C.any_instance` stand for every instance of C.
     MOCHA_ANY_INSTANCE = "::Mocha::ClassMethods#any_instance" #: String
+
+    # Mocha returns the names it removed. A nonfinal statement discards
+    # that array, unlike a return, assignment or last expression.
+    # @rbs path: String
+    # @rbs call: Prism::CallNode
+    # @rbs receiver: Prism::CallNode
+    # @rbs type: String
+    def discarded_unstub?(path, call, receiver, type) #: bool
+      constant = receiver.receiver
+      return false unless constant.is_a?(Prism::ConstantReadNode) || constant.is_a?(Prism::ConstantPathNode)
+      owner = "::" + constant.slice.delete_prefix("::")
+      return false unless type == "singleton(#{owner})"
+      return false if possible_forwarding_alias?(owner) || @assigned_constants&.include?(nil)
+      # A class of the same short name can be resolved differently by
+      # Ruby. Require a matching declaration and reject hidden installers.
+      declared = false
+      @source.ruby_paths.each do |file|
+        @source.each_visit(file) do |entry|
+          case node = entry.node
+          when Prism::ClassNode
+            declared = true if entry.owner == "::Object" && node.constant_path.slice.delete_prefix("::") == owner.delete_prefix("::")
+          when Prism::DefNode
+            return false if node.name == :const_missing
+          when Prism::CallNode
+            return false if %i[autoload eval instance_eval class_eval module_eval].include?(node.name)
+            if %i[attr attr_reader attr_accessor].include?(node.name)
+              return false if node.arguments&.arguments&.any? { !_1.is_a?(Prism::SymbolNode) && !_1.is_a?(Prism::StringNode) }
+            end
+          end
+        end
+      end
+      return false unless declared
+      @source.each_visit(path) do |visit|
+        statements = visit.node
+        next unless statements.is_a?(Prism::StatementsNode)
+        return true if statements.body[0...-1].to_a.include?(call)
+      end
+      false
+    end
 
     # Why a Mocha double names the target, or nil. `obj.stubs(:name)` and
     # `obj.expects(:name)` replace the method obj answers for the name, and
@@ -2030,8 +2074,10 @@ module Tydy
         if receiver.is_a?(Prism::CallNode) && receiver.name == :any_instance && receiver.arguments.nil? && receiver.block.nil?
           any = reaching(path, receiver, MOCHA_ANY_INSTANCE) or return
           return unless any.decls == [MOCHA_ANY_INSTANCE] && dispatch_unchanged?(:any_instance)
+          return if parent == :unstub && !discarded_unstub?(path, call, receiver, any.receiver_type.to_s)
           any.receiver_type.to_s[/\Asingleton\((::[\w:]+)\)\z/, 1]
         else
+          return if parent == :unstub
           double.receiver_type
         end
       return unless subject

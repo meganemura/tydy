@@ -8,6 +8,57 @@ require "test_helper"
 class DoublesTest < Minitest::Test
   include FixtureProject
 
+  def cleanup_case(body, extra: "")
+    path = File.join(copy("doubles"), "lib/lamp.rb")
+    source = File.read(path).sub(/  def strays.*\z/m, "end\n").sub("    Lamp.stubs(:make)", "    #{body}") + extra
+    File.write(path, source)
+    status, rows, = tydy("rename", "Lamp#glow", "shine", "--strict", "--write", fixture: "doubles")
+    [status, rows, source]
+  end
+
+  def test_a_discarded_unstub_tracks_the_proxy
+    status, rows, = cleanup_case("Lamp.any_instance.unstub(:glow); nil")
+    assert_equal 0, status, rows.inspect
+    assert_includes file("lib/lamp.rb"), "Lamp.any_instance.stubs(:shine)"
+    assert_includes file("lib/lamp.rb"), "Lamp.any_instance.unstub(:shine)"
+  end
+
+  def assert_cleanup_refused(body, extra: "")
+    status, rows, source = cleanup_case(body, extra:)
+    assert_equal 1, status, rows.inspect
+    assert_equal source, file("lib/lamp.rb")
+    assert_equal original("sig/lamp.rbs", fixture: "doubles"), file("sig/lamp.rbs")
+  end
+
+  def test_a_returned_unstub_exposes_the_selector
+    assert_cleanup_refused("Lamp.any_instance.unstub(:glow)")
+  end
+
+  def test_an_assigned_unstub_exposes_the_selector
+    assert_cleanup_refused("names = Lamp.any_instance.unstub(:glow); names")
+  end
+
+  def test_an_unstub_needs_the_correct_subject
+    assert_cleanup_refused("Torch.any_instance.unstub(:glow); nil")
+  end
+
+  def test_a_computed_accessor_can_replace_the_proxy_factory
+    assert_cleanup_refused("Lamp.any_instance.unstub(:glow); nil",
+      extra: "class << ::Lamp; attr_reader ('any_' + 'instance').to_sym; end\n")
+  end
+
+  def test_a_double_cleanup_can_return_several_names
+    assert_cleanup_refused("Lamp.any_instance.unstub(:glow, :other); nil")
+  end
+
+  def test_a_saved_proxy_can_be_for_another_class
+    assert_cleanup_refused("proxy = Lamp.any_instance; proxy.unstub(:glow); nil")
+  end
+
+  def test_a_reflective_write_can_redirect_the_cleanup
+    assert_cleanup_refused("LampTest.send(:const_set, :Lamp, Torch); Lamp.any_instance.unstub(:glow); nil")
+  end
+
   def extension_double(target, dispatch: "stubs")
     root = copy("doubles")
     path = File.join(root, "lib/extension.rb")
