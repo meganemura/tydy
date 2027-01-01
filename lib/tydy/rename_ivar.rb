@@ -197,8 +197,8 @@ module Tydy
             refuse(path, line, "a literal could refer to an instance variable by name", "replace reflection with an explicit method")
           end
         when Prism::ConstantWriteNode, Prism::ConstantPathWriteNode
-          name = node.is_a?(Prism::ConstantWriteNode) ? node.name.to_s : node.target.slice.split("::").last
-          if name == @owner.split("::").last || node.value.slice.split("::").last == @owner.split("::").last
+          name = node.is_a?(Prism::ConstantWriteNode) ? node.name.to_s : node.target.name.to_s
+          if name == @owner.split("::").last || mentions_owner?(node.value)
             refuse(path, line, "a constant assignment may alias #{@owner}", "use a named class with no aliases")
           end
         when Prism::SingletonClassNode
@@ -219,6 +219,16 @@ module Tydy
       end
     end
 
+    # Whitespace or comments after :: do not change constant lookup.
+    # @rbs node: Prism::Node
+    def mentions_owner?(node) #: bool
+      return node.name.to_s == @owner.split("::").last if node.is_a?(Prism::ConstantPathNode)
+      leaf = @owner.split("::").last
+      !!node.breadth_first_search do |part|
+        (part.is_a?(Prism::ConstantReadNode) || part.is_a?(Prism::ConstantPathNode)) && part.name.to_s == leaf
+      end
+    end
+
     # @rbs path: String
     # @rbs parent: String
     # @rbs node: Prism::ClassNode
@@ -231,9 +241,9 @@ module Tydy
         unless @typed.include?(path) && (!base || %w[Object ::Object].include?(base))
           refuse(path, line, "a body of #{@owner} is unchecked or inherits state", "check every body and choose a direct subclass of Object")
         end
-      elsif !name.start_with?("::") && name.include?("::") && name.split("::").last == @owner.split("::").last
-        refuse(path, line, "#{name} may reopen #{@owner} through its enclosing namespace", "use absolute class paths")
-      elsif base && base.split("::").last == @owner.split("::").last
+      elsif mentions_owner?(node.constant_path)
+        refuse(path, line, "#{name} may reopen #{@owner} through its enclosing namespace", "use the same class path throughout")
+      elsif (superclass = node.superclass) && mentions_owner?(superclass)
         refuse(path, line, "#{full} can inherit #{@owner}", "choose a class without subclasses")
       end
     end

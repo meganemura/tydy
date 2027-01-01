@@ -46,6 +46,27 @@ class RenameIvarTest < Minitest::Test
     save("sig/box.rbs", SIGNATURE)
   end
 
+  def test_a_spaced_absolute_path_reopens_the_same_owner
+    save("lib/previous.rb", "class :: Box; def previous = defined?(@title); end\n")
+    status, lines, = tydy(*ARGS, "--write")
+    assert_equal 1, status, lines.inspect
+    unchanged
+  end
+
+  def test_an_object_qualified_name_reopens_the_top_level_owner
+    save("lib/previous.rb", "class ::Object::Box; def previous = defined?(@title); end\n")
+    status, lines, = tydy(*ARGS, "--write")
+    assert_equal 1, status, lines.inspect
+    unchanged
+  end
+
+  def test_a_spaced_superclass_inherits_the_renamed_variable
+    save("lib/previous.rb", "class Child < :: Box; def previous = defined?(@title); end\n")
+    status, lines, = tydy(*ARGS, "--write")
+    assert_equal 1, status, lines.inspect
+    unchanged
+  end
+
   def test_preserves_public_methods_comments_and_other_owners
     status, lines, = tydy(*ARGS)
     assert_equal 0, status, lines.inspect
@@ -109,6 +130,11 @@ class RenameIvarTest < Minitest::Test
     status, lines, = tydy(*ARGS, "--write")
     assert_equal 0, status, lines.inspect
     assert_equal before, exercise.call
+  end
+
+  def test_a_spaced_class_alias_can_reopen_the_same_owner
+    save("lib/alias.rb", "Crate = :: Box\nclass Crate; def previous = defined?(@title); end\n")
+    refused("alias")
   end
 
   def test_a_class_alias_can_reopen_the_same_owner
