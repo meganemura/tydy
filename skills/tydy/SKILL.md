@@ -653,6 +653,10 @@ line 6, the same command exits 1 with this blocker.
 ```
 
 The check follows recorded receiver chains and simple local assignments.
+A literal selector such as `items.first.send(:title)` also blocks a rename.
+On an empty array, replacing `:title` with `:to_i` would return zero instead
+of raising. With `items.first&.send(:title)`, Ruby skips the send on nil.
+
 For a call such as `pick(items).title`, it also checks the final expression
 and explicit returns of matching Ruby definitions, including direct delegation.
 Check the empty case separately for values passed through arguments, fields,

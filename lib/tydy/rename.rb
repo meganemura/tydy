@@ -1502,6 +1502,10 @@ module Tydy
       return test_double(path, call, n, parent) if MOCHA_DOUBLES.key?(parent)
       return unless NAMED_CALLS.include?(parent) && call.arguments&.arguments&.first.equal?(n)
       typed = recorded(path, call) or return
+      # Kernel can receive the selector on nil even if RBS gives the
+      # lookup a non-null result. In particular method(:name) can capture
+      # a different method, and send(:name) can stop raising altogether.
+      return if implicit_nil_source(typed, @calls)
       return unless original_dispatch?(typed, parent)
       reached = @hierarchy.answered(typed.receiver_type.to_s, target.name, written: written_in(target.name))
       "named call" if reached && one_method.include?(reached)

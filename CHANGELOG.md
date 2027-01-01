@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A rename now refuses a literal selector passed to `send`, `__send__`, `public_send` or `method` when a lookup can silently supply nil.
+
 - A rename now follows an implicitly nullable lookup returned by a project method, including direct delegation and explicit returns.
 
 - A rename now checks which lookup supplies a receiver through case, begin and rescue expressions.

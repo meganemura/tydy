@@ -19,7 +19,7 @@ class ImplicitNilTest < Minitest::Test
     RBS
   end
 
-  def run_case(body, blocked: true, destination: "heading", rescue_error: true)
+  def run_case(body, blocked: true, destination: "heading", rescue_error: true, literal: false)
     source = <<~RUBY
       class Shelf
         def title = "tea"
@@ -36,11 +36,13 @@ class ImplicitNilTest < Minitest::Test
     status, rows, = tydy("rename", "Shelf#title", destination, "--strict", "--write")
     assert_equal blocked ? 1 : 0, status, [body, rows].inspect
     if blocked
-      assert kind(rows, "blocker").any? { _1["fix"].include?("implicitly-returns-nil") }, rows.inspect
+      assert(kind(rows, "blocker").any? do |row|
+        literal ? row["reason"].include?("names the method by a literal") : row["fix"].include?("implicitly-returns-nil")
+      end, rows.inspect)
       assert_equal source, file("lib/desk.rb")
       assert_equal sig, file("sig/desk.rbs")
     else
-      assert_includes file("lib/desk.rb"), ".#{destination}"
+      assert_includes file("lib/desk.rb"), "#{literal ? ":" : "."}#{destination}"
     end
   end
 
@@ -105,6 +107,21 @@ class ImplicitNilTest < Minitest::Test
   def test_recursive_calls_do_not_loop
     define_picker("items.empty? ? delegate(items) : items.fetch(0)")
     run_case("Picker.delegate(items).title", blocked: false)
+  end
+
+  def test_named_dispatch_can_start_answering_on_nil
+    %w[send public_send __send__ method].each do |dispatcher|
+      run_case("items.first.#{dispatcher}(:title)", destination: "to_i", rescue_error: false, literal: true)
+    end
+    run_case('item = lookup[:key]; item.send("title")', literal: true)
+  end
+
+  def test_safe_navigation_can_skip_the_dispatcher
+    run_case("items.first&.send(:title)", blocked: false, literal: true)
+  end
+
+  def test_a_fetch_can_supply_a_named_receiver
+    run_case("items.fetch(0).public_send(:title)", blocked: false, literal: true)
   end
 
   def test_a_safe_send_skips_nil
