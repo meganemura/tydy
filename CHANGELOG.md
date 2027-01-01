@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A method rename now refuses a computed method lookup or a lookup of the destination that may start succeeding after the edit.
+
 - With Steep, a rename now accounts for assignments to other locals skipped by `||=` or `&&=`.
 
 - With Steep, a call on the result of `||=` or `&&=` on an instance or global variable now accounts for the value the variable can keep.

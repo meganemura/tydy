@@ -40,7 +40,7 @@ class NamedDispatchTest < Minitest::Test
     status, rows, = tydy("rename", "Carton#parcel_cost", "delivery_price", "--write")
     assert_equal 1, status, rows.inspect
     assert_equal before, [file("lib/dispatch.rb"), file("sig/dispatch.rbs")]
-    assert_includes kind(rows, "blocker").first.fetch("reason"), "by a literal"
+    assert kind(rows, "blocker").any? { _1.fetch("reason").include?("by a literal") }, rows.inspect
   end
 
   %w[send public_send __send__ method].each do |name|

@@ -124,6 +124,22 @@ Running `tydy rename 'Box#label' title --write --checker scarp` leaves both file
 The same check applies to `public_send`, `__send__` and `method`.
 A method defined in Ruby can replace the dispatcher even if the RBS does not mention it.
 
+A method lookup can lose a method or start finding one. In a small project,
+`Shelf#title` returns `"tea"`. A reader calls `Shelf.new.method(key).call`
+and rescues `NameError`. Running
+`tydy rename 'Shelf#title' heading --strict --write --checker scarp`
+leaves the reader and signature unchanged.
+
+```json
+{"blocker":{"path":"lib/desk.rb","line":6,"reason":"method looks up a method by a computed name","fix":"use an explicit method name so the lookup can be checked"}}
+```
+
+The same command with `Shelf.new.method(:heading).call` reports this instead.
+
+```json
+{"blocker":{"path":"lib/desk.rb","line":6,"reason":"method looks up heading, which the rename can change","fix":"use a direct call to the old method or choose another destination"}}
+```
+
 ## Choose by intent
 
 Start with the row that matches the goal. Open just that group's guide for prerequisites, examples and ways past a refusal. The examples use independent fixture copies. Use a name like `_Title` for `_NAME`. Omit `--write` on the first pass in your project.
