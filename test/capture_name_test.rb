@@ -7,7 +7,7 @@ require "test_helper"
 class CaptureNameTest < Minitest::Test
   include FixtureProject
 
-  def lookup(body, expected: 1)
+  def lookup(body, expected: 1, prefix: "")
     FileUtils.rm_rf(@copy) if @copy
     @copy = Dir.mktmpdir("capture")
     %w[lib sig].each { Dir.mkdir(File.join(@copy, _1)) }
@@ -25,6 +25,7 @@ class CaptureNameTest < Minitest::Test
         end
       end
     RUBY
+    source = prefix + source
     sig = <<~RBS
       class Shelf
         def title: () -> String
@@ -65,6 +66,26 @@ class CaptureNameTest < Minitest::Test
     lookup("Shelf.new.method(*[:title]).call")
     lookup("Shelf.new.method(:method).call(key)")
     lookup("Shelf.new.method(:send).call(key)")
+  end
+
+  def test_the_method_object_can_reveal_the_old_selector
+    lookup("Shelf.new.method(:title).name.to_s")
+    lookup('Shelf.new.method("title").original_name')
+    lookup("saved = Shelf.new.method(:title); saved.inspect")
+    lookup("[Shelf.new.method(:title)]")
+    lookup("Shelf.new.method(:title).to_proc.call")
+    lookup("Shelf.new.method(:price).name", expected: 0)
+  end
+
+  def test_a_refinement_can_observe_the_selector_even_on_immediate_call
+    lookup("Shelf.new.method(:title).call", prefix: <<~RUBY)
+      module Special
+        refine Method do
+          def call = name.to_s
+        end
+      end
+      using Special
+    RUBY
   end
 
   def test_direct_old_and_unrelated_literals

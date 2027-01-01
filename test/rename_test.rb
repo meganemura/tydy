@@ -287,7 +287,7 @@ class RenameTest < Minitest::Test
 
     assert_equal 0, status, lines.inspect
     assert_equal({ "def" => 1, "alias" => 1, "named call" => 4, "signature" => 2 }, kind(lines, "edit").map { _1["kind"] }.tally)
-    assert_includes file("lib/crate.rb"), "[crate.send(:mass), crate.public_send(:mass), crate.__send__(:mass), crate.method(:mass)]"
+    assert_includes file("lib/crate.rb"), "[crate.send(:mass), crate.public_send(:mass), crate.__send__(:mass), crate.method(:mass).call]"
     assert_includes file("lib/crate.rb"), "alias heft mass"
     assert_includes file("sig/crate.rbs"), "alias heft mass"
   end

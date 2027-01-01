@@ -134,6 +134,13 @@ leaves the reader and signature unchanged.
 {"blocker":{"path":"lib/desk.rb","line":6,"reason":"method looks up a method by a computed name","fix":"use an explicit method name so the lookup can be checked"}}
 ```
 
+A captured Method can expose its selector. For example,
+`Shelf.new.method(:title).name` would change from `:title` to `:heading`.
+Keep an immediate invocation such as `Shelf.new.method(:title).call`
+when the object is used only to call the method. A stored or returned
+Method blocks the rename. A possible replacement of `Method#call`
+also blocks the immediate form, including a project definition of `call`.
+
 The same command with `Shelf.new.method(:heading).call` reports this instead.
 
 ```json
