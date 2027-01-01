@@ -8,6 +8,54 @@ require "test_helper"
 class DoublesTest < Minitest::Test
   include FixtureProject
 
+  def extension_double(target, dispatch: "stubs")
+    root = copy("doubles")
+    path = File.join(root, "lib/extension.rb")
+    source = <<~RUBY
+      module Tools
+        def self.paint = :tools
+        def paint = :brush
+      end
+
+      class Brush
+        extend Tools
+      end
+
+      class Check
+        def exercise
+          Brush.#{dispatch}(:paint)
+        end
+      end
+    RUBY
+    File.write(path, source)
+    File.write(File.join(root, "sig/extension.rbs"), <<~RBS)
+      module Tools
+        def self.paint: () -> Symbol
+        def paint: () -> Symbol
+      end
+      class Brush
+        extend Tools
+      end
+      class Check
+        def exercise: () -> untyped
+      end
+    RBS
+    status, rows, = tydy("rename", target, "tint", "--write", fixture: "doubles")
+    [status, rows, source]
+  end
+
+  def test_an_extension_is_not_a_module_singleton
+    status, rows, source = extension_double("Tools.paint")
+    assert_equal 1, status, rows.inspect
+    assert_equal source, file("lib/extension.rb")
+  end
+
+  def test_a_send_to_an_extension_is_not_a_module_singleton
+    status, rows, source = extension_double("Tools.paint", dispatch: "send")
+    assert_equal 1, status, rows.inspect
+    assert_equal source, file("lib/extension.rb")
+  end
+
   def assert_shadow_refused(extra, target, replacement, only: nil)
     path = File.join(copy("doubles"), "lib/lamp.rb")
     original = File.read(path).sub(/  def strays.*\z/m, "end\n") + extra + "\n"

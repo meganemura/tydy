@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A rename refuses a literal call on a class when an extended module supplies the method. A module singleton of the same name is a separate method.
+
 - `rename-ivar` now refuses ambiguous reopenings, inheritance and aliases even when a constant path contains spaces after `::`.
 
 - With Steep, a Mocha double stays a blocker when an assignment or a second declaration can shadow the checked class name. Direct uses of `const_set` or `remove_const` also keep doubles as blockers.
