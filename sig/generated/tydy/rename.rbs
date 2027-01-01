@@ -830,6 +830,11 @@ module Tydy
     # @rbs route: Templates::Route
     def plan_route_file: (Templates templates, Templates::Route route) -> void
 
+    # A path or helper called update is not evidence of a fixed action.
+    # Limit the duplicate count to a single resource declaration.
+    # @rbs line: String
+    def resource_update?: (String line) -> bool
+
     # Whether a route names an action that its controller does not have, as
     # `resource :profile` names seven. The compiled text makes the controller
     # with `new` where it calls the action, so the object is of that class and

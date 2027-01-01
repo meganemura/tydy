@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- When Rails draws both PATCH and PUT for the same resource update, rename now reports the conventional action name as fixed.
+
 - With Steep, a rename now accounts for assignments to other locals skipped by `||=` or `&&=`.
 
 - With Steep, a call on the result of `||=` or `&&=` on an instance or global variable now accounts for the value the variable can keep.
