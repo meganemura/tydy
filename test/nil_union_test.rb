@@ -191,6 +191,52 @@ class NilUnionTest < Minitest::Test
     assert_refused("Owner#label", "title", "the type checker could not resolve the call (no_method) on (::Owner | nil)")
   end
 
+  HOOKED = "module Labels\n  def title = 'fallback'\nend\nmodule Inner\n  def self.included(base) = base.include(Labels)\nend\n"
+  HOOKED_SIG = "\nmodule Labels\n  def title: () -> String\nend\nmodule Inner\n  def self.included: (untyped) -> untyped\nend\nmodule Aside\nend\nmodule Shown\nend\n"
+
+  # Each text gives nil a title through a hook that the signature of Shown
+  # does not show. Every line that adds the hook is named.
+  def test_a_hook_that_reaches_the_module_by_another_way
+    { "module Shown\n  include Inner\nend" => 5, "module Aside\n  def self.extended(mod) = mod.define_singleton_method(:included) { |base| base.include(Labels) }\nend\nmodule Shown\n  extend Aside\nend" => 8,
+      "Shown = Module.new do\n  def self.included(base) = base.include(Labels)\nend" => 7,
+      "module Shown; end\nShown.class_eval do\n  def self.included(base) = base.include(Labels)\nend" => 8,
+      "module Shown; end\nOther = Shown\ndef Other.included(base) = base.include(Labels)" => 8,
+      "module Shown; end\ndef Shown.included(base) = base.include(Labels)" => 8,
+      "module Shown; end\n[Shown].each { |one| one.define_singleton_method(:included) { |base| base.include(Labels) } }" => 8,
+      "module Shown; end\nObject.const_get(:Shown).define_singleton_method(:included) { |base| base.include(Labels) }" => 8,
+      "module Shown\n  me = self\n  me.define_singleton_method(:included) { |base| base.include(Labels) }\nend" => 8,
+      "module Shown\n  def self.method_added(name) = Object.include(Labels)\n  def other = 1\nend" => 8,
+      "module Shown\n  def included(base) = base.include(Labels)\n  extend self\nend" => 8,
+      "def hooked = define_singleton_method(:included) { |base| base.include(Labels) }\nmodule Shown\n  hooked\nend" => 9,
+      "module Shown\n  class << self\n    def included(base) = base.include(Labels)\n  end\nend" => 9 }.each do |text, line|
+      with_text(HOOKED + text + "\ninclude Shown\n")
+      edit(SIG) { original(SIG, fixture: FIXTURE) + HOOKED_SIG }
+      status, lines, = tydy("rename", "Owner#label", "title", fixture: FIXTURE)
+      assert_equal 1, status, text
+      assert_includes kind(lines, "blocker").map { _1["fix"] }.join, "script/quiet.rb:#{line} may make nil answer label", text
+    end
+  end
+
+  def test_a_method_that_the_signature_of_the_module_leaves_out
+    with_text("module Shown\n  def title = 1\nend\ninclude Shown\n")
+    edit(SIG) { _1 + "\nmodule Shown\nend\n" }
+    assert_refused("Owner#label", "title",
+      "the call runs on (::Owner | nil), and script/quiet.rb:4 may make nil answer title, so after the rename a nil receiver may not raise")
+  end
+
+  # None of these can give FileUtils or Shown a hook.
+  def test_a_text_that_has_nothing_to_do_with_the_module
+    ["class Sums\n  %w[a b].each { |n| define_method(\"\#{n}_total\") { 1 } }\nend", "OPTIONS = { included: true }", "puts Module === 1",
+     "module Notes\n  def self.included(base) = base.extend(ClassMethods)\n  module ClassMethods; end\nend",
+     "class Module\n  def notes = 1\nend", "Quiet = Module.new { def other = 1 }",
+     "module Shown\n  LIMIT = 1\n  attr_reader :size\n  private def other(list) = list.map { format('%d', _1) }\n  module_function\n  def more = Shown.size\nend", "module Aside\n  def self.included(base) = base.extend(self)\nend\nmodule Shown\n  extend Aside\nend"].each do |text|
+      with_text("require 'fileutils'\ninclude FileUtils\nrm_f 'a'\nFileUtils.rm_f('b')\n#{text}\ninclude Shown\n")
+      edit(SIG) { original(SIG, fixture: FIXTURE) + "\nmodule Aside\nend\nmodule Shown\n  def self?.size: () -> Integer\nend\n" }
+      status, lines, = tydy("rename", "Owner#label", "title", fixture: FIXTURE)
+      assert_equal 0, status, "#{text}\n#{lines.inspect}"
+    end
+  end
+
   private
 
   def fresh(text, member)

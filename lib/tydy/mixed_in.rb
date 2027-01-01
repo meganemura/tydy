@@ -1,0 +1,283 @@
+# frozen_string_literal: true
+# rbs_inline: enabled
+
+module Tydy
+  # What a module gives nil once a text mixes it into an ancestor of nil:
+  # its methods, or any name where a hook of the module, of a module inside
+  # it, or of Module may add others. It lists the uses of the module that
+  # are known to add no hook, and every other use counts. A list of the ways
+  # to add one would never end: a block, a second constant, a send.
+  class MixedIn
+    # @rbs @source: Source
+    # @rbs @hierarchy: Hierarchy
+    # @rbs @texts: Hash[[String, Array[Symbol]], Text]
+
+    # What the texts say of one module: the instance methods they write, the
+    # modules they mix into it, the hooks they write as empty, and the first
+    # place that may add a hook.
+    class Text
+      attr_reader :names #: Array[String]
+      attr_reader :inner #: Array[[String, String, Symbol, String]]
+      attr_reader :empty #: Array[Symbol]
+      attr_accessor :place #: String?
+
+      # @rbs @names: Array[String]
+      # @rbs @inner: Array[[String, String, Symbol, String]]
+      # @rbs @empty: Array[Symbol]
+      # @rbs @place: String?
+
+      def initialize #: void
+        @names = []
+        @inner = []
+        @empty = []
+        @place = nil
+      end
+    end
+
+    # The hooks that each way to mix a module in runs on it.
+    HOOKS = { include: %i[append_features included], prepend: %i[prepend_features prepended], extend: %i[extend_object extended] }.freeze #: Hash[Symbol, Array[Symbol]]
+    # Ruby runs these on any module while its body grows.
+    GROWING = %i[method_added singleton_method_added const_added].freeze #: Array[Symbol]
+    EVERY = (HOOKS.values.flatten + GROWING).freeze #: Array[Symbol]
+    # Only these tell a module that something happened. An empty body for
+    # one of the others changes what gets mixed in.
+    NOTICES = (%i[included prepended extended] + GROWING).freeze #: Array[Symbol]
+    # The calls that only read the module, as the receiver or an argument.
+    READS = (NilTexts::READS + %i[include? < <= > >= <=> private_instance_methods public_instance_method constants const_get const_defined? const_source_location
+      respond_to? class frozen? object_id]).freeze #: Array[Symbol]
+    # The calls in a body that change which code sees a method, or load a file.
+    PLAIN = %i[private public protected module_function private_class_method public_class_method private_constant require require_relative autoload freeze refine raise].freeze #: Array[Symbol]
+    READERS = %i[attr_reader attr_accessor attr_writer attr delegate].freeze #: Array[Symbol]
+    DEFINERS = %i[define_method define_singleton_method alias_method].freeze #: Array[Symbol]
+    # The calls on self that may give the module a method, or hand it on.
+    CHANGES = (NilTexts::MAKES - HOOKS.keys - READERS - DEFINERS - %i[refine] + %i[eval binding method public_method tap then yield_self itself]).freeze #: Array[Symbol]
+
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    def initialize(source, hierarchy) #: void
+      @source = source
+      @hierarchy = hierarchy
+      @texts = {}
+    end
+
+    # The names that the module gives, or nil for any name, with the place
+    # that may add them where it is not the line that mixes the module in.
+    # @rbs name: String
+    # @rbs way: Symbol
+    def names(name, way) #: [Array[String]?, String?]
+      place = text("Module", EVERY).place
+      return [nil, place] if place
+      found(name, HOOKS.fetch(way) + GROWING, [])
+    end
+
+    private
+
+    # @rbs name: String
+    # @rbs hooks: Array[Symbol]
+    # @rbs seen: Array[String]
+    def found(name, hooks, seen) #: [Array[String]?, String?]
+      return [[], nil] if seen.include?(name)
+      text = text(name.split("::").last.to_s, hooks)
+      return [nil, text.place] if text.place
+      names = @hierarchy.module_names(name, hooks - text.empty, EVERY) or return [nil, nil]
+      names += text.names.reject { @hierarchy.instance_member?(name, _1) }
+      text.inner.each do |inner, owner, way, place|
+        # Ruby runs the hooks of an inner module while the body around it
+        # loads, where they may give the outer module a hook or a method.
+        full = @hierarchy.module_named(inner, owner) or return [nil, place]
+        more, at = found(full, HOOKS.fetch(way) + GROWING, seen + [name])
+        return [nil, at || place] unless more
+        names += more unless way == :extend
+      end
+      [names.uniq, nil]
+    end
+
+    # The texts know a module by the last part of its name alone, so one of
+    # the same last name elsewhere counts too.
+    # @rbs leaf: String
+    # @rbs hooks: Array[Symbol]
+    def text(leaf, hooks) #: Text
+      @texts[[leaf, hooks]] ||= Text.new.tap do |text|
+        word = /\b#{Regexp.escape(leaf)}\b/n
+        @source.ruby_paths.each do |path|
+          next unless @source.text(path).b.match?(word)
+          line = @source.tree(path).success? ? read(path, leaf, hooks, text) : 1
+          next unless line
+          text.place = "#{path}:#{line}"
+          break
+        end
+      end
+    end
+
+    # The first line of the file that may add a hook.
+    # @rbs path: String
+    # @rbs leaf: String
+    # @rbs hooks: Array[Symbol]
+    # @rbs text: Text
+    def read(path, leaf, hooks, text) #: Integer?
+      @source.each_visit(path) do |v|
+        line = v.node.location.start_line
+        return line if changed_by?(v.node, leaf) || spelled?(v.node, leaf)
+        next unless v.owner.split("::").last == leaf
+        return line unless inside?(v, hooks, text, path)
+      end
+      nil
+    end
+
+    # Whether the node takes the module's constant for a use that may add
+    # a hook, or writes the constant.
+    # @rbs node: Prism::Node
+    # @rbs leaf: String
+    def changed_by?(node, leaf) #: bool
+      return node.name.to_s == leaf || named?(node.value, leaf) if node.is_a?(Prism::ConstantWriteNode)
+      return false unless values(node).any? { named?(_1, leaf) }
+      case node
+      when Prism::ModuleNode, Prism::ClassNode, Prism::WhenNode, Prism::InNode, Prism::DefinedNode, Prism::ConstantPathNode, Prism::ArgumentsNode then false
+      # `def Shown.label` is a method of the module's own.
+      when Prism::DefNode then EVERY.include?(node.name)
+      when Prism::CallNode
+        return false if READS.include?(node.name)
+        return true if arguments(node).any? { named?(_1, leaf) } && !HOOKS.key?(node.name) && node.name != :using
+        receiver = constant(node.receiver)
+        return false unless receiver && named?(node.receiver, leaf)
+        !(receiver == "Module" && node.name == :new) && !@hierarchy.own_singleton?(receiver, node.name.to_s)
+      else true
+      end
+    end
+
+    # A string or a symbol may reach the module by its name, as in
+    # `const_get(:Shown)`, or hold code that opens it.
+    # @rbs node: Prism::Node
+    # @rbs leaf: String
+    def spelled?(node, leaf) #: bool
+      return false unless node.is_a?(Prism::StringNode) || node.is_a?(Prism::SymbolNode)
+      # Prose in a message often says Module.
+      return false if leaf == "Module"
+      text = node.unescaped.to_s.b
+      text.match?(/\A(?:::)?(?:[A-Z]\w*::)*#{Regexp.escape(leaf)}\z|\b(?:module|class|def|include|extend|prepend)\b.*\b#{Regexp.escape(leaf)}\b|\b#{Regexp.escape(leaf)}\.\w/n)
+    end
+
+    # Whether a node in the module's own body adds no hook.
+    # @rbs v: Source::Visit
+    # @rbs hooks: Array[Symbol]
+    # @rbs text: Text
+    # @rbs path: String
+    def inside?(v, hooks, text, path) #: bool
+      node = v.node
+      case node
+      when Prism::DefNode then inside_def?(v, node, hooks, text)
+      when Prism::AliasMethodNode then given?(literal(node.new_name), v, hooks, text)
+      when Prism::SingletonClassNode then !node.expression.is_a?(Prism::SelfNode) || v.scopes.empty?
+      when Prism::CallNode then inside_call?(v, node, hooks, text, path)
+      when Prism::ArgumentsNode then true
+      else !hands_self?(v, values(node))
+      end
+    end
+
+    # @rbs v: Source::Visit
+    # @rbs node: Prism::DefNode
+    # @rbs hooks: Array[Symbol]
+    # @rbs text: Text
+    def inside_def?(v, node, hooks, text) #: bool
+      mine = node.receiver ? node.receiver.is_a?(Prism::SelfNode) : v.singleton
+      if mine && v.scopes.empty? && empty_notice?(node)
+        text.empty << node.name
+        return true
+      end
+      return !hooks.include?(node.name) if node.receiver || v.singleton
+      # `extend self`, or another module that extends itself with this one,
+      # makes an instance method a hook as well.
+      !EVERY.include?(node.name) && given?(node.name.to_s, v, hooks, text)
+    end
+
+    # @rbs v: Source::Visit
+    # @rbs node: Prism::CallNode
+    # @rbs hooks: Array[Symbol]
+    # @rbs text: Text
+    # @rbs path: String
+    def inside_call?(v, node, hooks, text, path) #: bool
+      name = node.name
+      given = arguments(node)
+      unless node.receiver.nil? || node.receiver.is_a?(Prism::SelfNode)
+        return READS.include?(name) || HOOKS.key?(name) || !hands_self?(v, given)
+      end
+      return mixes?(v, node, given, text, path) if HOOKS.key?(name)
+      return given.reject { _1.is_a?(Prism::KeywordHashNode) }.all? { given?(literal(_1), v, hooks, text) } if READERS.include?(name)
+      return given?(literal(given.first), v, hooks, text) if DEFINERS.include?(name)
+      return false if CHANGES.include?(name) || hands_self?(v, given)
+      # An instance method runs on what the module is mixed into.
+      return true if READS.include?(name) || PLAIN.include?(name) || !(v.singleton || v.scopes.empty?)
+      @hierarchy.own_singleton?(v.owner.delete_prefix("::"), name.to_s) || @hierarchy.kernel?(name.to_s)
+    end
+
+    # @rbs v: Source::Visit
+    # @rbs node: Prism::CallNode
+    # @rbs given: Array[Prism::Node]
+    # @rbs text: Text
+    # @rbs path: String
+    def mixes?(v, node, given, text, path) #: bool
+      return false unless v.scopes.empty?
+      given.all? do |argument|
+        next node.name == :extend && !v.singleton if argument.is_a?(Prism::SelfNode)
+        inner = constant(argument) or next false
+        text.inner << [inner, v.owner, v.singleton ? :extend : node.name, "#{path}:#{node.location.start_line}"]
+        true
+      end
+    end
+
+    # Whether the module itself is among the values, where self is the module.
+    # @rbs v: Source::Visit
+    # @rbs nodes: Array[Prism::Node]
+    def hands_self?(v, nodes) #: bool
+      (v.singleton || v.scopes.empty?) && nodes.any? { _1.is_a?(Prism::SelfNode) }
+    end
+
+    # @rbs name: String?
+    # @rbs v: Source::Visit
+    # @rbs hooks: Array[Symbol]
+    # @rbs text: Text
+    def given?(name, v, hooks, text) #: bool
+      return false if name.nil? || hooks.include?(name.to_sym)
+      text.names << name unless v.singleton
+      true
+    end
+
+    # @rbs node: Prism::DefNode
+    def empty_notice?(node) #: bool
+      return false unless NOTICES.include?(node.name)
+      params = node.parameters&.compact_child_nodes
+      return false unless params && params.one? && params.first.is_a?(Prism::RequiredParameterNode)
+      body = node.body
+      !body || (body.is_a?(Prism::StatementsNode) && body.body.one? && body.body.first.is_a?(Prism::NilNode))
+    end
+
+    # The nodes right below one, with the arguments of a `yield` or a
+    # `return` in place of the node that holds them.
+    # @rbs node: Prism::Node
+    def values(node) #: Array[Prism::Node]
+      node.compact_child_nodes.flat_map { _1.is_a?(Prism::ArgumentsNode) ? _1.arguments : [_1] }
+    end
+
+    # @rbs node: Prism::CallNode
+    def arguments(node) #: Array[Prism::Node]
+      Array(node.arguments&.arguments)
+    end
+
+    # @rbs node: Prism::Node?
+    # @rbs leaf: String
+    def named?(node, leaf) #: bool
+      name = constant(node) or return false
+      leaf == "Module" ? name == leaf : name.split("::").last == leaf
+    end
+
+    # @rbs node: Prism::Node?
+    def literal(node) #: String?
+      node.unescaped if node.is_a?(Prism::SymbolNode) || node.is_a?(Prism::StringNode)
+    end
+
+    # @rbs node: Prism::Node?
+    def constant(node) #: String?
+      node.slice.delete_prefix("::") if node.is_a?(Prism::ConstantReadNode) || node.is_a?(Prism::ConstantPathNode)
+    end
+  end
+end

@@ -6,6 +6,8 @@ module Tydy
   # are one method for a rename (the family) and whether a name is free.
   # It reads RBS only, never Ruby.
   class Hierarchy
+    @modules: Hash[String, RBS::DefinitionBuilder?]
+
     @forwarders: Array[Forwarder]?
 
     @implementers: Hash[String, Implementers?]
@@ -227,13 +229,46 @@ module Tydy
     def classes?: (Array[String] names) -> bool
 
     # The public methods that a module gives a class that includes it, and
-    # method_missing, or nil when no signature declares the module. Where
-    # the project loads none for a library of Ruby's own, the ones that
-    # RBS ships say it. A custom hook can mix in a second module or
-    # define methods directly on the receiving class.
+    # method_missing, or nil when no signature declares the module, or when
+    # one declares a hook that may add others: one of the first hooks on the
+    # module itself, or any on a module behind it or among its methods,
+    # which another module may be extended with.
     # @rbs name: String
     # @rbs hooks: Array[Symbol]
-    def module_names: (String name, Array[Symbol] hooks) -> Array[String]?
+    # @rbs every: Array[Symbol]
+    def module_names: (String name, Array[Symbol] hooks, Array[Symbol] every) -> Array[String]?
+
+    # The full name of the module that a constant in the body of `owner`
+    # names, or nil when no signature declares one.
+    # @rbs name: String
+    # @rbs owner: String
+    def module_named: (String name, String owner) -> String?
+
+    # Whether the signature of a module declares an instance method, public
+    # or not.
+    # @rbs name: String
+    # @rbs method: String
+    def instance_member?: (String name, String method) -> bool
+
+    # Whether a module answers a method on itself that is its own, and not
+    # one that every module or every object has.
+    # @rbs name: String
+    # @rbs method: String
+    def own_singleton?: (String name, String method) -> bool
+
+    # Whether every object has the method from Kernel, as `format` or `puts`.
+    # @rbs method: String
+    def kernel?: (String method) -> bool
+
+    # The signatures that declare a module. Where the project loads none for
+    # a library of Ruby's own, the ones that RBS ships say it.
+    # @rbs name: String
+    def module_builder: (String name) -> RBS::DefinitionBuilder?
+
+    # @rbs builder: RBS::DefinitionBuilder
+    # @rbs type: RBS::TypeName
+    # @rbs hooks: Array[Symbol]
+    def hooked?: (RBS::DefinitionBuilder builder, RBS::TypeName type, Array[Symbol] hooks) -> bool
 
     # The signatures RBS ships for the library of Ruby's own whose name is
     # the module's, such as `fileutils`.
