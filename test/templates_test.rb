@@ -169,7 +169,7 @@ class TemplatesTest < Minitest::Test
     assert_equal ruby, file("lib/greeting.rb")
   end
 
-  def rename_with_count_partial(expression, partial: "_count.html.erb", view_base: "")
+  def rename_with_count_partial(expression, partial: "_count.html.erb", view_base: "", project_only: false)
     path = "views/shelves/#{partial}"
     text = partial.end_with?(".jbuilder") ? "#{expression}\n" : "<%= #{expression} %>\n"
     File.write(File.join(copy("views"), path), text)
@@ -177,11 +177,30 @@ class TemplatesTest < Minitest::Test
     generated = File.read(File.join(@compiled, "#{path}.rb")).lines.first
     view = generated[/class (View\d+)/, 1]
     File.write(File.join(@copy, "sig/view.rbs"), "class #{view}#{view_base}\nend\n")
+    if project_only
+      Dir.mktmpdir { |dir| FileUtils.mv(File.join(@compiled, "sig"), dir) }
+      unless view_base.empty?
+        File.write(File.join(@copy, "sig/base.rbs"), "module ActionView\n  class Base\n  end\nend\n")
+      end
+      calls = File.join(@compiled, "calls.json")
+      File.write(calls, JSON.generate(JSON.parse(File.read(calls)).except("targets")))
+    end
     assert_includes generated, "total = local_assigns[:total]; "
     assert_equal 1, generated.scan(expression.lines.first.chomp).size
     status, rows, = tydy("rename", "Shelf#total", "amount", "--templates", @compiled, "--write", "--compile", compile_command, fixture: "views")
     assert_equal text, file(path)
     [status, rows, path]
+  end
+
+  def test_the_project_can_declare_the_view_base_without_generated_signatures
+    status, rows, = rename_with_count_partial("display(total)", project_only: true, view_base: " < ::ActionView::Base")
+    assert_equal 0, status, rows.inspect
+  end
+
+  def test_an_empty_project_view_alone_cannot_prove_the_ancestry
+    status, rows, path = rename_with_count_partial("display(total)", project_only: true)
+    assert_equal 1, status, rows.inspect
+    assert_includes kind(rows, "blocker").map { _1["path"] }, path
   end
 
   def test_a_view_can_inherit_the_method_only_in_the_generated_signatures

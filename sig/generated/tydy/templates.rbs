@@ -200,7 +200,8 @@ module Tydy
     # @rbs view: String
     # @rbs owners: Array[String]
     # @rbs name: String
-    def separate_view?: (String view, Array[String] owners, String name) -> bool
+    # @rbs project: Hierarchy
+    def separate_view?: (String view, Array[String] owners, String name, Hierarchy project) -> bool
 
     # A compiler can bind a local from local_assigns before the first
     # expression. Match the original Ruby to a unique place in the compiled

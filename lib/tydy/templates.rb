@@ -227,9 +227,14 @@ module Tydy
     # @rbs view: String
     # @rbs owners: Array[String]
     # @rbs name: String
-    def separate_view?(view, owners, name) #: bool
+    # @rbs project: Hierarchy
+    def separate_view?(view, owners, name, project) #: bool
       paths = Dir.glob("**/*.rbs", File::FNM_DOTMATCH, base: @dir)
-      return true if paths.empty? && calls.signature_paths.empty?
+      if paths.empty? && calls.signature_paths.empty?
+        # Without a second signature set, require the project to give the
+        # view a known base. An empty reopening does not establish one.
+        return project.under?(view, "::ActionView::Base")
+      end
       return false unless (paths - calls.signature_paths).empty?
 
       hierarchy = @view_hierarchy ||= Hierarchy.load(calls, @dir)

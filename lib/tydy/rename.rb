@@ -2160,7 +2160,7 @@ module Tydy
         # separate class can be ruled out even if the view mixes in a module.
         if original && target.kind == :instance && @forwarders.empty? && @hierarchy.classes?(@owners)
           return if templates.bound_local?(entry, target.bare, original[0], original[1]) { |view|
-            @hierarchy.separate_view?(view, @owners, target.bare) && templates.separate_view?(view, @owners, target.bare)
+            @hierarchy.separate_view?(view, @owners, target.bare) && templates.separate_view?(view, @owners, target.bare, @hierarchy)
           }
         end
       end
