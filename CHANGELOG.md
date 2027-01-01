@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- A rename refuses when a subclass can answer the old name through a module outside the method family. A call typed to the parent could otherwise skip the module after the write.
+
+- `tydy rename` renames the member of an interface that a class holds, such as `::Order::_Unsaved`, with the method of the class, when the class has no subclasses and the signatures name the interface only as `::Order & ::Order::_Unsaved`. A separate use through a class or module alias rules this out. Other refactorings keep the interface signature separate. Before, each call on such a value blocked every method of the name.
+
 - With Steep, a rename now accounts for assignments to other locals skipped by `||=` or `&&=`.
 
 - With Steep, a call on the result of `||=` or `&&=` on an instance or global variable now accounts for the value the variable can keep.

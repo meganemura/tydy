@@ -342,10 +342,22 @@ module Tydy
     # intersection of one class with interfaces, such as `(::Order &
     # ::Order::_Unsaved)`: the object is an instance of that class, so the
     # class answers the name. When an interface of the intersection also
-    # declares the name, the checker could mean either, so nil.
+    # declares the name, the checker could mean either, so nil, unless the
+    # block says that only objects of the class have the interface.
     # @rbs type: String
     # @rbs name: String
-    def reached_on_object: (String type, String name) -> String?
+    # @rbs &companion: ? (String) -> bool
+    def reached_on_object: (String type, String name) ?{ (String) -> bool } -> String?
+
+    # Whether an interface speaks of the objects of one class alone, the class
+    # that holds it. A generator may write an interface beside a class for what
+    # an object in one state gives, as `::Order::_Unsaved`, and names it only as
+    # `::Order & ::Order::_Unsaved`. Then only an object of the class has the
+    # type, and the class answers each call. One other use, in a signature or
+    # in a comment of the Ruby or a template, and any object may stand behind it.
+    # @rbs interface: String
+    # @rbs rubies: Array[String] -- the project's Ruby and template texts
+    def companion?: (String interface, Array[String] rubies) -> bool
 
     # Whether an unknown input can choose between different results.
     # Two overloads for different argument counts cannot compete at a

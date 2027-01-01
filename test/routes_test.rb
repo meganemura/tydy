@@ -101,6 +101,20 @@ class RoutesTest < Minitest::Test
     assert_equal [1, [["config/routes.rb", 2, UNRESOLVED]]], [status, blockers(lines)]
   end
 
+  # The declaration alone cannot prove that a hook passes the name on.
+  def test_a_mounted_helper_name_does_not_prove_method_missing_passes_through
+    mounted = "\nmodule Rails\n  class Engine\n    class LazyRouteSet\n      module MountedHelpers\n        def method_missing: (Symbol, *untyped) -> untyped\n      end\n    end\n  end\nend\n"
+    hook = "  include Rails::Engine::LazyRouteSet::MountedHelpers\n"
+    status, lines, = rename_beside_tags("PostsController#edit", "change", hook: hook, more: mounted)
+    assert_equal [1, [["config/routes.rb", 2, UNRESOLVED]]], [status, blockers(lines)]
+
+    teardown
+    @copy = nil
+    setup
+    _, lines, = rename_beside_tags("PostsController#edit", "change", hook: "#{hook}  include Hooks\n", more: "#{mounted}\nmodule Hooks\n  def method_missing: (Symbol) -> untyped\nend\n")
+    assert_equal [["config/routes.rb", 2, UNRESOLVED]], blockers(lines)
+  end
+
   def test_a_route_to_an_action_that_action_missing_may_answer_refuses
     status, lines, = rename_beside_tags("PostsController#edit", "change", hook: "  def action_missing: (String) -> untyped\n")
 

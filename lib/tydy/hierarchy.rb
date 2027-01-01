@@ -513,18 +513,60 @@ module Tydy
     # intersection of one class with interfaces, such as `(::Order &
     # ::Order::_Unsaved)`: the object is an instance of that class, so the
     # class answers the name. When an interface of the intersection also
-    # declares the name, the checker could mean either, so nil.
+    # declares the name, the checker could mean either, so nil, unless the
+    # block says that only objects of the class have the interface.
     # @rbs type: String
     # @rbs name: String
-    def reached_on_object(type, name) #: String?
+    # @rbs &companion: ? (String) -> bool
+    def reached_on_object(type, name, &companion) #: String?
       parts = type.delete_prefix("(").delete_suffix(")").split(" & ")
       return reached(type, name) if parts.size == 1 || type.match?(/[|\[\]]/)
       interfaces, classes = parts.partition { _1.split("::").last.to_s.start_with?("_") }
       return unless classes.size == 1 && parts.all? { _1.match?(/\A(::[A-Z_]\w*)+\z/) }
-      return if interfaces.any? { @builder.build_interface(RBS::TypeName.parse(_1)).methods.key?(name.to_sym) }
+      return if interfaces.any? { !companion&.call(_1) && @builder.build_interface(RBS::TypeName.parse(_1)).methods.key?(name.to_sym) }
       reached(classes.fetch(0), name)
     rescue RBS::BaseError, StandardError
       nil
+    end
+
+    # Whether an interface speaks of the objects of one class alone, the class
+    # that holds it. A generator may write an interface beside a class for what
+    # an object in one state gives, as `::Order::_Unsaved`, and names it only as
+    # `::Order & ::Order::_Unsaved`. Then only an object of the class has the
+    # type, and the class answers each call. One other use, in a signature or
+    # in a comment of the Ruby or a template, and any object may stand behind it.
+    # @rbs interface: String
+    # @rbs rubies: Array[String] -- the project's Ruby and template texts
+    def companion?(interface, rubies) #: bool
+      owner, _, leaf = interface.rpartition("::")
+      return false unless !owner.empty? && leaf.start_with?("_") && classes?([owner])
+      # A subclass can include a module that answers the interface instead
+      # of the parent, even when its own signature declares no override.
+      return false unless below(owner).empty?
+      # A library can use a project interface without its owner. Conversely
+      # a library interface cannot be renamed with a project class.
+      entry = env.interface_decls[RBS::TypeName.parse(interface)] or return false
+      loc = entry.decl.location or return false
+      return false unless @own_files.include?(File.expand_path(loc.buffer.name.to_s, @root))
+      # Signature and Ruby files are read as bytes for edits. Match names as
+      # characters so a qualified name cannot lose a non-ASCII namespace.
+      word = /(?:::)?(?:[[:word:]]+::)*#{Regexp.escape(leaf)}\b/
+      beside = /(?:^[ \t]*interface |(?<![[:word:]:])#{Regexp.escape(owner)} & )\z/
+      (env.buffers.map(&:content) + rubies).all? do |bytes|
+        next true unless bytes.b.include?(leaf.b)
+        text = bytes.dup.force_encoding(Encoding::UTF_8)
+        next false unless text.valid_encoding?
+        text.to_enum(:scan, word).all? do
+          found = Regexp.last_match or next false
+          name = found[0].to_s
+          # Relative names can depend on the nesting. Even an absolute
+          # name can go through a class or module alias.
+          next false unless name.start_with?("::")
+          resolved = env.normalize_type_name?(RBS::TypeName.parse(name))
+          next false unless resolved
+          resolved.to_s != interface || found.pre_match.match?(beside)
+        end
+      end
     end
 
     # Whether an unknown input can choose between different results.

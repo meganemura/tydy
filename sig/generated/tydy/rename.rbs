@@ -55,6 +55,10 @@ module Tydy
 
     @written_in: Hash[String, Array[String]]
 
+    @rename_members: bool
+
+    @companions: Hash[String, bool]
+
     @forwarders: Array[String]
 
     @mailer_actions: bool
@@ -153,8 +157,9 @@ module Tydy
     # @rbs members: bool
     # @rbs templates: Templates?
     # @rbs compiles: bool -- whether templates are compiled again after a write
+    # @rbs rename_members: bool -- only rename and refs can treat the interface as part of the same method
     # @rbs mailer_actions: bool -- whether a mailer action's class-level twin and views are renamed with it
-    def initialize: (Target target, String new_name, calls: Calls, hierarchy: Hierarchy, source: Source, ?strict: bool, ?members: bool, ?templates: Templates?, ?compiles: bool, ?mailer_actions: bool) -> void
+    def initialize: (Target target, String new_name, calls: Calls, hierarchy: Hierarchy, source: Source, ?strict: bool, ?members: bool, ?templates: Templates?, ?compiles: bool, ?mailer_actions: bool, ?rename_members: bool) -> void
 
     # The line of the renamed file that a line of the file before is on. A
     # reader that becomes a def can take a line more.
@@ -321,6 +326,16 @@ module Tydy
     # @rbs decls: Array[String] -- what a typed call reaches
     def reached_verdict: (Array[String] decls) -> [ Symbol, String?, String? ]
 
+    # A member of a companion interface is the method of its class: the
+    # checker names both for a call on `::Order & ::Order::_Unsaved`.
+    # @rbs decl: String
+    def answered_by_class: (String decl) -> String
+
+    # Whether only objects of the class that holds the interface have it
+    # (Hierarchy#companion?), by the signatures and by the comments of the Ruby.
+    # @rbs interface: String
+    def companion?: (String interface) -> bool
+
     # What a call the checker refused on a receiver that may be nil reaches
     # when it runs. Nil would raise NoMethodError, so the call runs only
     # on the other alternatives, and reaches what each of them, and each
@@ -331,7 +346,8 @@ module Tydy
     # or nil itself answering the name or anything through method_missing,
     # by a signature or by a text of the project.
     # An intersection of a class with interfaces is an object of the class,
-    # as long as no interface of it declares the name.
+    # as long as no interface of it declares the name, or the one that does
+    # is a companion of the class.
     # @rbs call: Calls::Call
     # @rbs &block: (String) -> void
     def past_nil: (Calls::Call call) { (String) -> void } -> Array[String]?

@@ -170,11 +170,22 @@ class NilUnionTest < Minitest::Test
   end
 
   def test_include_does_not_run_the_prepend_hooks
-    with_text("module Shown\n  def self.prepended(base) = base.include(Other)\nend\ninclude Shown\n")
-    edit(SIG) { _1 + "\nmodule Shown\n  def self.prepended: (untyped) -> untyped\nend\n" }
+    # Declare the second module so a mixin on an unknown receiver is
+    # not a separate reason to refuse. Only prepend runs the hook.
+    hook = "module Other\nend\nmodule Shown\n  def self.prepended(base) = base.include(Other)\nend\n"
+    edit(SIG) { _1 + "\nmodule Other\nend\nmodule Shown\n  def self.prepended: (untyped) -> untyped\nend\n" }
+    with_text(hook + "Object.prepend(Shown)\n")
+    assert_refused("Owner#label", "title", "the type checker could not resolve the call (no_method) on (::Owner | nil)")
+    with_text(hook + "include Shown\n")
     status, lines, = tydy("rename", "Owner#label", "title", "--write", fixture: FIXTURE)
     assert_equal 0, status, lines.inspect
     assert_includes file(RUBY), "shelf.owner.title"
+  end
+
+  def test_an_undeclared_mixin_on_a_hook_parameter_is_a_separate_blocker
+    with_text("module Shown\n  def self.prepended(base) = base.include(Other)\nend\ninclude Shown\n")
+    edit(SIG) { _1 + "\nmodule Shown\n  def self.prepended: (untyped) -> untyped\nend\n" }
+    assert_refused("Owner#label", "title", "include Other may change which method an unknown class answers")
   end
 
   def test_an_empty_notification_does_not_add_any_methods
