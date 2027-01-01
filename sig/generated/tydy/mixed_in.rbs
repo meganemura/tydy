@@ -71,6 +71,9 @@ module Tydy
 
     DEFINERS: Array[Symbol]
 
+    # The calls that run or hand on the method that a literal names.
+    SENDS: Array[Symbol]
+
     # The calls on self that may give the module a method, or hand it on.
     CHANGES: Array[Symbol]
 
@@ -89,8 +92,8 @@ module Tydy
     # @rbs name: String
     # @rbs hooks: Array[Symbol]
     # @rbs seen: Array[String]
-    # @rbs way: Symbol?
-    def found: (String name, Array[Symbol] hooks, Array[String] seen, ?way: Symbol?) -> [ Array[String]?, String? ]
+    # @rbs itself: bool
+    def found: (String name, Array[Symbol] hooks, Array[String] seen, ?itself: bool) -> [ Array[String]?, String? ]
 
     # The names that the modules mixed into one in its body give, or nil and
     # the place that may add others. Ruby runs the hooks of such a module
@@ -98,26 +101,28 @@ module Tydy
     # a hook or a method.
     # @rbs text: Text
     # @rbs seen: Array[String]
-    def mixed: (Text text, Array[String] seen) -> [ Array[String]?, String? ]
+    # @rbs itself: bool
+    def mixed: (Text text, Array[String] seen, bool itself) -> [ Array[String]?, String? ]
 
-    # The texts know a module by the last part of its name alone, so one of
-    # the same last name elsewhere counts too.
-    # @rbs leaf: String
+    # A text may name the module by the last part of its name alone, so each
+    # use of a constant of that name counts.
+    # @rbs name: String
     # @rbs hooks: Array[Symbol]
-    def text: (String leaf, Array[Symbol] hooks) -> Text
+    def text: (String name, Array[Symbol] hooks) -> Text
 
     # The first line of the file that may add a hook.
     # @rbs path: String
-    # @rbs leaf: String
+    # @rbs name: String
     # @rbs hooks: Array[Symbol]
     # @rbs text: Text
-    def read: (String path, String leaf, Array[Symbol] hooks, Text text) -> Integer?
+    def read: (String path, String name, Array[Symbol] hooks, Text text) -> Integer?
 
     # The visit where the node is in code of the module's own: its body, or
-    # a method written on its constant, as `def Shown.label`.
+    # a method written on its constant, as `def Shown.label`. A body that
+    # the signatures know as another module of the same last name is none.
     # @rbs v: Source::Visit
-    # @rbs leaf: String
-    def own_visit: (Source::Visit v, String leaf) -> Source::Visit?
+    # @rbs name: String
+    def own_visit: (Source::Visit v, String name) -> Source::Visit?
 
     # Whether the node takes the module's constant for a use that may add
     # a hook, or writes the constant.
@@ -156,6 +161,10 @@ module Tydy
     # @rbs text: Text
     # @rbs path: String
     def inside_call?: (Source::Visit v, Prism::CallNode node, Array[Symbol] hooks, Text text, String path) -> bool
+
+    # The method that a call names by a literal to run it or to hand it on.
+    # @rbs node: Prism::CallNode
+    def sent: (Prism::CallNode node) -> Symbol?
 
     # @rbs v: Source::Visit
     # @rbs node: Prism::CallNode

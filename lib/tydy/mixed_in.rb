@@ -55,11 +55,13 @@ module Tydy
     # The calls that only read the module, as the receiver or an argument.
     READS = (NilTexts::READS + %i[include? < <= > >= <=> private_instance_methods public_instance_method constants const_get const_defined? const_source_location
       respond_to? class frozen? object_id nesting assert_kind_of assert_instance_of assert_includes be_a be_an be_a_kind_of be_kind_of be_an_instance_of
-      be_instance_of puts p print warn describe context allow expect stub stubs expects unstub]).freeze #: Array[Symbol]
+      be_instance_of puts p print warn assert_respond_to describe context allow expect stub stubs expects unstub]).freeze #: Array[Symbol]
     # The calls in a body that change which code sees a method, or load a file.
     PLAIN = %i[private public protected module_function private_class_method public_class_method private_constant require require_relative autoload freeze refine raise].freeze #: Array[Symbol]
     READERS = %i[attr_reader attr_accessor attr_writer attr delegate].freeze #: Array[Symbol]
     DEFINERS = %i[define_method define_singleton_method alias_method].freeze #: Array[Symbol]
+    # The calls that run or hand on the method that a literal names.
+    SENDS = %i[method public_method send public_send __send__].freeze #: Array[Symbol]
     # The calls on self that may give the module a method, or hand it on.
     CHANGES = (NilTexts::MAKES - HOOKS.keys - READERS - DEFINERS - %i[refine] + %i[eval binding method public_method tap then yield_self itself]).freeze #: Array[Symbol]
 
@@ -78,7 +80,7 @@ module Tydy
     def names(name, way) #: [Array[String]?, String?]
       everyone = text("Module", EVERY)
       return [nil, everyone.place] if everyone.place
-      _, place = mixed(everyone, [])
+      _, place = mixed(everyone, [], true)
       return [nil, place] if place
       found(name, HOOKS.fetch(way) + GROWING, [])
     end
@@ -88,18 +90,19 @@ module Tydy
     # @rbs name: String
     # @rbs hooks: Array[Symbol]
     # @rbs seen: Array[String]
-    # @rbs way: Symbol?
-    def found(name, hooks, seen, way: nil) #: [Array[String]?, String?]
+    # @rbs itself: bool
+    def found(name, hooks, seen, itself: false) #: [Array[String]?, String?]
       return [[], nil] if seen.include?(name)
-      text = text(name.split("::").last.to_s, hooks)
+      text = text(name, hooks)
       return [nil, text.place] if text.place
-      return [nil, text.on_itself] if text.on_itself && (text.extends_itself || way == :extend)
+      itself ||= text.extends_itself
+      return [nil, text.on_itself] if text.on_itself && itself
       names = @hierarchy.module_names(name, hooks - text.empty, EVERY) or return [nil, nil]
       names += text.names.reject { @hierarchy.instance_member?(name, _1) }
-      more, place = mixed(text, seen + [name])
+      more, place = mixed(text, seen + [name], itself)
       return [nil, place] unless more
       @hierarchy.modules_behind(name).each do |behind|
-        known, place = found(behind, BEHIND, seen + [name])
+        known, place = found(behind, BEHIND, seen + [name], itself: itself)
         return [nil, place] unless known
       end
       [(names + more).uniq, nil]
@@ -111,27 +114,29 @@ module Tydy
     # a hook or a method.
     # @rbs text: Text
     # @rbs seen: Array[String]
-    def mixed(text, seen) #: [Array[String]?, String?]
+    # @rbs itself: bool
+    def mixed(text, seen, itself) #: [Array[String]?, String?]
       names = [] #: Array[String]
       text.inner.each do |inner, owner, way, gives, place|
         full = @hierarchy.module_named(inner, owner) or return [nil, place]
-        more, at = found(full, HOOKS.fetch(way) + GROWING, seen, way: way)
+        more, at = found(full, HOOKS.fetch(way) + GROWING, seen, itself: itself || way == :extend)
         return [nil, at || place] unless more
         names += more if gives
       end
       [names, nil]
     end
 
-    # The texts know a module by the last part of its name alone, so one of
-    # the same last name elsewhere counts too.
-    # @rbs leaf: String
+    # A text may name the module by the last part of its name alone, so each
+    # use of a constant of that name counts.
+    # @rbs name: String
     # @rbs hooks: Array[Symbol]
-    def text(leaf, hooks) #: Text
-      @texts[[leaf, hooks]] ||= Text.new.tap do |text|
+    def text(name, hooks) #: Text
+      @texts[[name, hooks]] ||= Text.new.tap do |text|
+        leaf = name.split("::").last.to_s
         word = /\b#{Regexp.escape(leaf)}\b/n
         @source.ruby_paths.each do |path|
           next unless @source.text(path).b.match?(word)
-          line = @source.tree(path).success? ? read(path, leaf, hooks, text) : 1
+          line = @source.tree(path).success? ? read(path, name, hooks, text) : 1
           next unless line
           text.place = "#{path}:#{line}"
           break
@@ -141,10 +146,11 @@ module Tydy
 
     # The first line of the file that may add a hook.
     # @rbs path: String
-    # @rbs leaf: String
+    # @rbs name: String
     # @rbs hooks: Array[Symbol]
     # @rbs text: Text
-    def read(path, leaf, hooks, text) #: Integer?
+    def read(path, name, hooks, text) #: Integer?
+      leaf = name.split("::").last.to_s
       lists = [] #: Array[Prism::Node]
       @source.each_visit(path) do |v|
         node = v.node
@@ -153,18 +159,21 @@ module Tydy
         lists << node.receiver if node.is_a?(Prism::CallNode) && node.receiver.is_a?(Prism::ArrayNode) && READS.include?(node.name)
         next if lists.any? { _1.equal?(node) }
         return line if changed_by?(node, leaf) || spelled?(node, leaf)
-        own = own_visit(v, leaf) or next
+        own = own_visit(v, name) or next
         return line unless inside?(own, hooks, text, path)
       end
       nil
     end
 
     # The visit where the node is in code of the module's own: its body, or
-    # a method written on its constant, as `def Shown.label`.
+    # a method written on its constant, as `def Shown.label`. A body that
+    # the signatures know as another module of the same last name is none.
     # @rbs v: Source::Visit
-    # @rbs leaf: String
-    def own_visit(v, leaf) #: Source::Visit?
-      return v if leaf == "Module" ? v.owner == "::Module" : v.owner.split("::").last == leaf
+    # @rbs name: String
+    def own_visit(v, name) #: Source::Visit?
+      return v if v.owner == "::#{name}"
+      leaf = name.split("::").last.to_s
+      return v if name != "Module" && v.owner.split("::").last == leaf && !@hierarchy.module_builder(v.owner.delete_prefix("::"))
       outer = v.scopes.first
       return unless outer.is_a?(Prism::DefNode) && named?(outer.receiver, leaf)
       v.with(owner: "::#{constant(outer.receiver)}", singleton: true)
@@ -182,11 +191,12 @@ module Tydy
       # `def Shown.label` is a method of the module's own.
       when Prism::DefNode then EVERY.include?(node.name)
       when Prism::CallNode
-        return false if READS.include?(node.name)
+        called = sent(node) || node.name
+        return false if READS.include?(called)
         return true if arguments(node).any? { named?(_1, leaf) } && !HOOKS.key?(node.name) && node.name != :using
         receiver = constant(node.receiver)
         return false unless receiver && named?(node.receiver, leaf)
-        !(receiver == "Module" && node.name == :new) && !@hierarchy.own_singleton?(receiver, node.name.to_s)
+        !(receiver == "Module" && node.name == :new) && !@hierarchy.own_singleton?(receiver, called.to_s)
       else true
       end
     end
@@ -257,12 +267,21 @@ module Tydy
     def inside_call?(v, node, hooks, text, path) #: bool
       name = node.name
       given = arguments(node)
+      if (called = sent(node))
+        # `method(:define_method)` hands on what `define_method` may do.
+        return false if (NilTexts::MAKES + CHANGES + EVERY).include?(called)
+        name = called
+      end
       unless node.receiver.nil? || node.receiver.is_a?(Prism::SelfNode)
         return READS.include?(name) || HOOKS.key?(name) || !hands_self?(v, given, text, path)
       end
       return mixes?(v, node, given, text, path) if HOOKS.key?(name)
       return given.reject { _1.is_a?(Prism::KeywordHashNode) }.all? { given?(literal(_1), v, text) } if READERS.include?(name)
       return given?(literal(given.first), v, text) if DEFINERS.include?(name)
+      if SENDS.include?(name) && !itself?(v)
+        text.on_itself ||= at(node, path)
+        return true
+      end
       return false if CHANGES.include?(name) || hands_self?(v, given, text, path)
       text.extends_itself = true if name == :module_function
       owner = v.owner.delete_prefix("::")
@@ -270,6 +289,12 @@ module Tydy
       return false if itself?(v)
       text.on_itself ||= at(node, path) unless @hierarchy.instance_member?(owner, name.to_s)
       true
+    end
+
+    # The method that a call names by a literal to run it or to hand it on.
+    # @rbs node: Prism::CallNode
+    def sent(node) #: Symbol?
+      literal(arguments(node).first)&.to_sym if SENDS.include?(node.name)
     end
 
     # @rbs v: Source::Visit
