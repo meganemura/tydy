@@ -12,6 +12,13 @@ class NilUnionTest < Minitest::Test
   SIG = "sig/shelf.rbs"
   RUBY = "lib/shelf.rb"
 
+  def test_nullable_and_known_receivers_on_one_line
+    edit(RUBY) { _1.sub("shelf.owner.label", "shelf.owner.label; Badge.new.label") }
+    status, lines, = tydy("rename", "Owner#label", "title", "--write", fixture: FIXTURE)
+    assert_equal 0, status, lines.inspect
+    assert_includes file(RUBY), "shelf.owner.title; Badge.new.label"
+  end
+
   def test_another_class_of_the_name_leaves_the_call
     status, lines, = tydy("rename", "Badge#label", "title", "--write", fixture: FIXTURE)
     assert_equal 0, status, lines.inspect

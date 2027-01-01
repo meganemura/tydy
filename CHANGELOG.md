@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A rename can now keep a call on a known receiver beside a same-named call on a receiver that may be nil when checking the edited file.
+
 - For a computed method name, a rename points to the message in a chain. With `--strict`, two such calls on one line have separate columns.
 
 - A rename now accounts for aliases of forwarding classes made by `const_set`, including computed constant names.
