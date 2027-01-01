@@ -196,11 +196,16 @@ module Tydy
           if node.unescaped.valid_encoding? && (mentions?(node.unescaped) || REFLECTION.any? { _1.to_s == node.unescaped })
             refuse(path, line, "a literal could refer to an instance variable by name", "replace reflection with an explicit method")
           end
-        when Prism::ConstantWriteNode, Prism::ConstantPathWriteNode
-          name = node.is_a?(Prism::ConstantWriteNode) ? node.name.to_s : node.target.name.to_s
-          if name == @owner.split("::").last || mentions_owner?(node.value)
-            refuse(path, line, "a constant assignment may alias #{@owner}", "use a named class with no aliases")
+        when Prism::ConstantWriteNode, Prism::ConstantOrWriteNode, Prism::ConstantAndWriteNode, Prism::ConstantOperatorWriteNode
+          constant_assignment(path, line, node.name.to_s, node.value)
+        when Prism::ConstantPathWriteNode, Prism::ConstantPathOrWriteNode, Prism::ConstantPathAndWriteNode, Prism::ConstantPathOperatorWriteNode
+          constant_assignment(path, line, node.target.name.to_s, node.value)
+        when Prism::MultiWriteNode
+          if node.breadth_first_search { |part| part.is_a?(Prism::ConstantTargetNode) || part.is_a?(Prism::ConstantPathTargetNode) }
+            constant_assignment(path, line, "", node.value)
           end
+        when Prism::ConstantTargetNode, Prism::ConstantPathTargetNode
+          constant_assignment(path, line, node.name.to_s, nil)
         when Prism::SingletonClassNode
           if (!node.expression.is_a?(Prism::SelfNode) || !visit.scopes.empty?) && mentions?(node.slice)
             refuse(path, line, "a singleton class may belong to an instance of #{@owner}", "move the access to the class's own methods")
@@ -216,6 +221,16 @@ module Tydy
             refuse(path, line, "#{node.name} may persist instance state", "preserve the stored layout or migrate it explicitly")
           end
         end
+      end
+    end
+
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs name: String
+    # @rbs value: Prism::Node?
+    def constant_assignment(path, line, name, value) #: void
+      if name == @owner.split("::").last || (value && mentions_owner?(value))
+        refuse(path, line, "a constant assignment may alias #{@owner}", "use a named class with no aliases")
       end
     end
 

@@ -132,6 +132,16 @@ class RenameIvarTest < Minitest::Test
     assert_equal before, exercise.call
   end
 
+  def test_a_conditional_alias_can_reopen_the_same_owner
+    save("lib/alias.rb", "Crate ||= :: Box\nclass Crate; def previous = defined?(@title); end\n")
+    refused("alias")
+  end
+
+  def test_a_parallel_alias_can_reopen_the_same_owner
+    save("lib/alias.rb", "Crate, Other = :: Box, Object\nclass Crate; def previous = defined?(@title); end\n")
+    refused("alias")
+  end
+
   def test_a_spaced_class_alias_can_reopen_the_same_owner
     save("lib/alias.rb", "Crate = :: Box\nclass Crate; def previous = defined?(@title); end\n")
     refused("alias")
