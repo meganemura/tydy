@@ -1465,8 +1465,17 @@ module Tydy
       return unless NAMED_CALLS.include?(parent) && call.arguments&.arguments&.first.equal?(n)
       typed = recorded(path, call) or return
       return unless original_dispatch?(typed, parent)
-      reached = @hierarchy.answered(typed.receiver_type.to_s, target.name, written: written_in(target.name))
-      "named call" if reached && one_method.include?(reached)
+      # A literal is shared by every possible receiver. Changing it for
+      # just one arm would send the new name to unrelated objects too.
+      type = typed.receiver_type.to_s
+      receivers = union_alternatives(type) || [type]
+      # Method objects and visibility errors can expose the name.
+      return if receivers.size > 1 && !%i[send __send__].include?(parent)
+      return unless receivers.all? do |receiver|
+        reached = @hierarchy.answered(receiver, target.name, written: written_in(target.name))
+        reached && one_method.include?(reached)
+      end
+      "named call"
     end
 
     # A project can implement send by forwarding the name to another

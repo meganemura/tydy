@@ -3,6 +3,7 @@
 ## [Unreleased]
 - A rename refuses when a subclass can answer the old name through a module outside the method family. A call typed to the parent could otherwise skip the module after the write.
 
+- A rename follows a literal in `send` or `__send__` on a union when every receiver reaches the same method family.
 
 - With Steep, a rename now accounts for assignments to other locals skipped by `||=` or `&&=`.
 
