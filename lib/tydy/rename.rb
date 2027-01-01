@@ -498,6 +498,11 @@ module Tydy
         end
         op = called.unescaped.to_sym
       end
+      # An empty splat before the new name shifts the old name left.
+      if op == :alias_method && args[index].is_a?(Prism::SplatNode)
+        names << nil
+        return
+      end
       key = @source.ungroup(args[op == :alias_method ? index + 1 : index])
       value = key.unescaped if key.is_a?(Prism::SymbolNode) || key.is_a?(Prism::StringNode)
       case op

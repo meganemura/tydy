@@ -15,6 +15,11 @@ class ForwardsToTest < Minitest::Test
   RUBY = "lib/order.rb"
   MARK = "    %a{forwards_to: ::Order.recent}\n"
 
+  def test_an_empty_splat_can_shift_the_name_of_an_aliased_writer
+    script("Object.singleton_class.alias_method(*[], :make, :const_set); Object.make(:Shortcut, Order::Relation); class Shortcut; def newest(limit) = self; end")
+    assert_refused("Order.recent", "::Shortcut#newest may be defined on a forwarding class")
+  end
+
   def test_an_alias_can_hide_the_constant_writer
     ["alias install const_set", "alias_method :install, :const_set"].each do |declaration|
       script("class << Object; #{declaration}; end; Object.install(:Shortcut, Order::Relation); class Shortcut; def newest(limit) = self; end")
