@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A rename now refuses a literal call through `send` or a related method when an indirect definition or alias could have replaced it.
+
 - In a Jbuilder line such as `json.total shelf.total`, rename can change the typed argument call while preserving the field name when the source and compiled calls agree.
 
 - A rename now stops when a compiler adds a local that can hide a helper call on a later template line.

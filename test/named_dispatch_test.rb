@@ -65,6 +65,41 @@ class NamedDispatchTest < Minitest::Test
     keeps_both_files
   end
 
+  def test_a_hash_key_can_name_an_installer
+    relay("send", declaration: false, definition: <<~RUBY)
+      operation = { define_method: true }.keys.first
+      __send__(operation, [:se, :nd].join) { |key| key }
+    RUBY
+    keeps_both_files
+  end
+
+  def test_a_captured_installer_can_replace_send
+    relay("send", declaration: false, definition: 'method("define_method").call([:se, :nd].join) { |key| key }')
+    keeps_both_files
+  end
+
+  def test_a_reflective_alias_can_replace_send
+    relay("send", declaration: false, definition: <<~RUBY)
+      def echo(key) = key
+      __send__(:alias_method, [:se, :nd].join, :echo)
+    RUBY
+    keeps_both_files
+  end
+
+  def test_an_indirect_singleton_definition_can_replace_send
+    relay("send", declaration: false, definition: <<~RUBY)
+      def initialize
+        __send__(:define_singleton_method, [:se, :nd].join) { |key| key }
+      end
+    RUBY
+    keeps_both_files
+  end
+
+  def test_a_reflective_definition_can_replace_send
+    relay("send", declaration: false, definition: '__send__(:define_method, [:se, :nd].join) { |key| key }')
+    keeps_both_files
+  end
+
   def test_the_original_dispatch_can_still_be_edited
     relay("send", declaration: false, definition: "")
     status, rows, = tydy("rename", "Carton#parcel_cost", "delivery_price", "--write")
