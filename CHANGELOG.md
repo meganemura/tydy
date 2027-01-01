@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A rename now stops when a compiler adds a local that can hide a helper call on a later template line.
+
 - A rename can now keep a call on a known receiver beside a same-named call on a receiver that may be nil when checking the edited file.
 
 - For a computed method name, a rename points to the message in a chain. With `--strict`, two such calls on one line have separate columns.

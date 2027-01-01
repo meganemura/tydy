@@ -48,6 +48,7 @@ For a single ERB tag or a Jbuilder first line, tydy can leave `display(item)` or
 The target must be an instance method on classes outside the declared view ancestry. The view must not declare or inherit the name in either the project or the compiled signatures. Without separate compiled signatures the project must place the view under `ActionView::Base`. A module method can still run when a render omits the local.
 There must be no call of the name on that line. Reflective calls such as `send`, method enumeration and block arguments in the compiled template prevent this exception.
 The compiler must supply code that represents the template wherever it is rendered. If a name is a local in one rendering and a method in another, report the template as uncompiled with a reason.
+Outside this exception, if the compiler counts more locals than the template spells, the line blocks even when the compiler sees no call. A render that omits a local can call a helper instead.
 Then the calls go through the same rule as the project's calls: all of them reach the method's family, and tydy renames each spelling that is no local; or none does, and the line is left; or one is untyped or goes through an interface, and the line blocks.
 A line whose calls reach the method and another one blocks, because the compiled columns do not say which spelling is which.
 A template that names the method in its Ruby and has no entry in `templates.json` blocks.

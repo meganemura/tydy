@@ -2297,7 +2297,9 @@ module Tydy
       if verdicts.size + locals != spellings.size
         refuse(path, line, "the line spells #{target.bare} #{spellings.size} times in its Ruby, and the compiled template has #{verdicts.size} calls and #{locals} locals of the name there",
           "rename it in the template by hand")
-      elsif reaching.positive? && locals != spellings.size - calls.size
+      # A compiler can add a local for one render. If another omits
+      # it, a bare name can call a helper even with no compiled call.
+      elsif locals > spellings.size - calls.size || (reaching.positive? && locals != spellings.size - calls.size)
         refuse(path, line, "tydy and the compiled template do not agree which spellings of #{target.bare} on this line are locals",
           "rename it in the template by hand")
       elsif reaching.positive? && reaching != calls.size

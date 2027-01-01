@@ -68,6 +68,8 @@ Dir.glob("views/**/*.{erb,slim,jbuilder}", base: root).sort.each_with_index do |
   end
   name = "View#{i}"
   partial = File.basename(path).start_with?("_")
+  # Model the local a compiler adds when one render passes summary.
+  body = "local_assigns = {}; summary = local_assigns[:summary]; #{body}" if path.end_with?("/_optional.html.erb")
   lines = body.lines
   lines[0] = "class #{name}; def template(#{"shelf" if partial}); #{lines[0].chomp}\n"
   lines[-1] = "#{lines[-1].chomp} end; end\n"
