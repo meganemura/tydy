@@ -162,6 +162,18 @@ the same command reports this blocker.
 The first argument selects the method. A variable second argument to
 `respond_to?(:price, flag)` only controls visibility.
 
+A method on `Shelf` or a superclass can also ask `respond_to?(key)`
+without spelling the receiver. When `Shelf#read` does this on line 4,
+the command above reports the same risk.
+
+```json
+{"blocker":{"path":"lib/desk.rb","line":4,"reason":"respond_to? checks a computed method name that the rename can change","fix":"use a literal name so the method check can be verified"}}
+```
+
+A check in a direct method of an unrelated class can be left alone.
+A block may run with a different receiver, so the class containing the
+block does not settle the question.
+
 ## Choose by intent
 
 Start with the row that matches the goal. Open just that group's guide for prerequisites, examples and ways past a refusal. The examples use independent fixture copies. Use a name like `_Title` for `_NAME`. Omit `--write` on the first pass in your project.

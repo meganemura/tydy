@@ -6,6 +6,17 @@ require "test_helper"
 class BlockSymbolTest < Minitest::Test
   include FixtureProject
 
+  # Simulate the library at runtime. The checked project sees its RBS.
+  LIBRARY = <<~CODE
+    class Object
+      def try(name, *args) = respond_to?(name) ? public_send(name, *args) : nil
+    end
+
+    class NilClass
+      def try(name, *args) = nil
+    end
+  CODE
+
   RUBY = <<~CODE
     class Item
       def total = 2
@@ -18,14 +29,6 @@ class BlockSymbolTest < Minitest::Test
 
     class Bill
       def total = 5
-    end
-
-    class Object
-      def try(name, *args) = respond_to?(name) ? public_send(name, *args) : nil
-    end
-
-    class NilClass
-      def try(name, *args) = nil
     end
 
     class Desk
@@ -69,9 +72,19 @@ class BlockSymbolTest < Minitest::Test
 
   def result(body)
     items = "[Item.new, Gift.new]"
-    out, status = Open3.capture2e(RbConfig.ruby, "-r./lib/desk.rb", "-e", "p Desk.new.go(#{items}, [Bill.new], [Item.new, Bill.new], #{items}, Gift.new, nil, [#{items}])", chdir: @copy)
+    out, status = Open3.capture2e(RbConfig.ruby, "-r./lib/desk.rb", "-e", "#{LIBRARY}\np Desk.new.go(#{items}, [Bill.new], [Item.new, Bill.new], #{items}, Gift.new, nil, [#{items}])", chdir: @copy)
     assert status.success?, "#{body} #{out}"
     out
+  end
+
+  def test_a_project_implementation_can_probe_the_name_on_any_object
+    plan("one.try(:total)", "refs", "Item#total")
+    source = LIBRARY + file("lib/desk.rb")
+    File.write(File.join(@copy, "lib/desk.rb"), source)
+    status, rows, = tydy("rename", "Item#total", "amount", "--write")
+    assert_equal 1, status, rows.inspect
+    assert kind(rows, "blocker").any? { _1["reason"].include?("respond_to? checks") }, rows.inspect
+    assert_equal source, file("lib/desk.rb")
   end
 
   def test_a_symbol_that_reaches_the_method_is_renamed
@@ -83,7 +96,7 @@ class BlockSymbolTest < Minitest::Test
       status, rows, = tydy("rename", "Item#total", "amount", "--write")
       assert_equal 0, status, "#{body} #{rows.inspect}"
       assert_equal before, result(body), body
-      refute_match(/(?:items|row|by\(|one)\S*[(:]total/, file("lib/desk.rb").lines[25].to_s, body)
+      refute_match(/(?:items|row|by\(|one)\S*[(:]total/, file("lib/desk.rb").lines.fetch(RUBY.lines.index { _1.strip == "BODY" }), body)
     end
   end
 
