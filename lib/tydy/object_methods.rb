@@ -16,6 +16,9 @@ module Tydy
     # @rbs @names: RunTimeName
     # @rbs @family: Array[String]
     # @rbs @owners: Array[String]
+    # @rbs @receivers: Array[String]
+    # @rbs @mixin_hosts: Set[String]?
+    # @rbs @evaluated_in: Hash[Prism::Node, String]
     # @rbs @target: Target
     # @rbs @old: Array[String]
     # @rbs @new_name: String
@@ -36,13 +39,16 @@ module Tydy
     # @rbs source: Source
     # @rbs hierarchy: Hierarchy
     # @rbs names: RunTimeName
+    # @rbs receivers: Array[String]
     # @rbs family: Array[String]
     # @rbs target: Target
     # @rbs new_name: String
-    def initialize(source, hierarchy, names, family:, target:, new_name:) #: void
+    def initialize(source, hierarchy, names, receivers:, family:, target:, new_name:) #: void
       @source = source
       @hierarchy = hierarchy
       @names = names
+      @receivers = receivers
+      @evaluated_in = {}
       @family = family
       @target = target
       @owners = family.map { _1.delete_suffix(target.separator + target.name) }
@@ -179,6 +185,7 @@ module Tydy
     # @rbs v: Source::Visit
     # @rbs n: Prism::CallNode
     def called(path, v, n) #: Array[Found]
+      return mixed_in(v, n) if @target.kind == :instance && (n.name == :include || n.name == :prepend)
       return [] unless n.name == :define_singleton_method || n.name == :extend || DEFINERS.include?(n.name)
       line = n.location.start_line
       args = Array(n.arguments&.arguments)
@@ -216,6 +223,78 @@ module Tydy
         elsif !a.is_a?(Prism::SelfNode) && @names.receivers(path, v, n)&.any? { |type, singleton| related?(type, singleton) }
           Found.new(line: line, reason: "extend(#{a.slice}) gives one object the methods of a module the source does not name", fix: nil)
         end
+      end
+    end
+
+    # An expression such as a local holding a class can name any receiver.
+    UNKNOWN_HOST = "an unknown class" #: String
+
+    # A class_eval block changes self but keeps the lexical nesting of
+    # the constants in the argument to include.
+    # @rbs v: Source::Visit
+    # @rbs n: Prism::CallNode
+    def mixin_host(v, n) #: String
+      receiver = n.receiver
+      return module_name(v, receiver) || UNKNOWN_HOST if receiver && !receiver.is_a?(Prism::SelfNode)
+      v.scopes.reverse_each do |scope|
+        return @evaluated_in[scope] if @evaluated_in.key?(scope)
+        return UNKNOWN_HOST if scope.is_a?(Prism::DefNode)
+      end
+      v.singleton ? UNKNOWN_HOST : v.owner
+    end
+
+    # A Ruby include may be absent from the RBS, even inside another
+    # included module. Follow both kinds of edge, in any file order.
+    def mixin_hosts #: Set[String]
+      @mixin_hosts ||= begin
+        edges = Hash.new { |h, k| h[k] = [] } #: Hash[String, Array[String]]
+        @source.ruby_paths.each do |path|
+          @source.marks(path).each do |v|
+            n = v.node
+            next unless n.is_a?(Prism::CallNode)
+            if CLASS_BODIES.include?(n.name) && (body = n.block).is_a?(Prism::BlockNode) && (receiver = n.receiver)
+              @evaluated_in[body] = module_name(v, receiver) || UNKNOWN_HOST
+            end
+            next unless n.name == :include || n.name == :prepend
+            owner = mixin_host(v, n)
+            Array(n.arguments&.arguments).each do |arg|
+              mod = module_name(v, arg) or next
+              edges[owner] << mod
+            end
+          end
+        end
+        seen = Set.new #: Set[String]
+        pending = [*@receivers, UNKNOWN_HOST]
+        while (owner = pending.pop)
+          next unless seen.add?(owner)
+          pending.concat(edges.fetch(owner, []))
+          next if owner == UNKNOWN_HOST
+          ancestors = @hierarchy.ancestors(owner, :instance)
+          last = ancestors.rindex { @owners.include?(_1) }
+          pending.concat(last ? ancestors.take(last) : ancestors)
+        end
+        seen
+      end
+    end
+
+    # A check after the write sees only the parent type at the call site.
+    # @rbs v: Source::Visit
+    # @rbs n: Prism::CallNode
+    def mixed_in(v, n) #: Array[Found]
+      hosts = mixin_hosts
+      owner = mixin_host(v, n)
+      return [] unless hosts.include?(owner)
+      Array(n.arguments&.arguments).filter_map do |arg|
+        next if arg.is_a?(Prism::StringNode) || arg.is_a?(Prism::SymbolNode)
+        mod = module_name(v, arg)
+        unless mod
+          next Found.new(line: n.location.start_line, reason: "#{n.name} #{arg.slice} may change which method #{owner} answers",
+            fix: "name the module and declare it in RBS")
+        end
+        name = answered(mod) or next
+        next if @receivers.include?(owner) && @hierarchy.under?(owner, mod) && @hierarchy.answers?(mod, :instance, name)
+        Found.new(line: n.location.start_line, reason: "#{n.name} #{arg.slice} gives #{owner} the #{name} of #{mod} outside its RBS lookup",
+          fix: "declare the mixin and its methods in RBS, or rename by hand")
       end
     end
 

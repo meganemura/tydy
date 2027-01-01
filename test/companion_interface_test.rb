@@ -58,6 +58,30 @@ class CompanionInterfaceTest < Minitest::Test
     assert_equal "rebate\n", Open3.capture2e(RbConfig.ruby, RUBY, chdir: copy(FIXTURE)).first
   end
 
+  def test_an_unrecorded_prepend_can_answer_the_interface
+    companion(result: TYPED, more: <<~RBS)
+      module Rebate
+        def label: () -> String
+      end
+    RBS
+    edit(RUBY) do |text|
+      text.sub("Owner.new if rand > 0.5", "Owner.new") + <<~CODE
+        module Rebate
+          def label = "rebate"
+        end
+        class Owner
+          prepend Rebate
+        end
+        puts Window.new.show(Shelf.new)
+      CODE
+    end
+    before = file(RUBY)
+    status, rows, = tydy("rename", "Owner#label", "title", "--write", fixture: FIXTURE)
+    assert_equal 1, status, rows.inspect
+    assert_equal before, file(RUBY)
+    assert_equal "rebate\n", Open3.capture2e(RbConfig.ruby, RUBY, chdir: copy(FIXTURE)).first
+  end
+
   def test_the_member_is_renamed_with_the_class
     companion
     status, lines, = tydy("rename", "Owner#label", "title", "--write", fixture: FIXTURE)
