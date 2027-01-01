@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- When more than one source location can make nil answer a method, a refused rename now points to up to three additional locations and counts the rest.
+
 - With Steep, a rename now accounts for assignments to other locals skipped by `||=` or `&&=`.
 
 - With Steep, a call on the result of `||=` or `&&=` on an instance or global variable now accounts for the value the variable can keep.
