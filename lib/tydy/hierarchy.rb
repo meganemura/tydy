@@ -286,6 +286,19 @@ module Tydy
       false
     end
 
+    # @rbs view: String
+    # @rbs owners: Array[String]
+    # @rbs name: String
+    def separate_view?(view, owners, name) #: bool
+      return false unless classes?([view])
+      type = RBS::TypeName.parse(view)
+      chain = @builder.ancestor_builder.instance_ancestors(type).ancestors
+      return false if chain.any? { owners.include?(_1.name.to_s) }
+      !@builder.build_instance(type).methods.key?(name.to_sym)
+    rescue RBS::BaseError, StandardError
+      false
+    end
+
     # Whether each of the names is a class, and none a module or unknown.
     # @rbs names: Array[String]
     def classes?(names) #: bool

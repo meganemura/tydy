@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Rename can leave a local read in the first line of ERB or Jbuilder when the compiler binds the local from `local_assigns` and preserves the exact expression, and the target belongs to separate classes outside the view ancestry.
+
 - When Rails draws both PATCH and PUT for the same resource update, rename now reports the conventional action name as fixed.
 
 - With Steep, a rename now accounts for assignments to other locals skipped by `||=` or `&&=`.

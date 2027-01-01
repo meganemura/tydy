@@ -21,6 +21,7 @@ module Tydy
   class Templates
     # @rbs @dir: String
     # @rbs @stale: Hash[String, String]?
+    # @rbs @view_hierarchy: Hierarchy?
     # @rbs @entries: Hash[String, Entry]
     # @rbs @locals: Hash[String, Hash[Integer, Array[Symbol]]]
 
@@ -218,6 +219,77 @@ module Tydy
     # @rbs names: Array[String]
     def calls_on(entry, line, names) #: Array[Calls::Call]
       names.flat_map { calls.named(_1) }.select { _1.path == entry.compiled && _1.line == line }.uniq
+    end
+
+    # The template checker can have declarations the application checker
+    # never saw. An empty class reopening in the project proves nothing
+    # about a superclass in the generated signatures.
+    # @rbs view: String
+    # @rbs owners: Array[String]
+    # @rbs name: String
+    # @rbs project: Hierarchy
+    def separate_view?(view, owners, name, project) #: bool
+      paths = Dir.glob("**/*.rbs", File::FNM_DOTMATCH, base: @dir)
+      if paths.empty? && calls.signature_paths.empty?
+        # Without a second signature set, require the project to give the
+        # view a known base. An empty reopening does not establish one.
+        return project.under?(view, "::ActionView::Base")
+      end
+      return false unless (paths - calls.signature_paths).empty?
+
+      hierarchy = @view_hierarchy ||= Hierarchy.load(calls, @dir)
+      hierarchy.classes?(owners) && hierarchy.separate_view?(view, owners, name)
+    rescue RBS::BaseError, StandardError
+      false
+    end
+
+    # A compiler can bind a local from local_assigns before the first
+    # expression. Match the original Ruby to a unique place in the compiled
+    # line and require an actual local read at the same byte in that Ruby.
+    # @rbs entry: Entry
+    # @rbs bare: String
+    # @rbs code: String
+    # @rbs offset: Integer
+    # @rbs &separate: (String) -> bool
+    def bound_local?(entry, bare, code, offset) #: bool
+      # Some renders can omit a local and fall back to a forwarded helper.
+      return false if forwards.any? { |key, methods| key.end_with?("##{bare}") || methods.any? { _1.end_with?("##{bare}") } }
+      path = File.join(@dir, entry.compiled.to_s)
+      return false unless File.file?(path) && bare.match?(/\A[a-z_]\w*\z/)
+      helper = /\A(?:[a-z_]\w*\.)?[a-z_]\w*[!?]?/
+      return false unless code.match?(/#{helper}(?:\(#{Regexp.escape(bare)}\)| +#{Regexp.escape(bare)} +do)\z/)
+      text = File.binread(path)
+      line = text.lines.first or return false
+      view = line[/\Aclass ((?:::)?[A-Z]\w*(?:::[A-Z]\w*)*); def template\(/, 1] or return false
+      return false unless yield("::#{view.delete_prefix("::")}")
+      start = line.index(code) or return false
+      return false unless start == line.rindex(code)
+      result = Prism.parse(text)
+      return false unless result.success?
+      tree = result.value
+      # The local may itself supply a name to a reflective call. A match
+      # for the local does not tell us what that call will dispatch to.
+      return false if tree.breadth_first_search do |node|
+        node.is_a?(Prism::BlockArgumentNode) ||
+          (node.is_a?(Prism::CallNode) && (Source::DISPATCH.include?(node.name) ||
+            %i[eval instance_eval class_eval module_eval to_proc].include?(node.name) ||
+            node.name.to_s.match?(/(?:\A|_)methods\z/) ||
+            node.name.to_s.delete_suffix("=") == bare))
+      end
+      binding = tree.breadth_first_search do |node|
+        node.is_a?(Prism::LocalVariableWriteNode) && node.name.to_s == bare &&
+          node.location.end_offset <= start && node.value.slice == "local_assigns[:#{bare}]"
+      end
+      return false unless binding
+      # Accept a direct argument only. A value used inside a larger
+      # expression can help construct a method name.
+      !tree.breadth_first_search do |node|
+        next false unless node.is_a?(Prism::CallNode)
+        args = Array(node.arguments&.arguments)
+        arg = args.first
+        args.one? && arg.is_a?(Prism::LocalVariableReadNode) && arg.name.to_s == bare &&
+          arg.location.start_offset == start + offset
+      end.nil?
     end
 
     # How many locals and parameters named `bare` the compiled text has on
