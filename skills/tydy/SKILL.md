@@ -151,6 +151,17 @@ Check for predicates such as `respond_to?(:heading)` too. A forwarded
 selector such as `__send__(:send, key)` needs an explicit name before
 tydy can tell which method the inner send might reach.
 
+With an explicit receiver and a computed name, the predicate can change
+for both the old and the new spelling. For `Shelf.new.respond_to?(key)`
+the same command reports this blocker.
+
+```json
+{"blocker":{"path":"lib/desk.rb","line":6,"reason":"respond_to? checks a computed method name that the rename can change","fix":"use a literal name so the method check can be verified"}}
+```
+
+The first argument selects the method. A variable second argument to
+`respond_to?(:price, flag)` only controls visibility.
+
 ## Choose by intent
 
 Start with the row that matches the goal. Open just that group's guide for prerequisites, examples and ways past a refusal. The examples use independent fixture copies. Use a name like `_Title` for `_NAME`. Omit `--write` on the first pass in your project.

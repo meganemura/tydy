@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A rename now refuses a computed name in a method predicate with an explicit receiver, including `respond_to?` and `method_defined?`.
+
 - Method renames now check whether a send or method predicate uses the destination name, including through another send.
 
 - A method rename now refuses a computed method lookup or a lookup of the destination that may start succeeding after the edit.

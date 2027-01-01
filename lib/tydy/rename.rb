@@ -1236,7 +1236,10 @@ module Tydy
         end
         unless key.is_a?(Prism::SymbolNode) || key.is_a?(Prism::StringNode)
           # The ordinary runtime-name check sees only the outer selector.
-          if forwarded[index] && (index.positive? || dispatch == "try!")
+          if forwarded[index] && n.receiver && PROBES.include?(dispatch)
+            refuse(path, n.location.start_line, "#{dispatch} checks a computed method name that the rename can change",
+              "use a literal name so the method check can be verified")
+          elsif forwarded[index] && (index.positive? || dispatch == "try!")
             refuse(path, n.location.start_line, "#{dispatch} receives a computed method name",
               "use a direct call with an explicit method name")
           end
