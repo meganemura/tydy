@@ -2571,7 +2571,7 @@ module Tydy
       # it, a bare name can call a helper even with no compiled call.
       elsif locals > spellings.size - calls.size || (reaching.positive? && locals != spellings.size - calls.size)
         refuse(path, line, "tydy and the compiled template do not agree which spellings of #{target.bare} on this line are locals",
-          "rename it in the template by hand")
+          "check whether every render supplies #{target.bare} as a local. If omitted, the name may call a helper")
       elsif reaching.positive?
         if reaching != calls.size
           field = verdicts.index(:left)
