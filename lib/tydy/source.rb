@@ -417,7 +417,8 @@ module Tydy
     # from ordinary blocks. A nested method or lambda returns to its caller.
     # @rbs declaration: String
     # @rbs positions: Set[Integer | String]
-    def returned_calls(declaration, positions) #: Array[[String, Prism::CallNode]]
+    # @rbs defaults: Array[[Integer | String, Integer, String, Prism::Node]]
+    def returned_calls(declaration, positions, defaults) #: Array[[String, Prism::CallNode]]
       sites = @return_sites ||= begin
         index = {} #: Hash[String, Array[[String, Prism::DefNode]]]
         ruby_paths.each do |path|
@@ -454,8 +455,18 @@ module Tydy
           params.requireds.each_with_index do |param, index|
             positions << index if param.is_a?(Prism::RequiredParameterNode) && param.name == read.name
           end
+          params.optionals.each_with_index do |optional, index|
+            next unless optional.name == read.name
+            position = params.requireds.size + index
+            positions << position
+            defaults << [position, params.posts.size, path, optional.value]
+          end
           params.keywords.each do |keyword|
-            positions << keyword.name.to_s if keyword.name == read.name
+            next unless keyword.name == read.name
+            positions << keyword.name.to_s
+            if keyword.is_a?(Prism::OptionalKeywordParameterNode)
+              defaults << [keyword.name.to_s, 0, path, keyword.value]
+            end
           end
         end
       end

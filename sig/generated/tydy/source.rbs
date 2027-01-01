@@ -204,7 +204,8 @@ module Tydy
     # from ordinary blocks. A nested method or lambda returns to its caller.
     # @rbs declaration: String
     # @rbs positions: Set[Integer | String]
-    def returned_calls: (String declaration, Set[Integer | String] positions) -> Array[[ String, Prism::CallNode ]]
+    # @rbs defaults: Array[[Integer | String, Integer, String, Prism::Node]]
+    def returned_calls: (String declaration, Set[Integer | String] positions, Array[[ Integer | String, Integer, String, Prism::Node ]] defaults) -> Array[[ String, Prism::CallNode ]]
 
     # @rbs path: String
     # @rbs queue: Array[Prism::Node]

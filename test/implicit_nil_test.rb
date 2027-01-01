@@ -89,6 +89,25 @@ class ImplicitNilTest < Minitest::Test
     RBS
   end
 
+  def test_an_omitted_argument_can_supply_a_missing_element
+    File.write(File.join(@copy, "lib/picker.rb"), <<~RUBY)
+      class Picker
+        def self.pick(items, item = items.first) = item
+        def self.named(items, item: items.last) = item
+      end
+    RUBY
+    File.write(File.join(@copy, "sig/picker.rbs"), <<~RBS)
+      class Picker
+        def self.pick: (Array[Shelf], ?Shelf) -> Shelf
+        def self.named: (Array[Shelf], ?item: Shelf) -> Shelf
+      end
+    RBS
+    run_case("Picker.pick(items).title", destination: "to_i", rescue_error: false)
+    run_case("Picker.named(items).title", destination: "to_i", rescue_error: false)
+    run_case("Picker.pick(items, lookup[:missing]).title")
+    run_case("Picker.pick(items, Shelf.new).title; Picker.named(items, item: Shelf.new).title", blocked: false)
+  end
+
   def test_returned_keywords_are_matched_by_name
     File.write(File.join(@copy, "lib/picker.rb"), "class Picker; def self.pick(item:, other:) = item; end\n")
     File.write(File.join(@copy, "sig/picker.rbs"), "class Picker\n  def self.pick: (item: Shelf, other: Shelf) -> Shelf\nend\n")

@@ -687,6 +687,7 @@ module Tydy
       return unless calls
       return if call.node == "csend"
       returned = {} #: Hash[String, Set[Integer | String]]
+      defaults = {} #: Hash[String, Array[[Integer | String, Integer, String, Prism::Node]]]
       inputs = receiver_inputs(call, calls)
       inputs.each do |input|
         next unless input.kind == "typed"
@@ -702,7 +703,8 @@ module Tydy
           unless positions
             positions = Set.new #: Set[Integer | String]
             returned[declaration] = positions
-            @source.returned_calls(declaration, positions).each do |path, node|
+            defaults[declaration] = []
+            @source.returned_calls(declaration, positions, defaults.fetch(declaration)).each do |path, node|
               add_input(inputs, @calls, path, node)
             end
           end
@@ -712,14 +714,25 @@ module Tydy
           @source.visits_at(input.path, offset).each do |entry|
             node = entry.node
             next unless node.is_a?(Prism::CallNode) && node.name.to_s == input.name
-            args = node.arguments or next
+            args = node.arguments&.arguments || []
+            keywords = Set.new #: Set[String]
+            positional = 0
             values = [] #: Array[Prism::Node]
-            args.arguments.each_with_index do |arg, index|
+            args.each_with_index do |arg, index|
+              positional += 1 unless arg.is_a?(Prism::KeywordHashNode) || arg.is_a?(Prism::SplatNode)
               values << arg if positions.include?(index)
               next unless arg.is_a?(Prism::KeywordHashNode)
               arg.elements.each do |pair|
                 next unless pair.is_a?(Prism::AssocNode) && pair.key.is_a?(Prism::SymbolNode)
+                keywords << pair.key.unescaped.to_s
                 values << pair.value if positions.include?(pair.key.unescaped.to_s)
+              end
+            end
+            # Ruby binds trailing required parameters before optionals.
+            defaults.fetch(declaration).each do |key, trailing, path, expression|
+              next if key.is_a?(Integer) ? positional > key + trailing : keywords.include?(key)
+              @source.value_calls(path, [expression], chain: false).each do |producer|
+                add_input(inputs, @calls, path, producer)
               end
             end
             @source.value_calls(input.path, values, chain: false).each do |arg_call|

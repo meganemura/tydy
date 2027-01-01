@@ -757,7 +757,12 @@ with `--strict --write` exits 1 and leaves both files untouched.
 {"blocker":{"path":"lib/desk.rb","line":7,"reason":"::Array#first can return nil before title despite its return type","fix":"check the implicitly-returns-nil annotation and rule out nil at this call"}}
 ```
 
-Check the empty case separately for splats, omitted defaults, optional positional parameters,
+With `def pick(items, item = items.first) = item` and `pick(items).title`
+on line 7, the same command prints the same blocker. Passing `Shelf.new` as
+the second argument skips that default. The check also follows an omitted
+keyword whose default reads a missing element.
+
+Check the empty case separately for splats, defaults that refer to other parameters,
 arguments forwarded through other methods, fields and dynamic definitions.
 
 The check covers rescue bindings in project Ruby, reads of the current
