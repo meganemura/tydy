@@ -352,6 +352,11 @@ module Tydy
     # @rbs name: String
     def reached_on_object: (String type, String name) -> String?
 
+    # Calls can name an interface declaration. Its overload annotations
+    # live on the interface itself, even when a class includes it.
+    # @rbs target: Target
+    def lookup_definition: (Target target) -> RBS::Definition
+
     # Core RBS can write E rather than E? for a lookup that returns nil
     # when the element is missing. The annotation belongs to an overload.
     # @rbs declaration: String

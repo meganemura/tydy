@@ -46,6 +46,18 @@ class ImplicitNilTest < Minitest::Test
     end
   end
 
+  def test_an_interface_can_declare_both_nullable_and_regular_lookups
+    signature = file("sig/desk.rbs").sub("Array[Shelf]", "_Shelves")
+    File.write(File.join(@copy, "sig/desk.rbs"), signature + <<~RBS)
+      interface _Shelves
+        def first: %a{implicitly-returns-nil} () -> Shelf
+        def fetch: (Integer) -> Shelf
+      end
+    RBS
+    run_case("items.first.title", destination: "to_i", rescue_error: false)
+    run_case("items.fetch(0).title", blocked: false)
+  end
+
   def test_missing_elements_expose_the_failed_selector
     ["items.first.title", "items.last.title", "items[3].title", "lookup[:key].title",
      "(items.first).title", "row = items.first; row.title"].each { run_case(_1) }
