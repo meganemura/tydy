@@ -2240,9 +2240,14 @@ module Tydy
         reaching = verdicts.count(:reaches)
         next @left += verdicts.size if reaching.zero?
         spelled = literals.fetch(line, [])
+        # Rails draws PATCH and PUT for the same resource update. Count
+        # them together only if both reach this action and no other route
+        # on the line spells the name.
+        paired = target.bare == "update" && spelled.one? && spelled.fetch(0)[2] == :resource &&
+                 verdicts.size == 2 && resource_update?(@source.text(path).lines.fetch(line - 1))
         if spelled.empty?
           refuse(path, line, "a route on this line reaches #{target} without spelling its name", "name the action in the route, or keep the name")
-        elsif spelled.size != verdicts.size || reaching != verdicts.size
+        elsif reaching != verdicts.size || (!paired && spelled.size != verdicts.size)
           refuse(path, line, "this line spells #{target.bare} #{spelled.size} times, and its routes call #{target.bare} #{verdicts.size} times, #{reaching} of them on #{target}",
             "split the line, or rename it in the route by hand")
         elsif (fixed = spelled.find { _1[2] == :resource })
@@ -2256,6 +2261,28 @@ module Tydy
           end
         end
       end
+    end
+
+    # A path or helper called update is not evidence of a fixed action.
+    # Limit the duplicate count to a single resource declaration.
+    # @rbs line: String
+    def resource_update?(line) #: bool
+      tree = Prism.parse(line)
+      body = tree.value.statements.body
+      return false unless tree.success? && body.one?
+      call = body.first
+      return false unless call.is_a?(Prism::CallNode) && !call.receiver && !call.block && %i[resource resources].include?(call.name)
+      args = Array(call.arguments&.arguments)
+      options = args.last
+      return false unless args.size == 2 && args.first.is_a?(Prism::SymbolNode) && options.is_a?(Prism::KeywordHashNode)
+      pairs = options.elements.reject do |entry|
+        entry.is_a?(Prism::AssocNode) && entry.key.is_a?(Prism::SymbolNode) && entry.key.unescaped == "param" && entry.value.is_a?(Prism::SymbolNode)
+      end
+      pair = pairs.first
+      return false unless pairs.one? && pair.is_a?(Prism::AssocNode) && pair.key.is_a?(Prism::SymbolNode) && pair.key.unescaped == "only"
+      value = pair.value
+      actions = value.is_a?(Prism::ArrayNode) ? value.elements : [value]
+      actions.all? { _1.is_a?(Prism::SymbolNode) } && actions.any? { _1.is_a?(Prism::SymbolNode) && _1.unescaped == "update" }
     end
 
     # Whether a route names an action that its controller does not have, as

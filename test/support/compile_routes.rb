@@ -28,10 +28,13 @@ def walk(node, resource, calls)
     options = args.grep(Prism::KeywordHashNode).flat_map(&:elements).to_h { [_1.key.unescaped, _1.value] }
     line = node.location.start_line
     case node.name
-    when :resources
+    when :resources, :resource
       resource = args.first.unescaped
+      resource += "s" if node.name == :resource # The fixture uses only regular plurals.
       only = options["only"] ? symbols(options["only"]) : RESOURCE
-      only.each { calls[line] << [controller(resource), _1] }
+      only -= %w[index] if node.name == :resource
+      # Rails draws update for PATCH and for PUT.
+      (only + (only & %w[update])).each { calls[line] << [controller(resource), _1] }
     when :post, :get
       if (to = options["to"])
         c, a = to.unescaped.split("#")
