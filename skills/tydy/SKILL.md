@@ -640,6 +640,8 @@ selector. For example, in a project with `items: Shelf?`, a call to
 {"blocker":{"path":"lib/desk.rb","line":6,"reason":"lib/desk.rb:7 may observe the name of title in the exception raised on nil","fix":"rule out nil at the call or check how the exception is used"}}
 ```
 
+The check for implicitly nullable lookups follows values returned by `case`, `begin` and `rescue` expressions.
+
 RBS also marks lookups such as `Array#first` with
 `implicitly-returns-nil`. With an empty array, `items.first.title`
 can raise even when the checker reports a non-null receiver. In the same

@@ -382,6 +382,21 @@ module Tydy
         when Prism::LocalVariableReadNode then queue.concat(assigned_values(path, node))
         when Prism::StatementsNode then queue.concat(node.body.last(1))
         when Prism::IfNode, Prism::UnlessNode then queue.concat(node.compact_child_nodes - [node.predicate])
+        when Prism::CaseNode, Prism::CaseMatchNode
+          queue.concat(node.conditions)
+          queue << node.else_clause if node.else_clause
+        when Prism::WhenNode, Prism::InNode
+          queue << node.statements if node.statements
+        when Prism::BeginNode
+          # A successful else replaces the body value. An ensure never does.
+          value = node.else_clause || node.statements
+          queue << value if value
+          queue << node.rescue_clause if node.rescue_clause
+        when Prism::RescueNode
+          queue << node.statements if node.statements
+          queue << node.subsequent if node.subsequent
+        when Prism::RescueModifierNode
+          queue.concat(node.compact_child_nodes)
         when Prism::ParenthesesNode, Prism::ElseNode, Prism::AndNode, Prism::OrNode, Prism::LocalVariableWriteNode
           queue.concat(node.compact_child_nodes)
         end

@@ -53,6 +53,22 @@ class ImplicitNilTest < Minitest::Test
     run_case("items.first.title", destination: "to_i", rescue_error: false)
   end
 
+  def test_branch_results_can_supply_the_receiver
+    run_case("(case items.length; when 0 then items.first; else items.fetch(0); end).title")
+    run_case("(case items.length; when 1 then items.fetch(0); else items.last; end).title")
+    run_case("(begin; items.first; end).title")
+    run_case("(begin; items.fetch(0); rescue IndexError; items.first; end).title")
+    run_case("(items.fetch(0) rescue items.first).title")
+  end
+
+  def test_predicates_do_not_supply_the_receiver
+    run_case("(case items.first; when nil then items.fetch(0); else items.fetch(1); end).title", blocked: false)
+  end
+
+  def test_ensure_does_not_supply_the_receiver
+    run_case("(begin; items.fetch(0); ensure; items.first; end).title", blocked: false)
+  end
+
   def test_a_safe_send_skips_nil
     run_case("items.first&.title", blocked: false)
   end
