@@ -238,7 +238,12 @@ module Tydy
         each_visit(path) do |visit|
           case node = visit.node
           when Prism::ClassNode, Prism::ModuleNode
-            name = node.constant_path.name.to_s
+            constant = node.constant_path
+            unless constant.is_a?(Prism::ConstantReadNode) || constant.is_a?(Prism::ConstantPathNode)
+              names.add("*")
+              next
+            end
+            name = constant.name.to_s
             names.add(name) unless declarations.add?(name)
           when Prism::ConstantWriteNode, Prism::ConstantOrWriteNode, Prism::ConstantAndWriteNode, Prism::ConstantOperatorWriteNode, Prism::ConstantTargetNode, Prism::ConstantPathTargetNode
             names.add(node.name.to_s)
