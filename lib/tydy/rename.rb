@@ -853,8 +853,33 @@ module Tydy
       end
     end
 
+    # A receiver can be untyped because the preceding send failed, even
+    # when the local and both methods already have signatures.
+    # @rbs call: Calls::Call
+    def receiver_diagnostic(call) #: String?
+      return unless call.kind == "untyped" && !call.built? && @source.ruby_paths.include?(call.path)
+      finish = call.data["end"] or return
+      prefixes = @calls.prefix_calls(call).select { !_1.built? && %w[no_method error].include?(_1.kind) }
+      return if prefixes.empty?
+
+      at = @source.offset(call.path, call.line, call.column)
+      nodes = @source.visits_at(call.path, at).map(&:node).grep(Prism::CallNode).select do |node|
+        node.name.to_s == call.name && node.location.end_line == finish["line"] && node.location.end_character_column == finish["column"]
+      end
+      return unless nodes.one?
+      inner = nodes.fetch(0).receiver
+      return unless inner.is_a?(Prism::CallNode) && inner.location.start_offset == at
+      found = prefixes.select do |prefix|
+        prefix.name == inner.name.to_s && prefix.data.dig("end", "line") == inner.location.end_line &&
+          prefix.data.dig("end", "column") == inner.location.end_character_column
+      end
+      unresolved_hint(found.fetch(0)) if found.one?
+    end
+
     # @rbs call: Calls::Call
     def lost_hint(call) #: String
+      hint = receiver_diagnostic(call)
+      return hint if hint
       link = call.lost_at or return "give the receiver a type"
       ctx = link["context"] || {}
       where = [ctx["class_name"], ctx["method_name"]].compact.join("#")

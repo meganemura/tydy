@@ -398,6 +398,11 @@ module Tydy
     # @rbs name: String
     def implementers_verdict: (Hierarchy::Implementers found, String name) -> [ Symbol, String?, String? ]
 
+    # A receiver can be untyped because the preceding send failed, even
+    # when the local and both methods already have signatures.
+    # @rbs call: Calls::Call
+    def receiver_diagnostic: (Calls::Call call) -> String?
+
     # @rbs call: Calls::Call
     def lost_hint: (Calls::Call call) -> String
 
