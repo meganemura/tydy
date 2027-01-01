@@ -637,7 +637,7 @@ selector. For example, in a project with `items: Shelf?`, a call to
 `tydy rename Shelf#title heading --strict --write --checker scarp` exits 1.
 
 ```json
-{"blocker":{"path":"lib/desk.rb","line":6,"reason":"lib/desk.rb:7 may observe the name of title in the exception raised on nil","fix":"rule out nil at the call or check how the exception is used"}}
+{"blocker":{"path":"lib/desk.rb","line":6,"reason":"lib/desk.rb:7 may observe the name of title in the exception raised on nil","fix":"check whether items can be nil before calling title (receiver type (::Shelf | nil))"}}
 ```
 
 The check covers rescue bindings in project Ruby, reads of the current

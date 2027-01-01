@@ -500,8 +500,9 @@ module Tydy
         verdict = reached_verdict(reached)
         @past_nil_calls[[call.path, call.line, call.name]] = verdict.first == :reaches
         if verdict.first == :reaches && (reader = nil_texts.exception_reader(call.path))
+          hint = nullable_receiver_hint(call) if source
           [:refused, "#{reader} may observe the name of #{call.name} in the exception raised on nil",
-           "rule out nil at the call or check how the exception is used"]
+           hint || "rule out nil at the call or check how the exception is used"]
         elsif verdict.first == :reaches && @hierarchy.nil_answers?(new_name)
           [:refused, "the call runs on #{call.receiver_type}, and nil answers #{new_name}, so after the rename a nil receiver would not raise",
            "choose a name nil does not answer"]
@@ -560,6 +561,29 @@ module Tydy
         return choice if choice
       end
       nil
+    end
+
+    # Name only the receiver of this particular send. Another call in
+    # the chain can share its start and even its selector.
+    # @rbs call: Calls::Call
+    def nullable_receiver_hint(call) #: String?
+      finish = call.data["end"] or return
+      return unless call.line.positive? && call.column >= 0 && @source.ruby_paths.include?(call.path)
+      start = @source.offset(call.path, call.line, call.column)
+      nodes = @source.visits_at(call.path, start).map(&:node).grep(Prism::CallNode).select do |node|
+        node.name.to_s == call.name && node.location.end_line == finish["line"] &&
+          node.location.end_character_column == finish["column"]
+      end
+      return unless nodes.one?
+      receiver = nodes.fetch(0).receiver
+      case receiver
+      when Prism::LocalVariableReadNode, Prism::InstanceVariableReadNode
+        "check whether #{receiver.name} can be nil before calling #{call.name} (receiver type #{call.receiver_type})"
+      when Prism::CallNode
+        input = recorded(call.path, receiver) or return
+        return unless input.data["end"] && input.data["return_type"] == call.receiver_type && input.decls.one?
+        "check why #{input.decls.fetch(0)} can return nil before calling #{call.name}"
+      end
     end
 
     # Look at the selector and argument starts only. An error elsewhere on

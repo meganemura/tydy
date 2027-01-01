@@ -307,6 +307,11 @@ module Tydy
     # @rbs calls: Calls?
     def uncertain_result: (Calls::Call call, Calls? calls) -> String?
 
+    # Name only the receiver of this particular send. Another call in
+    # the chain can share its start and even its selector.
+    # @rbs call: Calls::Call
+    def nullable_receiver_hint: (Calls::Call call) -> String?
+
     # Look at the selector and argument starts only. An error elsewhere on
     # the line may be about a different call, even on the same receiver.
     # @rbs call: Calls::Call

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A refusal involving an exception on nil now points to the nullable variable or the call producing the receiver when the checker identifies it.
+
 - A rename now refuses a call on a nullable receiver when an exception handler may read the method name.
 
 - With Steep, a rename now accounts for assignments to other locals skipped by `||=` or `&&=`.
