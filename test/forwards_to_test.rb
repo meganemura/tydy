@@ -15,6 +15,27 @@ class ForwardsToTest < Minitest::Test
   RUBY = "lib/order.rb"
   MARK = "    %a{forwards_to: ::Order.recent}\n"
 
+  def test_a_qualified_assignment_can_hide_the_original_name
+    script("class Box; end; Box::Shortcut = Order::Relation; class Box::Shortcut; def recent(limit) = self; end")
+    assert_refused("Order.recent", "::Box::Shortcut#recent may be defined on a forwarding class")
+  end
+
+  def test_a_subclass_can_inherit_through_an_alias
+    script("Shortcut = Order::Relation; class Short < Shortcut; def newest(limit) = self; end")
+    assert_refused("Order.recent", "::Short may inherit from a forwarding class through Shortcut")
+  end
+
+  def test_an_assignment_without_a_matching_definition_does_not_block
+    script("Shortcut = Order::Relation; class Shortcut; def unrelated = self; end")
+    status, lines, = tydy("rename", "Order.recent", "newest", "--write", fixture: FIXTURE)
+    assert_equal 0, status, lines.inspect
+  end
+
+  def test_reopened_under_a_constant_alias
+    script("Shortcut = Order::Relation; class Shortcut; def newest(limit) = self; end")
+    assert_refused("Order.recent", "::Shortcut#newest may be defined on a forwarding class")
+  end
+
   def test_a_forwarder_can_have_a_destination_only_in_ruby
     script("class Order::Relation; def newest(limit) = self; end")
     assert_refused("Order.recent", "::Order::Relation#newest already exists in Ruby")

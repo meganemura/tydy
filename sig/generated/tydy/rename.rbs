@@ -55,6 +55,8 @@ module Tydy
 
     @written_in: Hash[String, Array[String]]
 
+    @assigned_constants: Set[String]?
+
     @forwarding_hosts: Set[String]
 
     @forwarders: Array[String]
@@ -283,6 +285,11 @@ module Tydy
     # could answer for: an override above or below it, or a def of the
     # name that the project's Ruby writes in its class.
     def check_forwarders: () -> void
+
+    # A script can assign an existing class or namespace to a constant and
+    # reopen it there. Its RBS need not mention the second spelling at all.
+    # @rbs owner: String
+    def possible_forwarding_alias?: (String owner) -> bool
 
     # The forwarders' own declarations, named with the family.
     def plan_forwarder_signatures: () -> void

@@ -33,6 +33,7 @@ module Tydy
     # @rbs @apart_calls: bool
     # @rbs @compiles: bool
     # @rbs @written_in: Hash[String, Array[String]]
+    # @rbs @assigned_constants: Set[String]?
     # @rbs @forwarding_hosts: Set[String]
     # @rbs @forwarders: Array[String]
     # @rbs @mailer_actions: bool
@@ -435,6 +436,37 @@ module Tydy
         end
         @forwarders << f.decl
       end
+      definitions.each do |(kind, name), owners|
+        owners.each do |owner|
+          next if @forwarding_hosts.include?(owner) || !possible_forwarding_alias?(owner)
+          sep = kind == :singleton ? "." : "#"
+          refuse("", 0, "#{owner}#{sep}#{name} may be defined on a forwarding class", "check the constant assignment before renaming by hand")
+        end
+      end
+    end
+
+    # A script can assign an existing class or namespace to a constant and
+    # reopen it there. Its RBS need not mention the second spelling at all.
+    # @rbs owner: String
+    def possible_forwarding_alias?(owner) #: bool
+      assigned = @assigned_constants ||= begin
+        names = Set.new #: Set[String]
+        @source.ruby_paths.each do |path|
+          @source.each_visit(path) do |visit|
+            node = visit.node
+            case node
+            when Prism::ConstantWriteNode, Prism::ConstantOrWriteNode, Prism::ConstantAndWriteNode, Prism::ConstantOperatorWriteNode, Prism::ConstantTargetNode
+              names << node.name.to_s
+            when Prism::ConstantPathWriteNode, Prism::ConstantPathOrWriteNode, Prism::ConstantPathAndWriteNode, Prism::ConstantPathOperatorWriteNode
+              names << node.target.name.to_s
+            when Prism::ConstantPathTargetNode
+              names << node.name.to_s
+            end
+          end
+        end
+        names
+      end
+      owner.split("::").any? { assigned.include?(_1) }
     end
 
     # The forwarders' own declarations, named with the family.
@@ -898,6 +930,11 @@ module Tydy
       parent = @source.ungroup(parent)
       return unless parent.is_a?(Prism::ConstantReadNode) || parent.is_a?(Prism::ConstantPathNode)
       name = parent.full_name
+      if !@forwarding_hosts.empty? && possible_forwarding_alias?(name)
+        refuse(path, parent.location.start_line, "#{owner} may inherit from a forwarding class through #{name}",
+          "check the constant assignment before renaming by hand")
+        return
+      end
       scope = v.owner == "::Object" || name.start_with?("::") ? "" : v.owner
       loop do
         candidate = scope + "::" + name.delete_prefix("::")
