@@ -547,16 +547,24 @@ module Tydy
       if calls.equal?(@calls)
         offset = @source.offset(call.path, call.line, call.column)
         @source.receiver_calls(call.path, offset, call.name).each do |node|
-          loc = node.location
-          calls.starting_at(call.path, loc.start_line, loc.start_character_column).each do |entry|
-            next unless entry.name == node.name.to_s
-            finish = entry.data["end"]
-            next if finish && (finish["line"] != loc.end_line || finish["column"] != loc.end_character_column)
-            inputs << entry unless inputs.include?(entry)
-          end
+          add_input(inputs, calls, call.path, node)
         end
       end
       inputs
+    end
+
+    # @rbs inputs: Array[Calls::Call]
+    # @rbs calls: Calls
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    def add_input(inputs, calls, path, node) #: void
+      loc = node.location
+      calls.starting_at(path, loc.start_line, loc.start_character_column).each do |entry|
+        next unless entry.name == node.name.to_s
+        finish = entry.data["end"]
+        next if finish && (finish["line"] != loc.end_line || finish["column"] != loc.end_character_column)
+        inputs << entry unless inputs.include?(entry)
+      end
     end
 
     # @rbs call: Calls::Call
@@ -564,7 +572,9 @@ module Tydy
     def implicit_nil_source(call, calls) #: String?
       return unless calls
       return if call.node == "csend"
-      receiver_inputs(call, calls).each do |input|
+      seen = Set.new #: Set[String]
+      inputs = receiver_inputs(call, calls)
+      inputs.each do |input|
         next unless input.kind == "typed"
         count = nil #: Integer?
         if (input.data["keywords"] || {}).empty? && Array(input.data["keyword_splats"]).empty? &&
@@ -573,6 +583,12 @@ module Tydy
         end
         source = input.decls.find { @hierarchy.implicit_nil?(_1, count) }
         return source if source
+        input.decls.each do |declaration|
+          next unless seen.add?(declaration)
+          @source.returned_calls(declaration).each do |path, node|
+            add_input(inputs, @calls, path, node)
+          end
+        end
       end
       nil
     end

@@ -17,6 +17,7 @@ module Tydy
     # @rbs @index: Hash[String, Hash[Integer, Array[Visit]]]
     # @rbs @assigned: Hash[String, Hash[[Integer, Symbol], Array[Prism::Node]]]
     # @rbs @marks: Hash[String, Array[Visit]]
+    # @rbs @return_sites: Hash[String, Array[[String, Prism::DefNode]]]?
     # @rbs @opened: Set[String]?
 
     # Even a public-only lookup can distinguish a missing method from a
@@ -371,6 +372,47 @@ module Tydy
         node = entry.node
         queue << node.receiver if node.is_a?(Prism::CallNode) && node.name.to_s == name && node.receiver
       end
+      value_calls(path, queue, chain: true)
+    end
+
+    # Follow the final expression and explicit returns, including returns
+    # from ordinary blocks. A nested method or lambda returns to its caller.
+    # @rbs declaration: String
+    def returned_calls(declaration) #: Array[[String, Prism::CallNode]]
+      sites = @return_sites ||= begin
+        index = {} #: Hash[String, Array[[String, Prism::DefNode]]]
+        ruby_paths.each do |path|
+          marks(path).each do |entry|
+            node = entry.node
+            next unless node.is_a?(Prism::DefNode)
+            next if node.receiver && !node.receiver.is_a?(Prism::SelfNode)
+            separator = entry.singleton || node.receiver ? "." : "#"
+            (index["#{entry.owner}#{separator}#{node.name}"] ||= []) << [path, node]
+          end
+        end
+        index
+      end
+      result = [] #: Array[[String, Prism::CallNode]]
+      (sites[declaration] || []).each do |path, definition|
+        body = definition.body or next
+        values = [body] #: Array[Prism::Node]
+        nodes = [body] #: Array[Prism::Node]
+        nodes.each do |node|
+          next if node.is_a?(Prism::DefNode) || node.is_a?(Prism::LambdaNode)
+          if node.is_a?(Prism::ReturnNode) && (args = node.arguments) && args.arguments.size == 1
+            values.concat(args.arguments)
+          end
+          nodes.concat(node.compact_child_nodes)
+        end
+        value_calls(path, values, chain: false).each { |call| result << [path, call] }
+      end
+      result
+    end
+
+    # @rbs path: String
+    # @rbs queue: Array[Prism::Node]
+    # @rbs chain: bool
+    def value_calls(path, queue, chain:) #: Array[Prism::CallNode]
       seen = Set.new #: Set[Integer]
       found = [] #: Array[Prism::CallNode]
       queue.each do |node|
@@ -378,7 +420,7 @@ module Tydy
         case node
         when Prism::CallNode
           found << node
-          queue << node.receiver if node.receiver
+          queue << node.receiver if chain && node.receiver
         when Prism::LocalVariableReadNode then queue.concat(assigned_values(path, node))
         when Prism::StatementsNode then queue.concat(node.body.last(1))
         when Prism::IfNode, Prism::UnlessNode then queue.concat(node.compact_child_nodes - [node.predicate])

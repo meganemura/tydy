@@ -69,6 +69,44 @@ class ImplicitNilTest < Minitest::Test
     run_case("(begin; items.fetch(0); ensure; items.first; end).title", blocked: false)
   end
 
+  def define_picker(expression)
+    File.write(File.join(@copy, "lib/picker.rb"), <<~RUBY)
+      class Picker
+        def self.pick(items)
+          #{expression}
+        end
+
+        def self.delegate(items) = pick(items)
+      end
+    RUBY
+    File.write(File.join(@copy, "sig/picker.rbs"), <<~RBS)
+      class Picker
+        def self.pick: (Array[Shelf]) -> Shelf
+        def self.delegate: (Array[Shelf]) -> Shelf
+      end
+    RBS
+  end
+
+  def test_another_method_can_return_an_implicitly_missing_element
+    define_picker("items.first")
+    run_case("Picker.pick(items).title", destination: "to_i", rescue_error: false)
+    run_case("Picker.delegate(items).title")
+    define_picker("row = items.last; return row if items.empty?; items.fetch(0)")
+    run_case("Picker.delegate(items).title")
+    define_picker("items.empty? ? items.first : delegate(items)")
+    run_case("Picker.delegate(items).title")
+  end
+
+  def test_an_ignored_lookup_does_not_supply_the_result
+    define_picker("items.first; items.fetch(0)")
+    run_case("Picker.delegate(items).title", blocked: false)
+  end
+
+  def test_recursive_calls_do_not_loop
+    define_picker("items.empty? ? delegate(items) : items.fetch(0)")
+    run_case("Picker.delegate(items).title", blocked: false)
+  end
+
   def test_a_safe_send_skips_nil
     run_case("items.first&.title", blocked: false)
   end

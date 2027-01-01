@@ -653,7 +653,10 @@ line 6, the same command exits 1 with this blocker.
 ```
 
 The check follows recorded receiver chains and simple local assignments.
-Confirm the empty case when a lookup result crosses a method boundary.
+For a call such as `pick(items).title`, it also checks the final expression
+and explicit returns of matching Ruby definitions, including direct delegation.
+Check the empty case separately for values passed through arguments, fields,
+or dynamically defined methods.
 
 The check covers rescue bindings in project Ruby, reads of the current
 exception and possible handlers in template text. A caller can capture the

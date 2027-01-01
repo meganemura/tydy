@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A rename now follows an implicitly nullable lookup returned by a project method, including direct delegation and explicit returns.
+
 - A rename now checks which lookup supplies a receiver through case, begin and rescue expressions.
 
 - A rename now checks RBS overloads marked `implicitly-returns-nil` when nil can answer a selector or an exception may reveal its name.

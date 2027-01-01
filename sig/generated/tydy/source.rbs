@@ -7,6 +7,8 @@ module Tydy
   class Source
     @opened: Set[String]?
 
+    @return_sites: Hash[String, Array[[ String, Prism::DefNode ]]]?
+
     @marks: Hash[String, Array[Visit]]
 
     @assigned: Hash[String, Hash[[ Integer, Symbol ], Array[Prism::Node]]]
@@ -189,6 +191,16 @@ module Tydy
     # @rbs offset: Integer
     # @rbs name: String
     def receiver_calls: (String path, Integer offset, String name) -> Array[Prism::CallNode]
+
+    # Follow the final expression and explicit returns, including returns
+    # from ordinary blocks. A nested method or lambda returns to its caller.
+    # @rbs declaration: String
+    def returned_calls: (String declaration) -> Array[[ String, Prism::CallNode ]]
+
+    # @rbs path: String
+    # @rbs queue: Array[Prism::Node]
+    # @rbs chain: bool
+    def value_calls: (String path, Array[Prism::Node] queue, chain: bool) -> Array[Prism::CallNode]
 
     # Can this read cross a computation? The computation can invoke a
     # closure defined elsewhere. Match the binding by Prism's lexical depth

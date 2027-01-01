@@ -305,6 +305,12 @@ module Tydy
     # @rbs calls: Calls
     def receiver_inputs: (Calls::Call call, Calls calls) -> Array[Calls::Call]
 
+    # @rbs inputs: Array[Calls::Call]
+    # @rbs calls: Calls
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    def add_input: (Array[Calls::Call] inputs, Calls calls, String path, Prism::CallNode node) -> void
+
     # @rbs call: Calls::Call
     # @rbs calls: Calls?
     def implicit_nil_source: (Calls::Call call, Calls? calls) -> String?
