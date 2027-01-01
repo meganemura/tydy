@@ -18,6 +18,12 @@ module Tydy
 
     @target: Target
 
+    @evaluated_in: Hash[Prism::Node, String]
+
+    @mixin_hosts: Set[String]?
+
+    @receivers: Array[String]
+
     @owners: Array[String]
 
     @family: Array[String]
@@ -52,10 +58,11 @@ module Tydy
     # @rbs source: Source
     # @rbs hierarchy: Hierarchy
     # @rbs names: RunTimeName
+    # @rbs receivers: Array[String]
     # @rbs family: Array[String]
     # @rbs target: Target
     # @rbs new_name: String
-    def initialize: (Source source, Hierarchy hierarchy, RunTimeName names, family: Array[String], target: Target, new_name: String) -> void
+    def initialize: (Source source, Hierarchy hierarchy, RunTimeName names, receivers: Array[String], family: Array[String], target: Target, new_name: String) -> void
 
     # @rbs path: String
     # @rbs v: Source::Visit
@@ -105,6 +112,24 @@ module Tydy
     # @rbs n: Prism::CallNode
     # @rbs args: Array[Prism::Node]
     def extended: (String path, Source::Visit v, Prism::CallNode n, Array[Prism::Node] args) -> Array[Found]
+
+    # An expression such as a local holding a class can name any receiver.
+    UNKNOWN_HOST: String
+
+    # A class_eval block changes self but keeps the lexical nesting of
+    # the constants in the argument to include.
+    # @rbs v: Source::Visit
+    # @rbs n: Prism::CallNode
+    def mixin_host: (Source::Visit v, Prism::CallNode n) -> String
+
+    # A Ruby include may be absent from the RBS, even inside another
+    # included module. Follow both kinds of edge, in any file order.
+    def mixin_hosts: () -> Set[String]
+
+    # A check after the write sees only the parent type at the call site.
+    # @rbs v: Source::Visit
+    # @rbs n: Prism::CallNode
+    def mixed_in: (Source::Visit v, Prism::CallNode n) -> Array[Found]
 
     # The name the module gives an object it extends that hides the family's
     # method, or nil. Its own method may be one of the family, which is

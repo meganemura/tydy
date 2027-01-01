@@ -336,6 +336,20 @@ module Tydy
       @hierarchy.outside(target, family).each do |decl|
         refuse("", 0, "#{decl} is declared by a library, which tydy does not change", "rename only methods the project declares")
       end
+      # A child can put a module between itself and the parent. The module
+      # and the parent are unrelated in isolation, so the family misses
+      # this override even though the caller can see the parent type.
+      if target.kind == :instance
+        @receivers.each do |owner|
+          chain = @hierarchy.ancestors(owner, :instance)
+          # A child with its own override can still reach the module by super.
+          last = chain.rindex { @owners.include?(_1) } or next
+          other = (chain.take(last) - @owners).find { @hierarchy.declares_itself?(_1, target) }
+          next unless other
+          refuse("", 0, "#{owner} can answer #{target} through #{target.in(other)} outside the family",
+            "rename the method and its overrides together by hand")
+        end
+      end
       # A call typed as the parent can run on a child that inherits the
       # old name but already answers the new one. Checking the same call
       # after the edit still sees only the parent.
@@ -1167,7 +1181,7 @@ module Tydy
     end
 
     def object_methods #: ObjectMethods
-      @object_methods ||= ObjectMethods.new(@source, @hierarchy, run_time_names, family: @family, target: target, new_name: new_name)
+      @object_methods ||= ObjectMethods.new(@source, @hierarchy, run_time_names, receivers: @receivers, family: @family, target: target, new_name: new_name)
     end
 
     def member? #: bool
