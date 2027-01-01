@@ -33,6 +33,8 @@ module Tydy
     # @rbs @apart_calls: bool
     # @rbs @compiles: bool
     # @rbs @written_in: Hash[String, Array[String]]
+    # @rbs @assigned_constants: Set[String]?
+    # @rbs @forwarding_hosts: Set[String]
     # @rbs @forwarders: Array[String]
     # @rbs @mailer_actions: bool
     # @rbs @twins: Hash[String, Hierarchy::MailerAction]
@@ -102,6 +104,7 @@ module Tydy
       @member_symbols = {} #: Hash[String, Array[Integer]]
       @reader_lines = {} #: Hash[String, Hash[Integer, Integer]]
       @singleton_defs = [] #: Array[String]
+      @forwarding_hosts = Set.new #: Set[String]
       @forwarders = [] #: Array[String]
       @twins = {}
       @moves = []
@@ -396,6 +399,7 @@ module Tydy
     # could answer for: an override above or below it, or a def of the
     # name that the project's Ruby writes in its class.
     def check_forwarders #: void
+      definitions = {} #: Hash[[Symbol, String], Array[String]]
       all = @hierarchy.forwarders
       if (own = all.find { _1.decl == target.to_s })
         return refuse(relative(own.file), own.line, "#{target} is marked as forwarding to #{own.source}, which runs in its place",
@@ -412,16 +416,57 @@ module Tydy
           next refuse(relative(f.file), f.line, "#{f.decl} is marked as forwarding to #{f.source}, and #{others.join(", ")} is one method with it as well",
             "remove the mark, or rename by hand")
         end
-        if written_owners(forwarder).include?(forwarder.owner)
-          next refuse(relative(f.file), f.line, "#{f.decl} is marked as forwarding to #{f.source}, and the project's Ruby writes #{forwarder.name} in #{forwarder.owner}",
+        # A script can reopen a forwarding class or its subclass without
+        # changing the signature or the checker's view of the call.
+        hosts = [forwarder.owner, *@hierarchy.below(forwarder.owner)]
+        @forwarding_hosts.merge(hosts)
+        original = definitions[[forwarder.kind, forwarder.name]] ||= written_owners(forwarder)
+        if (writer = (hosts & original).first)
+          next refuse(relative(f.file), f.line, "#{f.decl} is marked as forwarding to #{f.source}, and the project's Ruby writes #{forwarder.name} in #{writer}",
             "remove the mark, or rename by hand")
         end
-        [forwarder.owner, *@hierarchy.below(forwarder.owner)].each do |owner|
-          next unless @hierarchy.answers?(owner, forwarder.kind, new_name)
-          refuse("", 0, "#{owner}#{forwarder.separator}#{new_name} already exists", "choose another name")
+        destination = Target.new(forwarder.owner, new_name, forwarder.kind)
+        written = definitions[[forwarder.kind, new_name]] ||= written_owners(destination)
+        hosts.each do |owner|
+          if @hierarchy.answers?(owner, forwarder.kind, new_name)
+            refuse("", 0, "#{destination.in(owner)} already exists", "choose another name")
+          elsif written.include?(owner)
+            refuse("", 0, "#{destination.in(owner)} already exists in Ruby", "choose another name")
+          end
         end
         @forwarders << f.decl
       end
+      definitions.each do |(kind, name), owners|
+        owners.each do |owner|
+          next if @forwarding_hosts.include?(owner) || !possible_forwarding_alias?(owner)
+          sep = kind == :singleton ? "." : "#"
+          refuse("", 0, "#{owner}#{sep}#{name} may be defined on a forwarding class", "check the constant assignment before renaming by hand")
+        end
+      end
+    end
+
+    # A script can assign an existing class or namespace to a constant and
+    # reopen it there. Its RBS need not mention the second spelling at all.
+    # @rbs owner: String
+    def possible_forwarding_alias?(owner) #: bool
+      assigned = @assigned_constants ||= begin
+        names = Set.new #: Set[String]
+        @source.ruby_paths.each do |path|
+          @source.each_visit(path) do |visit|
+            node = visit.node
+            case node
+            when Prism::ConstantWriteNode, Prism::ConstantOrWriteNode, Prism::ConstantAndWriteNode, Prism::ConstantOperatorWriteNode, Prism::ConstantTargetNode
+              names << node.name.to_s
+            when Prism::ConstantPathWriteNode, Prism::ConstantPathOrWriteNode, Prism::ConstantPathAndWriteNode, Prism::ConstantPathOperatorWriteNode
+              names << node.target.name.to_s
+            when Prism::ConstantPathTargetNode
+              names << node.name.to_s
+            end
+          end
+        end
+        names
+      end
+      owner.split("::").any? { assigned.include?(_1) }
     end
 
     # The forwarders' own declarations, named with the family.
@@ -885,12 +930,18 @@ module Tydy
     # @rbs owner: String
     # @rbs parent: Prism::Node?
     def check_subclass(path, v, owner, parent) #: void
+      parent = @source.ungroup(parent)
       return unless parent.is_a?(Prism::ConstantReadNode) || parent.is_a?(Prism::ConstantPathNode)
       name = parent.full_name
       scope = v.owner == "::Object" || name.start_with?("::") ? "" : v.owner
       loop do
         candidate = scope + "::" + name.delete_prefix("::")
-        if @receivers.include?(candidate) && !@hierarchy.under?(owner, candidate)
+        if !@forwarding_hosts.empty? && possible_forwarding_alias?(candidate)
+          refuse(path, parent.location.start_line, "#{owner} may inherit from a forwarding class through #{candidate}",
+            "check the constant assignment before renaming by hand")
+          return
+        end
+        if (@receivers.include?(candidate) || @forwarding_hosts.include?(candidate)) && !@hierarchy.under?(owner, candidate)
           refuse(path, parent.location.start_line,
             "#{owner} may inherit from #{candidate} but is missing from its RBS descendants",
             "declare the subclass and its superclass in RBS and check the file")
