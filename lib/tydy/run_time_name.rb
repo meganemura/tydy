@@ -250,9 +250,14 @@ module Tydy
         return unless @checked.include?(c.path) && c.kind == "typed"
         next unless c.decls.include?(decl)
         return unless c.decls == [decl]
-        caller = @source.visits_at(c.path, @source.offset(c.path, c.line, c.column)).map(&:node).find do
-          _1.is_a?(Prism::CallNode) && _1.name.to_s == method
+        finish = c.data["end"]
+        return unless !c.built? && finish && finish["line"].is_a?(Integer) && finish["column"].is_a?(Integer)
+        ending = @source.offset(c.path, finish["line"], finish["column"])
+        candidates = @source.visits_at(c.path, @source.offset(c.path, c.line, c.column)).map(&:node).select do
+          _1.is_a?(Prism::CallNode) && _1.name.to_s == method && _1.location.end_offset == ending
         end
+        return unless candidates.one?
+        caller = candidates.fetch(0)
         return unless caller.is_a?(Prism::CallNode)
         args = Array(caller.arguments&.arguments)
         return if args.any? { _1.is_a?(Prism::SplatNode) || _1.is_a?(Prism::BlockArgumentNode) }

@@ -8,6 +8,40 @@ require "test_helper"
 class RunTimeNameTest < Minitest::Test
   include FixtureProject
 
+  def test_chained_callers_do_not_hide_a_computed_argument
+    source = <<~RUBY
+      class Shelf
+        def title = "tea"
+        def price = 3
+      end
+      class Desk
+        def pick(field)
+          Shelf.new.send(field)
+          self
+        end
+        def both(name)
+          pick(name).pick(:price)
+        end
+      end
+    RUBY
+    sig = <<~RBS
+      class Shelf
+        def title: () -> String
+        def price: () -> Integer
+      end
+      class Desk
+        def pick: (Symbol) -> Desk
+        def both: (Symbol) -> Desk
+      end
+    RBS
+    File.write(File.join(@copy, "lib/desk.rb"), source)
+    File.write(File.join(@copy, "sig/desk.rbs"), sig)
+    assert_equal [7], run_time_lines("Shelf#title", "heading")
+    status, rows, = tydy("rename", "Shelf#title", "heading", "--strict", "--write")
+    assert_equal 1, status, rows.inspect
+    assert_equal source, file("lib/desk.rb")
+  end
+
   def test_strict_checks_each_send_in_a_chain_with_a_shared_start
     source = <<~RUBY
       class Shelf
