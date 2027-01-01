@@ -646,7 +646,7 @@ module Tydy
         next behind_alternative(type, call.name) if @interface && type.match?(/\A[^&]*::_\w+\z/)
         first = @hierarchy.reached_on_object(type, call.name) or return
         owner = type.delete_prefix("(").delete_suffix(")").split(" & ").find { !_1.split("::").last.to_s.start_with?("_") } or return
-        [first, *@hierarchy.below(owner).map { @hierarchy.reached_on_object(_1, call.name) }]
+        [first, *@hierarchy.below(owner).map { @hierarchy.reached(_1, call.name) }]
       end.flatten
       return if reached.empty? || reached.any?(&:nil?)
       reached.compact.uniq.sort
@@ -1249,6 +1249,9 @@ module Tydy
     def sent_to(classes, name) #: :target | :other | :unknown
       reached = classes.map { @hierarchy.reached_on_object(_1, name) }
       return :unknown if reached.empty? || reached.any?(&:nil?)
+      # An included interface can hide the mixin that supplies the body.
+      # Unlike reached_verdict, this path has no implementer check.
+      return :unknown if reached.compact.any? { |decl| decl.include?("#") && @hierarchy.interface?(decl.partition("#").first) }
       hits = reached.count { one_method.include?(_1) }
       return :other if hits.zero?
       hits == reached.size ? :target : :unknown
