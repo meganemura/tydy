@@ -101,6 +101,27 @@ class Item
     assert_equal "10", run_ruby("i = Item.new(3); i.price = 4; print i.sum")
   end
 
+  def test_a_reader_on_its_own_line_can_still_return_names
+    ruby = RUBY.sub("attr_reader :price", "NAMES =\n    attr_reader :price")
+    project(ruby, RBS)
+    status, rows, = tydy("rename", "Item#price", "cost", "--strict", "--write")
+    assert_equal 1, status, rows.inspect
+    assert_match(/attr_reader returns names/, kind(rows, "blocker").first["reason"])
+    assert_equal ruby, file("lib/item.rb")
+    assert_equal RBS, file("sig/item.rbs")
+    assert_equal "[:price]", run_ruby("p Item::NAMES").strip
+  end
+
+  def test_a_writer_can_return_names_through_a_class_expression
+    ruby = "NAMES = class Item\n  attr_writer :price\nend\n"
+    project(ruby, "class Item\n  attr_writer price: Integer\nend\n")
+    status, rows, = tydy("rename", "Item#price=", "cost=", "--write")
+    assert_equal 1, status, rows.inspect
+    assert_match(/attr_writer returns names/, kind(rows, "blocker").first["reason"])
+    assert_equal ruby, file("lib/item.rb")
+    assert_equal "[:price=]", run_ruby("p NAMES").strip
+  end
+
   def test_a_reader_inside_a_longer_line_is_refused
     ruby = RUBY.sub("attr_reader :price", "attr_reader :price; SIZE = 1")
     project(ruby, RBS)

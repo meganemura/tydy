@@ -1327,18 +1327,36 @@ module Tydy
       end
     end
 
-    # A def evaluates to its name. Allow a direct declaration or a
+    # Source treats a class_methods block as the ClassMethods module.
+    # Its last expression still goes to the caller of the block.
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    def discarded_declaration?(path, node) #: bool
+      root = @source.tree(path).value
+      return true if direct_statement?(root, node)
+
+      @source.marks(path).any? do |visit|
+        call = visit.node
+        next false unless call.is_a?(Prism::CallNode) && call.name == :class_methods && call.receiver.nil?
+        block = call.block
+        next false unless block.is_a?(Prism::BlockNode)
+        body = block.body
+        body.is_a?(Prism::StatementsNode) && body.body[0...-1].to_a.include?(node)
+      end
+    end
+
+    # Declarations return names. Allow a direct declaration or a
     # visibility modifier used as a statement, e.g. private def foo.
     # @rbs path: String
-    # @rbs definition: Prism::DefNode
+    # @rbs definition: Prism::DefNode | Prism::CallNode
     def standalone_definition?(path, definition) #: bool
-      root = @source.tree(path).value
-      return true if direct_statement?(root, definition)
+      return true if discarded_declaration?(path, definition)
 
       @source.marks(path).any? do |visit|
         call = visit.node
         call.is_a?(Prism::CallNode) && call.receiver.nil? && VISIBILITY.include?(call.name) &&
-          call.arguments&.arguments == [definition] && direct_statement?(root, call)
+          (definition.is_a?(Prism::DefNode) || call.location.start_line == definition.location.start_line) &&
+          call.arguments&.arguments == [definition] && discarded_declaration?(path, call)
       end
     end
 
@@ -1767,6 +1785,11 @@ module Tydy
       unless lead.match?(/\A\s*(?:(?:private|protected|public) )?\z/) && tail.match?(/\A\s*(?:#.*)?\z/)
         return refuse(path, n.location.start_line, "#{n.name} :#{target.bare} is part of a longer line, and the #{writer ? "writer" : "reader"} becomes a def that #{writer ? "sets" : "reads"} @#{target.bare}", "put the #{n.name} on a line of its own")
       end
+      # The preceding line may assign the array returned by attr_reader,
+      # even when the attribute occupies its own line. A def returns a symbol.
+      unless standalone_definition?(path, n)
+        return refuse(path, n.location.start_line, "#{n.name} returns names that the enclosing expression may use", "write the attribute as a separate statement")
+      end
       type = tail[/\A\s*#:\s*(.+?)\s*\z/, 1]
       modified = !lead.strip.empty?
       # Steep reads the comment after `private def x = @y` as a claim about
@@ -2005,7 +2028,7 @@ module Tydy
       sent = sent_to([of_class || v.singleton ? "singleton(#{v.owner})" : v.owner], n.unescaped)
       # public, protected and private return their argument names. Even
       # a final call can escape as the value of a nested class expression.
-      return :unknown if sent == :target && !of_class && !direct_statement?(@source.tree(path).value, node)
+      return :unknown if sent == :target && !of_class && !discarded_declaration?(path, node)
       sent
     end
 
