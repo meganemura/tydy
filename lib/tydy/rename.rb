@@ -27,6 +27,7 @@ module Tydy
     # @rbs @class_body: Hash[String, Hash[Integer, [String, Symbol]]]
     # @rbs @private: bool?
     # @rbs @ordinary_try_cache: Hash[String, bool]
+    # @rbs @ordinary_clicks: bool?
     # @rbs @run_time_names: RunTimeName?
     # @rbs @nil_texts: NilTexts?
     # @rbs @templates: Templates?
@@ -1469,7 +1470,7 @@ module Tydy
         @source.marks(path).any? do |visit|
           case node = visit.node
           when Prism::DefNode then node.name == name
-          when Prism::StringNode then node.unescaped == key
+          when Prism::StringNode then node.unescaped == key && !click_label?(path, node)
           when Prism::SymbolNode then node.unescaped == key && node.closing != ":"
           when Prism::CallNode
             next false unless %i[define_method define_singleton_method alias_method].include?(node.name)
@@ -1479,6 +1480,81 @@ module Tydy
           else false
           end
         end
+      end
+    end
+
+    # In the Capybara DSL, click_on("send") looks up a button or link
+    # by its label. Require the recorded call and check the project for
+    # changes to the DSL before treating that string as page text.
+    # @rbs path: String
+    # @rbs label: Prism::StringNode
+    def click_label?(path, label) #: bool
+      return false unless path.start_with?("test/") && label.unescaped == "send"
+      node = named_call_node(path, label) or return false
+      return false unless node.name == :click_on && !node.receiver && !node.block
+      return false unless node.arguments&.arguments == [label]
+      call = recorded(path, node) or return false
+      return false unless call.receiver_type == "self" && call.decls == ["::Capybara::DSL#click_on"]
+      return false unless call.arguments.size == 1 && call.arguments.first&.fetch("node", nil) == "str"
+      ordinary_clicks?
+    end
+
+    # @rbs visit: Source::Visit
+    def outside_clicks?(visit) #: bool
+      !visit.singleton && @hierarchy.classes?([visit.owner]) &&
+        @hierarchy.below(visit.owner).empty? && !@hierarchy.under?(visit.owner, "::Capybara::DSL")
+    end
+
+    def ordinary_clicks? #: bool
+      known = @ordinary_clicks
+      return known unless known.nil?
+      @ordinary_clicks = @source.ruby_paths.none? { |path| changes_clicks?(path) }
+    end
+
+    # Constant assignments are missing from the cached marks.
+    # @rbs path: String
+    def changes_clicks?(path) #: bool
+      @source.each_visit(path) { |visit| return true if changes_click?(visit) }
+      false
+    end
+
+    # @rbs visit: Source::Visit
+    def changes_click?(visit) #: bool
+      case node = visit.node
+      when Prism::DefNode
+        %i[click_on click_link_or_button current_session find click].include?(node.name) ||
+          (node.name == :page && (!node.receiver.nil? || !outside_clicks?(visit)))
+      when Prism::AliasMethodNode
+        target = node.new_name
+        !target.is_a?(Prism::SymbolNode) || target.unescaped == "page"
+      when Prism::ConstantWriteNode
+        node.name == :Capybara
+      when Prism::ConstantPathWriteNode
+        node.target.slice.match?(/\bCapybara\b/)
+      when Prism::ClassNode, Prism::ModuleNode
+        visit.owner.start_with?("::Capybara") || node.constant_path.slice.match?(/\bCapybara\b/)
+      when Prism::StringNode, Prism::SymbolNode
+        %w[click_on click_link_or_button current_session define_method define_singleton_method alias_method class_eval instance_eval module_eval].include?(node.unescaped)
+      when Prism::CallNode
+        if node.name == :const_set
+          key = node.arguments&.arguments&.first
+          return !key.is_a?(Prism::SymbolNode) || %w[Capybara DSL].include?(key.unescaped)
+        end
+        if %i[attr attr_reader attr_accessor delegate define_method define_singleton_method alias_method stubs stub expects remove_method undef_method].include?(node.name)
+          args = Array(node.arguments&.arguments)
+          args = args.take(1) if %i[define_method define_singleton_method alias_method stubs stub expects].include?(node.name)
+          return false if %i[attr attr_reader attr_accessor].include?(node.name) && !node.receiver && outside_clicks?(visit)
+          return true if args.any? do |arg|
+            case arg
+            when Prism::StringNode, Prism::SymbolNode then arg.unescaped == "page"
+            when Prism::KeywordHashNode then false
+            else true
+            end
+          end
+        end
+        %i[add_selector modify_selector register_driver eval].include?(node.name) ||
+          (%i[instance_eval class_eval module_eval].include?(node.name) && !node.arguments.nil?)
+      else false
       end
     end
 

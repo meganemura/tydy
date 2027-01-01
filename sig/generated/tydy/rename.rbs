@@ -43,6 +43,8 @@ module Tydy
 
     @ordinary_try_cache: Hash[String, bool]
 
+    @ordinary_clicks: bool?
+
     @run_time_names: RunTimeName?
 
     @nil_texts: NilTexts?
@@ -574,6 +576,25 @@ module Tydy
     # @rbs call: Calls::Call
     # @rbs name: Symbol
     def original_dispatch?: (Calls::Call call, Symbol name) -> bool
+
+    # In the Capybara DSL, click_on("send") looks up a button or link
+    # by its label. Require the recorded call and check the project for
+    # changes to the DSL before treating that string as page text.
+    # @rbs path: String
+    # @rbs label: Prism::StringNode
+    def click_label?: (String path, Prism::StringNode label) -> bool
+
+    # @rbs visit: Source::Visit
+    def outside_clicks?: (Source::Visit visit) -> bool
+
+    def ordinary_clicks?: () -> bool
+
+    # Constant assignments are missing from the cached marks.
+    # @rbs path: String
+    def changes_clicks?: (String path) -> bool
+
+    # @rbs visit: Source::Visit
+    def changes_click?: (Source::Visit visit) -> bool
 
     # Calls of a class body that change who may call the methods they name.
     VISIBILITY: Array[Symbol]
