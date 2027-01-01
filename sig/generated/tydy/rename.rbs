@@ -500,11 +500,17 @@ module Tydy
     # @rbs prefix: String
     def named_views: (String prefix) -> void
 
+    # A def evaluates to its name. Allow a direct declaration or a
+    # visibility modifier used as a statement, e.g. private def foo.
+    # @rbs path: String
+    # @rbs definition: Prism::DefNode
+    def standalone_definition?: (String path, Prism::DefNode definition) -> bool
+
     # A def in a branch may never run, even if the branch surrounds the
     # whole class. Follow only statements directly in the enclosing bodies.
     # @rbs node: Prism::Node?
-    # @rbs definition: Prism::DefNode
-    def direct_definition?: (Prism::Node? node, Prism::DefNode definition) -> bool
+    # @rbs definition: Prism::Node
+    def direct_statement?: (Prism::Node? node, Prism::Node definition) -> bool
 
     # @rbs path: String
     # @rbs v: Source::Visit

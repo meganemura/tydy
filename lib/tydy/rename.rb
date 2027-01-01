@@ -1327,15 +1327,30 @@ module Tydy
       end
     end
 
+    # A def evaluates to its name. Allow a direct declaration or a
+    # visibility modifier used as a statement, e.g. private def foo.
+    # @rbs path: String
+    # @rbs definition: Prism::DefNode
+    def standalone_definition?(path, definition) #: bool
+      root = @source.tree(path).value
+      return true if direct_statement?(root, definition)
+
+      @source.marks(path).any? do |visit|
+        call = visit.node
+        call.is_a?(Prism::CallNode) && call.receiver.nil? && VISIBILITY.include?(call.name) &&
+          call.arguments&.arguments == [definition] && direct_statement?(root, call)
+      end
+    end
+
     # A def in a branch may never run, even if the branch surrounds the
     # whole class. Follow only statements directly in the enclosing bodies.
     # @rbs node: Prism::Node?
-    # @rbs definition: Prism::DefNode
-    def direct_definition?(node, definition) #: bool
+    # @rbs definition: Prism::Node
+    def direct_statement?(node, definition) #: bool
       case node
-      when Prism::ProgramNode then direct_definition?(node.statements, definition)
-      when Prism::StatementsNode then node.body.any? { direct_definition?(_1, definition) }
-      when Prism::ClassNode, Prism::ModuleNode, Prism::SingletonClassNode then direct_definition?(node.body, definition)
+      when Prism::ProgramNode then direct_statement?(node.statements, definition)
+      when Prism::StatementsNode then node.body.any? { direct_statement?(_1, definition) }
+      when Prism::ClassNode, Prism::ModuleNode, Prism::SingletonClassNode then direct_statement?(node.body, definition)
       else node.equal?(definition)
       end
     end
@@ -1380,12 +1395,15 @@ module Tydy
         end
         return unless kind == target.kind
         if @owners.include?(v.owner)
+          unless standalone_definition?(path, n)
+            return refuse(path, line, "def #{target.name} returns its name, which the enclosing expression may use", "write the definition as a separate statement")
+          end
           edit(path, n.name_loc, new_name, "def")
         elsif !checked && unread.helper?(path, v)
           assume(path, line, "def #{target.name} of #{v.owner}, in a file the type checker did not read, is a method the class calls on itself")
         elsif !checked
           refuse(path, line, "def #{target.name} in a file the type checker did not read", "add the file to the Steepfile's check")
-        elsif @receivers.include?(v.owner) && !direct_definition?(@source.tree(path).value, n)
+        elsif @receivers.include?(v.owner) && !direct_statement?(@source.tree(path).value, n)
           refuse(path, line, "the override of #{target} in #{v.owner} may not run, leaving calls to the old name", "define the override unconditionally or rename by hand")
         elsif @receivers.include?(v.owner) && n.breadth_first_search { _1.is_a?(Prism::SuperNode) || _1.is_a?(Prism::ForwardingSuperNode) }
           # The RBS shows this def only as an interface's member or not at
@@ -1984,7 +2002,11 @@ module Tydy
       return :unknown unless node && v.scopes.empty? && (node.receiver.nil? || node.receiver.is_a?(Prism::SelfNode))
       of_class = node.name.end_with?("_class_method")
       return :unknown if of_class && v.singleton
-      sent_to([of_class || v.singleton ? "singleton(#{v.owner})" : v.owner], n.unescaped)
+      sent = sent_to([of_class || v.singleton ? "singleton(#{v.owner})" : v.owner], n.unescaped)
+      # public, protected and private return their argument names. Even
+      # a final call can escape as the value of a nested class expression.
+      return :unknown if sent == :target && !of_class && !direct_statement?(@source.tree(path).value, node)
+      sent
     end
 
     # Active Support's `try`, which sends the name when the object answers
