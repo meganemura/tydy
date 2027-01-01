@@ -19,6 +19,67 @@ class NilUnionTest < Minitest::Test
     assert_includes file(RUBY), "shelf.owner.title; Badge.new.label"
   end
 
+  def test_the_exception_exposes_the_selector
+    ["rescue NoMethodError => error\n    error.name.to_s",
+     "rescue => error\n    error.message",
+     "rescue NameError\n    $!.to_s",
+     "ensure\n    $!&.message"].each do |handler|
+      edit(RUBY) { original(RUBY, fixture: FIXTURE).sub("shelf.owner.label", "shelf.owner.label\n  #{handler}") }
+      before = [file(RUBY), file(SIG)]
+      status, rows, = tydy("rename", "Owner#label", "title", "--strict", "--write", fixture: FIXTURE)
+      assert_equal 1, status, rows.inspect
+      assert kind(rows, "blocker").any? { _1["reason"].include?("may observe the name of label") }, rows.inspect
+      assert_equal before, [file(RUBY), file(SIG)]
+    end
+  end
+
+  def test_the_caller_can_catch_the_error_in_another_file
+    ["::NoMethodError", "StandardError", "Exception", "KeyError, NameError", ""].each do |type|
+      with_text("begin\n  Window.new.show(Shelf.new)\nrescue #{type} => error\n  puts error.name\nend")
+      assert_refused("Owner#label", "title", "script/quiet.rb:3 may observe the name of label in the exception raised on nil")
+    end
+  end
+
+  def test_a_caller_can_forward_the_error_through_an_alias
+    ["Failure", "StandardError", "*[Failure]", "KeyError, Failure"].each do |type|
+      with_text(<<~CODE)
+        Failure = NoMethodError
+        def report(error) = error.name.to_s
+        begin
+          Window.new.show(Shelf.new)
+        rescue #{type} => error
+          report(error)
+        end
+      CODE
+      assert_refused("Owner#label", "title", "script/quiet.rb:5 may observe the name of label in the exception raised on nil")
+    end
+  end
+
+  def test_an_enclosing_handler_can_pass_the_exception_to_another_method
+    edit(RUBY) { _1.sub("shelf.owner.label", "shelf.owner.label\n  rescue Failure => error\n    report(error)") }
+    assert_refused("Owner#label", "title", "lib/shelf.rb:29 may observe the name of label in the exception raised on nil")
+  end
+
+  def test_the_rescue_does_not_block_a_different_target
+    edit(RUBY) { _1.sub("shelf.owner.label", "shelf.owner.label\n  rescue NameError => error\n    error.name.to_s") }
+    status, rows, = tydy("rename", "Badge#label", "title", "--write", fixture: FIXTURE)
+    assert_equal 0, status, rows.inspect
+    assert_includes file(RUBY), "shelf.owner.label"
+  end
+
+  def test_a_template_can_observe_the_current_exception
+    copy(FIXTURE)
+    File.write(File.join(@copy, "report.erb"), "<%= $!.name %>")
+    assert_refused("Owner#label", "title", "report.erb may observe the name of label in the exception raised on nil")
+  end
+
+  def test_a_fallback_without_the_exception_keeps_the_rename
+    edit(RUBY) { _1.sub("shelf.owner.label", "shelf.owner.label\n  rescue NoMethodError\n    'none'") }
+    status, rows, = tydy("rename", "Owner#label", "title", "--strict", "--write", fixture: FIXTURE)
+    assert_equal 0, status, rows.inspect
+    assert_includes file(RUBY), "shelf.owner.title"
+  end
+
   def test_another_class_of_the_name_leaves_the_call
     status, lines, = tydy("rename", "Badge#label", "title", "--write", fixture: FIXTURE)
     assert_equal 0, status, lines.inspect

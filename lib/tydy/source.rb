@@ -17,6 +17,7 @@ module Tydy
     # @rbs @index: Hash[String, Hash[Integer, Array[Visit]]]
     # @rbs @assigned: Hash[String, Hash[[Integer, Symbol], Array[Prism::Node]]]
     # @rbs @marks: Hash[String, Array[Visit]]
+    # @rbs @return_sites: Hash[String, Array[[String, Prism::DefNode]]]?
     # @rbs @opened: Set[String]?
     # @rbs @ambiguous_constants: Set[String]?
     # @rbs @symbol_proc_override: [String, Prism::Location]?
@@ -409,6 +410,62 @@ module Tydy
         node = entry.node
         queue << node.receiver if node.is_a?(Prism::CallNode) && node.name.to_s == name && node.receiver
       end
+      value_calls(path, queue, chain: true)
+    end
+
+    # Follow the final expression and explicit returns, including returns
+    # from ordinary blocks. A nested method or lambda returns to its caller.
+    # @rbs declaration: String
+    # @rbs positions: Set[Integer | String]
+    def returned_calls(declaration, positions) #: Array[[String, Prism::CallNode]]
+      sites = @return_sites ||= begin
+        index = {} #: Hash[String, Array[[String, Prism::DefNode]]]
+        ruby_paths.each do |path|
+          marks(path).each do |entry|
+            node = entry.node
+            next unless node.is_a?(Prism::DefNode)
+            next if node.receiver && !node.receiver.is_a?(Prism::SelfNode)
+            separator = entry.singleton || node.receiver ? "." : "#"
+            (index["#{entry.owner}#{separator}#{node.name}"] ||= []) << [path, node]
+          end
+        end
+        index
+      end
+      result = [] #: Array[[String, Prism::CallNode]]
+      (sites[declaration] || []).each do |path, definition|
+        body = definition.body or next
+        values = [body] #: Array[Prism::Node]
+        nodes = [body] #: Array[Prism::Node]
+        nodes.each do |node|
+          next if node.is_a?(Prism::DefNode) || node.is_a?(Prism::LambdaNode)
+          if node.is_a?(Prism::ReturnNode) && (args = node.arguments) && args.arguments.size == 1
+            values.concat(args.arguments)
+          end
+          nodes.concat(node.compact_child_nodes)
+        end
+        value_calls(path, values, chain: false).each { |call| result << [path, call] }
+        # The traversal leaves the reads that can supply the result in
+        # values. A leading required parameter has a fixed argument index.
+        params = definition.parameters or next
+        values.each do |read|
+          next unless read.is_a?(Prism::LocalVariableReadNode)
+          site = visits_at(path, read.location.start_offset).find { _1.node.equal?(read) }
+          next unless site && site.scopes[-1 - read.depth].equal?(definition)
+          params.requireds.each_with_index do |param, index|
+            positions << index if param.is_a?(Prism::RequiredParameterNode) && param.name == read.name
+          end
+          params.keywords.each do |keyword|
+            positions << keyword.name.to_s if keyword.name == read.name
+          end
+        end
+      end
+      result
+    end
+
+    # @rbs path: String
+    # @rbs queue: Array[Prism::Node]
+    # @rbs chain: bool
+    def value_calls(path, queue, chain:) #: Array[Prism::CallNode]
       seen = Set.new #: Set[Integer]
       found = [] #: Array[Prism::CallNode]
       queue.each do |node|
@@ -416,10 +473,25 @@ module Tydy
         case node
         when Prism::CallNode
           found << node
-          queue << node.receiver if node.receiver
+          queue << node.receiver if chain && node.receiver
         when Prism::LocalVariableReadNode then queue.concat(assigned_values(path, node))
         when Prism::StatementsNode then queue.concat(node.body.last(1))
         when Prism::IfNode, Prism::UnlessNode then queue.concat(node.compact_child_nodes - [node.predicate])
+        when Prism::CaseNode, Prism::CaseMatchNode
+          queue.concat(node.conditions)
+          queue << node.else_clause if node.else_clause
+        when Prism::WhenNode, Prism::InNode
+          queue << node.statements if node.statements
+        when Prism::BeginNode
+          # A successful else replaces the body value. An ensure never does.
+          value = node.else_clause || node.statements
+          queue << value if value
+          queue << node.rescue_clause if node.rescue_clause
+        when Prism::RescueNode
+          queue << node.statements if node.statements
+          queue << node.subsequent if node.subsequent
+        when Prism::RescueModifierNode
+          queue.concat(node.compact_child_nodes)
         when Prism::ParenthesesNode, Prism::ElseNode, Prism::AndNode, Prism::OrNode, Prism::LocalVariableWriteNode
           queue.concat(node.compact_child_nodes)
         end

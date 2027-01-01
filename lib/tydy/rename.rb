@@ -601,7 +601,16 @@ module Tydy
           "give the argument a type that selects one overload"]
       end
       if call.kind == "typed" && decls.any?
-        reached_verdict(decls)
+        verdict = reached_verdict(decls)
+        if verdict.first == :reaches && (producer = implicit_nil_source(call, source ? @calls : @templates&.calls))
+          if @hierarchy.nil_answers?(call.name) || @hierarchy.nil_answers?(new_name) ||
+              nil_texts.answers(call.name, call.path) || nil_texts.answers(new_name, call.path) ||
+              nil_texts.exception_reader(call.path)
+            return [:refused, "#{producer} can return nil before #{call.name} despite its return type",
+              "check the implicitly-returns-nil annotation and rule out nil at this call"]
+          end
+        end
+        verdict
       elsif call.kind == "typed"
         [:left, nil, nil]
       elsif apart?(call)
@@ -609,7 +618,10 @@ module Tydy
       elsif call.kind == "no_method" && (reached = past_nil(call) { |place| nil_place = place })
         verdict = reached_verdict(reached)
         @past_nil_calls[[call.path, call.line, call.name]] = verdict.first == :reaches
-        if verdict.first == :reaches && @hierarchy.nil_answers?(new_name)
+        if verdict.first == :reaches && (reader = nil_texts.exception_reader(call.path))
+          [:refused, "#{reader} may observe the name of #{call.name} in the exception raised on nil",
+           "rule out nil at the call or check how the exception is used"]
+        elsif verdict.first == :reaches && @hierarchy.nil_answers?(new_name)
           [:refused, "the call runs on #{call.receiver_type}, and nil answers #{new_name}, so after the rename a nil receiver would not raise",
            "choose a name nil does not answer"]
         elsif verdict.first == :reaches && (place = nil_texts.answers(new_name, call.path))
@@ -641,26 +653,90 @@ module Tydy
       end
     end
 
+    # @rbs call: Calls::Call
+    # @rbs calls: Calls
+    def receiver_inputs(call, calls) #: Array[Calls::Call]
+      inputs = calls.prefix_calls(call)
+      if calls.equal?(@calls)
+        offset = @source.offset(call.path, call.line, call.column)
+        @source.receiver_calls(call.path, offset, call.name).each do |node|
+          add_input(inputs, calls, call.path, node)
+        end
+      end
+      inputs
+    end
+
+    # @rbs inputs: Array[Calls::Call]
+    # @rbs calls: Calls
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    def add_input(inputs, calls, path, node) #: void
+      loc = node.location
+      calls.starting_at(path, loc.start_line, loc.start_character_column).each do |entry|
+        next unless entry.name == node.name.to_s
+        finish = entry.data["end"]
+        next if finish && (finish["line"] != loc.end_line || finish["column"] != loc.end_character_column)
+        inputs << entry unless inputs.include?(entry)
+      end
+    end
+
+    # @rbs call: Calls::Call
+    # @rbs calls: Calls?
+    def implicit_nil_source(call, calls) #: String?
+      return unless calls
+      return if call.node == "csend"
+      returned = {} #: Hash[String, Set[Integer | String]]
+      inputs = receiver_inputs(call, calls)
+      inputs.each do |input|
+        next unless input.kind == "typed"
+        count = nil #: Integer?
+        if (input.data["keywords"] || {}).empty? && Array(input.data["keyword_splats"]).empty? &&
+            input.arguments.none? { %w[splat kwargs block_pass].include?(_1["node"]) }
+          count = input.arguments.size
+        end
+        source = input.decls.find { @hierarchy.implicit_nil?(_1, count) }
+        return source if source
+        input.decls.each do |declaration|
+          positions = returned[declaration]
+          unless positions
+            positions = Set.new #: Set[Integer | String]
+            returned[declaration] = positions
+            @source.returned_calls(declaration, positions).each do |path, node|
+              add_input(inputs, @calls, path, node)
+            end
+          end
+          # Two calls to the same definition can pass different values.
+          next if positions.empty? || !@source.ruby_paths.include?(input.path)
+          offset = @source.offset(input.path, input.line, input.column)
+          @source.visits_at(input.path, offset).each do |entry|
+            node = entry.node
+            next unless node.is_a?(Prism::CallNode) && node.name.to_s == input.name
+            args = node.arguments or next
+            values = [] #: Array[Prism::Node]
+            args.arguments.each_with_index do |arg, index|
+              values << arg if positions.include?(index)
+              next unless arg.is_a?(Prism::KeywordHashNode)
+              arg.elements.each do |pair|
+                next unless pair.is_a?(Prism::AssocNode) && pair.key.is_a?(Prism::SymbolNode)
+                values << pair.value if positions.include?(pair.key.unescaped.to_s)
+              end
+            end
+            @source.value_calls(input.path, values, chain: false).each do |arg_call|
+              add_input(inputs, @calls, input.path, arg_call)
+            end
+          end
+        end
+      end
+      nil
+    end
+
     # A call that appears to reach another family can in fact reach this
     # one, so check the receiver before leaving the spelling alone too.
     # @rbs call: Calls::Call
     # @rbs calls: Calls?
     def uncertain_result(call, calls) #: String?
       return unless calls
-      inputs = calls.prefix_calls(call)
-      if calls.equal?(@calls)
-        offset = @source.offset(call.path, call.line, call.column)
-        @source.receiver_calls(call.path, offset, call.name).each do |node|
-          loc = node.location
-          calls.starting_at(call.path, loc.start_line, loc.start_character_column).each do |entry|
-            next unless entry.name == node.name.to_s
-            finish = entry.data["end"]
-            next if finish && (finish["line"] != loc.end_line || finish["column"] != loc.end_character_column)
-            inputs << entry unless inputs.include?(entry)
-          end
-        end
-      end
-      inputs.each do |earlier|
+      receiver_inputs(call, calls).each do |earlier|
         next unless earlier.kind == "typed" && earlier.unknown_input?
         args = earlier.arguments
         count = args.size unless args.any? { %w[splat hash kwargs block_pass].include?(_1["node"]) } ||
@@ -1725,6 +1801,10 @@ module Tydy
       return test_double(path, call, n, parent) if MOCHA_DOUBLES.key?(parent)
       return unless NAMED_CALLS.include?(parent) && call.arguments&.arguments&.first.equal?(n)
       typed = recorded(path, call) or return
+      # Kernel can receive the selector on nil even if RBS gives the
+      # lookup a non-null result. In particular method(:name) can capture
+      # a different method, and send(:name) can stop raising altogether.
+      return if implicit_nil_source(typed, @calls)
       return unless original_dispatch?(typed, parent)
       reached = @hierarchy.answered(typed.receiver_type.to_s, target.name, written: written_in(target.name))
       "named call" if reached && one_method.include?(reached)

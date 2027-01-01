@@ -549,6 +549,26 @@ module Tydy
       nil
     end
 
+    # Core RBS can write E rather than E? for a lookup that returns nil
+    # when the element is missing. The annotation belongs to an overload.
+    # @rbs declaration: String
+    # @rbs count: Integer?
+    def implicit_nil?(declaration, count) #: bool
+      target = Target.parse(declaration)
+      owner = RBS::TypeName.parse(target.owner)
+      definition = target.kind == :singleton ? @builder.build_singleton(owner) : @builder.build_instance(owner)
+      method = definition.methods[target.name.to_sym] or return false
+      method.defs.any? do |entry|
+        next false unless entry.overload_annotations.any? { _1.string == "implicitly-returns-nil" }
+        fn = entry.type.type
+        next true unless count && fn.is_a?(RBS::Types::Function)
+        least = fn.required_positionals.size + fn.trailing_positionals.size
+        count >= least && (!!fn.rest_positionals || count <= least + fn.optional_positionals.size)
+      end
+    rescue RBS::BaseError, ArgumentError
+      false
+    end
+
     # Whether an unknown input can choose between different results.
     # Two overloads for different argument counts cannot compete at a
     # call that spells out all its positional arguments.

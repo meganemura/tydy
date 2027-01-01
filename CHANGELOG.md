@@ -44,6 +44,18 @@
 
 - When Rails draws both PATCH and PUT for the same resource update, rename now reports the conventional action name as fixed.
 
+- A rename checks leading required arguments and explicit keywords returned by a project method for lookups that can silently return nil.
+
+- A rename now refuses a literal selector passed to `send`, `__send__`, `public_send` or `method` when a lookup can silently supply nil.
+
+- A rename now follows an implicitly nullable lookup returned by a project method, including direct delegation and explicit returns.
+
+- A rename now checks which lookup supplies a receiver through case, begin and rescue expressions.
+
+- A rename now checks RBS overloads marked `implicitly-returns-nil` when nil can answer a selector or an exception may reveal its name.
+
+- A rename now refuses a call on a nullable receiver when an exception handler may read the method name.
+
 - With Steep, a rename now accounts for assignments to other locals skipped by `||=` or `&&=`.
 
 - With Steep, a call on the result of `||=` or `&&=` on an instance or global variable now accounts for the value the variable can keep.
