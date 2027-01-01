@@ -50,7 +50,11 @@ There must be no call of the name on that line. Reflective calls such as `send`,
 The compiler must supply code that represents the template wherever it is rendered. If a name is a local in one rendering and a method in another, report the template as uncompiled with a reason.
 Outside this exception, if the compiler counts more locals than the template spells, the line blocks even when the compiler sees no call. A render that omits a local can call a helper instead.
 Then the calls go through the same rule as the project's calls: all of them reach the method's family, and tydy renames each spelling that is no local; or none does, and the line is left; or one is untyped or goes through an interface, and the line blocks.
-A line whose calls reach the method and another one blocks, because the compiled columns do not say which spelling is which.
+A line with calls to different methods normally blocks because the compiler can move the calls.
+For a Jbuilder field with one argument, such as `json.total shelf.total`, tydy can rename the inner call alone.
+Both calls must have known declarations and explicit receivers, and the ASCII line must be identical in the source and compiled text.
+The two Ruby trees must put each call at the positions the checker reports and place the argument's method name at the source bytes to edit.
+Independent calls, shifted columns and an unresolved receiver still block.
 A template that names the method in its Ruby and has no entry in `templates.json` blocks.
 
 ## After a write

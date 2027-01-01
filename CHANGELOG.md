@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- In a Jbuilder line such as `json.total shelf.total`, rename can change the typed argument call while preserving the field name when the source and compiled calls agree.
+
 - A rename now stops when a compiler adds a local that can hide a helper call on a later template line.
 
 - A rename can now keep a call on a known receiver beside a same-named call on a receiver that may be nil when checking the edited file.

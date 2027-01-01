@@ -213,6 +213,26 @@ module Tydy
     # @rbs &separate: (String) -> bool
     def bound_local?: (Entry entry, String bare, String code, Integer offset) { (String) -> bool } -> bool
 
+    # A Jbuilder line can name a field and a call that supplies its
+    # value. Only the argument may change. Check both Ruby trees since
+    # a compiler can move an expression or give it a different parse.
+    # @rbs entry: Entry
+    # @rbs source: String
+    # @rbs field: Calls::Call
+    # @rbs value: Calls::Call
+    # @rbs at: Integer
+    def field_argument?: (Entry entry, String source, Calls::Call field, Calls::Call value, Integer at) -> bool
+
+    # @rbs text: String
+    # @rbs field: Calls::Call
+    # @rbs value: Calls::Call
+    # @rbs at: Integer?
+    def nested_at?: (String text, Calls::Call field, Calls::Call value, Integer? at) -> bool
+
+    # @rbs node: Prism::CallNode
+    # @rbs call: Calls::Call
+    def matches_call?: (Prism::CallNode node, Calls::Call call) -> bool
+
     # How many locals and parameters named `bare` the compiled text has on
     # a line: those spellings in the template are no call.
     # @rbs entry: Entry
