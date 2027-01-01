@@ -31,6 +31,33 @@ class CompanionInterfaceTest < Minitest::Test
     kind(lines, "blocker").map { _1["reason"] }
   end
 
+  def test_a_subclass_can_answer_the_interface_through_a_mixin
+    companion(result: TYPED, more: <<~RBS)
+      module Rebate
+        def label: () -> String
+      end
+      class Special < Owner
+        include Rebate
+      end
+    RBS
+    edit(RUBY) do |text|
+      text.sub("Owner.new if rand > 0.5", "Special.new") + <<~CODE
+        module Rebate
+          def label = "rebate"
+        end
+        class Special < Owner
+          include Rebate
+        end
+        puts Window.new.show(Shelf.new)
+      CODE
+    end
+    before = file(RUBY)
+    status, rows, = tydy("rename", "Owner#label", "title", "--write", fixture: FIXTURE)
+    assert_equal 1, status, rows.inspect
+    assert_equal before, file(RUBY)
+    assert_equal "rebate\n", Open3.capture2e(RbConfig.ruby, RUBY, chdir: copy(FIXTURE)).first
+  end
+
   def test_the_member_is_renamed_with_the_class
     companion
     status, lines, = tydy("rename", "Owner#label", "title", "--write", fixture: FIXTURE)

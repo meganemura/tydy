@@ -546,6 +546,9 @@ module Tydy
     def companion?(interface, rubies) #: bool
       owner, _, leaf = interface.rpartition("::")
       return false unless !owner.empty? && leaf.start_with?("_") && classes?([owner])
+      # A subclass can include a module that answers the interface instead
+      # of the parent, even when its own signature declares no override.
+      return false unless below(owner).empty?
       # A library can use a project interface without its owner. Conversely
       # a library interface cannot be renamed with a project class.
       entry = env.interface_decls[RBS::TypeName.parse(interface)] or return false
