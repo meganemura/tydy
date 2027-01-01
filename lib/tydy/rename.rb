@@ -1439,10 +1439,34 @@ module Tydy
         end
       end
       keyword_labels(path, n) if member?
-      if n.block.is_a?(Prism::BlockArgumentNode) && n.block.expression.is_a?(Prism::SymbolNode) && names.include?(n.block.expression.unescaped)
-        block_symbol(path, n, n.block.expression) ||
-          refuse(path, n.location.start_line, "&:#{target.bare} calls the method by name", "run tydy block #{path}:#{n.location.start_line} #{target.bare}, which writes the block out so the type checker sees the call")
+      return unless n.block.is_a?(Prism::BlockArgumentNode)
+      symbol = n.block.expression
+      while symbol.is_a?(Prism::ParenthesesNode)
+        body = symbol.body
+        symbol = body.is_a?(Prism::StatementsNode) ? body.body.last : nil
       end
+      return unless symbol.is_a?(Prism::SymbolNode)
+      # A missing method can start answering even when the checker has
+      # no element type and its report stays the same.
+      if symbol.unescaped == new_name
+        return refuse(path, n.location.start_line, "&:#{new_name} can start calling the renamed method",
+          "choose another destination or check the symbol proc by hand")
+      end
+      return unless names.include?(symbol.unescaped)
+      # A replacement can use the symbol as data. Neither changing its
+      # spelling nor writing out a block preserves that conversion.
+      if (override = @source.symbol_proc_override)
+        file, location = override
+        note_member(path, symbol.location.start_offset)
+        return refuse(path, n.location.start_line, "Symbol#to_proc may change at #{file}:#{location.start_line}",
+          "check the symbol conversion before renaming this method")
+      end
+      unless symbol.equal?(n.block.expression)
+        return refuse(path, n.location.start_line, "a grouped symbol names #{symbol.unescaped} as a block",
+          "make the symbol a direct block argument before renaming")
+      end
+      block_symbol(path, n, symbol) ||
+        refuse(path, n.location.start_line, "&:#{target.bare} calls the method by name", "run tydy block #{path}:#{n.location.start_line} #{target.bare}, which writes the block out so the type checker sees the call")
     end
 
     # @rbs node: Prism::Node?

@@ -19,6 +19,7 @@ module Tydy
     # @rbs @marks: Hash[String, Array[Visit]]
     # @rbs @opened: Set[String]?
     # @rbs @ambiguous_constants: Set[String]?
+    # @rbs @symbol_proc_override: [String, Prism::Location]?
 
     # Even a public-only lookup can distinguish a missing method from a
     # private one by the reason for its exception.
@@ -520,7 +521,78 @@ module Tydy
       node
     end
 
+    # The symbol conversion can itself run a project-defined method.
+    # Recognize ordinary reopenings of the core class and direct evals.
+    def symbol_proc_override #: [String, Prism::Location]?
+      return @symbol_proc_override if defined?(@symbol_proc_override)
+      @symbol_proc_override = find_symbol_proc_override
+    end
+
     private
+
+    def find_symbol_proc_override #: [String, Prism::Location]?
+      core = %w[::Symbol ::Object::Symbol Symbol Object::Symbol]
+      ruby_paths.each do |path|
+        next unless text(path).match?(/\bSymbol\b/)
+        each_visit(path) do |visit|
+          node = visit.node
+          # The alias may be reopened in another file, outside this walk.
+          case node
+          when Prism::ConstantWriteNode, Prism::ConstantPathWriteNode, Prism::LocalVariableWriteNode
+            return [path, node.location] if core.include?(ungroup(node.value)&.slice)
+          when Prism::CallNode
+            receiver = ungroup(node.receiver)&.slice
+            if node.name == :refine && core.include?(ungroup(node.arguments&.arguments&.first)&.slice)
+              return [path, node.location]
+            end
+            # Even inside a module, an unqualified constant can resolve
+            # to the top-level Symbol or Object.
+            if core.include?(receiver)
+              block = node.block
+              if %i[class_eval module_eval class_exec module_exec].include?(node.name)
+                return [path, node.location] if node.arguments || !block.is_a?(Prism::BlockNode)
+                return [path, node.location] if block.breadth_first_search { changes_symbol_proc?(_1) }
+              elsif changes_symbol_proc?(node, explicit: true)
+                return [path, node.location]
+              end
+            end
+          end
+          next unless %w[::Symbol ::Object::Symbol].include?(visit.owner) && !visit.singleton
+          return [path, node.location] if changes_symbol_proc?(node)
+        end
+      end
+      nil
+    end
+
+    # @rbs node: Prism::Node
+    # @rbs explicit: bool
+    def changes_symbol_proc?(node, explicit: false) #: bool
+      case node
+      when Prism::DefNode
+        !node.receiver && node.name == :to_proc
+      when Prism::AliasMethodNode
+        target = node.new_name
+        target.is_a?(Prism::SymbolNode) && target.unescaped == "to_proc"
+      when Prism::UndefNode
+        node.names.any? { _1.is_a?(Prism::SymbolNode) && _1.unescaped == "to_proc" }
+      when Prism::CallNode
+        return false if !explicit && node.receiver && !node.receiver.is_a?(Prism::SelfNode)
+        return true if %i[include prepend send public_send __send__ method public_method].include?(node.name)
+        return false unless %i[define_method alias_method remove_method undef_method].include?(node.name)
+        args = node.arguments&.arguments || []
+        names = %i[define_method alias_method].include?(node.name) ? args.take(1) : args
+        names.any? do |name|
+          if name.is_a?(Prism::SymbolNode) || name.is_a?(Prism::StringNode)
+            name.unescaped == "to_proc"
+          else
+            true
+          end
+        end
+      else
+        false
+      end
+    end
+
 
     # @rbs node: Prism::Node
     # @rbs nesting: Array[String]
