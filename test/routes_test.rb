@@ -101,6 +101,46 @@ class RoutesTest < Minitest::Test
     assert_equal [1, [["config/routes.rb", 2, UNRESOLVED]]], [status, blockers(lines)]
   end
 
+  # Rails draws two routes for `update`, PATCH and PUT, from one name.
+  def test_an_action_that_resources_draws_twice_is_refused_by_its_conventional_name
+    more = "\nclass NotesController < ApplicationController\n  def update: () -> Integer\nend\n"
+    _, lines, = rename_beside_tags("NotesController#update", "change", more: more, route: "  resources :notes, only: :update\n")
+
+    assert_equal [["config/routes.rb", 2, "resources on line 2 reaches update by its conventional name"]], blockers(lines)
+  end
+
+  def test_an_action_that_a_singular_resource_draws_twice_is_refused_by_its_conventional_name
+    more = "\nclass NotesController < ApplicationController\n  def update: () -> Integer\nend\n"
+    _, lines, = rename_beside_tags("NotesController#update", "change", more: more, route: "  resource :note, only: :update\n")
+
+    assert_equal [["config/routes.rb", 2, "resource on line 2 reaches update by its conventional name"]], blockers(lines)
+  end
+
+  def test_an_update_in_a_list_of_resource_actions_is_fixed
+    more = "\nclass NotesController < ApplicationController\n  def update: () -> Integer\nend\n"
+    _, lines, = rename_beside_tags("NotesController#update", "change", more: more, route: "  resources :notes, only: %i[show update], param: :token\n")
+
+    assert_equal [["config/routes.rb", 2, "resources on line 2 reaches update by its conventional name"]], blockers(lines)
+  end
+
+  def test_a_resource_path_does_not_fix_an_explicit_action_on_another_controller
+    more = "\nclass CardsController < ApplicationController\n  def update: () -> Integer\nend\n"
+    route = "  resources :tags, only: :show, path: :update; post 'save', to: 'cards#update'\n"
+    status, lines, = rename_beside_tags("CardsController#update", "change", more: more, route: route)
+
+    assert_equal 1, status
+    assert_match(/this line spells update 2 times/, blockers(lines).fetch(0).last)
+  end
+
+  def test_a_resource_and_an_explicit_route_on_the_same_line_can_reach_different_controllers
+    more = %w[Notes Cards].map { "\nclass #{_1}Controller < ApplicationController\n  def update: () -> Integer\nend\n" }.join
+    route = "  resources :notes, only: :update; post 'save', to: 'cards#update'\n"
+    status, lines, = rename_beside_tags("CardsController#update", "change", more: more, route: route)
+
+    assert_equal 1, status
+    assert_match(/1 of them on .*CardsController#update/, blockers(lines).fetch(0).last)
+  end
+
   def test_a_route_to_an_action_that_action_missing_may_answer_refuses
     status, lines, = rename_beside_tags("PostsController#edit", "change", hook: "  def action_missing: (String) -> untyped\n")
 

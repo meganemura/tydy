@@ -53,18 +53,32 @@ helpers = File.read(File.join(root, "lib/shelf.rb"))[/^class Counter\n.*?^end/m]
 entries = []
 signatures = []
 forwards = {}
-Dir.glob("views/**/*.{erb,slim}", base: root).sort.each_with_index do |path, i|
+Dir.glob("views/**/*.{erb,slim,jbuilder}", base: root).sort.each_with_index do |path, i|
   text = File.read(File.join(root, path))
-  body = path.end_with?(".slim") ? slim(text) : erb(text)
+  body = if path.end_with?(".jbuilder") then text
+         elsif path.end_with?(".slim") then slim(text)
+         else erb(text)
+         end
+  # Model a partial compiler that binds its locals before the first tag.
+  local = %w[_count.html.erb _inherited_count.html.erb _extra_count.html.erb _count.json.jbuilder _forwarded.html.erb].include?(File.basename(path))
+  if local
+    extra = File.basename(path) == "_extra_count.html.erb" ? "copy = total; " : ""
+    binding_name = File.basename(path) == "_forwarded.html.erb" ? "summary" : "total"
+    body = "#{binding_name} = local_assigns[:#{binding_name}]; #{extra}#{body}"
+  end
   name = "View#{i}"
   partial = File.basename(path).start_with?("_")
+  # Model the local a compiler adds when one render passes summary.
+  body = "local_assigns = {}; summary = local_assigns[:summary]; #{body}" if path.end_with?("/_optional.html.erb")
   lines = body.lines
   lines[0] = "class #{name}; def template(#{"shelf" if partial}); #{lines[0].chomp}\n"
   lines[-1] = "#{lines[-1].chomp} end; end\n"
   compiled = "#{path}.rb"
   FileUtils.mkdir_p(File.dirname(File.join(dir, compiled)))
   File.write(File.join(dir, compiled), lines.join)
-  signatures << "class #{name}\n  @shelf: Shelf\n  @crate: Crate\n  def render: (String, **untyped) -> String\n#{helpers.map { "  def #{_1}: () -> String\n" }.join}  def template: (#{"Shelf shelf" if partial}) -> untyped\nend\n"
+  local_helpers = local ? "  def local_assigns: () -> Hash[Symbol, Integer]\n  def display: (Integer?) -> String\n" : ""
+  base = File.basename(path) == "_inherited_count.html.erb" ? " < Shelf" : ""
+  signatures << "class #{name}#{base}\n  @shelf: Shelf\n  @crate: Crate\n  def render: (String, **untyped) -> String\n#{local_helpers}#{helpers.map { "  def #{_1}: () -> String\n" }.join}  def template: (#{"Shelf shelf" if partial}) -> untyped\nend\n"
   helpers.each { forwards["::#{name}##{_1}"] = ["::Counter##{_1}"] }
   entries << { path: path, handler: File.extname(path).delete_prefix("."), compiled: compiled }
 end

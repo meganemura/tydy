@@ -8,6 +8,76 @@ require "test_helper"
 class RunTimeNameTest < Minitest::Test
   include FixtureProject
 
+  def test_chained_callers_do_not_hide_a_computed_argument
+    source = <<~RUBY
+      class Shelf
+        def title = "tea"
+        def price = 3
+      end
+      class Desk
+        def pick(field)
+          Shelf.new.send(field)
+          self
+        end
+        def both(name)
+          pick(name).pick(:price)
+        end
+      end
+    RUBY
+    sig = <<~RBS
+      class Shelf
+        def title: () -> String
+        def price: () -> Integer
+      end
+      class Desk
+        def pick: (Symbol) -> Desk
+        def both: (Symbol) -> Desk
+      end
+    RBS
+    File.write(File.join(@copy, "lib/desk.rb"), source)
+    File.write(File.join(@copy, "sig/desk.rbs"), sig)
+    assert_equal [7], run_time_lines("Shelf#title", "heading")
+    status, rows, = tydy("rename", "Shelf#title", "heading", "--strict", "--write")
+    assert_equal 1, status, rows.inspect
+    assert_equal source, file("lib/desk.rb")
+  end
+
+  def test_strict_checks_each_send_in_a_chain_with_a_shared_start
+    source = <<~RUBY
+      class Shelf
+        def title = "tea"
+      end
+      class Robot
+        def shelf = Shelf.new
+      end
+      class Desk
+        def read(robot, first, second)
+          "棚"; robot.send(first).send(second)
+          robot.send(first).send(second)
+        end
+      end
+    RUBY
+    sig = <<~RBS
+      class Shelf
+        def title: () -> String
+      end
+      class Robot
+        def shelf: () -> Shelf
+      end
+      class Desk
+        def read: (Robot, Symbol, Symbol) -> untyped
+      end
+    RBS
+    File.write(File.join(@copy, "lib/desk.rb"), source)
+    File.write(File.join(@copy, "sig/desk.rbs"), sig)
+    assert_equal [9, 10], run_time_lines("Shelf#title", "heading")
+    assert_equal [9, 9, 10, 10], run_time_lines("Robot#shelf", "rack")
+    status, rows, = tydy("rename", "Shelf#title", "heading", "--strict", "--write")
+    assert_equal 1, status, rows.inspect
+    assert_equal source, file("lib/desk.rb")
+    assert_equal sig, file("sig/desk.rbs")
+  end
+
   def setup
     @copy = Dir.mktmpdir("tydy")
     %w[lib sig].each { Dir.mkdir(File.join(@copy, _1)) }
@@ -93,6 +163,31 @@ class RunTimeNameTest < Minitest::Test
         def caller: (Shelf shelf) -> untyped
       end
     RBS
+  end
+
+  def test_strict_points_to_both_runtime_messages_after_a_multibyte_character
+    row = '    "茶"; thing.send(name); thing.send(name)'
+    path = "lib/desk.rb"
+    File.write(File.join(@copy, path), file(path).sub("    thing.send(name)", row))
+    before = [file(path), file("sig/desk.rbs")]
+    status, lines, = tydy("rename", "Shelf#title", "heading", "--strict", "--write")
+    assert_equal 1, status, lines.inspect
+    calls = kind(lines, "blocker").select { _1["reason"] == "send names a method at run time" }
+    columns = [row.index("send") + 1, row.rindex("send") + 1]
+    assert_equal columns, calls.map { _1["fix"][/column (\d+)/, 1].to_i }
+    assert_equal before, [file(path), file("sig/desk.rbs")]
+  end
+
+  def test_a_chained_send_is_reported_on_the_line_of_the_message
+    path = "lib/desk.rb"
+    File.write(File.join(@copy, path), file(path).sub("thing.send(name)", "thing\n      .send(name)"))
+    assert_equal [21], run_time_lines("Shelf#title", "heading")
+    status, lines, = tydy("rename", "Shelf#title", "heading", "--strict")
+    assert_equal 1, status
+    call = kind(lines, "blocker").find { _1["reason"] == "send names a method at run time" }
+    assert_equal 21, call.fetch("line")
+    assert_includes call.fetch("fix"), "receiver"
+    refute_includes call.fetch("fix"), "leave out"
   end
 
   def run_time_lines(method, new_name)

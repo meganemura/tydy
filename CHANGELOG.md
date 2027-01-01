@@ -2,6 +2,48 @@
 
 ## [Unreleased]
 
+- A rename now refuses when an included RBS interface hides the Ruby method a symbol proc may call.
+
+- When a symbol proc blocks a rename, the diagnostic points to the block argument and flags an untyped or failing call before suggesting block expansion.
+
+- A method rename now checks for project changes to `Symbol#to_proc` before rewriting `&:name`. Block expansion shares that check. A symbol proc naming the destination also blocks the rename.
+
+- Renames now check computed method predicates with an implicit receiver, including checks inherited from a parent class.
+
+- A rename now refuses a computed name in a method predicate with an explicit receiver, including `respond_to?` and `method_defined?`.
+
+- Method renames now check whether a send or method predicate uses the destination name, including through another send.
+
+- A method rename now refuses a computed method lookup or a lookup of the destination that may start succeeding after the edit.
+
+- A rename now refuses a literal call through `send` or a related method when an indirect definition or alias could have replaced it.
+
+- In a Jbuilder line such as `json.total shelf.total`, rename can change the typed argument call while preserving the field name when the source and compiled calls agree.
+
+- A rename now stops when a compiler adds a local that can hide a helper call on a later template line.
+
+- A rename can now keep a call on a known receiver beside a same-named call on a receiver that may be nil when checking the edited file.
+
+- For a computed method name, a rename points to the message in a chain. With `--strict`, two such calls on one line have separate columns.
+
+- A rename now accounts for aliases of forwarding classes made by `const_set`, including computed constant names.
+
+- A rename now checks for constant assignments that can hide a forwarding class behind a second name.
+
+- A rename now refuses when a Ruby file outside the checker defines the destination on a marked forwarder or its subclass.
+
+- When more than one source location can make nil answer a method, a refused rename now points to up to three additional locations and counts the rest.
+
+- A rename refuses a literal call on a class when an extended module supplies the method. A module singleton of the same name is a separate method.
+
+- `rename-ivar` now refuses ambiguous reopenings, inheritance and aliases even when a constant path contains spaces after `::`.
+
+- With Steep, a Mocha double stays a blocker when an assignment or a second declaration can shadow the checked class name. Direct uses of `const_set` or `remove_const` also keep doubles as blockers.
+
+- Rename can leave a local read in the first line of ERB or Jbuilder when the compiler binds the local from `local_assigns` and preserves the exact expression, and the target belongs to separate classes outside the view ancestry.
+
+- When Rails draws both PATCH and PUT for the same resource update, rename now reports the conventional action name as fixed.
+
 - With Steep, a rename now accounts for assignments to other locals skipped by `||=` or `&&=`.
 
 - With Steep, a call on the result of `||=` or `&&=` on an instance or global variable now accounts for the value the variable can keep.

@@ -12,6 +12,13 @@ class NilUnionTest < Minitest::Test
   SIG = "sig/shelf.rbs"
   RUBY = "lib/shelf.rb"
 
+  def test_nullable_and_known_receivers_on_one_line
+    edit(RUBY) { _1.sub("shelf.owner.label", "shelf.owner.label; Badge.new.label") }
+    status, lines, = tydy("rename", "Owner#label", "title", "--write", fixture: FIXTURE)
+    assert_equal 0, status, lines.inspect
+    assert_includes file(RUBY), "shelf.owner.title; Badge.new.label"
+  end
+
   def test_another_class_of_the_name_leaves_the_call
     status, lines, = tydy("rename", "Badge#label", "title", "--write", fixture: FIXTURE)
     assert_equal 0, status, lines.inspect
@@ -93,6 +100,27 @@ class NilUnionTest < Minitest::Test
     assert_includes blocker.fetch("fix"), "script/quiet.rb:2 may make nil answer label"
     assert_equal original(RUBY, fixture: FIXTURE), file(RUBY)
     assert_equal original(SIG, fixture: FIXTURE), file(SIG)
+  end
+
+  def test_other_sources_of_nil_methods_are_listed_without_changing_the_refusal
+    with_text("include Quiet\ninclude Unseen\nclass NilClass\n  def unrelated = 2\n  def label = 3\nend")
+    status, lines, = tydy("rename", "Owner#label", "title", "--write", fixture: FIXTURE)
+    assert_equal 1, status, lines.inspect
+    fix = kind(lines, "blocker").find { _1["path"] == RUBY }.fetch("fix")
+    assert_includes fix, "script/quiet.rb:1 may make nil answer label"
+    assert_includes fix, "Also check script/quiet.rb:2, script/quiet.rb:5"
+    refute_includes fix, "script/quiet.rb:4"
+    assert_equal original(RUBY, fixture: FIXTURE), file(RUBY)
+    assert_equal original(SIG, fixture: FIXTURE), file(SIG)
+  end
+
+  def test_many_sources_of_nil_methods_have_a_bounded_hint
+    with_text("include Quiet, Aside\ninclude B\ninclude C\ninclude D\ninclude E\ninclude F")
+    status, lines, = tydy("rename", "Owner#label", "title", fixture: FIXTURE)
+    assert_equal 1, status, lines.inspect
+    fix = kind(lines, "blocker").find { _1["path"] == RUBY }.fetch("fix")
+    assert_includes fix, "Also check script/quiet.rb:2, script/quiet.rb:3, script/quiet.rb:4 and 2 more"
+    refute_includes fix, "script/quiet.rb:5"
   end
 
   def test_a_text_that_only_reads_the_class_of_nil
@@ -277,6 +305,8 @@ class NilUnionTest < Minitest::Test
     tydy("rename", "Owner#label", "title", fixture: FIXTURE).first
   end
 
+  public
+
   def test_a_script_that_never_runs_with_the_project_gives_nil_nothing
     assert_equal 0, release
     assert_equal 0, release(RELEASE, "README.md" => "Run bin/release.", ".github/workflows/a.yml" => "run: bin/release", "lib/tasks.rake" => "load Rails.root.join(\"db/seeds.rb\")")
@@ -304,12 +334,18 @@ class NilUnionTest < Minitest::Test
     texts = { "bin/release" => RELEASE, "lib/a.rb" => "class A; end\n" }
     Dir.mktmpdir do |dir|
       texts.each { |path, text| FileUtils.mkdir_p(File.dirname(File.join(dir, path))) && File.write(File.join(dir, path), text) }
-      found = Tydy::NilTexts.new(Tydy::Source.new(dir, texts.keys), Class.new { def module_names(*) = nil }.new)
+      hierarchy = Class.new do
+        def modules_named(*) = []
+        def module_names(*) = nil
+      end.new
+      found = Tydy::NilTexts.new(Tydy::Source.new(dir, texts.keys), hierarchy)
 
       assert_nil found.answers("label", "lib/a.rb")
       assert_equal "bin/release:3", found.answers("label", "bin/release")
     end
   end
+
+  private
 
   def with_text(text)
     copy(FIXTURE)

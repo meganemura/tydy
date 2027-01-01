@@ -286,6 +286,19 @@ module Tydy
       false
     end
 
+    # @rbs view: String
+    # @rbs owners: Array[String]
+    # @rbs name: String
+    def separate_view?(view, owners, name) #: bool
+      return false unless classes?([view])
+      type = RBS::TypeName.parse(view)
+      chain = @builder.ancestor_builder.instance_ancestors(type).ancestors
+      return false if chain.any? { owners.include?(_1.name.to_s) }
+      !@builder.build_instance(type).methods.key?(name.to_sym)
+    rescue RBS::BaseError, StandardError
+      false
+    end
+
     # Whether each of the names is a class, and none a module or unknown.
     # @rbs names: Array[String]
     def classes?(names) #: bool
@@ -503,6 +516,15 @@ module Tydy
       typename = RBS::TypeName.parse(owner)
       definition = singleton ? @builder.build_singleton(typename) : @builder.build_instance(typename)
       method = definition.methods[name.to_sym]
+      # An extension gives the class a module instance method. The
+      # module singleton of the same name is a different declaration.
+      if singleton && method
+        return if method.alias_of || method.defs.empty?
+        return unless method.defs.all? do |definition|
+          member = definition.member
+          member.is_a?(RBS::AST::Members::MethodDefinition) && member.kind == :singleton && definition.defined_in == method.defined_in
+        end
+      end
       method && "#{method.defined_in}#{singleton ? "." : "#"}#{name}"
     rescue RBS::BaseError, StandardError
       nil

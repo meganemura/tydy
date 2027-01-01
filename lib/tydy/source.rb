@@ -18,18 +18,20 @@ module Tydy
     # @rbs @assigned: Hash[String, Hash[[Integer, Symbol], Array[Prism::Node]]]
     # @rbs @marks: Hash[String, Array[Visit]]
     # @rbs @opened: Set[String]?
+    # @rbs @ambiguous_constants: Set[String]?
+    # @rbs @symbol_proc_override: [String, Prism::Location]?
 
     # Even a public-only lookup can distinguish a missing method from a
     # private one by the reason for its exception.
     PUBLIC_LOOKUPS = %i[public_send public_method public_instance_method].freeze #: Array[Symbol]
-    PRIVATE_PROBES = (PUBLIC_LOOKUPS + %i[send __send__ method instance_method respond_to? private_method_defined?]).freeze #: Array[Symbol]
+    PRIVATE_PROBES = (PUBLIC_LOOKUPS + %i[send __send__ to_enum enum_for method instance_method respond_to? private_method_defined?]).freeze #: Array[Symbol]
 
     # Test-double calls whose symbol/string arguments or hash keys name a method.
     STUB_DISPATCH = %i[stub stubs expects unstub receive receive_messages have_received].freeze #: Array[Symbol]
 
     # Calls that name a method by a literal and reach it at run time.
     DISPATCH = (PRIVATE_PROBES + STUB_DISPATCH + %i[try try! define_method alias_method remove_method undef_method delegate
-      method_defined? public_method_defined? instance_variable_get private public protected module_function
+      method_defined? public_method_defined? protected_method_defined? instance_variable_get private public protected module_function
       private_class_method public_class_method]).freeze #: Array[Symbol]
 
     TEMPLATES = %w[erb haml slim jbuilder builder].freeze #: Array[String]
@@ -224,6 +226,42 @@ module Tydy
         each_visit(path) { found << _1 if MARKS.include?(_1.node.class) }
         found
       end
+    end
+
+    # A test can bind a constant absent from the signatures. In that
+    # case the checked owner alone cannot identify a double's subject.
+    def ambiguous_constants #: Set[String]
+      cached = @ambiguous_constants
+      return cached if cached
+      names = Set.new #: Set[String]
+      declarations = Set.new #: Set[String]
+      ruby_paths.each do |path|
+        unless tree(path).success?
+          names.add("*")
+          next
+        end
+        each_visit(path) do |visit|
+          case node = visit.node
+          when Prism::ClassNode, Prism::ModuleNode
+            constant = node.constant_path
+            unless constant.is_a?(Prism::ConstantReadNode) || constant.is_a?(Prism::ConstantPathNode)
+              names.add("*")
+              next
+            end
+            name = constant.name.to_s
+            names.add(name) unless declarations.add?(name)
+          when Prism::ConstantWriteNode, Prism::ConstantOrWriteNode, Prism::ConstantAndWriteNode, Prism::ConstantOperatorWriteNode, Prism::ConstantTargetNode, Prism::ConstantPathTargetNode
+            names.add(node.name.to_s)
+          when Prism::ConstantPathWriteNode, Prism::ConstantPathOrWriteNode, Prism::ConstantPathAndWriteNode, Prism::ConstantPathOperatorWriteNode
+            names.add(node.target.name.to_s)
+          when Prism::CallNode
+            names.add("*") if %i[const_set remove_const].include?(node.name)
+          when Prism::SymbolNode, Prism::StringNode
+            names.add("*") if %w[const_set remove_const].include?(node.unescaped)
+          end
+        end
+      end
+      @ambiguous_constants = names
     end
 
     # The last names of the classes and modules that the project's Ruby opens.
@@ -472,9 +510,7 @@ module Tydy
       nil
     end
 
-    private
-
-    # Parentheses can otherwise hide a literal name or a false flag.
+    # Parentheses can hide a literal name, a false flag or a superclass.
     # @rbs node: Prism::Node?
     def ungroup(node) #: Prism::Node?
       while node.is_a?(Prism::ParenthesesNode)
@@ -484,6 +520,79 @@ module Tydy
       end
       node
     end
+
+    # The symbol conversion can itself run a project-defined method.
+    # Recognize ordinary reopenings of the core class and direct evals.
+    def symbol_proc_override #: [String, Prism::Location]?
+      return @symbol_proc_override if defined?(@symbol_proc_override)
+      @symbol_proc_override = find_symbol_proc_override
+    end
+
+    private
+
+    def find_symbol_proc_override #: [String, Prism::Location]?
+      core = %w[::Symbol ::Object::Symbol Symbol Object::Symbol]
+      ruby_paths.each do |path|
+        next unless text(path).match?(/\bSymbol\b/)
+        each_visit(path) do |visit|
+          node = visit.node
+          # The alias may be reopened in another file, outside this walk.
+          case node
+          when Prism::ConstantWriteNode, Prism::ConstantPathWriteNode, Prism::LocalVariableWriteNode
+            return [path, node.location] if core.include?(ungroup(node.value)&.slice)
+          when Prism::CallNode
+            receiver = ungroup(node.receiver)&.slice
+            if node.name == :refine && core.include?(ungroup(node.arguments&.arguments&.first)&.slice)
+              return [path, node.location]
+            end
+            # Even inside a module, an unqualified constant can resolve
+            # to the top-level Symbol or Object.
+            if core.include?(receiver)
+              block = node.block
+              if %i[class_eval module_eval class_exec module_exec].include?(node.name)
+                return [path, node.location] if node.arguments || !block.is_a?(Prism::BlockNode)
+                return [path, node.location] if block.breadth_first_search { changes_symbol_proc?(_1) }
+              elsif changes_symbol_proc?(node, explicit: true)
+                return [path, node.location]
+              end
+            end
+          end
+          next unless %w[::Symbol ::Object::Symbol].include?(visit.owner) && !visit.singleton
+          return [path, node.location] if changes_symbol_proc?(node)
+        end
+      end
+      nil
+    end
+
+    # @rbs node: Prism::Node
+    # @rbs explicit: bool
+    def changes_symbol_proc?(node, explicit: false) #: bool
+      case node
+      when Prism::DefNode
+        !node.receiver && node.name == :to_proc
+      when Prism::AliasMethodNode
+        target = node.new_name
+        target.is_a?(Prism::SymbolNode) && target.unescaped == "to_proc"
+      when Prism::UndefNode
+        node.names.any? { _1.is_a?(Prism::SymbolNode) && _1.unescaped == "to_proc" }
+      when Prism::CallNode
+        return false if !explicit && node.receiver && !node.receiver.is_a?(Prism::SelfNode)
+        return true if %i[include prepend send public_send __send__ method public_method].include?(node.name)
+        return false unless %i[define_method alias_method remove_method undef_method].include?(node.name)
+        args = node.arguments&.arguments || []
+        names = %i[define_method alias_method].include?(node.name) ? args.take(1) : args
+        names.any? do |name|
+          if name.is_a?(Prism::SymbolNode) || name.is_a?(Prism::StringNode)
+            name.unescaped == "to_proc"
+          else
+            true
+          end
+        end
+      else
+        false
+      end
+    end
+
 
     # @rbs node: Prism::Node
     # @rbs nesting: Array[String]

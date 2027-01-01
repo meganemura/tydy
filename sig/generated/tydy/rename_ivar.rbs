@@ -74,6 +74,16 @@ module Tydy
     def scan: (String path) -> void
 
     # @rbs path: String
+    # @rbs line: Integer
+    # @rbs name: String
+    # @rbs value: Prism::Node?
+    def constant_assignment: (String path, Integer line, String name, Prism::Node? value) -> void
+
+    # Whitespace or comments after :: do not change constant lookup.
+    # @rbs node: Prism::Node
+    def mentions_owner?: (Prism::Node node) -> bool
+
+    # @rbs path: String
     # @rbs parent: String
     # @rbs node: Prism::ClassNode
     def class_body: (String path, String parent, Prism::ClassNode node) -> void

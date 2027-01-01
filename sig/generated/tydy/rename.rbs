@@ -55,6 +55,10 @@ module Tydy
 
     @written_in: Hash[String, Array[String]]
 
+    @assigned_constants: Set[String?]?
+
+    @forwarding_hosts: Set[String]
+
     @forwarders: Array[String]
 
     @mailer_actions: bool
@@ -282,6 +286,23 @@ module Tydy
     # name that the project's Ruby writes in its class.
     def check_forwarders: () -> void
 
+    CONSTANT_WRITERS: Array[Symbol]
+
+    # A script can assign an existing class or namespace to a constant and
+    # reopen it there. Its RBS need not mention the second spelling at all.
+    # @rbs owner: String
+    def possible_forwarding_alias?: (String owner) -> bool
+
+    # A computed constant might name any class. Count every matching
+    # definition except the exact source def already being renamed.
+    def check_computed_forwarders: () -> void
+
+    # A computed constant can have any spelling. Keep that uncertainty
+    # separate from the literal names a script assigns to unrelated classes.
+    # @rbs node: Prism::CallNode
+    # @rbs names: Set[String?]
+    def assigned_by_call: (Prism::CallNode node, Set[String?] names) -> void
+
     # The forwarders' own declarations, named with the family.
     def plan_forwarder_signatures: () -> void
 
@@ -376,6 +397,11 @@ module Tydy
     # @rbs found: Hierarchy::Implementers
     # @rbs name: String
     def implementers_verdict: (Hierarchy::Implementers found, String name) -> [ Symbol, String?, String? ]
+
+    # A receiver can be untyped because the preceding send failed, even
+    # when the local and both methods already have signatures.
+    # @rbs call: Calls::Call
+    def receiver_diagnostic: (Calls::Call call) -> String?
 
     # @rbs call: Calls::Call
     def lost_hint: (Calls::Call call) -> String
@@ -488,11 +514,24 @@ module Tydy
 
     def member?: () -> bool
 
+    # A send can forward its remaining arguments to another send. A
+    # predicate observes the name once and does not forward the flag.
+    SENDS: Array[String]
+
+    CAPTURES: Array[String]
+
+    PROBES: Array[String]
+
+    LOOKUPS: Array[String]
+
     # @rbs path: String
     # @rbs v: Source::Visit
     # @rbs n: Prism::CallNode
     # @rbs checked: bool
     def ruby_call: (String path, Source::Visit v, Prism::CallNode n, bool checked) -> void
+
+    # @rbs node: Prism::Node?
+    def dispatch_argument: (Prism::Node? node) -> Prism::Node?
 
     # Follows `items.map(&:total)`, whose proc sends the name to each value
     # the method yields, and says whether it could. The checker records the
@@ -802,8 +841,8 @@ module Tydy
 
     # A line is a place only when every spelling of the name in its Ruby
     # is a call, a local, or a parameter of the compiled text, the template and the compiled text agree on which are locals, and the calls
-    # either all reach the target or none does. Columns of the compiled text
-    # do not match the template's, so a line that mixes them is refused.
+    # either all reach the target or none does, unless both Ruby trees
+    # identify the argument of a Jbuilder field at the same position.
     # @rbs path: String
     # @rbs entry: Templates::Entry
     # @rbs line: Integer
@@ -829,6 +868,11 @@ module Tydy
     # @rbs templates: Templates
     # @rbs route: Templates::Route
     def plan_route_file: (Templates templates, Templates::Route route) -> void
+
+    # A path or helper called update is not evidence of a fixed action.
+    # Limit the duplicate count to a single resource declaration.
+    # @rbs line: String
+    def resource_update?: (String line) -> bool
 
     # Whether a route names an action that its controller does not have, as
     # `resource :profile` names seven. The compiled text makes the controller

@@ -224,6 +224,11 @@ module Tydy
     # @rbs name: String
     def raises_on?: (String type, String name) -> bool
 
+    # @rbs view: String
+    # @rbs owners: Array[String]
+    # @rbs name: String
+    def separate_view?: (String view, Array[String] owners, String name) -> bool
+
     # Whether each of the names is a class, and none a module or unknown.
     # @rbs names: Array[String]
     def classes?: (Array[String] names) -> bool

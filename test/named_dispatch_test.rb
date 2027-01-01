@@ -40,7 +40,7 @@ class NamedDispatchTest < Minitest::Test
     status, rows, = tydy("rename", "Carton#parcel_cost", "delivery_price", "--write")
     assert_equal 1, status, rows.inspect
     assert_equal before, [file("lib/dispatch.rb"), file("sig/dispatch.rbs")]
-    assert_includes kind(rows, "blocker").first.fetch("reason"), "by a literal"
+    assert kind(rows, "blocker").any? { _1.fetch("reason").include?("by a literal") }, rows.inspect
   end
 
   %w[send public_send __send__ method].each do |name|
@@ -62,6 +62,41 @@ class NamedDispatchTest < Minitest::Test
 
   def test_a_replacement_can_compute_its_name
     relay("send", declaration: false, definition: 'define_method([:se, :nd].join) { |key| Pouch.new.public_send(key) }')
+    keeps_both_files
+  end
+
+  def test_a_hash_key_can_name_an_installer
+    relay("send", declaration: false, definition: <<~RUBY)
+      operation = { define_method: true }.keys.first
+      __send__(operation, [:se, :nd].join) { |key| key }
+    RUBY
+    keeps_both_files
+  end
+
+  def test_a_captured_installer_can_replace_send
+    relay("send", declaration: false, definition: 'method("define_method").call([:se, :nd].join) { |key| key }')
+    keeps_both_files
+  end
+
+  def test_a_reflective_alias_can_replace_send
+    relay("send", declaration: false, definition: <<~RUBY)
+      def echo(key) = key
+      __send__(:alias_method, [:se, :nd].join, :echo)
+    RUBY
+    keeps_both_files
+  end
+
+  def test_an_indirect_singleton_definition_can_replace_send
+    relay("send", declaration: false, definition: <<~RUBY)
+      def initialize
+        __send__(:define_singleton_method, [:se, :nd].join) { |key| key }
+      end
+    RUBY
+    keeps_both_files
+  end
+
+  def test_a_reflective_definition_can_replace_send
+    relay("send", declaration: false, definition: '__send__(:define_method, [:se, :nd].join) { |key| key }')
     keeps_both_files
   end
 

@@ -39,7 +39,15 @@ module Tydy
     # @rbs name: String
     # @rbs path: String
     def answers(name, path) #: String?
-      found.find { |given, file, _| (given.nil? || given == name || given == "method_missing") && (file == path || !@scripts.include?(file)) }&.last
+      places(name, path).first
+    end
+
+    # @rbs name: String
+    # @rbs path: String
+    def places(name, path) #: Array[String]
+      found.filter_map do |given, file, place|
+        place if (given.nil? || given == name || given == "method_missing") && (file == path || !@scripts.include?(file))
+      end.uniq
     end
 
     private

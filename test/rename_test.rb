@@ -5,6 +5,97 @@ require "test_helper"
 class RenameTest < Minitest::Test
   include FixtureProject
 
+  def test_indirect_enumerator_dispatch_can_capture_the_destination
+    copy
+    source = <<~RUBY
+      Bin.new.send(:to_enum, :mass).each {}
+      Bin.new.public_send("enum_for", "mass").each {}
+      Bin.new.__send__(:send, :enum_for, :mass)
+      Bin.new.method((:to_enum)).call(:mass)
+      Bin.new.public_method("enum_for").call(:mass)
+      Bin.new.send((:enum_for), :mass)
+      Bin.new.send(:to_enum, :payload)
+      Bin.new.send(*[:to_enum, :mass])
+      Bin.new.send(*[:public_send, *[:enum_for, :mass]])
+      Bin.new.method(*[:to_enum]).call(:mass)
+      Bin.new.send(*[:to_enum, :payload])
+      Bin.new.send(*([:to_enum, :mass]))
+      Bin.new.send(*(([:send, *([:enum_for, :mass])])))
+      Bin.new.method(*(([:to_enum]))).call(:mass)
+      Bin.new.send(*[:to_enum, :tare])
+      Bin.new.send(:to_enum, :tare)
+    RUBY
+    source = "class Bin; def payload = 1; end\n" + source
+    File.write(File.join(@copy, "lib/bin.rb"), source)
+    File.write(File.join(@copy, "sig/bin.rbs"), "class Bin\n  def payload: () -> Integer\nend\n")
+    status, rows, = tydy("rename", "Bin#payload", "mass", "--write")
+    assert_equal 1, status, rows.inspect
+    assert_equal (1..14).to_a, kind(rows, "blocker").map { _1["line"] - 1 }.uniq.sort
+    assert_equal source, file("lib/bin.rb")
+  end
+
+  def test_enumerators_can_invoke_a_literal_method_when_consumed
+    copy
+    source = original("lib/crate.rb") + <<~RUBY
+      Crate.new.to_enum(:weight).each {}
+      Crate.new.enum_for("weight").each {}
+    RUBY
+    File.write(File.join(@copy, "lib/crate.rb"), source)
+    status, rows, = tydy("rename", "Crate#weight", "mass", "--write")
+
+    assert_equal 1, status, rows.inspect
+    assert_equal %w[enum_for to_enum].map { "#{_1}(:weight) names the method by a literal" },
+      kind(rows, "blocker").map { _1["reason"] }.sort
+    assert_equal source, file("lib/crate.rb")
+    assert_equal original("sig/crate.rbs"), file("sig/crate.rbs")
+  end
+
+  def test_enumerators_can_compute_or_capture_the_destination_name
+    copy
+    source = original("lib/crate.rb") + <<~RUBY
+      Crate.new.to_enum(("wei" + "ght").to_sym)
+      Crate.new.enum_for(:mass)
+      Crate.new.to_enum
+      Crate.new.enum_for(:tare)
+    RUBY
+    File.write(File.join(@copy, "lib/crate.rb"), source)
+    %w[mass each].each do |name|
+      status, rows, = tydy("rename", "Crate#weight", name, "--write")
+      assert_equal 1, status, rows.inspect
+      assert_equal [1, name == "mass" ? 2 : 3], kind(rows, "blocker").map { _1["line"] - original("lib/crate.rb").lines.size }.sort
+      assert_equal source, file("lib/crate.rb")
+    end
+  end
+
+  def test_an_untyped_receiver_points_to_the_failing_call_in_its_own_chain
+    copy
+    source = <<~RUBY
+      class Parcel
+        def label = "post"
+        def refresh = self
+        def read(item)
+          missing; item.refresh.label
+        end
+      end
+    RUBY
+    File.write(File.join(@copy, "lib/parcel.rb"), source)
+    File.write(File.join(@copy, "sig/parcel.rbs"), <<~RBS)
+      class Parcel
+        def label: () -> String
+        def refresh: () -> self
+        def read: (Parcel?) -> untyped
+      end
+    RBS
+    status, rows, = tydy("rename", "Parcel#label", "caption", "--write")
+    assert_equal 1, status, rows.inspect
+    fix = kind(rows, "blocker").first.fetch("fix")
+    assert_includes fix, "Ruby::NoMethod"
+    assert_includes fix, "refresh"
+    assert_includes fix, "line 5, column 19"
+    refute_includes fix, "missing"
+    assert_equal source, file("lib/parcel.rb")
+  end
+
   def test_an_unresolved_call_points_to_its_own_argument_error
     copy
     File.write(File.join(@copy, "lib/checkout.rb"), <<~RUBY)

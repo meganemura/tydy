@@ -51,10 +51,17 @@ module Tydy
     # @rbs call: Prism::CallNode
     def receivers(path, visit, call) #: Array[[String, bool]]?
       return unless @checked.include?(path)
-      found = @calls.named(call.name.to_s).find do |c|
-        c.path == path && c.line == call.location.start_line && @source.offset(path, c.line, c.column) == call.location.start_offset
+      # Chained sends can share a start. The checkers need not list
+      # inner and outer calls in the same order.
+      matches = @calls.named(call.name.to_s).select do |c|
+        next false unless c.path == path && c.line == call.location.start_line && @source.offset(path, c.line, c.column) == call.location.start_offset
+        finish = c.data["end"]
+        return unless finish && finish["line"].is_a?(Integer) && finish["column"].is_a?(Integer)
+        finish["line"] == call.location.end_line && @source.offset(path, finish["line"], finish["column"]) == call.location.end_offset
       end
-      return unless found && found.kind == "typed"
+      return unless matches.one?
+      found = matches.fetch(0)
+      return unless found.kind == "typed" && !found.built?
       types = split(found.receiver_type.to_s)
       parsed = [] #: Array[[String, bool]]
       types.each do |type|
@@ -243,9 +250,14 @@ module Tydy
         return unless @checked.include?(c.path) && c.kind == "typed"
         next unless c.decls.include?(decl)
         return unless c.decls == [decl]
-        caller = @source.visits_at(c.path, @source.offset(c.path, c.line, c.column)).map(&:node).find do
-          _1.is_a?(Prism::CallNode) && _1.name.to_s == method
+        finish = c.data["end"]
+        return unless !c.built? && finish && finish["line"].is_a?(Integer) && finish["column"].is_a?(Integer)
+        ending = @source.offset(c.path, finish["line"], finish["column"])
+        candidates = @source.visits_at(c.path, @source.offset(c.path, c.line, c.column)).map(&:node).select do
+          _1.is_a?(Prism::CallNode) && _1.name.to_s == method && _1.location.end_offset == ending
         end
+        return unless candidates.one?
+        caller = candidates.fetch(0)
         return unless caller.is_a?(Prism::CallNode)
         args = Array(caller.arguments&.arguments)
         return if args.any? { _1.is_a?(Prism::SplatNode) || _1.is_a?(Prism::BlockArgumentNode) }

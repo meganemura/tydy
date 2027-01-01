@@ -18,6 +18,8 @@ module Tydy
 
     @entries: Hash[String, Entry]
 
+    @view_hierarchy: Hierarchy?
+
     @stale: Hash[String, String]?
 
     @dir: String
@@ -191,6 +193,45 @@ module Tydy
     # @rbs line: Integer
     # @rbs names: Array[String]
     def calls_on: (Entry entry, Integer line, Array[String] names) -> Array[Calls::Call]
+
+    # The template checker can have declarations the application checker
+    # never saw. An empty class reopening in the project proves nothing
+    # about a superclass in the generated signatures.
+    # @rbs view: String
+    # @rbs owners: Array[String]
+    # @rbs name: String
+    # @rbs project: Hierarchy
+    def separate_view?: (String view, Array[String] owners, String name, Hierarchy project) -> bool
+
+    # A compiler can bind a local from local_assigns before the first
+    # expression. Match the original Ruby to a unique place in the compiled
+    # line and require an actual local read at the same byte in that Ruby.
+    # @rbs entry: Entry
+    # @rbs bare: String
+    # @rbs code: String
+    # @rbs offset: Integer
+    # @rbs &separate: (String) -> bool
+    def bound_local?: (Entry entry, String bare, String code, Integer offset) { (String) -> bool } -> bool
+
+    # A Jbuilder line can name a field and a call that supplies its
+    # value. Only the argument may change. Check both Ruby trees since
+    # a compiler can move an expression or give it a different parse.
+    # @rbs entry: Entry
+    # @rbs source: String
+    # @rbs field: Calls::Call
+    # @rbs value: Calls::Call
+    # @rbs at: Integer
+    def field_argument?: (Entry entry, String source, Calls::Call field, Calls::Call value, Integer at) -> bool
+
+    # @rbs text: String
+    # @rbs field: Calls::Call
+    # @rbs value: Calls::Call
+    # @rbs at: Integer?
+    def nested_at?: (String text, Calls::Call field, Calls::Call value, Integer? at) -> bool
+
+    # @rbs node: Prism::CallNode
+    # @rbs call: Calls::Call
+    def matches_call?: (Prism::CallNode node, Calls::Call call) -> bool
 
     # How many locals and parameters named `bare` the compiled text has on
     # a line: those spellings in the template are no call.

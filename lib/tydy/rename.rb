@@ -33,6 +33,8 @@ module Tydy
     # @rbs @apart_calls: bool
     # @rbs @compiles: bool
     # @rbs @written_in: Hash[String, Array[String]]
+    # @rbs @assigned_constants: Set[String?]?
+    # @rbs @forwarding_hosts: Set[String]
     # @rbs @forwarders: Array[String]
     # @rbs @mailer_actions: bool
     # @rbs @twins: Hash[String, Hierarchy::MailerAction]
@@ -102,6 +104,7 @@ module Tydy
       @member_symbols = {} #: Hash[String, Array[Integer]]
       @reader_lines = {} #: Hash[String, Hash[Integer, Integer]]
       @singleton_defs = [] #: Array[String]
+      @forwarding_hosts = Set.new #: Set[String]
       @forwarders = [] #: Array[String]
       @twins = {}
       @moves = []
@@ -111,6 +114,7 @@ module Tydy
       plan_mailer_actions
       plan_calls
       plan_ruby
+      check_computed_forwarders
       plan_written_declarations
       plan_signatures
       plan_forwarder_signatures
@@ -396,6 +400,7 @@ module Tydy
     # could answer for: an override above or below it, or a def of the
     # name that the project's Ruby writes in its class.
     def check_forwarders #: void
+      definitions = {} #: Hash[[Symbol, String], Array[String]]
       all = @hierarchy.forwarders
       if (own = all.find { _1.decl == target.to_s })
         return refuse(relative(own.file), own.line, "#{target} is marked as forwarding to #{own.source}, which runs in its place",
@@ -412,16 +417,121 @@ module Tydy
           next refuse(relative(f.file), f.line, "#{f.decl} is marked as forwarding to #{f.source}, and #{others.join(", ")} is one method with it as well",
             "remove the mark, or rename by hand")
         end
-        if written_owners(forwarder).include?(forwarder.owner)
-          next refuse(relative(f.file), f.line, "#{f.decl} is marked as forwarding to #{f.source}, and the project's Ruby writes #{forwarder.name} in #{forwarder.owner}",
+        # A script can reopen a forwarding class or its subclass without
+        # changing the signature or the checker's view of the call.
+        hosts = [forwarder.owner, *@hierarchy.below(forwarder.owner)]
+        @forwarding_hosts.merge(hosts)
+        original = definitions[[forwarder.kind, forwarder.name]] ||= written_owners(forwarder)
+        if (writer = (hosts & original).first)
+          next refuse(relative(f.file), f.line, "#{f.decl} is marked as forwarding to #{f.source}, and the project's Ruby writes #{forwarder.name} in #{writer}",
             "remove the mark, or rename by hand")
         end
-        [forwarder.owner, *@hierarchy.below(forwarder.owner)].each do |owner|
-          next unless @hierarchy.answers?(owner, forwarder.kind, new_name)
-          refuse("", 0, "#{owner}#{forwarder.separator}#{new_name} already exists", "choose another name")
+        destination = Target.new(forwarder.owner, new_name, forwarder.kind)
+        written = definitions[[forwarder.kind, new_name]] ||= written_owners(destination)
+        hosts.each do |owner|
+          if @hierarchy.answers?(owner, forwarder.kind, new_name)
+            refuse("", 0, "#{destination.in(owner)} already exists", "choose another name")
+          elsif written.include?(owner)
+            refuse("", 0, "#{destination.in(owner)} already exists in Ruby", "choose another name")
+          end
         end
         @forwarders << f.decl
       end
+      definitions.each do |(kind, name), owners|
+        owners.each do |owner|
+          next if @forwarding_hosts.include?(owner) || !possible_forwarding_alias?(owner)
+          sep = kind == :singleton ? "." : "#"
+          refuse("", 0, "#{owner}#{sep}#{name} may be defined on a forwarding class", "check the constant assignment before renaming by hand")
+        end
+      end
+    end
+
+    CONSTANT_WRITERS = %i[const_set send __send__ public_send method public_method singleton_method instance_method public_instance_method alias_method].freeze #: Array[Symbol]
+
+    # A script can assign an existing class or namespace to a constant and
+    # reopen it there. Its RBS need not mention the second spelling at all.
+    # @rbs owner: String
+    def possible_forwarding_alias?(owner) #: bool
+      assigned = @assigned_constants ||= begin
+        names = Set.new #: Set[String?]
+        @source.ruby_paths.each do |path|
+          @source.each_visit(path) do |visit|
+            node = visit.node
+            case node
+            when Prism::CallNode
+              assigned_by_call(node, names)
+            when Prism::AliasMethodNode
+              old = node.old_name
+              names << nil unless old.is_a?(Prism::SymbolNode) && !CONSTANT_WRITERS.include?(old.unescaped.to_sym)
+            when Prism::ConstantWriteNode, Prism::ConstantOrWriteNode, Prism::ConstantAndWriteNode, Prism::ConstantOperatorWriteNode, Prism::ConstantTargetNode
+              names << node.name.to_s
+            when Prism::ConstantPathWriteNode, Prism::ConstantPathOrWriteNode, Prism::ConstantPathAndWriteNode, Prism::ConstantPathOperatorWriteNode
+              names << node.target.name.to_s
+            when Prism::ConstantPathTargetNode
+              names << node.name.to_s
+            end
+          end
+        end
+        names
+      end
+      owner.split("::").any? { assigned.include?(_1) }
+    end
+
+    # A computed constant might name any class. Count every matching
+    # definition except the exact source def already being renamed.
+    def check_computed_forwarders #: void
+      return if @forwarders.empty? || !@assigned_constants&.include?(nil)
+      @forwarders.map { Target.parse(_1).kind }.uniq.each do |kind|
+        [target.name, new_name].each do |name|
+          method = Target.new("::Object", name, kind)
+          writers(method).each do |path, visit|
+            node = visit.node
+            if name == target.name && kind == target.kind && @owners.include?(visit.owner) &&
+                node.is_a?(Prism::DefNode) && node.receiver.nil?
+              loc = node.name_loc
+              next if @edits.any? { _1.path == path && _1.from == loc.start_offset && _1.to == loc.end_offset && _1.text == new_name && _1.why == "def" }
+            end
+            refuse(path, node.location.start_line, "#{method.in(visit.owner)} may be defined on a forwarding class",
+              "check the constant assignment before renaming by hand")
+          end
+        end
+      end
+    end
+
+    # A computed constant can have any spelling. Keep that uncertainty
+    # separate from the literal names a script assigns to unrelated classes.
+    # @rbs node: Prism::CallNode
+    # @rbs names: Set[String?]
+    def assigned_by_call(node, names) #: void
+      op = node.name
+      return unless CONSTANT_WRITERS.include?(op)
+      args = Array(node.arguments&.arguments)
+      index = 0
+      while %i[send __send__ public_send].include?(op)
+        called = @source.ungroup(args[index])
+        index += 1
+        unless called.is_a?(Prism::SymbolNode) || called.is_a?(Prism::StringNode)
+          # Even one argument can retrieve method(:const_set).
+          names << nil if args.size > index || args.any? { _1.is_a?(Prism::SplatNode) || _1.is_a?(Prism::ForwardingArgumentsNode) }
+          return
+        end
+        op = called.unescaped.to_sym
+      end
+      # An empty splat before the new name shifts the old name left.
+      if op == :alias_method && args[index].is_a?(Prism::SplatNode)
+        names << nil
+        return
+      end
+      key = @source.ungroup(args[op == :alias_method ? index + 1 : index])
+      value = key.unescaped if key.is_a?(Prism::SymbolNode) || key.is_a?(Prism::StringNode)
+      case op
+      when :const_set
+        names << value
+      when :method, :public_method, :singleton_method, :instance_method, :public_instance_method, :alias_method
+        # The constant name is supplied later, when the method is called.
+        names << nil if value.nil? || CONSTANT_WRITERS.include?(value.to_sym)
+      end
+      nil
     end
 
     # The forwarders' own declarations, named with the family.
@@ -512,6 +622,9 @@ module Tydy
         hint = unresolved_hint(call) if source
         if nil_place
           detail = "#{nil_place} may make nil answer #{call.name}: check what it defines or mixes in before narrowing the receiver"
+          others = nil_texts.places(call.name, call.path) - [nil_place]
+          detail += ". Also check #{others.take(3).join(", ")}" unless others.empty?
+          detail += " and #{others.size - 3} more" if others.size > 3
           hint = [hint, detail].compact.join(". ")
         end
         hint ||= "fix the type error first"
@@ -740,8 +853,33 @@ module Tydy
       end
     end
 
+    # A receiver can be untyped because the preceding send failed, even
+    # when the local and both methods already have signatures.
+    # @rbs call: Calls::Call
+    def receiver_diagnostic(call) #: String?
+      return unless call.kind == "untyped" && !call.built? && @source.ruby_paths.include?(call.path)
+      finish = call.data["end"] or return
+      prefixes = @calls.prefix_calls(call).select { !_1.built? && %w[no_method error].include?(_1.kind) }
+      return if prefixes.empty?
+
+      at = @source.offset(call.path, call.line, call.column)
+      nodes = @source.visits_at(call.path, at).map(&:node).grep(Prism::CallNode).select do |node|
+        node.name.to_s == call.name && node.location.end_line == finish["line"] && node.location.end_character_column == finish["column"]
+      end
+      return unless nodes.one?
+      inner = nodes.fetch(0).receiver
+      return unless inner.is_a?(Prism::CallNode) && inner.location.start_offset == at
+      found = prefixes.select do |prefix|
+        prefix.name == inner.name.to_s && prefix.data.dig("end", "line") == inner.location.end_line &&
+          prefix.data.dig("end", "column") == inner.location.end_character_column
+      end
+      unresolved_hint(found.fetch(0)) if found.one?
+    end
+
     # @rbs call: Calls::Call
     def lost_hint(call) #: String
+      hint = receiver_diagnostic(call)
+      return hint if hint
       link = call.lost_at or return "give the receiver a type"
       ctx = link["context"] || {}
       where = [ctx["class_name"], ctx["method_name"]].compact.join("#")
@@ -882,12 +1020,18 @@ module Tydy
     # @rbs owner: String
     # @rbs parent: Prism::Node?
     def check_subclass(path, v, owner, parent) #: void
+      parent = @source.ungroup(parent)
       return unless parent.is_a?(Prism::ConstantReadNode) || parent.is_a?(Prism::ConstantPathNode)
       name = parent.full_name
       scope = v.owner == "::Object" || name.start_with?("::") ? "" : v.owner
       loop do
         candidate = scope + "::" + name.delete_prefix("::")
-        if @receivers.include?(candidate) && !@hierarchy.under?(owner, candidate)
+        if !@forwarding_hosts.empty? && possible_forwarding_alias?(candidate)
+          refuse(path, parent.location.start_line, "#{owner} may inherit from a forwarding class through #{candidate}",
+            "check the constant assignment before renaming by hand")
+          return
+        end
+        if (@receivers.include?(candidate) || @forwarding_hosts.include?(candidate)) && !@hierarchy.under?(owner, candidate)
           refuse(path, parent.location.start_line,
             "#{owner} may inherit from #{candidate} but is missing from its RBS descendants",
             "declare the subclass and its superclass in RBS and check the file")
@@ -1174,6 +1318,13 @@ module Tydy
       @member == true
     end
 
+    # A send can forward its remaining arguments to another send. A
+    # predicate observes the name once and does not forward the flag.
+    SENDS = %w[send public_send __send__ try try!].freeze #: Array[String]
+    CAPTURES = %w[method public_method instance_method public_instance_method].freeze #: Array[String]
+    PROBES = %w[respond_to? method_defined? public_method_defined? protected_method_defined? private_method_defined?].freeze #: Array[String]
+    LOOKUPS = (SENDS + CAPTURES + PROBES).freeze #: Array[String]
+
     # @rbs path: String
     # @rbs v: Source::Visit
     # @rbs n: Prism::CallNode
@@ -1198,6 +1349,71 @@ module Tydy
         unread_call(path, v, n)
       end
       args = Array(n.arguments&.arguments)
+      # The enumerator invokes the selected method later, even if private.
+      # A matching old literal is handled by dispatch_parent below.
+      dispatch = n.name.to_s
+      forwarded = args
+      index = 0
+      while LOOKUPS.include?(dispatch)
+        key = dispatch_argument(forwarded[index])
+        while key.is_a?(Prism::SplatNode) && (array = dispatch_argument(key.expression)).is_a?(Prism::ArrayNode)
+          forwarded = forwarded.take(index) + array.elements + forwarded.drop(index + 1)
+          key = dispatch_argument(forwarded[index])
+        end
+        if CAPTURES.include?(dispatch)
+          # A lookup can start succeeding under the destination name.
+          # Only an old literal passed directly goes through named_call.
+          # A captured dispatcher can receive its arguments elsewhere.
+          if key.is_a?(Prism::SymbolNode) || key.is_a?(Prism::StringNode)
+            if LOOKUPS.include?(key.unescaped) || %w[to_enum enum_for].include?(key.unescaped)
+              refuse(path, n.location.start_line, "#{dispatch} captures #{key.unescaped} for later dispatch",
+                "call the dispatcher directly with an explicit method name")
+            elsif key.unescaped == new_name || (names.include?(key.unescaped) && !key.equal?(args.first))
+              refuse(path, n.location.start_line, "#{dispatch} looks up #{key.unescaped}, which the rename can change",
+                "use a direct call to the old method or choose another destination")
+            end
+          elsif forwarded[index]
+            refuse(path, n.location.start_line, "#{dispatch} looks up a method by a computed name",
+              "use an explicit method name so the lookup can be checked")
+          end
+          break
+        end
+        unless key.is_a?(Prism::SymbolNode) || key.is_a?(Prism::StringNode)
+          # The ordinary runtime-name check sees only the outer selector.
+          # An implicit receiver can inherit through a computed superclass
+          # or an include missing from RBS. Treat it like an explicit one.
+          if forwarded[index] && PROBES.include?(dispatch)
+            refuse(path, n.location.start_line, "#{dispatch} checks a computed method name that the rename can change",
+              "use a literal name so the method check can be verified")
+          elsif forwarded[index] && (index.positive? || dispatch == "try!")
+            refuse(path, n.location.start_line, "#{dispatch} receives a computed method name",
+              "use a direct call with an explicit method name")
+          end
+          break
+        end
+        # A missing destination may be intentional, for example when
+        # rescuing NoMethodError or guarding a fallback with respond_to?.
+        if key.unescaped == new_name || (names.include?(key.unescaped) && !key.equal?(args.first))
+          refuse(path, n.location.start_line, "#{dispatch} can observe the rename through #{key.unescaped}",
+            "choose a different destination or call the original method directly")
+          break
+        end
+        break if PROBES.include?(dispatch)
+        dispatch = key.unescaped
+        index += 1
+      end
+      if dispatch == "to_enum" || dispatch == "enum_for"
+        selector = forwarded[index]
+        unsafe = case selector
+        when nil then names.include?("each") || new_name == "each"
+        when Prism::SymbolNode, Prism::StringNode then selector.unescaped == new_name || (index.positive? && names.include?(selector.unescaped))
+        else true
+        end
+        if unsafe
+          refuse(path, n.location.start_line, "#{dispatch} may invoke the old or new name when enumerated",
+            "use an explicit method name that the rename does not affect")
+        end
+      end
       if %i[attr_reader attr_writer attr_accessor].include?(n.name) && n.receiver.nil?
         args.each do |a|
           next unless (a.is_a?(Prism::SymbolNode) || a.is_a?(Prism::StringNode)) && a.unescaped == target.bare
@@ -1211,13 +1427,69 @@ module Tydy
       end
       if (Source::DISPATCH.include?(n.name) || n.name.to_s.start_with?("instance_variable")) && args.first && !args.first.is_a?(Prism::SymbolNode) && !args.first.is_a?(Prism::StringNode) && %i[send public_send __send__ try].include?(n.name) && !ordinary_try?(path, n) &&
          run_time_names.may_reach?(path, v, n, spellings: names | [new_name, new_bare], owners: @owners, kind: target.kind, private: private?)
-        assume(path, n.location.start_line, "#{n.name} names a method at run time")
+        # A chain can start on an earlier line. Two sends on one line
+        # also need distinct locations before identical blockers are folded.
+        loc = n.message_loc || n.location
+        reason = "#{n.name} names a method at run time"
+        if @strict
+          refuse(path, loc.start_line, reason,
+            "check the receiver and possible method names at column #{loc.start_character_column + 1} before renaming")
+        else
+          assume(path, loc.start_line, reason)
+        end
       end
       keyword_labels(path, n) if member?
-      if n.block.is_a?(Prism::BlockArgumentNode) && n.block.expression.is_a?(Prism::SymbolNode) && names.include?(n.block.expression.unescaped)
-        block_symbol(path, n, n.block.expression) ||
-          refuse(path, n.location.start_line, "&:#{target.bare} calls the method by name", "run tydy block #{path}:#{n.location.start_line} #{target.bare}, which writes the block out so the type checker sees the call")
+      return unless n.block.is_a?(Prism::BlockArgumentNode)
+      symbol = n.block.expression
+      while symbol.is_a?(Prism::ParenthesesNode)
+        body = symbol.body
+        symbol = body.is_a?(Prism::StatementsNode) ? body.body.last : nil
       end
+      return unless symbol.is_a?(Prism::SymbolNode)
+      # A missing method can start answering even when the checker has
+      # no element type and its report stays the same.
+      if symbol.unescaped == new_name
+        return refuse(path, n.location.start_line, "&:#{new_name} can start calling the renamed method",
+          "choose another destination or check the symbol proc by hand")
+      end
+      return unless names.include?(symbol.unescaped)
+      # A replacement can use the symbol as data. Neither changing its
+      # spelling nor writing out a block preserves that conversion.
+      if (override = @source.symbol_proc_override)
+        file, location = override
+        note_member(path, symbol.location.start_offset)
+        return refuse(path, n.location.start_line, "Symbol#to_proc may change at #{file}:#{location.start_line}",
+          "check the symbol conversion before renaming this method")
+      end
+      unless symbol.equal?(n.block.expression)
+        return refuse(path, n.location.start_line, "a grouped symbol names #{symbol.unescaped} as a block",
+          "make the symbol a direct block argument before renaming")
+      end
+      return if block_symbol(path, n, symbol)
+      line = n.block.location.start_line
+      call = @calls.named(n.name.to_s).find do |candidate|
+        finish = candidate.data["end"]
+        candidate.path == path && %w[untyped no_method error].include?(candidate.kind) && finish &&
+          @source.offset(path, candidate.line, candidate.column) == n.location.start_offset &&
+          @source.offset(path, finish["line"].to_i, finish["column"].to_i) == n.location.end_offset
+      end
+      fix = if call && call.kind != "untyped"
+        "the checker reports #{call.kind} at the call of #{n.name}: fix that call before expanding the symbol proc"
+      elsif call
+        "the call of #{n.name} is untyped, so what it yields is not known: #{lost_hint(call)}"
+      else
+        "run tydy block #{path}:#{line} #{symbol.unescaped}, which writes the block out so the type checker sees the call"
+      end
+      refuse(path, line, "&:#{symbol.unescaped} calls the method by name", fix)
+    end
+
+    # @rbs node: Prism::Node?
+    def dispatch_argument(node) #: Prism::Node?
+      while node.is_a?(Prism::ParenthesesNode)
+        body = node.body
+        node = body.is_a?(Prism::StatementsNode) ? body.body.last : nil
+      end
+      node
     end
 
     # Follows `items.map(&:total)`, whose proc sends the name to each value
@@ -1249,6 +1521,9 @@ module Tydy
     def sent_to(classes, name) #: :target | :other | :unknown
       reached = classes.map { @hierarchy.reached_on_object(_1, name) }
       return :unknown if reached.empty? || reached.any?(&:nil?)
+      # An included interface can hide the mixin that supplies the body.
+      # Unlike reached_verdict, this path has no implementer check.
+      return :unknown if reached.compact.any? { |decl| decl.include?("#") && @hierarchy.interface?(decl.partition("#").first) }
       hits = reached.count { one_method.include?(_1) }
       return :other if hits.zero?
       hits == reached.size ? :target : :unknown
@@ -1464,13 +1739,16 @@ module Tydy
       owner = name == :__send__ ? "::BasicObject" : "::Kernel"
       return false unless call.decls == ["#{owner}##{name}"]
 
-      key = name.to_s
+      # A literal can also name the installer, as in method(:define_method)
+      # or __send__(:alias_method, computed_name, :other). Its arguments
+      # need not be at the same site, so the new method can be hidden.
+      installers = %w[define_method define_singleton_method alias_method]
       @source.ruby_paths.none? do |path|
         @source.marks(path).any? do |visit|
           case node = visit.node
           when Prism::DefNode then node.name == name
-          when Prism::StringNode then node.unescaped == key
-          when Prism::SymbolNode then node.unescaped == key && node.closing != ":"
+          when Prism::StringNode then installers.include?(node.unescaped) || node.unescaped == name.to_s
+          when Prism::SymbolNode then installers.include?(node.unescaped) || (node.unescaped == name.to_s && node.closing != ":")
           when Prism::CallNode
             next false unless %i[define_method define_singleton_method alias_method].include?(node.name)
 
@@ -1547,6 +1825,8 @@ module Tydy
           double.receiver_type
         end
       return unless subject
+      ambiguous = @source.ambiguous_constants
+      return if ambiguous.include?("*") || subject.scan(/[A-Z]\w*/).any? { ambiguous.include?(_1) }
       reached = @hierarchy.reached_on_object(subject, target.name)
       "test double" if reached && one_method.include?(reached)
     end
@@ -2136,8 +2416,8 @@ module Tydy
 
     # A line is a place only when every spelling of the name in its Ruby
     # is a call, a local, or a parameter of the compiled text, the template and the compiled text agree on which are locals, and the calls
-    # either all reach the target or none does. Columns of the compiled text
-    # do not match the template's, so a line that mixes them is refused.
+    # either all reach the target or none does, unless both Ruby trees
+    # identify the argument of a Jbuilder field at the same position.
     # @rbs path: String
     # @rbs entry: Templates::Entry
     # @rbs line: Integer
@@ -2145,7 +2425,8 @@ module Tydy
     def plan_template_line(path, entry, line, spellings) #: void
       templates = @templates or return
       return refuse(path, line, "the type checker did not type the compiled text of this template", "fix the compiled template so the checker reads it") unless templates.typed?(entry)
-      verdicts = templates.calls_on(entry, line, names).map do |call|
+      checked = templates.calls_on(entry, line, names)
+      verdicts = checked.map do |call|
         verdict, reason, fix = verdict(call, source: false, decls: templates.decls(call))
         return refuse(path, line, reason.to_s, fix) if verdict == :refused
         return refuse(path, line, "the compiler made a call named #{target.bare} that the template does not spell", "rename it in the template by hand") if call.built?
@@ -2154,16 +2435,36 @@ module Tydy
       reaching = verdicts.count(:reaches)
       locals = templates.locals_on(entry, line, target.bare)
       calls = spellings.reject { _1.kind == :local }
+      if line == 1 && verdicts.empty? && locals == 2 && spellings.one?
+        original = TemplateText.first_expression(path, @source.text(path), spellings.fetch(0))
+        # A render can omit a local and dispatch to a helper. Only a
+        # separate class can be ruled out even if the view mixes in a module.
+        if original && target.kind == :instance && @forwarders.empty? && @hierarchy.classes?(@owners)
+          return if templates.bound_local?(entry, target.bare, original[0], original[1]) { |view|
+            @hierarchy.separate_view?(view, @owners, target.bare) && templates.separate_view?(view, @owners, target.bare, @hierarchy)
+          }
+        end
+      end
       if verdicts.size + locals != spellings.size
         refuse(path, line, "the line spells #{target.bare} #{spellings.size} times in its Ruby, and the compiled template has #{verdicts.size} calls and #{locals} locals of the name there",
           "rename it in the template by hand")
-      elsif reaching.positive? && locals != spellings.size - calls.size
+      # A compiler can add a local for one render. If another omits
+      # it, a bare name can call a helper even with no compiled call.
+      elsif locals > spellings.size - calls.size || (reaching.positive? && locals != spellings.size - calls.size)
         refuse(path, line, "tydy and the compiled template do not agree which spellings of #{target.bare} on this line are locals",
           "rename it in the template by hand")
-      elsif reaching.positive? && reaching != calls.size
-        refuse(path, line, "on this line, a spelling of #{target.bare} reaches #{target} and another does not, and the compiled template does not say which is which",
-          "split the line, or rename it in the template by hand")
       elsif reaching.positive?
+        if reaching != calls.size
+          field = verdicts.index(:left)
+          value = verdicts.index(:reaches)
+          unless field && value && verdicts.size == 2 && locals.zero? &&
+              templates.field_argument?(entry, @source.text(path), checked.fetch(field), checked.fetch(value), calls.fetch(1).from)
+            return refuse(path, line, "on this line, a spelling of #{target.bare} reaches #{target} and another does not, and the compiled template does not say which is which",
+              "split the line, or rename it in the template by hand")
+          end
+          calls = [calls.fetch(1)]
+          @left += 1
+        end
         return refuse(path, line, "the write changes a template, and no command compiles the templates after it", "pass --compile with the command that writes the templates folder") unless @compiles
         calls.each { @edits << Edit.new(path: path, from: _1.from, to: _1.to, text: new_bare, why: "template call") }
       else
@@ -2240,9 +2541,14 @@ module Tydy
         reaching = verdicts.count(:reaches)
         next @left += verdicts.size if reaching.zero?
         spelled = literals.fetch(line, [])
+        # Rails draws PATCH and PUT for the same resource update. Count
+        # them together only if both reach this action and no other route
+        # on the line spells the name.
+        paired = target.bare == "update" && spelled.one? && spelled.fetch(0)[2] == :resource &&
+                 verdicts.size == 2 && resource_update?(@source.text(path).lines.fetch(line - 1))
         if spelled.empty?
           refuse(path, line, "a route on this line reaches #{target} without spelling its name", "name the action in the route, or keep the name")
-        elsif spelled.size != verdicts.size || reaching != verdicts.size
+        elsif reaching != verdicts.size || (!paired && spelled.size != verdicts.size)
           refuse(path, line, "this line spells #{target.bare} #{spelled.size} times, and its routes call #{target.bare} #{verdicts.size} times, #{reaching} of them on #{target}",
             "split the line, or rename it in the route by hand")
         elsif (fixed = spelled.find { _1[2] == :resource })
@@ -2256,6 +2562,28 @@ module Tydy
           end
         end
       end
+    end
+
+    # A path or helper called update is not evidence of a fixed action.
+    # Limit the duplicate count to a single resource declaration.
+    # @rbs line: String
+    def resource_update?(line) #: bool
+      tree = Prism.parse(line)
+      body = tree.value.statements.body
+      return false unless tree.success? && body.one?
+      call = body.first
+      return false unless call.is_a?(Prism::CallNode) && !call.receiver && !call.block && %i[resource resources].include?(call.name)
+      args = Array(call.arguments&.arguments)
+      options = args.last
+      return false unless args.size == 2 && args.first.is_a?(Prism::SymbolNode) && options.is_a?(Prism::KeywordHashNode)
+      pairs = options.elements.reject do |entry|
+        entry.is_a?(Prism::AssocNode) && entry.key.is_a?(Prism::SymbolNode) && entry.key.unescaped == "param" && entry.value.is_a?(Prism::SymbolNode)
+      end
+      pair = pairs.first
+      return false unless pairs.one? && pair.is_a?(Prism::AssocNode) && pair.key.is_a?(Prism::SymbolNode) && pair.key.unescaped == "only"
+      value = pair.value
+      actions = value.is_a?(Prism::ArrayNode) ? value.elements : [value]
+      actions.all? { _1.is_a?(Prism::SymbolNode) } && actions.any? { _1.is_a?(Prism::SymbolNode) && _1.unescaped == "update" }
     end
 
     # Whether a route names an action that its controller does not have, as

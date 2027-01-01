@@ -124,11 +124,75 @@ Running `tydy rename 'Box#label' title --write --checker scarp` leaves both file
 The same check applies to `public_send`, `__send__` and `method`.
 A method defined in Ruby can replace the dispatcher even if the RBS does not mention it.
 
+In another shop copy, Carton defines `parcel_cost` and replaces `send` with
+`__send__(:define_method, [:se, :nd].join) { |key| key }`. The argument to
+`Carton.new.send(:parcel_cost)` is data. A literal naming `define_method`,
+`define_singleton_method` or `alias_method` anywhere in the Ruby sources
+can hide such a replacement, even when the name is computed elsewhere.
+Running `tydy rename 'Carton#parcel_cost' delivery_price --write --strict --checker steep`
+leaves the files unchanged.
+
+```json
+{"blocker":{"path":"lib/parcel.rb","line":6,"reason":"send(:parcel_cost) names the method by a literal","fix":"rename by hand, or call the method directly"}}
+```
+
+A method lookup can lose a method or start finding one. In a small project,
+`Shelf#title` returns `"tea"`. A reader calls `Shelf.new.method(key).call`
+and rescues `NameError`. Running
+`tydy rename 'Shelf#title' heading --strict --write --checker scarp`
+leaves the reader and signature unchanged.
+
+```json
+{"blocker":{"path":"lib/desk.rb","line":6,"reason":"method looks up a method by a computed name","fix":"use an explicit method name so the lookup can be checked"}}
+```
+
+The same command with `Shelf.new.method(:heading).call` reports this instead.
+
+```json
+{"blocker":{"path":"lib/desk.rb","line":6,"reason":"method looks up heading, which the rename can change","fix":"use a direct call to the old method or choose another destination"}}
+```
+
+Changing the reader to `Shelf.new.send(:heading)` would turn a rescued
+`NoMethodError` into a successful call. The same command refuses it.
+
+```json
+{"blocker":{"path":"lib/desk.rb","line":6,"reason":"send can observe the rename through heading","fix":"choose a different destination or call the original method directly"}}
+```
+
+Check for predicates such as `respond_to?(:heading)` too. A forwarded
+selector such as `__send__(:send, key)` needs an explicit name before
+tydy can tell which method the inner send might reach.
+
+With an explicit receiver and a computed name, the predicate can change
+for both the old and the new spelling. For `Shelf.new.respond_to?(key)`
+the same command reports this blocker.
+
+```json
+{"blocker":{"path":"lib/desk.rb","line":6,"reason":"respond_to? checks a computed method name that the rename can change","fix":"use a literal name so the method check can be verified"}}
+```
+
+The first argument selects the method. A variable second argument to
+`respond_to?(:price, flag)` only controls visibility.
+
+A method on `Shelf` or a superclass can also ask `respond_to?(key)`
+without spelling the receiver. When `Shelf#read` does this on line 4,
+the command above reports the same risk.
+
+```json
+{"blocker":{"path":"lib/desk.rb","line":4,"reason":"respond_to? checks a computed method name that the rename can change","fix":"use a literal name so the method check can be verified"}}
+```
+
+A module inclusion or a computed superclass can be missing from RBS.
+Even a check in a seemingly unrelated class blocks the rename when the
+method name is unknown. A literal for a different name is still allowed.
+
 ## Choose by intent
 
 Start with the row that matches the goal. Open just that group's guide for prerequisites, examples and ways past a refusal. The examples use independent fixture copies. Use a name like `_Title` for `_NAME`. Omit `--write` on the first pass in your project.
 
 ### [Find callers, rename, restrict access or delete](references/methods.md)
+
+When `--strict` reports a method named at run time, inspect the receiver and the names the call can use. The line and one-based character column point to the message, such as `send` in a chain. Check both the old name and the proposed name.
 
 | When | Plan |
 | --- | --- |
@@ -277,6 +341,23 @@ A top-level `include` can give `nil` a method through `Object`. Check the indica
 
 ```json
 {"blocker":{"path":"lib/shelf.rb","line":28,"reason":"the type checker could not resolve the call (no_method) on (::Owner | nil)","fix":"check Ruby::NoMethod at line 28, column 17: Type `(::Owner | nil)` does not have method `label`. script/quiet.rb:2 may make nil answer label: check what it defines or mixes in before narrowing the receiver"}}
+```
+
+The hint lists up to three more locations and counts any remaining ones. In a fresh copy of the same fixture, put the following in `script/quiet.rb`.
+
+```ruby
+include Quiet
+include Unseen
+class NilClass
+  def unrelated = 2
+  def label = 3
+end
+```
+
+Running `tydy rename 'Owner#label' title --checker steep --write` exits 1. The first blocker lists both includes and the relevant definition.
+
+```json
+{"blocker":{"path":"lib/shelf.rb","line":28,"reason":"the type checker could not resolve the call (no_method) on (::Owner | nil)","fix":"check Ruby::NoMethod at line 28, column 17: Type `(::Owner | nil)` does not have method `label`. script/quiet.rb:1 may make nil answer label: check what it defines or mixes in before narrowing the receiver. Also check script/quiet.rb:2, script/quiet.rb:5"}}
 ```
 
 A module can add methods through `included`, `prepended` or `extended`, including hooks inherited from `Module`. Check those methods even when the signature of the module lists no instance methods. The line in the fix is the one that may add a hook: a hook method, a module mixed into that module, or a use that hands the module on. Where only a signature declares the hook, it is the line that mixes the module in.
@@ -620,7 +701,7 @@ With `:label` saved first, the same extraction can proceed even if `key` later h
 | Untyped receiver | Follow the first untyped link. Correct the parameter or instance variable contract, or try `annotate` on a producer returning `untyped`. |
 | Same name reaches several owners | Inspect the RBS family. Check the actual object types before narrowing. An interface call may need a coordinated API change. |
 | A call goes through an interface | An interface is structural, so any object may stand behind it. When a generator knows every class behind it, `%a{implemented_by: ::A, ::B}` on the interface lists them. tydy then reads the call as a call on those classes and the classes below them, and renames the interface member with them. tydy trusts the list as it trusts any other RBS. It refuses a list that names something other than a class, a class that no RBS declares or that lacks a method of the interface, or that leaves out a class that includes a module whose self type is the interface. With no list, name the interface's method: `tydy rename '_Paper#total' amount` renames it in every class that the RBS gives all the interface's methods. Read the assumption, which names those classes ([methods](references/methods.md#when-a-value-is-typed-only-by-an-interface)). |
-| A call reaches a method and a forwarder of it | A relation answers a model's class method by calling it, so a call on a relation, or on a union of both, reaches two declarations. When a generator proved the forwarding, `%a{forwards_to: ::Order.recent}` on the forwarder's member says so. tydy then renames the forwarder's declaration and its calls with the source. Rename the source, not the forwarder. tydy refuses a mark with another name, a source no RBS declares, a chain of marks, an override of the forwarder, and a def of the name in the forwarder's class. |
+| A call reaches a method and a forwarder of it | A relation answers a model's class method by calling it, so a call on a relation, or on a union of both, reaches two declarations. When a generator proved the forwarding, `%a{forwards_to: ::Order.recent}` on the forwarder's member says so. tydy then renames the forwarder's declaration and its calls with the source. Rename the source, not the forwarder. tydy refuses a mark with another name, a source no RBS declares, a chain of marks, an override of the forwarder, and a Ruby definition of either name on the forwarding class or a known subclass. A subclass missing from RBS can also block the rename. If a Ruby assignment could give a class or namespace a second spelling, check definitions under that spelling and subclasses that use it. This includes `const_set`. A computed constant name or a saved `method(:const_set)` makes any matching Ruby definition suspect. Only a known spelling can be traced through a superclass reference. The check compares constant names across namespaces and can refuse an unrelated assignment. |
 | A mailer action is called on the class | Action Mailer answers `Notifier.welcome` through `method_missing` with the instance action `Notifier#welcome`. When a generator writes `%a{mailer_action: notifier application_mailer}` on `def self.welcome`, listing the mailer's view prefixes with its own first, tydy renames the class method with the action as one family and moves the action's views under the first prefix (`move` lines). It refuses a view of the action under a parent's prefix, a view that already has the new name, a locale file that holds the action's key under the mailer's scope, a file that names the template path or chooses templates or view paths, a `def self.welcome` in the project, a rename that starts at the class method, and an annotation that is in a library's signature, names no prefix, or has no instance action beside it. |
 | A call on a receiver that may be nil | The checker refuses `x.name` on `(::A | nil)` when nil has no such method. tydy reads it as a call on `::A` and the classes below it, since nil would raise, and renames or leaves it as for a typed call. An alternative may be a class with interfaces, `(::A & ::A::_Unsaved)`: the class answers, as long as no interface of it declares the name. It refuses when an alternative is not a class or does not answer the name, when nil answers the name or declares its own `method_missing`, and when the new name is one nil answers. A text of the project that may give nil the name, such as `NilClass.include(Quiet)` or a `def` on Object, counts as well. |
 | Calls with the same name start together | Regenerate calls JSON with end positions or rerun with the checker. In `line.line`, both calls start at the same column. The first may reach `Cart#line` and the second `Line#line`. |
@@ -1134,6 +1215,28 @@ RBS directive `module Names = Lib`, run
 {"result":{"type":"Lib::Kept::tea","edits":2,"blockers":0,"verdict":"written","proof":"checked","command":"tydy inline-type Lib::Kept::tea"}}
 ```
 
+If the call receiving the symbol proc has no type, correct its receiver first.
+For example, when `items` is untyped and the argument of `items.map(&:title)`
+appears on its own line, Scarp gives this blocker for `tydy rename Shelf#title heading`.
+
+```json
+{"blocker":{"path":"lib/desk.rb","line":7,"reason":"&:title calls the method by name","fix":"the call of map is untyped, so what it yields is not known: the parameter items of ::Desk#read is untyped in its signature: give it a type"}}
+```
+
+An included RBS interface can hide the module that supplies the Ruby method.
+For example, if Shelf includes Label and then _Record in RBS, both declare
+`title`, and only Label supplies the Ruby body, `items.map(&:title)` on
+`Array[Shelf]` can call Label. In the interface dispatch fixture,
+`tydy rename Label#title heading --strict --write --checker scarp` exits 1.
+The first blocker is
+
+```json
+{"blocker":{"path":"lib/desk.rb","line":9,"reason":"&:title calls the method by name","fix":"run tydy block lib/desk.rb:9 title, which writes the block out so the type checker sees the call"}}
+```
+
+Expanding the block makes the interface call visible. Check which class
+implements it before renaming.
+
 Use the method name already in the symbol proc. In the shop fixture, `tydy block lib/shop.rb:295 item --write --checker steep` exits 1 without edits.
 
 ```json
@@ -1228,6 +1331,28 @@ produces the following refusal.
 ```jsonl
 {"blocker":{"path":"lib/items.rb","line":7,"reason":"Symbol#to_proc may change at lib/items.rb:2","fix":"keep the symbol proc or check the override before expanding it"}}
 {"result":{"block":"size","at":"lib/items.rb:7","edits":0,"blockers":1,"verdict":"refused"}}
+```
+
+The same check protects a rename. A project can define
+`Symbol#to_proc` as `def to_proc = ->(*) { to_s }`. Then
+`items.map(&:title)` on one item returns `["title"]` even when
+`Shelf#title` returns `"tea"`. In a small project with the call on line 6
+and the override on line 10 of `lib/desk.rb`, running
+`tydy rename 'Shelf#title' heading --strict --write --checker scarp`
+leaves the spelling alone.
+
+```jsonl
+{"blocker":{"path":"lib/desk.rb","line":6,"reason":"Symbol#to_proc may change at lib/desk.rb:10","fix":"check the symbol conversion before renaming this method"}}
+{"result":{"method":"::Shelf#title","to":"heading","family":["::Shelf#title"],"edits":2,"elsewhere":0,"blockers":1,"assumptions":0,"verdict":"refused"}}
+```
+
+A call can also start working after the rename. Without the override,
+suppose `items.map(&:heading)` rescues `NoMethodError` and returns `[]`.
+When the element type is unknown, the checker can miss the change to
+`["tea"]`. The same rename command refuses before writing.
+
+```jsonl
+{"blocker":{"path":"lib/desk.rb","line":6,"reason":"&:heading can start calling the renamed method","fix":"choose another destination or check the symbol proc by hand"}}
 ```
 
 In a copy of the shop, add `class TeaHolder` with `BASE = "Tea"` and a matching `BASE: String` declaration. Add an empty `TeaShelf` class to Ruby and RBS. Only `lib/tea_shelf.rb` begins with `# frozen_string_literal: true`. Running `tydy move-constant TeaHolder::BASE TeaShelf --write --checker steep` would turn a mutable string into a frozen one.

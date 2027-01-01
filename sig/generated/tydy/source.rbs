@@ -5,6 +5,10 @@ module Tydy
   # which class or module body a node is written in. It knows nothing of
   # types: the calls JSON and the hierarchy give those.
   class Source
+    @symbol_proc_override: [ String, Prism::Location ]?
+
+    @ambiguous_constants: Set[String]?
+
     @opened: Set[String]?
 
     @marks: Hash[String, Array[Visit]]
@@ -143,6 +147,10 @@ module Tydy
     # @rbs path: String
     def marks: (String path) -> Array[Visit]
 
+    # A test can bind a constant absent from the signatures. In that
+    # case the checked owner alone cannot identify a double's subject.
+    def ambiguous_constants: () -> Set[String]
+
     # The last names of the classes and modules that the project's Ruby opens.
     def opened: () -> Set[String]
 
@@ -208,11 +216,21 @@ module Tydy
     # @rbs key: Prism::LocalVariableReadNode
     def local_method_names: (Visit visit, Prism::LocalVariableReadNode key) -> Array[String]?
 
-    private
-
-    # Parentheses can otherwise hide a literal name or a false flag.
+    # Parentheses can hide a literal name, a false flag or a superclass.
     # @rbs node: Prism::Node?
     def ungroup: (Prism::Node? node) -> Prism::Node?
+
+    # The symbol conversion can itself run a project-defined method.
+    # Recognize ordinary reopenings of the core class and direct evals.
+    def symbol_proc_override: () -> [ String, Prism::Location ]?
+
+    private
+
+    def find_symbol_proc_override: () -> [ String, Prism::Location ]?
+
+    # @rbs node: Prism::Node
+    # @rbs explicit: bool
+    def changes_symbol_proc?: (Prism::Node node, ?explicit: bool) -> bool
 
     # @rbs node: Prism::Node
     # @rbs nesting: Array[String]
