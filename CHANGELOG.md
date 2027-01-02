@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A rename of an instance method takes the class method that a library writes for it along, as Active Support does on a class of `CurrentAttributes`, where the RBS marks the class method `forwards_to` the instance method
+
 - `tydy rename` reads `%a{implemented_by_includers}` on an interface as a list of the classes that the RBS gives a module whose self type is the interface, such as the views that hold a Rails helper.
 
 - A route that `resource` draws for an action its controller lacks no longer stops the rename of that action in other controllers on Rails 8, whose lazy routes give every controller a `method_missing`.
