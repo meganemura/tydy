@@ -784,7 +784,7 @@ module Tydy
         end
         [:refused, "the type checker could not resolve the call (#{call.kind}) on #{call.receiver_type}", hint]
       else
-        if target.separator == "#" && (apart = @templates&.apart) && apart.assumes(call, @owners) && (path = apart.unread(@source))
+        if (apart = @templates&.apart) && apart.assumes(call, apart_owners) && (path = apart.unread(@source))
           return [:refused, "the receiver is untyped, so the call may reach #{target}", "write the templates folder again: #{path} is not as its generator read it"]
         end
         [:refused, "the receiver is untyped, so the call may reach #{target}", source ? lost_hint(call) : "give the receiver a type"]
@@ -1043,12 +1043,12 @@ module Tydy
     end
 
     # Whether the generator that wrote the templates folder shows that the
-    # call reaches no object of the family's classes. It says so of instances
-    # alone. What it takes for granted is an assumption of this call.
+    # call reaches no method of the family. What it takes for granted is an
+    # assumption of this call.
     # @rbs call: Calls::Call
     def apart?(call) #: bool
       apart = @templates&.apart or return false
-      return false unless target.separator == "#" && (assumes = apart.assumes(call, @owners)) && apart.unread(@source).nil?
+      return false unless (assumes = apart.assumes(call, apart_owners)) && apart.unread(@source).nil?
       place = @templates&.source_of(call.path) || call.path
       reason = "the receiver has no type, and #{assumes}, so the call reaches no method of #{@owners.join(" or ")}"
       @apart_calls = true
@@ -1058,6 +1058,13 @@ module Tydy
         assume(place, call.line, reason)
       end
       true
+    end
+
+    # The family's classes as a row of the generator names them: an object of
+    # a class is no class, so a row that names one settles nothing for the
+    # methods of the class itself.
+    def apart_owners #: Array[String]
+      target.kind == :instance ? @owners : @owners.map { "singleton(#{_1})" }
     end
 
     # What a call with no type does with the target, where the generator of

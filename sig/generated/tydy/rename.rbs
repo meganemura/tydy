@@ -425,10 +425,15 @@ module Tydy
     def unresolved_hint: (Calls::Call call) -> String?
 
     # Whether the generator that wrote the templates folder shows that the
-    # call reaches no object of the family's classes. It says so of instances
-    # alone. What it takes for granted is an assumption of this call.
+    # call reaches no method of the family. What it takes for granted is an
+    # assumption of this call.
     # @rbs call: Calls::Call
     def apart?: (Calls::Call call) -> bool
+
+    # The family's classes as a row of the generator names them: an object of
+    # a class is no class, so a row that names one settles nothing for the
+    # methods of the class itself.
+    def apart_owners: () -> Array[String]
 
     # What a call with no type does with the target, where the generator of
     # the templates folder names the classes of every object it can stand on,

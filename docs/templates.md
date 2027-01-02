@@ -158,7 +158,7 @@ The same folder can list such calls ([why](decisions/0005-calls-apart-from-a-cla
 | Field | What tydy reads it for |
 | --- | --- |
 | `read` | Every text of the project that the list was made from, with its digest. Where one changed, or the project holds a Ruby file that is not there, no call of the list is left. |
-| `rows[].owners` | The classes and modules whose instance methods the calls do not reach. The whole family of the renamed method has to be among them. |
+| `rows[].owners` | The classes and modules whose instance methods the calls do not reach, and `singleton(::Order)` for the methods of the class itself. The whole family of the renamed method has to be among them. |
 | `rows[].assumes` | What the generator takes for granted, as the middle of a sentence. |
 | `rows[].calls` | By method name and path, the line and the column where each call starts, as in `calls.json`. Every call of that name that starts there is meant. A template's or a routes file's path is its `compiled` path. |
 
