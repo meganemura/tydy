@@ -625,7 +625,9 @@ module Tydy
     # @rbs name: String
     def yielded(type, name) #: Array[String]?
       receiver = RBS::Parser.parse_type(type) or return
-      if receiver.is_a?(RBS::Types::ClassInstance) && %w[tap then yield_self].include?(name)
+      # An override can change the object passed to the block even
+      # when the checker resolves the iterator to its parent.
+      if receiver.is_a?(RBS::Types::ClassInstance)
         owner = receiver.name.to_s
         return if below(owner).any? { overrides?(_1, name.to_sym, owner) }
       end

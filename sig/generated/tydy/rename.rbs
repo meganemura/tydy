@@ -600,6 +600,8 @@ module Tydy
 
     MAKERS: Array[String]
 
+    EVALUATORS: Array[String]
+
     INDIRECT_MAKERS: Array[String]
 
     # A handle or alias can install a replacement later, without spelling

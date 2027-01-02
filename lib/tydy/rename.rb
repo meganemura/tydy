@@ -1858,7 +1858,8 @@ module Tydy
     end
 
     MAKERS = %w[define_method define_singleton_method alias_method].freeze #: Array[String]
-    INDIRECT_MAKERS = (MAKERS + SENDS + CAPTURES).freeze #: Array[String]
+    EVALUATORS = %w[eval class_eval module_eval instance_eval].freeze #: Array[String]
+    INDIRECT_MAKERS = (MAKERS + SENDS + CAPTURES + EVALUATORS).freeze #: Array[String]
 
     # A handle or alias can install a replacement later, without spelling
     # the maker at the call site. Follow nested sends before checking it.
@@ -1874,6 +1875,9 @@ module Tydy
         operation = selector.unescaped
         index += 1
       end
+      # The evaluated source has no DefNode in this tree. A callable
+      # converted from a symbol can also escape the direct call scan.
+      return true if EVALUATORS.include?(operation) || operation == "to_proc"
       return false unless MAKERS.include?(operation) || CAPTURES.include?(operation)
       key = args[index]
       return true unless key.is_a?(Prism::StringNode) || key.is_a?(Prism::SymbolNode)
@@ -1901,6 +1905,8 @@ module Tydy
             old = node.old_name
             !aliased.is_a?(Prism::SymbolNode) || aliased.unescaped == name ||
               !old.is_a?(Prism::SymbolNode) || INDIRECT_MAKERS.include?(old.unescaped)
+          when Prism::SymbolNode, Prism::StringNode
+            INDIRECT_MAKERS.include?(node.unescaped)
           when Prism::CallNode
             installs_yielder?(node, name)
           else
@@ -1925,8 +1931,8 @@ module Tydy
       return false unless call.decls == [@hierarchy.reached(type, call.name)]
       if %w[tap then yield_self].include?(call.name)
         return false unless call.decls == ["::Kernel##{call.name}"]
-        return false if replaces_yielder?(call.name)
       end
+      return false if replaces_yielder?(call.name)
       classes = @hierarchy.yielded(type, call.name) or return false
       sent = sent_to(classes, symbol.unescaped)
       return false if sent == :unknown || (sent == :target && private?)
