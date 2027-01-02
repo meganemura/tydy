@@ -9,7 +9,7 @@ module Tydy
   class RunTimeName
     @checked: Array[String]
 
-    @alias_sources: Array[String?]?
+    @indirect_sources: Array[String?]?
 
     @hierarchy: Hierarchy
 
@@ -117,9 +117,20 @@ module Tydy
     # @rbs name: Symbol
     def parameter_values: (String path, Source::Visit visit, Prism::DefNode scope, Symbol name) -> (Array[String] | :mutable | :aliased)?
 
-    # Calls to an alias do not appear in calls.named(original). A computed
-    # source can copy any method, including an inherited one.
-    def alias_sources: () -> Array[String?]
+    CAPTURES: Array[String]
+
+    INDIRECT_CALLS: Array[String]
+
+    # A reflective caller may hide the selector with escapes, adjacent
+    # strings or a variable. The checker records the dispatcher alone.
+    # @rbs method: String
+    # @rbs required: Integer
+    def indirect_caller?: (String method, Integer required) -> bool
+
+    # A call to a subclass or alias can pass arguments to the original
+    # without appearing among its direct calls. In a method definition
+    # block, super uses the installed name instead of the enclosing def.
+    def indirect_sources: () -> Array[String?]
 
     # A literal, an unchecked file, or a template that spells the method.
     # @rbs method: String

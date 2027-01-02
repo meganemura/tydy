@@ -11,7 +11,7 @@ module Tydy
     # @rbs @source: Source
     # @rbs @calls: Calls
     # @rbs @hierarchy: Hierarchy
-    # @rbs @alias_sources: Array[String?]?
+    # @rbs @indirect_sources: Array[String?]?
     # @rbs @checked: Array[String]
 
     # Calls whose block takes each element of the receiver in turn.
@@ -270,7 +270,7 @@ module Tydy
       return unless list.optionals.empty? && list.rest.nil? && list.posts.empty?
       method = scope.name.to_s
       decl = "#{visit.owner}#{scope.receiver || visit.singleton ? "." : "#"}#{method}"
-      return :aliased if alias_sources.include?(method) || alias_sources.include?(nil)
+      return :aliased if indirect_sources.include?(method) || indirect_sources.include?(nil)
       return if named_elsewhere?(method)
       values = [] #: Array[String]
       @calls.named(method).each do |c|
@@ -294,15 +294,68 @@ module Tydy
         values << arg.unescaped
       end
       # A method nothing in the project calls is called from elsewhere.
-      values.empty? ? nil : values.uniq
+      return if values.empty?
+      return :aliased if indirect_caller?(method, list.requireds.size)
+      values.uniq
     end
 
-    # Calls to an alias do not appear in calls.named(original). A computed
-    # source can copy any method, including an inherited one.
-    def alias_sources #: Array[String?]
-      @alias_sources ||= begin
+    CAPTURES = %w[method public_method instance_method public_instance_method].freeze #: Array[String]
+    INDIRECT_CALLS = (%w[send public_send __send__ try try!] + CAPTURES).freeze #: Array[String]
+
+    # A reflective caller may hide the selector with escapes, adjacent
+    # strings or a variable. The checker records the dispatcher alone.
+    # @rbs method: String
+    # @rbs required: Integer
+    def indirect_caller?(method, required) #: bool
+      @source.ruby_paths.any? do |file|
+        @source.marks(file).any? do |visit|
+          node = visit.node
+          next false unless node.is_a?(Prism::CallNode)
+          op = node.name.to_s
+          next false unless INDIRECT_CALLS.include?(op)
+          args = Array(node.arguments&.arguments)
+          at = 0
+          loop do
+            key = args[at]
+            break false unless key
+            capture = CAPTURES.include?(op)
+            break true if key.is_a?(Prism::SplatNode) || key.is_a?(Prism::ForwardingArgumentsNode)
+            unless key.is_a?(Prism::SymbolNode) || key.is_a?(Prism::StringNode)
+              break capture || args.size - at - 1 >= required || args.any? { _1.is_a?(Prism::SplatNode) }
+            end
+            op = key.unescaped
+            break true if op == method
+            break false if capture || !INDIRECT_CALLS.include?(op)
+            at += 1
+          end
+        end
+      end
+    end
+
+    # A call to a subclass or alias can pass arguments to the original
+    # without appearing among its direct calls. In a method definition
+    # block, super uses the installed name instead of the enclosing def.
+    def indirect_sources #: Array[String?]
+      @indirect_sources ||= begin
         names = [] #: Array[String?]
         @source.ruby_paths.each do |path|
+          if @source.text(path).include?("super")
+            @source.each_visit(path) do |visit|
+              next unless visit.node.is_a?(Prism::SuperNode) || visit.node.is_a?(Prism::ForwardingSuperNode)
+              enclosing = visit.scopes.first
+              names << enclosing.name.to_s if enclosing.is_a?(Prism::DefNode)
+              installed = false
+              visit.scopes.each do |scope|
+                next unless scope.is_a?(Prism::BlockNode)
+                maker = owning_call(path, scope)
+                next unless maker && %i[define_method define_singleton_method].include?(maker.name)
+                installed = true
+                key = maker.arguments&.arguments&.first
+                names << (key.is_a?(Prism::SymbolNode) || key.is_a?(Prism::StringNode) ? key.unescaped : nil)
+              end
+              names << nil unless installed || enclosing.is_a?(Prism::DefNode)
+            end
+          end
           @source.marks(path).each do |visit|
             node = visit.node
             case node

@@ -157,6 +157,83 @@ class RunTimeNameTest < Minitest::Test
     end
   end
 
+  def test_super_can_supply_a_selector_not_passed_by_direct_callers
+    sig = <<~RBS
+      class Shelf
+        def title: () -> String
+        def price: () -> String
+      end
+      class Desk
+        def read: (Shelf, Symbol) -> String
+        def both: (Shelf) -> String
+      end
+      class Child < Desk
+        def read: (Shelf, Symbol) -> String
+      end
+    RBS
+    File.write(File.join(@copy, "sig/desk.rbs"), sig)
+    [
+      "def read(item, key) = super",
+      "def read(item, key) = super(item, key)",
+      "def read(item, key) = [key].map { super(item, _1) }.first",
+      "define_method(:read) { |item, key| super(item, key) }"
+    ].each do |implementation|
+      ruby = <<~RUBY
+        class Shelf
+          def title = "tea"
+          def price = "3"
+        end
+        class Desk
+          def read(item, key)
+            item.public_send(key) rescue "missing"
+          end
+          def both(item)
+            read(item, :price)
+            Child.new.read(item, :heading)
+          end
+        end
+      RUBY
+      child = "class Child < Desk\n  #{implementation}\nend\n"
+      # A plugin may supply an implementation outside the checked paths.
+      # Steep cannot type super in a define_method block.
+      if implementation.start_with?("define_method")
+        File.write(File.join(@copy, "plugin.rb"), child)
+      else
+        ruby += child
+      end
+      File.write(File.join(@copy, "lib/desk.rb"), ruby)
+      [[], ["--strict"]].each do |flags|
+        status, rows, = tydy("rename", "Shelf#title", "heading", *flags, "--write")
+        assert_equal 1, status, rows.inspect
+        assert_includes kind(rows, "blocker").map { _1["reason"] }, "public_send names a method at run time"
+        assert_equal ruby, file("lib/desk.rb")
+        assert_equal sig, file("sig/desk.rbs")
+        scope = Module.new
+        scope.module_eval(file("lib/desk.rb"))
+        scope.module_eval(file("plugin.rb")) if implementation.start_with?("define_method")
+        assert_equal "missing", scope.const_get(:Desk).new.both(scope.const_get(:Shelf).new)
+      end
+    end
+  end
+
+  def test_indirect_callers_can_hide_a_second_selector
+    [
+      'send(:"\x62y_parameter", shelf, :heading)',
+      'public_send("by_" "parameter", shelf, :heading)',
+      'send(:__send__, "by_" "parameter", shelf, :heading)',
+      'method("by_" "parameter").call(shelf, :heading)'
+    ].each do |extra|
+      original = file("lib/desk.rb")
+      source = original.sub("by_parameter(shelf, :price)", "by_parameter(shelf, :price)\n    #{extra}")
+      File.write(File.join(@copy, "lib/desk.rb"), source)
+      status, rows, = tydy("rename", "Shelf#title", "heading", "--write")
+      assert_equal 1, status, rows.inspect
+      assert kind(rows, "blocker").any? { _1["line"] == 49 && _1["reason"] == "send names a method at run time" }, rows.inspect
+      assert_equal source, file("lib/desk.rb")
+      File.write(File.join(@copy, "lib/desk.rb"), original)
+    end
+  end
+
   def test_an_alias_can_pass_a_selector_missing_from_direct_calls
     source = <<~RUBY
       class Shelf
