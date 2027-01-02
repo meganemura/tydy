@@ -201,8 +201,14 @@ class RunTimeNameTest < Minitest::Test
     assert_equal [20], run_time_lines("Shelf#title", "heading")
   end
 
-  def test_a_name_whose_values_spell_the_method_keeps_the_assumption
-    assert_equal [20, 28, 32, 36, 45, 49], run_time_lines("Shelf#price", "cost")
+  def test_known_dispatch_names_block_even_without_strict
+    assert_equal [20], run_time_lines("Shelf#price", "cost")
+    original = file("lib/desk.rb")
+    status, rows, = tydy("rename", "Shelf#price", "cost", "--write")
+    assert_equal 1, status
+    calls = kind(rows, "blocker").select { _1["reason"].end_with?("names a method at run time") }
+    assert_equal [28, 32, 36, 45, 49], calls.map { _1["line"] }.sort
+    assert_equal original, file("lib/desk.rb")
   end
 
   def test_the_new_name_counts_too

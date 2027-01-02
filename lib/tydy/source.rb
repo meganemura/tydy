@@ -16,6 +16,7 @@ module Tydy
     # @rbs @starts: Hash[String, Array[Integer]]
     # @rbs @index: Hash[String, Hash[Integer, Array[Visit]]]
     # @rbs @assigned: Hash[String, Hash[[Integer, Symbol], Array[Prism::Node]]]
+    # @rbs @dispatch_inputs: Hash[String, Hash[[Integer, Symbol], Array[Prism::Node]]]
     # @rbs @marks: Hash[String, Array[Visit]]
     # @rbs @return_sites: Hash[String, Array[[String, Prism::DefNode]]]?
     # @rbs @opened: Set[String]?
@@ -43,6 +44,7 @@ module Tydy
 
     # The nodes that can define, call, or spell a method, or open a class.
     MARKS = [Prism::DefNode, Prism::DefinedNode, Prism::AliasMethodNode, Prism::CallNode, Prism::HashPatternNode, Prism::SymbolNode,
+             Prism::CallTargetNode, Prism::CallOperatorWriteNode, Prism::CallOrWriteNode, Prism::CallAndWriteNode,
              Prism::StringNode, Prism::SingletonClassNode, Prism::ClassNode, Prism::ModuleNode, Prism::ConstantWriteNode].to_set.compare_by_identity.freeze #: Set[Class]
 
     # A path like factory::Product::NAME runs factory. Classifying only the
@@ -129,6 +131,7 @@ module Tydy
       @starts = {} #: Hash[String, Array[Integer]]
       @index = {} #: Hash[String, Hash[Integer, Array[Visit]]]
       @assigned = {}
+      @dispatch_inputs = {}
       @marks = {} #: Hash[String, Array[Visit]]
     end
 
@@ -329,7 +332,7 @@ module Tydy
               next unless key.unescaped == name
             when Prism::LocalVariableReadNode
               # A grouped expression can write the name before reading it.
-              names = key.equal?(args.first) ? local_method_names(visit, key) : nil
+              names = key.equal?(args.first) ? local_method_names(path, visit, key) : nil
               unless names
                 # Only attribute an unknown name to a receiver we can
                 # connect to the new method. The key need not equal it.
@@ -375,6 +378,53 @@ module Tydy
         found = node if node.is_a?(Prism::CallNode) && node.message_loc&.start_offset == offset
       end
       found
+    end
+
+    # Only for finding possible dispatch names. Treat each element as a
+    # candidate, never as proof of the value or type of a particular slot.
+    # @rbs path: String
+    # @rbs expression: Prism::Node?
+    def dispatch_values(path, expression) #: Array[Prism::Node]
+      queue = [expression].compact #: Array[Prism::Node]
+      value_calls(path, queue, chain: false, dispatch: true)
+      queue
+    end
+
+    # @rbs path: String
+    def dispatch_inputs(path) #: Hash[[Integer, Symbol], Array[Prism::Node]]
+      @dispatch_inputs[path] ||= begin
+        map = {} #: Hash[[Integer, Symbol], Array[Prism::Node]]
+        each_visit(path) do |entry|
+          node = entry.node
+          case node
+          when Prism::MultiWriteNode
+            (node.lefts + node.rights).each do |slot|
+              next unless slot.is_a?(Prism::LocalVariableTargetNode)
+              key = [entry.scopes[-1 - slot.depth].object_id, slot.name] #: [Integer, Symbol]
+              (map[key] ||= []) << node.value
+            end
+          when Prism::CallNode
+            block = node.block
+            next unless block.is_a?(Prism::BlockNode) && node.receiver
+            params = block.parameters
+            if params.is_a?(Prism::NumberedParametersNode)
+              (1..params.maximum).each do |index|
+                (map[[block.object_id, :"_#{index}"]] ||= []) << node.receiver
+              end
+              next
+            elsif params.is_a?(Prism::ItParametersNode)
+              (map[[block.object_id, :it]] ||= []) << node.receiver
+              next
+            end
+            next unless params.is_a?(Prism::BlockParametersNode) && params.parameters
+            params.parameters.requireds.each do |param|
+              next unless param.is_a?(Prism::RequiredParameterNode)
+              (map[[block.object_id, param.name]] ||= []) << node.receiver
+            end
+          end
+        end
+        map
+      end
     end
 
     # A local can keep a call's result across a line or a block boundary.
@@ -531,7 +581,8 @@ module Tydy
     # @rbs queue: Array[Prism::Node]
     # @rbs chain: bool
     # @rbs forwarded: Hash[Integer, Array[Prism::Node]]?
-    def value_calls(path, queue, chain:, forwarded: nil) #: Array[Prism::CallNode]
+    # @rbs dispatch: bool
+    def value_calls(path, queue, chain:, forwarded: nil, dispatch: false) #: Array[Prism::CallNode]
       seen = Set.new #: Set[Integer]
       found = [] #: Array[Prism::CallNode]
       queue.each do |node|
@@ -541,7 +592,21 @@ module Tydy
           found << node
           queue.concat(forwarded[node.object_id] || []) if forwarded
           queue << node.receiver if chain && node.receiver
-        when Prism::LocalVariableReadNode then queue.concat(assigned_values(path, node))
+          if dispatch && %i[[] fetch at first last sample values keys].include?(node.name) && node.receiver
+            queue << node.receiver
+          end
+        when Prism::ArrayNode, Prism::HashNode, Prism::AssocNode, Prism::SplatNode
+          queue.concat(node.compact_child_nodes) if dispatch
+        when Prism::ItLocalVariableReadNode
+          next unless dispatch
+          site = visits_at(path, node.location.start_offset).find { _1.node.equal?(node) } or next
+          queue.concat(dispatch_inputs(path)[[site.scopes.last.object_id, :it]] || [])
+        when Prism::LocalVariableReadNode
+          queue.concat(assigned_values(path, node))
+          next unless dispatch
+          site = visits_at(path, node.location.start_offset).find { _1.node.equal?(node) } or next
+          key = [site.scopes[-1 - node.depth].object_id, node.name] #: [Integer, Symbol]
+          queue.concat(dispatch_inputs(path)[key] || [])
         when Prism::StatementsNode then queue.concat(node.body.last(1))
         when Prism::IfNode, Prism::UnlessNode then queue.concat(node.compact_child_nodes - [node.predicate])
         when Prism::CaseNode, Prism::CaseMatchNode
@@ -611,14 +676,17 @@ module Tydy
     # Trace the last assignments in the same method, nearest first.
     # A conditional assignment leaves the previous value reachable. A
     # direct assignment stops the search. Unsupported flow stays unknown.
+    # @rbs path: String
     # @rbs visit: Visit
     # @rbs key: Prism::LocalVariableReadNode
-    def local_method_names(visit, key) #: Array[String]?
+    def local_method_names(path, visit, key) #: Array[String]?
       scope = visit.scopes.last
       return unless scope.is_a?(Prism::DefNode) && key.depth.zero?
       body = scope.body
       return unless body.is_a?(Prism::StatementsNode)
       at = body.body.index { _1.location.start_offset == visit.node.location.start_offset } or return
+      # An earlier closure can run inside this statement after assignment.
+      return unless stable_read?(path, key, body.body.fetch(at))
       wanted = key.name
       names = [] #: Array[String]
       body.body.take(at).reverse_each do |statement|

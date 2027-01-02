@@ -17,13 +17,13 @@ def flag(source, args)
   end
 end
 
-#: (Tydy::Source source, Tydy::Source::Visit visit, Prism::Node argument) -> Symbol
-def evidence(source, visit, argument)
+#: (Tydy::Source source, String path, Tydy::Source::Visit visit, Prism::Node argument) -> Symbol
+def evidence(source, path, visit, argument)
   key = source.send(:ungroup, argument)
   case key
   when Prism::StringNode, Prism::SymbolNode then :literal
   when Prism::LocalVariableReadNode
-    key.equal?(argument) && source.send(:local_method_names, visit, key) ? :local : :unresolved
+    key.equal?(argument) && source.send(:local_method_names, path, visit, key) ? :local : :unresolved
   else :computed
   end
 end
@@ -46,7 +46,7 @@ def survey(label, root, glob)
       end
       mode = call.name == :respond_to? ? flag(source, args) : nil
       sites << { corpus: label, path: path, line: call.location.start_line, column: call.location.start_column,
-                 operation: call.name, flag: mode, form: args.first.type, evidence: evidence(source, visit, args.first) }
+                 operation: call.name, flag: mode, form: args.first.type, evidence: evidence(source, path, visit, args.first) }
     end
   end
   flags = sites.filter_map { _1[:flag] }.tally

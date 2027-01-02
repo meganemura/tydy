@@ -24,10 +24,15 @@ class BehindInterfaceTest < Minitest::Test
     assert_includes file(SIG), "class Shelf\n  def total: () -> Integer"
   end
 
-  def test_the_class_alone_names_the_interface_to_rename
+  def test_the_class_alone_points_to_a_read_only_check_of_the_interface
     status, lines, = tydy("rename", "Order#total", "amount", fixture: FIXTURE)
     assert_equal 1, status
-    assert_includes lines.filter_map { _1.dig("blocker", "fix") }.join, "rename ::_Paper#total, which renames the method of every class that has all the methods of ::_Paper"
+    hint = lines.filter_map { _1.dig("blocker", "fix") }.find { _1.include?("tydy refs ::_Paper#total") }
+    assert_includes hint, "assumptions"
+    status, rows, = tydy("refs", "_Paper#total", fixture: FIXTURE)
+    assert_equal 0, status, rows.inspect
+    assert_equal ["::Order#total", "::Refund#total"], rows.last.dig("result", "family")
+    refute_empty kind(rows, "assumption")
   end
 
   def test_strict_refuses_the_assumption

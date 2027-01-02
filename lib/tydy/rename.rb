@@ -33,6 +33,7 @@ module Tydy
     # @rbs @apart_calls: bool
     # @rbs @compiles: bool
     # @rbs @written_in: Hash[String, Array[String]]
+    # @rbs @computed_writer: String?
     # @rbs @assigned_constants: Set[String?]?
     # @rbs @forwarding_hosts: Set[String]
     # @rbs @forwarders: Array[String]
@@ -515,9 +516,16 @@ module Tydy
             case node
             when Prism::CallNode
               assigned_by_call(node, names)
+              if names.include?(nil)
+                loc = node.message_loc || node.location
+                @computed_writer ||= "#{node.name} at #{path}:#{loc.start_line}"
+              end
             when Prism::AliasMethodNode
               old = node.old_name
-              names << nil unless old.is_a?(Prism::SymbolNode) && !CONSTANT_WRITERS.include?(old.unescaped.to_sym)
+              unless old.is_a?(Prism::SymbolNode) && !CONSTANT_WRITERS.include?(old.unescaped.to_sym)
+                names << nil
+                @computed_writer ||= "alias at #{path}:#{node.location.start_line}"
+              end
             when Prism::ConstantWriteNode, Prism::ConstantOrWriteNode, Prism::ConstantAndWriteNode, Prism::ConstantOperatorWriteNode, Prism::ConstantTargetNode
               names << node.name.to_s
             when Prism::ConstantPathWriteNode, Prism::ConstantPathOrWriteNode, Prism::ConstantPathAndWriteNode, Prism::ConstantPathOperatorWriteNode
@@ -536,6 +544,10 @@ module Tydy
     # definition except the exact source def already being renamed.
     def check_computed_forwarders #: void
       return if @forwarders.empty? || !@assigned_constants&.include?(nil)
+      fix = "check the constant assignment before renaming by hand"
+      if (writer = @computed_writer)
+        fix = "check whether #{writer} can set a constant or capture a constant writer before renaming by hand"
+      end
       @forwarders.map { Target.parse(_1).kind }.uniq.each do |kind|
         [target.name, new_name].each do |name|
           method = Target.new("::Object", name, kind)
@@ -546,8 +558,7 @@ module Tydy
               loc = node.name_loc
               next if @edits.any? { _1.path == path && _1.from == loc.start_offset && _1.to == loc.end_offset && _1.text == new_name && _1.why == "def" }
             end
-            refuse(path, node.location.start_line, "#{method.in(visit.owner)} may be defined on a forwarding class",
-              "check the constant assignment before renaming by hand")
+            refuse(path, node.location.start_line, "#{method.in(visit.owner)} may be defined on a forwarding class", fix)
           end
         end
       end
@@ -1037,7 +1048,7 @@ module Tydy
       end
       unless found
         return [:refused, "the call goes through the interface #{decl}, and an object of #{target.owner} may stand behind it",
-          "give the receiver a class type, or rename #{decl}, which renames the method of every class that has all the methods of #{interface}"]
+          "give the receiver a class type, or run tydy refs #{decl} to check every matching class and the assumptions before renaming the interface"]
       end
       if (problem = found.problem)
         return [:refused, problem, "correct the annotation at #{relative(found.file)}:#{found.line}"]
@@ -1071,7 +1082,7 @@ module Tydy
         [:left, nil, nil]
       elsif inside.size < reached.size
         [:refused, "the interface #{found.interface} #{found.file.empty? ? "fits" : "lists"} #{found.classes.join(", ")}, and a call through it reaches #{inside.join(", ")} and also #{(reached - inside).join(", ")}",
-         found.file.empty? ? "rename #{found.interface}##{name}, which renames the method of all of them, or give the receiver a class type" : "inspect the whole family with tydy refs #{found.interface}##{name} before renaming the interface method and its implementations together"]
+         found.file.empty? ? "give the receiver a class type, or run tydy refs #{found.interface}##{name} to check every matching class and the assumptions before renaming the interface" : "inspect the whole family with tydy refs #{found.interface}##{name} before renaming the interface method and its implementations together"]
       else
         [:reaches, nil, nil]
       end
@@ -1382,8 +1393,8 @@ module Tydy
       end
     end
 
-    # Source treats a class_methods block as the ClassMethods module.
-    # Its last expression still goes to the caller of the block.
+    # A nested class can return its final statement to the caller, as
+    # can a class_methods block. Neither returns earlier declarations.
     # @rbs path: String
     # @rbs node: Prism::Node
     def discarded_declaration?(path, node) #: bool
@@ -1391,11 +1402,15 @@ module Tydy
       return true if direct_statement?(root, node)
 
       @source.marks(path).any? do |visit|
-        call = visit.node
-        next false unless call.is_a?(Prism::CallNode) && call.name == :class_methods && call.receiver.nil?
-        block = call.block
-        next false unless block.is_a?(Prism::BlockNode)
-        body = block.body
+        outer = visit.node
+        body = case outer
+        when Prism::ClassNode, Prism::ModuleNode, Prism::SingletonClassNode
+          outer.body
+        when Prism::CallNode
+          next false unless outer.name == :class_methods && outer.receiver.nil?
+          block = outer.block
+          block.body if block.is_a?(Prism::BlockNode)
+        end
         body.is_a?(Prism::StatementsNode) && body.body[0...-1].to_a.include?(node)
       end
     end
@@ -1507,6 +1522,16 @@ module Tydy
             refuse(path, line, "alias names the method", "rename the alias by hand")
           end
         end
+      when Prism::CallTargetNode
+        if n.name.to_s == target.name && !reported_call?(path, n, n.name)
+          refuse(path, n.location.start_line, "the checker did not report the assignment to #{n.name}",
+            "write the assignment separately")
+        end
+      when Prism::CallOperatorWriteNode, Prism::CallOrWriteNode, Prism::CallAndWriteNode
+        if n.read_name.to_s == target.bare && !reported_call?(path, n, target.name.to_sym)
+          refuse(path, n.location.start_line, "#{n.slice.lines.first.to_s.strip} calls #{target.bare} and #{target.bare}= by one name",
+            "write the read and the write out first, as in `item.#{target.bare} = item.#{target.bare} + 1`")
+        end
       when Prism::CallNode
         ruby_call(path, v, n, checked)
       when Prism::HashPatternNode
@@ -1585,11 +1610,69 @@ module Tydy
     PROBES = %w[respond_to? method_defined? public_method_defined? protected_method_defined? private_method_defined?].freeze #: Array[String]
     LOOKUPS = (SENDS + CAPTURES + PROBES).freeze #: Array[String]
 
+    METHOD_LISTS = %i[methods public_methods private_methods protected_methods singleton_methods
+                      instance_methods public_instance_methods private_instance_methods protected_instance_methods].freeze #: Array[Symbol]
+    LIST_QUERIES = %i[include? member? index rindex find_index count grep grep_v any? all? none? one?
+                      intersect? & - | intersection difference union == != === eql? equal? <=>].freeze #: Array[Symbol]
+
+    # Testing membership observes both the disappearance of the old name
+    # and the appearance of the new one. A local may hold either operand.
+    # @rbs path: String
+    # @rbs call: Prism::CallNode
+    def method_list_query(path, call) #: void
+      return unless LIST_QUERIES.include?(call.name) && call.receiver && call.arguments
+      return unless @source.text(path).include?("methods")
+      operands = [call.receiver, *call.arguments.arguments] #: Array[Prism::Node]
+      # A list can occur on either side of a comparison or set operation.
+      # Follow block parameters too, as in methods.any? { |m| m == :size }.
+      operands.each_with_index do |operand, i|
+        candidates = [operand] #: Array[Prism::Node]
+        calls = @source.value_calls(path, candidates, chain: true, dispatch: true)
+        next unless calls.any? { METHOD_LISTS.include?(_1.name) }
+        operands.each_with_index do |other, j|
+          next if i == j
+          @source.dispatch_values(path, other).each do |value|
+            next unless value.is_a?(Prism::SymbolNode) || value.is_a?(Prism::StringNode)
+            next unless value.unescaped == target.name || value.unescaped == new_name
+            return refuse(path, call.location.start_line, "the method list is tested for #{value.unescaped}",
+              "check which method names the list must expose before renaming")
+          end
+        end
+      end
+    end
+
+    # A typed file may still have whole subtrees with no calls, for
+    # example a pattern arm skipped by Steep. A call elsewhere on the
+    # line, or a shorter call in the same chain, does not cover this one.
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    # @rbs name: Symbol
+    def reported_call?(path, node, name) #: bool
+      loc = node.location
+      @calls.named(name.to_s).any? do |call|
+        next false if call.built? || call.path != path || call.line != loc.start_line
+        next false unless @source.offset(path, call.line, call.column) == loc.start_offset
+        same = @source.visits_at(path, loc.start_offset).count do |visit|
+          other = visit.node
+          other.equal?(node) || (other.is_a?(Prism::CallNode) && other.name == name)
+        end
+        next true if same == 1
+        finish = call.data["end"]
+        next false unless finish
+        @source.offset(path, finish["line"].to_i, finish["column"].to_i) == loc.end_offset
+      end
+    end
+
     # @rbs path: String
     # @rbs v: Source::Visit
     # @rbs n: Prism::CallNode
     # @rbs checked: bool
     def ruby_call(path, v, n, checked) #: void
+      if checked && n.name.to_s == target.name && !reported_call?(path, n, n.name)
+        refuse(path, n.location.start_line, "the checker did not report the call to #{n.name}, which may reach #{target}",
+          "rewrite the expression so the checker sees the call, or rename by hand")
+      end
+      method_list_query(path, n)
       # A scope defines a class method and relation methods together. The
       # literal is a definition, even when the checker only sees the calls.
       if n.name == :scope && (first = n.arguments&.arguments&.first) &&
@@ -1686,12 +1769,17 @@ module Tydy
         end
       end
       if (Source::DISPATCH.include?(n.name) || n.name.to_s.start_with?("instance_variable")) && args.first && !args.first.is_a?(Prism::SymbolNode) && !args.first.is_a?(Prism::StringNode) && %i[send public_send __send__ try].include?(n.name) && !ordinary_try?(path, n) &&
-         run_time_names.may_reach?(path, v, n, spellings: names | [new_name, new_bare], owners: @owners, kind: target.kind, private: private?)
+         run_time_names.may_reach?(path, v, n, spellings: names | [new_name, new_bare], owners: @owners, kind: target.kind)
         # A chain can start on an earlier line. Two sends on one line
         # also need distinct locations before identical blockers are folded.
         loc = n.message_loc || n.location
         reason = "#{n.name} names a method at run time"
-        if @strict
+        literal = @source.dispatch_values(path, args.first).any? do |value|
+          (value.is_a?(Prism::SymbolNode) || value.is_a?(Prism::StringNode)) &&
+            (names.include?(value.unescaped) || value.unescaped == new_name)
+        end
+        # may_reach? has already matched the spelling and receiver.
+        if @strict || literal || run_time_names.values(path, v, args.first, exact: true) || run_time_names.mutable_selector?(path, v, args.first)
           refuse(path, loc.start_line, reason,
             "check the receiver and possible method names at column #{loc.start_character_column + 1} before renaming")
         else
@@ -1708,9 +1796,7 @@ module Tydy
       unless symbol.is_a?(Prism::SymbolNode)
         # The same local can also be used as data. Rewriting its
         # assignment would change those uses as well as the dispatch.
-        values = [symbol].compact #: Array[Prism::Node]
-        @source.value_calls(path, values, chain: false)
-        values.each do |value|
+        @source.dispatch_values(path, symbol).each do |value|
           next unless value.is_a?(Prism::SymbolNode)
           next unless names.include?(value.unescaped) || value.unescaped == new_name
           return refuse(path, n.block.location.start_line, "the block argument can pass :#{value.unescaped} as a method name",

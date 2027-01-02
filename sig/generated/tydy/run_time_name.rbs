@@ -32,8 +32,7 @@ module Tydy
     # @rbs spellings: Array[String] -- the method's names before and after the rename
     # @rbs owners: Array[String]
     # @rbs kind: :instance | :singleton
-    # @rbs private: bool
-    def may_reach?: (String path, Source::Visit visit, Prism::CallNode call, spellings: Array[String], owners: Array[String], kind: :instance | :singleton, private: bool) -> bool
+    def may_reach?: (String path, Source::Visit visit, Prism::CallNode call, spellings: Array[String], owners: Array[String], kind: :instance | :singleton) -> bool
 
     # The types the calls JSON gives the receiver, as class names with
     # whether each is a singleton, or nil when one is anything else.
@@ -55,7 +54,15 @@ module Tydy
     # @rbs path: String
     # @rbs visit: Source::Visit
     # @rbs node: Prism::Node?
-    def values: (String path, Source::Visit visit, Prism::Node? node) -> Array[Regexp]?
+    # @rbs exact: bool
+    def values: (String path, Source::Visit visit, Prism::Node? node, ?exact: bool) -> Array[Regexp]?
+
+    # A literal passed through a local can be mutated through an alias.
+    # Do not trust its original contents even when the binding is stable.
+    # @rbs path: String
+    # @rbs visit: Source::Visit
+    # @rbs node: Prism::Node
+    def mutable_selector?: (String path, Source::Visit visit, Prism::Node node) -> bool
 
     private
 
@@ -75,7 +82,7 @@ module Tydy
     # @rbs path: String
     # @rbs visit: Source::Visit
     # @rbs node: Prism::Node?
-    def local_values: (String path, Source::Visit visit, Prism::Node? node) -> Array[String]?
+    def local_values: (String path, Source::Visit visit, Prism::Node? node) -> (Array[String] | :mutable)?
 
     # A local assigned before the statement the read is in.
     # @rbs path: String
@@ -92,10 +99,10 @@ module Tydy
     # @rbs path: String
     # @rbs block: Prism::BlockNode
     # @rbs name: Symbol
-    def block_values: (String path, Prism::BlockNode block, Symbol name) -> Array[String]?
+    def block_values: (String path, Prism::BlockNode block, Symbol name) -> (Array[String] | :mutable)?
 
     # @rbs nodes: Array[Prism::Node]
-    def literals: (Array[Prism::Node] nodes) -> Array[String]?
+    def literals: (Array[Prism::Node] nodes) -> (Array[String] | :mutable)?
 
     # @rbs path: String
     # @rbs block: Prism::BlockNode
@@ -108,16 +115,10 @@ module Tydy
     # @rbs visit: Source::Visit
     # @rbs scope: Prism::DefNode
     # @rbs name: Symbol
-    def parameter_values: (String path, Source::Visit visit, Prism::DefNode scope, Symbol name) -> Array[String]?
+    def parameter_values: (String path, Source::Visit visit, Prism::DefNode scope, Symbol name) -> (Array[String] | :mutable)?
 
     # A literal, an unchecked file, or a template that spells the method.
     # @rbs method: String
     def named_elsewhere?: (String method) -> bool
-
-    # Whether the scope writes the local again, so a value read from
-    # elsewhere may be replaced.
-    # @rbs scope: Prism::Node
-    # @rbs name: Symbol
-    def written?: (Prism::Node scope, Symbol name) -> bool
   end
 end

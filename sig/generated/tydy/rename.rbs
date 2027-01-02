@@ -5,69 +5,71 @@ module Tydy
   # is an edit, a place that names another method, or a blocker with its
   # reason. It writes only when there is no blocker (docs/decisions/0001).
   class Rename
-    @hierarchy: Hierarchy
-
-    @source: Source
-
-    @strict: bool
-
-    @members: bool
-
-    @owners: Array[String]
-
-    @receivers: Array[String]
-
-    @member_symbols: Hash[String, Array[Integer]]
-
-    @reader_lines: Hash[String, Hash[Integer, Integer]]
-
-    @names_variable: bool?
-
-    @object_methods: ObjectMethods?
-
-    @singleton_defs: Array[String]
-
-    @member: bool
-
-    @names: Array[String]?
-
-    @unread: Unread?
-
-    @dispatch: Hash[String, Hash[Integer, Symbol]]
+    @interface_members: Array[String]
 
     @module_functions: Hash[String, Array[Integer]]
 
-    @class_body: Hash[String, Hash[Integer, [ String, Symbol ]]]
+    @dispatch: Hash[String, Hash[Integer, Symbol]]
 
-    @private: bool?
+    @unread: Unread?
 
-    @ordinary_try_cache: Hash[String, bool]
+    @names: Array[String]?
 
-    @run_time_names: RunTimeName?
+    @member: bool
 
-    @nil_texts: NilTexts?
+    @singleton_defs: Array[String]
 
-    @templates: Templates?
+    @object_methods: ObjectMethods?
 
-    @apart_calls: bool
+    @names_variable: bool?
 
-    @compiles: bool
+    @reader_lines: Hash[String, Hash[Integer, Integer]]
 
-    @written_in: Hash[String, Array[String]]
+    @member_symbols: Hash[String, Array[Integer]]
 
-    @assigned_constants: Set[String?]?
+    @receivers: Array[String]
 
-    @forwarding_hosts: Set[String]
+    @owners: Array[String]
 
-    @forwarders: Array[String]
+    @members: bool
 
-    @mailer_actions: bool
+    @strict: bool
 
-    @twins: Hash[String, Hierarchy::MailerAction]
+    @source: Source
+
+    @hierarchy: Hierarchy
 
     @interface: String?
 
-    @interface_members: Array[String]
+    @twins: Hash[String, Hierarchy::MailerAction]
+
+    @mailer_actions: bool
+
+    @forwarders: Array[String]
+
+    @forwarding_hosts: Set[String]
+
+    @assigned_constants: Set[String?]?
+
+    @computed_writer: String?
+
+    @written_in: Hash[String, Array[String]]
+
+    @compiles: bool
+
+    @apart_calls: bool
+
+    @templates: Templates?
+
+    @nil_texts: NilTexts?
+
+    @run_time_names: RunTimeName?
+
+    @ordinary_try_cache: Hash[String, bool]
+
+    @private: bool?
+
+    @class_body: Hash[String, Hash[Integer, [ String, Symbol ]]]
 
     class Edit < Data
       attr_reader path(): untyped
@@ -510,8 +512,8 @@ module Tydy
     # @rbs prefix: String
     def named_views: (String prefix) -> void
 
-    # Source treats a class_methods block as the ClassMethods module.
-    # Its last expression still goes to the caller of the block.
+    # A nested class can return its final statement to the caller, as
+    # can a class_methods block. Neither returns earlier declarations.
     # @rbs path: String
     # @rbs node: Prism::Node
     def discarded_declaration?: (String path, Prism::Node node) -> bool
@@ -568,6 +570,24 @@ module Tydy
     PROBES: Array[String]
 
     LOOKUPS: Array[String]
+
+    METHOD_LISTS: Array[Symbol]
+
+    LIST_QUERIES: Array[Symbol]
+
+    # Testing membership observes both the disappearance of the old name
+    # and the appearance of the new one. A local may hold either operand.
+    # @rbs path: String
+    # @rbs call: Prism::CallNode
+    def method_list_query: (String path, Prism::CallNode call) -> void
+
+    # A typed file may still have whole subtrees with no calls, for
+    # example a pattern arm skipped by Steep. A call elsewhere on the
+    # line, or a shorter call in the same chain, does not cover this one.
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    # @rbs name: Symbol
+    def reported_call?: (String path, Prism::Node node, Symbol name) -> bool
 
     # @rbs path: String
     # @rbs v: Source::Visit

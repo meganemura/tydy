@@ -35,9 +35,8 @@ module Tydy
     # @rbs spellings: Array[String] -- the method's names before and after the rename
     # @rbs owners: Array[String]
     # @rbs kind: :instance | :singleton
-    # @rbs private: bool
-    def may_reach?(path, visit, call, spellings:, owners:, kind:, private:) #: bool
-      return false if call.name == :public_send && private
+    def may_reach?(path, visit, call, spellings:, owners:, kind:) #: bool
+      # A public send can report a private method instead of a missing one.
       return false if (patterns = values(path, visit, Array(call.arguments&.arguments).first)) && spellings.none? { |s| patterns.any? { _1.match?(s) } }
       return false if foreign_constant?(call.receiver)
       found = receivers(path, visit, call) or return true
@@ -94,7 +93,8 @@ module Tydy
     # @rbs path: String
     # @rbs visit: Source::Visit
     # @rbs node: Prism::Node?
-    def values(path, visit, node) #: Array[Regexp]?
+    # @rbs exact: bool
+    def values(path, visit, node, exact: false) #: Array[Regexp]?
       case node
       when Prism::SymbolNode, Prism::StringNode
         [/\A#{Regexp.escape(node.unescaped)}\z/]
@@ -105,14 +105,33 @@ module Tydy
           when Prism::EmbeddedStatementsNode
             inner = part.statements&.body
             known = inner&.one? ? local_values(path, visit, inner.first) : nil
+            return nil if known.is_a?(Symbol)
+            return nil if exact && !known
             known ? "(?:#{known.map { Regexp.escape(_1) }.join("|")})" : ".*"
-          else ".*"
+          else
+            return nil if exact
+            ".*"
           end
         end
         [/\A#{parts.join}\z/m]
       when Prism::LocalVariableReadNode
-        local_values(path, visit, node)&.map { /\A#{Regexp.escape(_1)}\z/ }
+        known = local_values(path, visit, node)
+        return nil if known.is_a?(Symbol)
+        known&.map { /\A#{Regexp.escape(_1)}\z/ }
       end
+    end
+
+    # A literal passed through a local can be mutated through an alias.
+    # Do not trust its original contents even when the binding is stable.
+    # @rbs path: String
+    # @rbs visit: Source::Visit
+    # @rbs node: Prism::Node
+    def mutable_selector?(path, visit, node) #: bool
+      !node.breadth_first_search do |read|
+        next false unless read.is_a?(Prism::LocalVariableReadNode)
+        local_values(path, visit, read) == :mutable ||
+          @source.dispatch_values(path, read).any? { _1.is_a?(Prism::StringNode) && !_1.frozen? }
+      end.nil?
     end
 
     private
@@ -156,13 +175,13 @@ module Tydy
     # @rbs path: String
     # @rbs visit: Source::Visit
     # @rbs node: Prism::Node?
-    def local_values(path, visit, node) #: Array[String]?
+    def local_values(path, visit, node) #: (Array[String] | :mutable)?
       return unless node.is_a?(Prism::LocalVariableReadNode)
       scope = visit.scopes[-1 - node.depth] or return
       case scope
-      when Prism::BlockNode then written?(scope, node.name) ? nil : block_values(path, scope, node.name)
+      when Prism::BlockNode then @source.stable_read?(path, node, scope) ? block_values(path, scope, node.name) : nil
       when Prism::DefNode
-        statement_values(path, node) || (written?(scope, node.name) ? nil : parameter_values(path, visit, scope, node.name))
+        statement_values(path, node) || (@source.stable_read?(path, node, scope) ? parameter_values(path, visit, scope, node.name) : nil)
       end
     end
 
@@ -173,7 +192,7 @@ module Tydy
       @source.visits_at(path, read.location.start_offset).each do |v|
         next unless v.node.equal?(read)
         statement = @source.visits_at(path, statement_start(v, read)).first or next
-        return @source.local_method_names(statement, read)
+        return @source.local_method_names(path, statement, read)
       end
       nil
     end
@@ -195,7 +214,7 @@ module Tydy
     # @rbs path: String
     # @rbs block: Prism::BlockNode
     # @rbs name: Symbol
-    def block_values(path, block, name) #: Array[String]?
+    def block_values(path, block, name) #: (Array[String] | :mutable)?
       params = block.parameters
       list = params.is_a?(Prism::BlockParametersNode) ? params.parameters : nil
       return unless list && list.optionals.empty? && list.rest.nil? && list.posts.empty? && list.keywords.empty?
@@ -215,7 +234,8 @@ module Tydy
     end
 
     # @rbs nodes: Array[Prism::Node]
-    def literals(nodes) #: Array[String]?
+    def literals(nodes) #: (Array[String] | :mutable)?
+      return :mutable if nodes.any? { _1.is_a?(Prism::StringNode) && !_1.frozen? }
       values = nodes.map { _1.is_a?(Prism::SymbolNode) || _1.is_a?(Prism::StringNode) ? _1.unescaped : nil }
       values.all? ? values.compact : nil
     end
@@ -238,7 +258,7 @@ module Tydy
     # @rbs visit: Source::Visit
     # @rbs scope: Prism::DefNode
     # @rbs name: Symbol
-    def parameter_values(path, visit, scope, name) #: Array[String]?
+    def parameter_values(path, visit, scope, name) #: (Array[String] | :mutable)?
       list = scope.parameters or return
       at = list.requireds.index { _1.is_a?(Prism::RequiredParameterNode) && _1.name == name } or return
       return unless list.optionals.empty? && list.rest.nil? && list.posts.empty?
@@ -263,6 +283,7 @@ module Tydy
         return if args.any? { _1.is_a?(Prism::SplatNode) || _1.is_a?(Prism::BlockArgumentNode) }
         arg = args[at]
         return unless arg.is_a?(Prism::SymbolNode) || arg.is_a?(Prism::StringNode)
+        return :mutable if arg.is_a?(Prism::StringNode) && !arg.frozen?
         values << arg.unescaped
       end
       # A method nothing in the project calls is called from elsewhere.
@@ -276,18 +297,6 @@ module Tydy
       quoted = /[:"']#{Regexp.escape(method)}(?![A-Za-z0-9_])/
       @source.ruby_paths.any? { (@checked.include?(_1) ? quoted : word).match?(@source.text(_1)) } ||
         @source.template_paths.any? { word.match?(@source.text(_1)) }
-    end
-
-    # Whether the scope writes the local again, so a value read from
-    # elsewhere may be replaced.
-    # @rbs scope: Prism::Node
-    # @rbs name: Symbol
-    def written?(scope, name) #: bool
-      !scope.breadth_first_search do |n|
-        (n.is_a?(Prism::LocalVariableWriteNode) || n.is_a?(Prism::LocalVariableOperatorWriteNode) ||
-          n.is_a?(Prism::LocalVariableOrWriteNode) || n.is_a?(Prism::LocalVariableAndWriteNode) ||
-          n.is_a?(Prism::LocalVariableTargetNode)) && n.name == name && n.depth.zero?
-      end.nil?
     end
   end
 end

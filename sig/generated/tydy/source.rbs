@@ -15,6 +15,8 @@ module Tydy
 
     @marks: Hash[String, Array[Visit]]
 
+    @dispatch_inputs: Hash[String, Hash[[ Integer, Symbol ], Array[Prism::Node]]]
+
     @assigned: Hash[String, Hash[[ Integer, Symbol ], Array[Prism::Node]]]
 
     @index: Hash[String, Hash[Integer, Array[Visit]]]
@@ -186,6 +188,15 @@ module Tydy
     # @rbs offset: Integer
     def call_at: (String path, Integer offset) -> Prism::CallNode?
 
+    # Only for finding possible dispatch names. Treat each element as a
+    # candidate, never as proof of the value or type of a particular slot.
+    # @rbs path: String
+    # @rbs expression: Prism::Node?
+    def dispatch_values: (String path, Prism::Node? expression) -> Array[Prism::Node]
+
+    # @rbs path: String
+    def dispatch_inputs: (String path) -> Hash[[ Integer, Symbol ], Array[Prism::Node]]
+
     # A local can keep a call's result across a line or a block boundary.
     # Count writes to the same binding, including conditional writes. No
     # order of the writes is assumed, since a closure can run later.
@@ -226,7 +237,8 @@ module Tydy
     # @rbs queue: Array[Prism::Node]
     # @rbs chain: bool
     # @rbs forwarded: Hash[Integer, Array[Prism::Node]]?
-    def value_calls: (String path, Array[Prism::Node] queue, chain: bool, ?forwarded: Hash[Integer, Array[Prism::Node]]?) -> Array[Prism::CallNode]
+    # @rbs dispatch: bool
+    def value_calls: (String path, Array[Prism::Node] queue, chain: bool, ?forwarded: Hash[Integer, Array[Prism::Node]]?, ?dispatch: bool) -> Array[Prism::CallNode]
 
     # Can this read cross a computation? The computation can invoke a
     # closure defined elsewhere. Match the binding by Prism's lexical depth
@@ -242,9 +254,10 @@ module Tydy
     # Trace the last assignments in the same method, nearest first.
     # A conditional assignment leaves the previous value reachable. A
     # direct assignment stops the search. Unsupported flow stays unknown.
+    # @rbs path: String
     # @rbs visit: Visit
     # @rbs key: Prism::LocalVariableReadNode
-    def local_method_names: (Visit visit, Prism::LocalVariableReadNode key) -> Array[String]?
+    def local_method_names: (String path, Visit visit, Prism::LocalVariableReadNode key) -> Array[String]?
 
     # Parentheses can hide a literal name, a false flag or a superclass.
     # @rbs node: Prism::Node?
