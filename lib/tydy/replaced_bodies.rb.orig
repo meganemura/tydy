@@ -1,0 +1,303 @@
+# frozen_string_literal: true
+# rbs_inline: enabled
+
+module Tydy
+  # Whether the project may give a method of one of some names another body,
+  # on whatever class. It asks how a body gets its name, and never on which
+  # class it lands: a def, an alias, a call that defines one by a name it is
+  # handed, code in a string, and a method that runs by a name made at run
+  # time, since that may be any of these. Each place must show in full what
+  # it names. A name that only a parameter holds counts as shown where every
+  # call of the method writes a symbol for it.
+  #
+  # A file of any name may be loaded, so each that Ruby can parse is read,
+  # and one that it cannot parse is no program. It takes for granted that no
+  # library replaces the method: it reads no library's body.
+  class ReplacedBodies
+    # @rbs @source: Source
+    # @rbs @names: Array[String]
+    # @rbs @words: Regexp
+    # @rbs @constants: Array[String]
+    # @rbs @extended: String?
+    # @rbs @trees: Hash[String, Prism::Node]?
+    # @rbs @index: Hash[String, Array[Prism::Node]]?
+    # @rbs @found: bool?
+
+    # Each takes the name of the method that it makes, or the method that
+    # stands in for another, as its arguments.
+    DEFINERS = %w[define_method define_singleton_method alias_method redefine_method redefine_singleton_method
+      delegate def_delegator def_delegators def_instance_delegator def_instance_delegators instance_delegate
+      def_single_delegator def_single_delegators single_delegate stub stubs expects receive].freeze #: Array[String]
+    EVALUATORS = %w[eval class_eval module_eval instance_eval].freeze #: Array[String]
+    SENDS = %w[send public_send __send__ try try! to_enum enum_for].freeze #: Array[String]
+    CAPTURES = %w[method public_method singleton_method instance_method public_instance_method].freeze #: Array[String]
+    # What a symbol must not name, since the call that takes it then defines
+    # a method, runs a string, or looks another such method up.
+    HANDLES = (DEFINERS + EVALUATORS + SENDS + CAPTURES + %w[to_proc inject reduce]).freeze #: Array[String]
+    # A word that a file with no Ruby name must hold before it is parsed. Each
+    # way above spells one of them.
+    HINTS = /define|alias|eval|send|deleg|method|stub|expects|receive|try|enum|to_proc|inject|reduce|InstructionSequence|ERB|\bdef\b/n #: Regexp
+
+    # @rbs source: Source
+    # @rbs names: Array[String]
+    # @rbs constants: Array[String] -- modules whose every use may replace a body
+    # @rbs extended: String? -- the one of them that `extend` leaves as it is
+    def initialize(source, names, constants: [], extended: nil) #: void
+      @source = source
+      @names = names
+      @constants = constants
+      @extended = extended
+      @words = /(?<![[:alnum:]_])(?:#{Regexp.union(*names, *constants, *(DEFINERS - %w[stub stubs expects receive delegate]), *(EVALUATORS - %w[eval]))})(?![[:alnum:]_])/
+    end
+
+    def any? #: bool
+      found = @found
+      return found unless found.nil?
+      @found = templates? || trees.any? { |path, tree| replaces?(path, tree) }
+    end
+
+    private
+
+    # A template's text is no Ruby tree, and the computed name of a send there
+    # cannot be told from a word of the page, so the call alone counts.
+    def templates? #: bool
+      @source.template_paths.any? do |path|
+        text = @source.text(path).dup.force_encoding(Encoding::UTF_8).scrub
+        text.match?(@words) || text.match?(/(?:public_send|__send__|\.(?:send|try!?|method)\s*\(|\bsend\s*\()\s*(?![\s:"'])/) || text.match?(/\beval\b\s*\(/)
+      end
+    end
+
+    # The project's Ruby, and each other file that `load` would run.
+    def trees #: Hash[String, Prism::Node]
+      @trees ||= begin
+        found = @source.ruby_paths.to_h { [_1, @source.tree(_1).value] } #: Hash[String, Prism::Node]
+        @source.other_paths.each do |path|
+          text = @source.text(path)
+          next if text.include?("\0") || !(text.match?(HINTS) || text.match?(@words))
+          parsed = @source.tree(path)
+          next unless parsed.success?
+          # Data, as JSON is, parses too, but runs nothing.
+          runs = parsed.value.breadth_first_search { [Prism::CallNode, Prism::DefNode, Prism::AliasMethodNode].include?(_1.class) }
+          found[path] = parsed.value if runs
+        end
+        found
+      end
+    end
+
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    def replaces?(path, node) #: bool
+      found =
+        case node
+        when Prism::DefNode then @names.include?(node.name.to_s)
+        when Prism::AliasMethodNode then [node.new_name, node.old_name].any? { !clear?(path, _1) }
+        when Prism::SymbolNode, Prism::StringNode then spelled?(node.unescaped)
+        when Prism::InterpolatedStringNode, Prism::InterpolatedSymbolNode
+          # Ruby joins adjacent literals into one name.
+          spelled?(node.parts.map { _1.is_a?(Prism::StringNode) ? _1.unescaped : "\0" }.join)
+        when Prism::ConstantReadNode, Prism::ConstantPathNode
+          @constants.include?(node.name.to_s) || node.name == :InstructionSequence
+        when Prism::CallNode then call?(path, node)
+        else false
+        end
+      found || parts(node).any? { replaces?(path, _1) }
+    end
+
+    # What of a node is read on its own.
+    # @rbs node: Prism::Node
+    def parts(node) #: Array[Prism::Node]
+      node.compact_child_nodes
+    end
+
+    # @rbs text: String
+    def spelled?(text) = text.scrub.match?(@words) #: bool
+
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    def call?(path, node) #: bool
+      name = node.name.to_s
+      args = Array(node.arguments&.arguments)
+      return true if node.block.is_a?(Prism::BlockArgumentNode) && !shown_block?(path, node.block)
+      # RSpec's `receive` stands alone. With a receiver it is another method.
+      if DEFINERS.include?(name) then !(name == "receive" && node.receiver) && defines?(path, name, args)
+      elsif EVALUATORS.include?(name) then !args.empty? && code?(path, args.fetch(0))
+      elsif SENDS.include?(name) then sends?(path, node, args)
+      elsif CAPTURES.include?(name) then !args.empty? && !clear?(path, args.fetch(0))
+      elsif %w[inject reduce].include?(name) then node.block.nil? && !args.empty? && !clear?(path, args.fetch(-1))
+      elsif name == "to_proc" then !node.receiver.is_a?(Prism::SymbolNode)
+      elsif name == "new" then node.receiver&.slice&.delete_prefix("::") == "ERB"
+      elsif %w[render render_to_string].include?(name) then inline?(args)
+      else false
+      end
+    end
+
+    # Each argument may be a name. An object that a name stands for, such as
+    # the method in `define_method(:size, other)`, comes after the name.
+    # @rbs path: String
+    # @rbs name: String
+    # @rbs args: Array[Prism::Node]
+    def defines?(path, name, args) #: bool
+      return args.any? { !clear?(path, _1) } if name.start_with?("def_") || name == "alias_method"
+      if name == "delegate"
+        *names, options = args
+        unless options.is_a?(Prism::KeywordHashNode)
+          names = args
+          options = nil
+        end
+        return true if names.any? { !_1.is_a?(Prism::SymbolNode) && !_1.is_a?(Prism::StringNode) }
+        keys = options ? options.elements.map { _1.is_a?(Prism::AssocNode) && _1.key.is_a?(Prism::SymbolNode) ? _1.key.unescaped : nil } : []
+        # A prefix goes in front of each name, with an underscore.
+        return keys.include?(nil) || (keys.include?("prefix") && names.any? { |n| @names.any? { _1.end_with?("_#{text_of(n)}") } })
+      end
+      # Without an argument, `stub` and the like are methods of the project.
+      !args.empty? && !clear?(path, args.fetch(0))
+    end
+
+    # A call with the name alone hands nothing on that could be defined or run.
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    # @rbs args: Array[Prism::Node]
+    def sends?(path, node, args) #: bool
+      return false if args.empty? || clear?(path, args.fetch(0))
+      args.size > 1 || !node.block.nil? || args.any? { _1.is_a?(Prism::SplatNode) || _1.is_a?(Prism::ForwardingArgumentsNode) }
+    end
+
+    # Whether the text shows the whole name, and it is none that defines or
+    # runs another. The words of a literal are asked
+    # where the walk meets it.
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    def clear?(path, node) #: bool
+      return !HANDLES.include?(node.unescaped) if node.is_a?(Prism::SymbolNode) || node.is_a?(Prism::StringNode)
+      found = texts(path, node) or return false
+      found.none? { spelled?(_1) || HANDLES.include?(_1) }
+    end
+
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    def code?(path, node) #: bool
+      found = node.is_a?(Prism::StringNode) ? [node.unescaped] : texts(path, node)
+      return true unless found
+      found.any? do |text|
+        parsed = Prism.parse(text)
+        # Text that is no Ruby raises, or is the code of another language.
+        # The values of its names cannot be followed, so none may hold one.
+        parsed.success? && replaces?("", parsed.value)
+      end
+    end
+
+    # A page in a string runs the Ruby in it. A literal one is asked for its
+    # words where the walk meets the string.
+    # @rbs args: Array[Prism::Node]
+    def inline?(args) #: bool
+      args.grep(Prism::KeywordHashNode).flat_map(&:elements).any? do |pair|
+        pair.is_a?(Prism::AssocNode) && pair.key.is_a?(Prism::SymbolNode) && pair.key.unescaped == "inline" && !pair.value.is_a?(Prism::StringNode)
+      end
+    end
+
+    # A symbol, a method by its name, the block that the method was given, and
+    # a lambda written there. Any other value may be a name made at run time.
+    # @rbs path: String
+    # @rbs node: Prism::BlockArgumentNode
+    def shown_block?(path, node) #: bool
+      value = node.expression
+      case value
+      when nil, Prism::LambdaNode, Prism::NilNode then true
+      when Prism::SymbolNode then clear?(path, value)
+      when Prism::CallNode then %w[method lambda proc].include?(value.name.to_s)
+      when Prism::LocalVariableReadNode
+        visit = visit_of(path, value) or return false
+        scope = visit.scopes[-1 - value.depth]
+        scope.is_a?(Prism::DefNode) && scope.parameters&.block&.name == value.name && @source.stable_read?(path, value, scope)
+      else false
+      end
+    end
+
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    def visit_of(path, node) #: Source::Visit?
+      return if path.empty?
+      @source.visits_at(path, node.location.start_offset).find { _1.node.equal?(node) }
+    end
+
+    # Every text that a name or a piece of code can be, or nil where the
+    # project does not show it.
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    def texts(path, node) #: Array[String]?
+      reads, pieces =
+        case node
+        when Prism::LocalVariableReadNode then [[node], [node]]
+        when Prism::InterpolatedStringNode, Prism::InterpolatedSymbolNode
+          pieces = node.parts.map { _1.is_a?(Prism::EmbeddedStatementsNode) && _1.statements&.body&.one? ? _1.statements.body.first : _1 }
+          [pieces.reject { _1.is_a?(Prism::StringNode) }, pieces]
+        else return
+        end
+      locals = reads.grep(Prism::LocalVariableReadNode)
+      return unless locals.size == reads.size
+      names = locals.map(&:name).uniq
+      return if names.size > 1
+      return [pieces.map { text_of(_1) }.join] if names.empty?
+      values = locals.map { symbols(path, _1) }.uniq
+      return unless values.one? && values.first
+      values.fetch(0)&.map { |value| pieces.map { _1.is_a?(Prism::StringNode) ? _1.unescaped : value }.join }
+    end
+
+    # @rbs node: Prism::Node
+    def text_of(node) = node.is_a?(Prism::StringNode) || node.is_a?(Prism::SymbolNode) ? node.unescaped : "" #: String
+
+    # The symbols that the calls of a method write for the parameter a read
+    # is of. The one def of the name takes every call of it, whatever the
+    # receiver. A call by a name made at run time, which could pass another
+    # value, is refused wherever it stands, and a literal of the name here.
+    # @rbs path: String
+    # @rbs read: Prism::LocalVariableReadNode
+    def symbols(path, read) #: Array[String]?
+      visit = visit_of(path, read) or return
+      scope = visit.scopes[-1 - read.depth]
+      return unless scope.is_a?(Prism::DefNode) && @source.stable_read?(path, read, scope)
+      list = scope.parameters or return
+      return unless list.optionals.empty? && list.rest.nil? && list.posts.empty?
+      at = list.requireds.index { _1.is_a?(Prism::RequiredParameterNode) && _1.name == read.name } or return
+      name = scope.name.to_s
+      word = /(?<![[:alnum:]_])#{Regexp.escape(name)}(?![[:alnum:]_])/
+      return if @source.template_paths.any? { @source.text(_1).match?(word) }
+      found = [] #: Array[String]
+      index.fetch(name, []).each do |node|
+        next if node.equal?(scope)
+        return unless node.is_a?(Prism::CallNode)
+        args = Array(node.arguments&.arguments)
+        return if args.any? { _1.is_a?(Prism::SplatNode) || _1.is_a?(Prism::ForwardingArgumentsNode) }
+        # Ruby raises before the body runs where a required one is missing.
+        next if args.size < list.requireds.size
+        value = args[at]
+        return unless value.is_a?(Prism::SymbolNode)
+        found << value.unescaped
+      end
+      found.uniq unless found.empty?
+    end
+
+    # Each def, call, and literal by the name it spells, and each call that
+    # runs a string under every word of it.
+    def index #: Hash[String, Array[Prism::Node]]
+      @index ||= begin
+        found = Hash.new { |hash, key| hash[key] = [] } #: Hash[String, Array[Prism::Node]]
+        pending = trees.values
+        while (node = pending.pop)
+          pending.concat(node.compact_child_nodes)
+          case node
+          when Prism::DefNode then found[node.name.to_s] << node
+          when Prism::SymbolNode, Prism::StringNode then found[node.unescaped] << node
+          when Prism::CallNode
+            found[node.name.to_s] << node
+            next unless EVALUATORS.include?(node.name.to_s)
+            code = node.arguments&.arguments&.first or next
+            code.slice.scan(/[[:alpha:]_][[:alnum:]_]*[?!=]?/) { found[_1.to_s] << code }
+          end
+        end
+        found.default = nil
+        found
+      end
+    end
+  end
+end

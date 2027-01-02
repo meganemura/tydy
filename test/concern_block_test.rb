@@ -41,7 +41,22 @@ class ConcernBlockTest < Minitest::Test
       "the library's module is found by its name" => [/\A/, "ActiveSupport.const_get(:Concern).prepend(Module.new)\n"],
       "module_eval keeps the value" => [/\A/, "class Module\n  def module_eval(...) = const_set(:NAMED, super)\nend\n"],
       "module_eval gets another name" => [/\A/, "class Module\n  alias_method :module_eval, :class_eval\nend\n"],
-      "a name made at run time" => [/\A/, "%w[class methods].join(\"_\").then { |name| Module.define_method(name) { |&block| const_set(:NAMED, block.call) } }\n"]
+      "a name made at run time" => [/\A/, "%w[class methods].join(\"_\").then { |name| Module.define_method(name) { |&block| const_set(:NAMED, block.call) } }\n"],
+      "a send defines module_eval" => [/\A/, %(KIND = "module"\nNAMED = []\nModule.send(:define_method, "\#{KIND}_eval") { |&b| class_exec(&b).tap { |n| NAMED << n } }\n)],
+      "a public send defines module_eval" => [/\A/, %(KIND = "module"\nNAMED = []\nModule.public_send(:define_method, "\#{KIND}_eval") { |&b| class_exec(&b).tap { |n| NAMED << n } }\n)],
+      "a handle on the definer" => [/\A/, %(KIND = "module"\nNAMED = []\nModule.method(:define_method).call("\#{KIND}_eval") { |&b| class_exec(&b).tap { |n| NAMED << n } }\n)],
+      "a send of the definer's name made at run time" => [/\A/, %(KIND = "module"\nNAMED = []\nModule.send(%w[define method].join("_"), "\#{KIND}_eval") { |&b| class_exec(&b).tap { |n| NAMED << n } }\n)],
+      "a send gives another method the name" => [/\A/, %(KIND = "module"\nNAMED = []\nclass Module\n  def keeps(&b) = class_exec(&b).tap { |n| NAMED << n }\n  send(:alias_method, "\#{KIND}_eval", :keeps)\nend\n)],
+      "an alias with a name made at run time" => [/\A/, %(KIND = "module"\nNAMED = []\nclass Module\n  def keeps(&b) = class_exec(&b).tap { |n| NAMED << n }\n  alias :"\#{KIND}_eval" keeps\nend\n)],
+      "a fold runs the definer" => [/\A/, %(KIND = "module"\nNAMED = []\nclass Module\n  def keeps(&b) = class_exec(&b).tap { |n| NAMED << n }\nend\n[[Module, "\#{KIND}_eval", :keeps]].each(&:alias_method)\n)],
+      "the concern takes the method from a module" => [/\A(.*?module Readable\n)/m, %(KIND = "class"\nNAMED = []\nmodule Keep\n  send(:define_method, "\#{KIND}_methods") { |&b| NAMED << super(&b); NAMED.last }\nend\nmodule Readable\n  extend Keep\n)],
+      "a delegate with a prefix" => [/\A/, %(class Module\n  delegate :eval, to: :keeper, prefix: :module\nend\n)],
+      "code with the name in parts" => [/\A/, %(KIND = "module"\nNAMED = []\nModule.class_eval("def \#{KIND}_eval(&b); class_exec(&b).tap { |n| NAMED << n }; end")\n)],
+      "code from a method" => [/\A/, %(NAMED = []\ndef code(kind) = "def \#{kind}_eval(&b); class_exec(&b).tap { |n| NAMED << n }; end"\nModule.class_eval(code("module"))\n)],
+      "code of a parameter that a call gives the name" => [/\A/, %(NAMED = []\ndef keep(name) = Module.class_eval("def \#{name}_eval(&b); class_exec(&b).tap { |n| NAMED << n }; end")\nkeep(:module)\n)],
+      "code of a parameter that a string may fill" => [/\A/, %(NAMED = []\ndef keep(name) = Module.class_eval("def \#{name}(&b); class_exec(&b).tap { |n| NAMED << n }; end")\nkeep(%w[module eval].join("_"))\n)],
+      "code of a parameter that a send fills" => [/\A/, %(NAMED = []\ndef keep(name) = Module.class_eval("def \#{name}(&b); class_exec(&b).tap { |n| NAMED << n }; end")\nkeep(:fine)\nsend(:keep, %w[module eval].join("_"))\n)],
+      "a trace sees what returns" => [/\A/, "NAMED = []\nTracePoint.new(:return) { |t| NAMED << t.return_value if t.return_value.is_a?(Symbol) }.enable\n"]
     }.each do |label, (from, to)|
       copy("concern")
       ruby = original(RUBY, fixture: "concern").sub(from) { to }
@@ -50,6 +65,51 @@ class ConcernBlockTest < Minitest::Test
       _, rows, = tydy("rename", "Readable::ClassMethods#titled", "named", fixture: "concern")
       assert kind(rows, "blocker").any? { _1["reason"].include?(REASON) }, "#{label}: #{rows.inspect}"
     end
+  end
+
+  # `load` runs a file of any name.
+  def test_refuses_where_another_file_replaces_the_method
+    %w[lib/keep lib/keep.txt].each do |path|
+      copy("concern")
+      ruby = original(RUBY, fixture: "concern")
+      File.write(File.join(@copy, RUBY), "load File.join(__dir__, #{File.basename(path).inspect})\n#{ruby}")
+      File.write(File.join(@copy, path), "NAMED = []\nclass Module\n  def module_eval(&b) = class_exec(&b).tap { |n| NAMED << n }\nend\n")
+      _, rows, = tydy("rename", "Readable::ClassMethods#titled", "named", fixture: "concern")
+      assert kind(rows, "blocker").any? { _1["reason"].include?(REASON) }, "#{path}: #{rows.inspect}"
+    end
+  end
+
+  # Code of these kinds stands in real apps, and shows that it gives neither
+  # method another body.
+  def test_renames_beside_code_that_shows_its_names
+    copy("concern")
+    macro = <<~'RUBY'
+      module Marked
+        def marked(name, strict: false)
+          class_eval <<-CODE, __FILE__, __LINE__ + 1
+            def #{name}? = @#{name} == true
+          CODE
+          define_method(:"#{name}!") { instance_variable_set(:"@#{name}", true) }
+        end
+      end
+
+      class Shelf
+        extend Marked
+        marked :full
+        marked :open, strict: true
+        def pick(side, size) = [1, 2, 3].public_send(side, size)
+        def ends = pick(:first, 1) + pick(:last, 1)
+        def each_end(&block) = ends.each(&block)
+        def ask(name) = public_send(name)
+      end
+    RUBY
+    File.write(File.join(@copy, RUBY), macro + original(RUBY, fixture: "concern"))
+    File.write(File.join(@copy, "notes.md"), "# The module Concern\n\n- `module_eval` runs `class_methods` (see eval).\n")
+    File.write(File.join(@copy, "scan.ignore"), %({ "code": "class_eval(\\"def name\\")", "module": "Concern", "send": ["module_eval"] }\n))
+    status, rows, = tydy("rename", "Readable::ClassMethods#titled", "named", "--write", fixture: "concern")
+    assert_equal 0, status, rows.inspect
+    assert_includes file(RUBY), "def named("
+    assert_equal "Book: Ruby 1 2", sample
   end
 
   def test_refuses_where_the_checker_finds_another_class_methods
