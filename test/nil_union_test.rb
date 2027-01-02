@@ -113,6 +113,37 @@ class NilUnionTest < Minitest::Test
     assert_refused("Owner#label", "title", "report.erb may observe the name of label in the exception raised on nil")
   end
 
+  def test_an_unrelated_template_escape_does_not_hide_the_handler_location
+    with_text("begin\n  Window.new.show(Shelf.new)\nrescue => error\n  puts error.name\nend")
+    File.write(File.join(@copy, "field.erb"), '<input pattern="\d+">')
+    assert_refused("Owner#label", "title", "script/quiet.rb:3 may observe the name of label in the exception raised on nil")
+  end
+
+  def test_a_computed_assertion_name_is_not_a_literal_non_observer
+    [
+      'send("assert_" "raises", NoMethodError) { Window.new.show(Shelf.new) }.name',
+      'public_send(["assert", "raises"].join("_"), NoMethodError) { Window.new.show(Shelf.new) }.name',
+      'method("assert_" + "raises").call(NoMethodError) { Window.new.show(Shelf.new) }.name'
+    ].each do |reader|
+      with_text(reader)
+      assert_refused("Owner#label", "title", "script/quiet.rb:1 may observe the name of label in the exception raised on nil")
+    end
+  end
+
+  def test_an_alias_can_dispatch_a_computed_assertion
+    ["alias invoke send", "alias_method :invoke, :send"].each do |definition|
+      with_text(definition + "\n" + 'invoke("assert_" "raises", NoMethodError) { Window.new.show(Shelf.new) }.name')
+      assert_refused("Owner#label", "title", "script/quiet.rb:1 may observe the name of label in the exception raised on nil")
+    end
+  end
+
+  def test_adjacent_strings_in_a_template_can_name_an_assertion
+    copy(FIXTURE)
+    template = '<%= send("assert_" "raises", NoMethodError) { Window.new.show(Shelf.new) }.name %>'
+    File.write(File.join(@copy, "report.erb"), template)
+    assert_refused("Owner#label", "title", "report.erb may observe the name of label in the exception raised on nil")
+  end
+
   def test_an_escaped_exception_assertion_in_a_template_keeps_the_original_name
     copy(FIXTURE)
     template = '<%= send(:"\x61ssert_raises", NoMethodError) { Window.new.show(Shelf.new) }.name %>'

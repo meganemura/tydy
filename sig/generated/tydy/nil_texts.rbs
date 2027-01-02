@@ -48,6 +48,12 @@ module Tydy
 
     EXCEPTION_TEXT: Regexp
 
+    LOOKUPS: Array[Symbol]
+
+    SENDS: Array[Symbol]
+
+    DISPATCH_TEXT: Regexp
+
     # Nil still raises after a rename, but the exception carries the old
     # selector. A caller can read it even if the callee has no rescue.
     # @rbs path: String
