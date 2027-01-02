@@ -55,7 +55,8 @@ module Tydy
     # @rbs family: Array[String]
     # @rbs target: Target
     # @rbs new_name: String
-    def initialize: (Source source, Hierarchy hierarchy, RunTimeName names, family: Array[String], target: Target, new_name: String) -> void
+    # @rbs lacking: Array[String] -- the classes that raise at a call of the method, until an object of one is given it
+    def initialize: (Source source, Hierarchy hierarchy, RunTimeName names, family: Array[String], target: Target, new_name: String, ?lacking: Array[String]) -> void
 
     # @rbs path: String
     # @rbs v: Source::Visit
@@ -104,7 +105,8 @@ module Tydy
     # @rbs v: Source::Visit
     # @rbs n: Prism::CallNode
     # @rbs args: Array[Prism::Node]
-    def extended: (String path, Source::Visit v, Prism::CallNode n, Array[Prism::Node] args) -> Array[Found]
+    # @rbs by: String -- how the text gives the object the module
+    def extended: (String path, Source::Visit v, Prism::CallNode n, Array[Prism::Node] args, ?by: String) -> Array[Found]
 
     # The name the module gives an object it extends that hides the family's
     # method, or nil. Its own method may be one of the family, which is

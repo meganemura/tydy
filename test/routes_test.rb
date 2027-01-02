@@ -141,6 +141,21 @@ class RoutesTest < Minitest::Test
     assert_match(/1 of them on .*CardsController#update/, blockers(lines).fetch(0).last)
   end
 
+  LAZY = "\nmodule Rails\n  class Engine\n    class LazyRouteSet\n      module MountedHelpers\n        def method_missing: (*untyped) -> untyped\n      end\n    end\n  end\nend\n"
+
+  # Rails mixes this one into every controller while the routes are not drawn.
+  def test_a_route_to_an_action_past_the_method_missing_of_lazy_routes_is_left
+    status, lines, = rename_beside_tags("PostsController#edit", "change", hook: "  include Rails::Engine::LazyRouteSet::MountedHelpers\n", more: LAZY)
+
+    assert_equal 0, status, lines.inspect
+  end
+
+  def test_a_method_missing_of_the_project_behind_the_one_of_lazy_routes_refuses
+    own = "\nclass ApplicationController\n  def method_missing: (Symbol) -> untyped\nend\n"
+    status, lines, = rename_beside_tags("PostsController#edit", "change", hook: "  include Rails::Engine::LazyRouteSet::MountedHelpers\n", more: LAZY + own)
+    assert_equal [1, [["config/routes.rb", 2, UNRESOLVED]]], [status, blockers(lines)]
+  end
+
   def test_a_route_to_an_action_that_action_missing_may_answer_refuses
     status, lines, = rename_beside_tags("PostsController#edit", "change", hook: "  def action_missing: (String) -> untyped\n")
 

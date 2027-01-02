@@ -87,6 +87,7 @@ class ObjectMethodsTest < Minitest::Test
   end
 
   def test_a_block_that_runs_in_one_object_refuses
+    assert_refused("singleton_class.prepend(Extra) gives one object the cost of ::Extra", body: "any.singleton_class.prepend(Extra)")
     assert_refused("any.singleton_class.class_eval gives one object a fee", body: "any.singleton_class.class_eval { def fee = 9 }")
     assert_refused("card.singleton_class.define_method gives one object a cost", body: "card.singleton_class.define_method(:cost) { 9 }")
     assert_refused("any.instance_eval gives one object a fee", body: "any.instance_eval { def fee = 9 }")

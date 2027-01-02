@@ -168,9 +168,25 @@ module Tydy
       @forwarders ||= read_forwarders
     end
 
-    # The declarations a call of `name` through an annotated interface
-    # reaches: one per listed class and per class below one, since an
-    # object of a subclass stands behind the interface as well.
+    # The first of the classes that has no method of the name and may answer
+    # it in a method_missing. A test can include one helper of a page without
+    # the others. A call that such a class does not answer raises before a
+    # rename and after it, but a method_missing may take it.
+    # @rbs implementers: Implementers
+    # @rbs name: String
+    # @rbs written: Array[String] -- the owners whose method_missing the project's Ruby writes
+    # @rbs known: Hash[String, bool] -- whether a library's method_missing of an owner may answer the old name or the new one
+    def caught_by(implementers, name, written:, known:) #: String?
+      implementers.classes.find do |c|
+        next if answers?(c, :instance, name)
+        ancestors(c, :instance).any? do |owner|
+          next true if written.include?(owner)
+          next known.fetch(owner) if known.key?(owner)
+          declaring_files(owner, Target.new(owner, "method_missing", :instance)).any? { @own_files.include?(_1) }
+        end
+      end
+    end
+
     # @rbs implementers: Implementers
     # @rbs name: String
     # @rbs written: Array[String] -- the owners the project's Ruby writes the method in
@@ -274,6 +290,8 @@ module Tydy
     # Whether an object of exactly this class raises for `name`: a class
     # that the RBS declares, with no method of the name and no hook that
     # answers for one. Rails calls action_missing for an action that is none.
+    # The method_missing of Rails' lazy routes draws the routes and sends the
+    # name to the same object again.
     # @rbs type: String
     # @rbs name: String
     def raises_on?(type, name) #: bool
@@ -281,6 +299,7 @@ module Tydy
       return false unless @builder.env.class_decl?(parsed)
       methods = @builder.build_instance(parsed).methods
       missing = methods[:method_missing]
+      missing = missing.super_method while missing && missing.defined_in.to_s.start_with?("::Rails::Engine::LazyRouteSet::")
       !methods.key?(name.to_sym) && !methods.key?(:action_missing) && (missing.nil? || missing.defined_in.to_s == "::BasicObject")
     rescue RBS::BaseError, StandardError
       false
@@ -811,11 +830,20 @@ module Tydy
       entry = env.interface_decls[RBS::TypeName.parse(interface)] or return nil
       decl = entry.decl
       notes = decl.annotations.filter_map { _1.string[/\Aimplemented_by:(.*)\z/m, 1] }
-      return nil if notes.empty?
+      # Rails gives a helper module to the view of every controller, so a
+      # list on each helper would repeat every view class.
+      includers = decl.annotations.any? { _1.string == "implemented_by_includers" }
+      return nil if notes.empty? && !includers
       file = decl.location ? File.expand_path(decl.location.buffer.name.to_s, @root) : ""
       line = decl.location&.start_line.to_i
       found = ->(classes, problem) { Implementers.new(interface:, classes:, file:, line:, problem:) }
       return found.([], "#{interface} has more than one implemented_by annotation") if notes.size > 1
+      return found.([], "#{interface} has both an implemented_by and an implemented_by_includers annotation") if includers && notes.any?
+      if includers
+        classes = includers_of(self_typed(interface))
+        return found.([], "the implemented_by_includers annotation of #{interface} names no class: no class of the RBS includes a module whose self type it is") if classes.empty?
+        return found.(classes, nil)
+      end
       names = notes.first.to_s.split(",").map(&:strip)
       odd = names.find { !_1.match?(/\A(::)?[A-Z]\w*(::[A-Z]\w*)*\z/) }
       return found.([], "the implemented_by annotation of #{interface} names #{odd.inspect}, which is not a class name") if odd
@@ -833,23 +861,45 @@ module Tydy
         entry = env.class_decls[RBS::TypeName.parse(c)]
         return "the implemented_by annotation of #{interface} lists #{c}, which no RBS declares as a class" unless entry.is_a?(RBS::Environment::ClassEntry)
       end
-      members = @builder.build_interface(RBS::TypeName.parse(interface)).methods.keys.map(&:to_s).sort
-      classes.each do |c|
-        missing = members.find { !answers?(c, :instance, _1) }
-        return "the implemented_by annotation of #{interface} lists #{c}, which has no method #{missing} that #{interface} declares" if missing
-      end
-      self_typed = env.class_decls.filter_map do |name, entry|
-        next unless entry.is_a?(RBS::Environment::ModuleEntry)
-        name.to_s if entry.each_decl.any? { |d| d.respond_to?(:self_types) && d.self_types.any? { _1.name.to_s == interface } }
-      end
-      env.class_decls.each do |name, entry|
-        next unless entry.is_a?(RBS::Environment::ClassEntry)
-        c = name.to_s
+      missing = unanswered(interface, classes)
+      return "the implemented_by annotation of #{interface} lists #{missing}" if missing
+      modules = self_typed(interface)
+      includers_of(modules).each do |c|
         next if classes.any? { c == _1 || under?(c, _1) }
-        mod = self_typed.find { under?(c, _1) } or next
+        mod = modules.find { under?(c, _1) } or next
         return "#{c} includes #{mod}, whose self type is #{interface}, and the implemented_by annotation does not list it"
       end
       nil
+    end
+
+    # The first class that lacks a method of the interface, with the method.
+    # @rbs interface: String
+    # @rbs classes: Array[String]
+    def unanswered(interface, classes) #: String?
+      members = interface_methods(interface).sort
+      classes.each do |c|
+        missing = members.find { !answers?(c, :instance, _1) }
+        return "#{c}, which has no method #{missing} that #{interface} declares" if missing
+      end
+      nil
+    end
+
+    # The modules whose self type is the interface.
+    # @rbs interface: String
+    def self_typed(interface) #: Array[String]
+      env.class_decls.filter_map do |name, entry|
+        next unless entry.is_a?(RBS::Environment::ModuleEntry)
+        name.to_s if entry.each_decl.any? { |d| d.respond_to?(:self_types) && d.self_types.any? { _1.name.to_s == interface } }
+      end
+    end
+
+    # The classes of the RBS that have one of the modules.
+    # @rbs modules: Array[String]
+    def includers_of(modules) #: Array[String]
+      env.class_decls.filter_map do |name, entry|
+        next unless entry.is_a?(RBS::Environment::ClassEntry)
+        name.to_s if modules.any? { under?(name.to_s, _1) }
+      end
     end
 
     HIDDEN_BY = ["::Kernel"].freeze #: Array[String]

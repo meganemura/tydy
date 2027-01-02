@@ -231,6 +231,30 @@ class ForwardsToTest < Minitest::Test
     assert_refused("Order.recent", "::Gateway.newest already exists in Ruby")
   end
 
+  # Active Support writes a class method on a class of CurrentAttributes for
+  # each instance method, so no def of the project stands behind it. With no
+  # mark the rename says so and stops.
+  def test_a_class_method_that_a_library_writes_for_the_instance_method
+    marked = "    %a{forwards_to: ::Current#account}\n"
+    edit(SIG) { _1 + "\nclass Current\n    def account: () -> String\n#{marked}    def self.account: () -> String\nend\n" }
+    edit(RUBY) { _1 + "\nclass Current\n  def account = \"a\"\nend\nputs Current.account\nputs Current.new.account\n" }
+    status, rows, = tydy("rename", "Current#account", "owner", "--strict", "--write", fixture: FIXTURE)
+    assert_equal 0, status, rows.inspect
+    assert_includes file(RUBY), "  def owner = \"a\"\nend\nputs Current.owner\nputs Current.new.owner\n"
+    assert_includes file(SIG), "    def owner: () -> String\n    %a{forwards_to: ::Current#owner}\n    def self.owner: () -> String\n"
+
+    assert_refused("Current.owner", "::Current.owner is marked as forwarding to ::Current#owner, which runs in its place")
+    edit(SIG) { _1.sub("    %a{forwards_to: ::Current#owner}\n", "") }
+    assert_refused("Current#owner", "the RBS declares ::Current.owner and no def in the project makes it, so a library may pass it to the instance method")
+  end
+
+  # Active Support writes no class method where the class answers the name.
+  def test_a_class_that_answers_the_new_name_itself
+    edit(SIG) { _1 + "\nclass Current\n    def account: () -> String\n    %a{forwards_to: ::Current#account}\n    def self.account: () -> String\n    def self.newest: () -> String\nend\n" }
+    script("class Current; def account = \"a\"; def self.newest = \"b\"; end\nputs Current.account\n")
+    assert_refused("Current#account", "::Current.newest already exists")
+  end
+
   def test_a_computed_send_on_an_unrelated_receiver_stays_separate
     edit(RUBY) do |text|
       text.sub("relation.recent(5)", "key = :newest; 5.public_send(key) rescue nil; relation.recent(5)")
