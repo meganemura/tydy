@@ -569,6 +569,14 @@ module Tydy
 
     LOOKUPS: Array[String]
 
+    # A typed file may still have whole subtrees with no calls, for
+    # example a pattern arm skipped by Steep. A call elsewhere on the
+    # line, or a shorter call in the same chain, does not cover this one.
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    # @rbs name: Symbol
+    def reported_call?: (String path, Prism::Node node, Symbol name) -> bool
+
     # @rbs path: String
     # @rbs v: Source::Visit
     # @rbs n: Prism::CallNode

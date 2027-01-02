@@ -43,6 +43,7 @@ module Tydy
 
     # The nodes that can define, call, or spell a method, or open a class.
     MARKS = [Prism::DefNode, Prism::DefinedNode, Prism::AliasMethodNode, Prism::CallNode, Prism::HashPatternNode, Prism::SymbolNode,
+             Prism::CallTargetNode, Prism::CallOperatorWriteNode, Prism::CallOrWriteNode, Prism::CallAndWriteNode,
              Prism::StringNode, Prism::SingletonClassNode, Prism::ClassNode, Prism::ModuleNode, Prism::ConstantWriteNode].to_set.compare_by_identity.freeze #: Set[Class]
 
     # A path like factory::Product::NAME runs factory. Classifying only the

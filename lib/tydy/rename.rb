@@ -1511,6 +1511,16 @@ module Tydy
             refuse(path, line, "alias names the method", "rename the alias by hand")
           end
         end
+      when Prism::CallTargetNode
+        if n.name.to_s == target.name && !reported_call?(path, n, n.name)
+          refuse(path, n.location.start_line, "the checker did not report the assignment to #{n.name}",
+            "write the assignment separately")
+        end
+      when Prism::CallOperatorWriteNode, Prism::CallOrWriteNode, Prism::CallAndWriteNode
+        if n.read_name.to_s == target.bare && !reported_call?(path, n, target.name.to_sym)
+          refuse(path, n.location.start_line, "#{n.slice.lines.first.to_s.strip} calls #{target.bare} and #{target.bare}= by one name",
+            "write the read and the write out first, as in `item.#{target.bare} = item.#{target.bare} + 1`")
+        end
       when Prism::CallNode
         ruby_call(path, v, n, checked)
       when Prism::HashPatternNode
@@ -1589,11 +1599,37 @@ module Tydy
     PROBES = %w[respond_to? method_defined? public_method_defined? protected_method_defined? private_method_defined?].freeze #: Array[String]
     LOOKUPS = (SENDS + CAPTURES + PROBES).freeze #: Array[String]
 
+    # A typed file may still have whole subtrees with no calls, for
+    # example a pattern arm skipped by Steep. A call elsewhere on the
+    # line, or a shorter call in the same chain, does not cover this one.
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    # @rbs name: Symbol
+    def reported_call?(path, node, name) #: bool
+      loc = node.location
+      @calls.named(name.to_s).any? do |call|
+        next false if call.built? || call.path != path || call.line != loc.start_line
+        next false unless @source.offset(path, call.line, call.column) == loc.start_offset
+        same = @source.visits_at(path, loc.start_offset).count do |visit|
+          other = visit.node
+          other.equal?(node) || (other.is_a?(Prism::CallNode) && other.name == name)
+        end
+        next true if same == 1
+        finish = call.data["end"]
+        next false unless finish
+        @source.offset(path, finish["line"].to_i, finish["column"].to_i) == loc.end_offset
+      end
+    end
+
     # @rbs path: String
     # @rbs v: Source::Visit
     # @rbs n: Prism::CallNode
     # @rbs checked: bool
     def ruby_call(path, v, n, checked) #: void
+      if checked && n.name.to_s == target.name && !reported_call?(path, n, n.name)
+        refuse(path, n.location.start_line, "the checker did not report the call to #{n.name}, which may reach #{target}",
+          "rewrite the expression so the checker sees the call, or rename by hand")
+      end
       # A scope defines a class method and relation methods together. The
       # literal is a definition, even when the checker only sees the calls.
       if n.name == :scope && (first = n.arguments&.arguments&.first) &&
