@@ -31,6 +31,7 @@ module Tydy
     # @rbs @nil_texts: NilTexts?
     # @rbs @assumed_sends: bool?
     # @rbs @exception_readers: ExceptionReaders?
+    # @rbs @record_attributes: RecordAttributes?
     # @rbs @evaluated: ReplacedBodies?
     # @rbs @loops: Hash[String, Set[Prism::Node]]
     # @rbs @ruby_modules: Set[String]?
@@ -1175,6 +1176,9 @@ module Tydy
     # @rbs return: NilTexts
     def nil_texts = @nil_texts ||= NilTexts.new(@source, @hierarchy)
 
+    # @rbs return: RecordAttributes
+    def record_attributes = @record_attributes ||= RecordAttributes.new(@source, @templates)
+
     # @rbs return: ExceptionReaders
     def exception_readers = @exception_readers ||= ExceptionReaders.new(@source, @hierarchy, @templates)
 
@@ -1328,6 +1332,16 @@ module Tydy
       nil
     end
 
+    # Says what keeps a record without the method from answering the name.
+    # @rbs classes: Array[String]
+    # @rbs name: String
+    # @rbs at: String
+    def assume_no_attribute(classes, name, at) #: void
+      silent = classes.find { |c| !@hierarchy.answers?(c, :instance, name) && @hierarchy.ancestors(c, :instance).include?(RecordAttributes::OWNER) } or return
+      reason = "#{silent} may stand #{at} and has no method #{name}; #{RecordAttributes::PREMISE}"
+      assume("", 0, reason) if @assumptions.none? { _1.reason == reason }
+    end
+
     # @rbs found: Hierarchy::Implementers
     # @rbs name: String
     def implementers_verdict(found, name) #: [Symbol, String?, String?]
@@ -1339,10 +1353,11 @@ module Tydy
           "declare the method in the RBS of #{silent}"]
       end
       inside = reached & one_method
-      if inside.any? && (caught = @hierarchy.caught_by(found.classes, name, written: written_in("method_missing"), known: test_answers([name, new_name])))
+      if inside.any? && (caught = @hierarchy.caught_by(found.classes, name, written: written_in("method_missing"), known: test_answers([name, new_name]).merge(RecordAttributes::OWNER => record_attributes.answers?([name, new_name]))))
         return [:refused, "#{caught} may stand #{at}, has no method #{name}, and may answer it in its method_missing",
           "declare the method in the RBS of #{caught}, or give the receiver a class type"]
       end
+      assume_no_attribute(found.classes, name, at) if inside.any?
       # Such an object raised at the call, and would answer it now.
       taken = inside.any? && found.classes.find { |c| @hierarchy.answered(c, name).nil? && (@hierarchy.answers?(c, :instance, new_name) || written_in(new_name).intersect?(@hierarchy.ancestors(c, :instance))) }
       if taken

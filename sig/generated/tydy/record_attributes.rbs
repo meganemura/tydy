@@ -1,0 +1,94 @@
+# Generated from lib/tydy/record_attributes.rb with RBS::Inline
+
+module Tydy
+  # Whether Active Model's method_missing may answer a name on an object that
+  # has no method of it. Its body hands a name on with `super` unless the
+  # object holds an attribute of it, bare or between a prefix and a suffix of
+  # Rails (`title_was`, `restore_title!`). An object holds the columns of its
+  # table, what `attribute` declares, and what a query gives it (`SELECT 7 AS
+  # size`), so a name that no text of the project writes as data is none of
+  # them.
+  #
+  # A name that a query makes at run time is not seen, and neither is a column
+  # that the database adds by itself (PREMISE), which each rename that stands
+  # on the answer says. Where the project or a gem changes what the
+  # method_missing takes for an attribute, every name may be one.
+  class RecordAttributes
+    @affixes: Array[String]?
+
+    @changed: bool?
+
+    @read: [ Set[String], Array[Regexp] ]?
+
+    @templates: Templates?
+
+    @source: Source
+
+    OWNER: String
+
+    PREMISE: String
+
+    # What Active Record 8.1 puts before and after the name of an attribute.
+    AFFIXES: Array[String]
+
+    # What decides which names are attributes, in any spelling of a text.
+    DECIDES: Regexp
+
+    # The same in a gem. Rails' own two define them.
+    GEM_DECIDES: Regexp
+
+    GEM_AFFIX: Regexp
+
+    # The calls whose text names what a query gives.
+    QUERIES: Array[Symbol]
+
+    SQL: Regexp
+
+    # @rbs source: Source
+    # @rbs templates: Templates?
+    def initialize: (Source source, Templates? templates) -> void
+
+    # Whether an object may answer one of the names with an attribute.
+    # @rbs names: Array[String]
+    def answers?: (Array[String] names) -> bool
+
+    private
+
+    # Whether the project's text, or a gem beside Rails, says what counts as
+    # an attribute.
+    def changes?: () -> bool
+
+    # The names of the attributes that the name could be asked of.
+    # @rbs name: String
+    def bases: (String name) -> Array[String]
+
+    # A gem may add some of its own, as literals of its text.
+    def affixes: () -> Array[String]
+
+    # Each word of a literal of the project, in lower case as a database may
+    # give it: a column of the schema, an alias in SQL, a key of a hash.
+    def words: () -> Set[String]
+
+    # What the names that a query's text makes of parts can be.
+    def made: () -> Array[Regexp]
+
+    def read: () -> [ Set[String], Array[Regexp] ]
+
+    def read_texts: () -> [ Set[String], Array[Regexp] ]
+
+    # @rbs words: Set[String]
+    # @rbs text: String
+    def add: (Set[String] words, String text) -> void
+
+    # @rbs node: Prism::Node
+    # @rbs query: bool -- whether the node is given to a call that names what a query gives
+    # @rbs words: Set[String]
+    # @rbs made: Array[Regexp]
+    def walk: (Prism::Node node, bool query, Set[String] words, Array[Regexp] made) -> void
+
+    # The words of a text that hold a value, each as a pattern. A word that is
+    # all value says nothing, which the premise covers.
+    # @rbs text: String -- with a NUL in place of each value
+    def shapes: (String text) -> Array[Regexp]
+  end
+end

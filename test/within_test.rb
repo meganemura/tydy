@@ -57,16 +57,16 @@ class WithinTest < Minitest::Test
     FileUtils.rm_rf(@folder)
   end
 
-  def rename(*options, target: "Sheet#title", classes: %w[::Page ::Section ::Picture], ruby: "", sig: "", at: [[16, 4]])
+  def rename(*options, target: "Sheet#title", classes: %w[::Page ::Section ::Picture], ruby: "", sig: "", files: {}, at: [[16, 4]])
     FileUtils.rm_rf(@copy) if @copy
     @copy = nil
     root = copy("apart")
     FileUtils.rm_rf([File.join(root, "lib"), File.join(root, "sig")])
-    { "lib/leaf.rb" => RUBY + ruby, "sig/leaf.rbs" => SIG + sig }.each do |path, text|
+    { "lib/leaf.rb" => RUBY + ruby, "sig/leaf.rbs" => SIG + sig, **files }.each do |path, text|
       FileUtils.mkdir_p(File.dirname(File.join(root, path)))
       File.write(File.join(root, path), text)
     end
-    read = { "lib/leaf.rb" => Digest::SHA256.file(File.join(root, "lib/leaf.rb")).hexdigest }
+    read = ["lib/leaf.rb", *files.keys.grep(/\.rb\z/)].to_h { [_1, Digest::SHA256.file(File.join(root, _1)).hexdigest] }
     row = { classes: classes, assumes: WORD, calls: { title: { "lib/leaf.rb" => at } } }
     File.write(File.join(@folder, "templates.json"), JSON.generate({ version: 1, templates: [], apart: { read: read, rows: [], within: [row] } }))
     File.write(File.join(@folder, "calls.json"), JSON.generate({ version: 1, files: [] }))
@@ -138,6 +138,73 @@ class WithinTest < Minitest::Test
     assert_refused("gives one object a title of its own", ruby: "one = Picture.new\ndef one.title = 1\n")
     assert_refused("::Low may inherit from ::Picture but is missing from its RBS descendants", ruby: "class Low < Picture\n  def label = 1\nend\n")
     assert_refused("::Drawing may stand at the call, has no method title, and answers label", ruby: "class Drawing < Picture\n  def label = 1\nend\n", sig: "class Drawing < Picture\n  def label: () -> Integer\nend\n")
+  end
+
+  # A picture as Active Record makes it: its method_missing answers a name
+  # that it holds an attribute of.
+  RECORD = <<~RBS
+    module ActiveModel
+      module AttributeMethods
+        def method_missing: (untyped method, *untyped) -> untyped
+      end
+    end
+    class Picture
+      include ActiveModel::AttributeMethods
+    end
+  RBS
+  CAUGHT = "::Picture may stand at the call, has no method title, and may answer it in its method_missing"
+
+  def test_a_record_that_no_text_gives_an_attribute_of_either_name_keeps_the_rename
+    ["", "Picture.select(\"7 AS size, titles, subtitle\")", "Picture.select(:size)", "puts \"\#{one} of \#{two}\"", "puts \"\#{one}_\#{two}\"", "Picture.select(\"pictures.*, \#{extra}\")",
+     "Picture.select(\"7 AS \#{one}_size\")", "create_table(:pictures) { |t| t.string :name }", "def size_was = 1"].each do |line|
+      status, lines, = rename("--write", ruby: "#{line}\n", sig: RECORD)
+      assert_equal 0, status, [line, lines].inspect
+      said = reasons(lines, "assumption").grep(/no query is taken to give it an attribute of either name/)
+      assert_equal 1, said.size, [line, lines].inspect
+      assert_includes said.first, "::Picture may stand at the call and has no method title"
+    end
+    status, lines, = rename("--write", "--strict", sig: RECORD)
+    assert_equal 1, status
+    assert reasons(lines).any? { _1.include?("no query is taken to give it") }, lines.inspect
+  end
+
+  def test_a_record_that_may_hold_an_attribute_of_either_name_refuses
+    ["Picture.select(\"7 AS title\")", "Picture.select(\"7 AS label\")", "Picture.select(\"7 AS LABEL\")", "Picture.select('7 AS \"label\"')", "Picture.select(:label)", "Picture.select(\"pages.label\")", "Picture.select(Arel.sql(\"7\").as(\"label\"))",
+     "Picture.joins(:page).select(pages: { title: :size })", "Picture.instantiate(\"label\" => 7)", "Picture.find_by_sql(<<~SQL)\n  SELECT 7\n  AS label\nSQL", "%w[label size].each { |name| Picture.attribute(name) }",
+     "create_table(:pages) { |t| t.string :label }", "Picture.select(\"\#{extra}, 7 AS label\")", "Picture.select(\"7 AS \#{one}bel\")", "Picture.select(\"7 AS la\#{one}\")", "Picture.select(\"\#{one}bel\")", "Picture.select(\"la\" \"bel\")",
+     "Picture.attribute(:\"la\#{one}\")", "Picture.connection.select_all(`sql label`)", "# label\nPicture.ignored_columns = [\"label\"]"].each do |line|
+      assert_refused(CAUGHT, ruby: "#{line}\n", sig: RECORD)
+    end
+    assert_refused(CAUGHT, sig: RECORD, files: { "db/structure.sql" => "CREATE TABLE pictures (id integer, \"label\" varchar);\n" })
+    assert_refused(CAUGHT, sig: RECORD, files: { "db/schema.rb" => "create_table \"pictures\" do |t|\n  t.string \"label\"\nend\n" })
+  end
+
+  # Another way to say what counts as an attribute may make any name one.
+  def test_a_record_whose_attributes_the_project_decides_refuses
+    ["class Picture\n  attribute_method_suffix \"_size\"\nend", "class Picture\n  def attribute_missing(match, *) = match.attr_name\nend", "class Picture\n  private def attribute_method?(name) = true\nend",
+     "Picture.define_method(:attribute_method?) { |name| true }", "Picture.attribute_method_patterns << one", "module ActiveModel\n  module AttributeMethods\n    def matched_attribute_method(name) = nil\n  end\nend",
+     "module ActiveModel\n  module AttributeMethods\n    def method_missing(name, *) = name\n  end\nend", "class Picture\n  def method_missing(name, *) = name\nend"].each do |line|
+      assert_refused(CAUGHT, ruby: "#{line}\n", sig: RECORD)
+    end
+  end
+
+  # Rails answers `label_was` of a record that holds a `label`.
+  def test_a_name_between_an_affix_of_rails_is_asked_of_the_attribute
+    { "size_was" => "size", "restore_size!" => "size", "will_save_change_to_size?" => "size", "size_change_to_be_saved" => "size", "id_was" => "nothing" }.each do |name, column|
+      attributes = Tydy::RecordAttributes.new(source("Picture.select(\"7 AS #{column}\")\n"), nil)
+      assert attributes.answers?([name]), name
+      refute attributes.answers?(["resize", "sized", "title"]), name
+    end
+    view = "<% Picture.select(\"7 AS size\").each do |one| %><%= one.title %><% end %>\n"
+    attributes = Tydy::RecordAttributes.new(source(view, "show.html.erb"), nil)
+    assert attributes.answers?(["size"])
+    refute attributes.answers?(["title"])
+  end
+
+  def source(text, name = "a.rb")
+    dir = Dir.mktmpdir("one", @folder)
+    File.write(File.join(dir, name), text)
+    Tydy::Source.new(dir, [])
   end
 
   # Ways to give Picture a name that neither its RBS nor a def in its body

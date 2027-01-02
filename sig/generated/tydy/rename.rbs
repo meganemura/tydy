@@ -5,6 +5,8 @@ module Tydy
   # is an edit, a place that names another method, or a blocker with its
   # reason. It writes only when there is no blocker (docs/decisions/0001).
   class Rename
+    @interface_members: Array[String]
+
     @assumed_sends: bool?
 
     @nil_texts: NilTexts?
@@ -49,8 +51,6 @@ module Tydy
 
     @hierarchy: Hierarchy
 
-    @interface_members: Array[String]
-
     @interface: String?
 
     @twins: Hash[String, Hierarchy::MailerAction]
@@ -90,6 +90,8 @@ module Tydy
     @loops: Hash[String, Set[Prism::Node]]
 
     @evaluated: ReplacedBodies?
+
+    @record_attributes: RecordAttributes?
 
     @exception_readers: ExceptionReaders?
 
@@ -478,6 +480,9 @@ module Tydy
     # @rbs return: NilTexts
     def nil_texts: () -> NilTexts
 
+    # @rbs return: RecordAttributes
+    def record_attributes: () -> RecordAttributes
+
     # @rbs return: ExceptionReaders
     def exception_readers: () -> ExceptionReaders
 
@@ -545,6 +550,12 @@ module Tydy
     # goes through.
     # @rbs decls: Array[String]
     def lacking_behind: (Array[String] decls) -> String?
+
+    # Says what keeps a record without the method from answering the name.
+    # @rbs classes: Array[String]
+    # @rbs name: String
+    # @rbs at: String
+    def assume_no_attribute: (Array[String] classes, String name, String at) -> void
 
     # @rbs found: Hierarchy::Implementers
     # @rbs name: String
