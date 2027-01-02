@@ -43,6 +43,8 @@ module Tydy
 
     CAPTURES: Array[String]
 
+    MIXERS: Array[String]
+
     # What a symbol must not name, since the call that takes it then defines
     # a method, runs a string, or looks another such method up.
     HANDLES: Array[String]
@@ -63,10 +65,22 @@ module Tydy
 
     def any?: () -> bool
 
+    # The names of the methods that an evaluated string gives a class, where
+    # the project shows each text it can be and each one only writes defs. nil
+    # where it does not, where a def there may make another method once it
+    # runs, or where code elsewhere may pass a name that no text shows.
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    def coded_defs: (String path, Prism::CallNode node) -> Array[String]?
+
     # The files that run with the project's code.
     def programs: () -> Array[String]
 
     private
+
+    # Whether a node may give a class a method, or a body, or a module.
+    # @rbs node: Prism::Node
+    def changes?: (Prism::Node node) -> bool
 
     # @rbs found: Array[String]
     def words: (Array[String] found) -> Regexp

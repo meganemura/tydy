@@ -30,6 +30,7 @@ module Tydy
     # @rbs @run_time_names: RunTimeName?
     # @rbs @nil_texts: NilTexts?
     # @rbs @exception_readers: ExceptionReaders?
+    # @rbs @evaluated: ReplacedBodies?
     # @rbs @concern_blocks: ConcernBlocks?
     # @rbs @templates: Templates?
     # @rbs @apart_calls: bool
@@ -2750,6 +2751,7 @@ module Tydy
             end
             next unless possible_writer_name?(node.new_name, method)
           when Prism::CallNode, Prism::DefNode
+            next if node.is_a?(Prism::CallNode) && other_defs?(path, node, method)
             receiver = @source.ungroup(node.receiver)
             if receiver.is_a?(Prism::ConstantReadNode) || receiver.is_a?(Prism::ConstantPathNode)
               owner = qualify(v, receiver.slice)
@@ -2791,6 +2793,18 @@ module Tydy
         end
       end
       owners.uniq
+    end
+
+    # Whether a string that runs as a class body only writes methods of other
+    # names, as a macro does that every caller hands a symbol.
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    # @rbs method: Target
+    def other_defs?(path, node, method) #: bool
+      return false unless EVALUATORS.include?(node.name.to_s)
+      bodies = @evaluated ||= ReplacedBodies.new(@source, %w[class_eval module_eval])
+      names = bodies.coded_defs(path, node)
+      !names.nil? && !names.include?(method.name)
     end
 
     # Sending or capturing a writer can separate its invocation from the

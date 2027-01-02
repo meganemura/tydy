@@ -33,6 +33,7 @@ module Tydy
     EVALUATORS = %w[eval class_eval module_eval instance_eval].freeze #: Array[String]
     SENDS = %w[send public_send __send__ try try! to_enum enum_for].freeze #: Array[String]
     CAPTURES = %w[method public_method singleton_method instance_method public_instance_method].freeze #: Array[String]
+    MIXERS = %w[include extend prepend append_features extend_object prepend_features refine].freeze #: Array[String]
     # What a symbol must not name, since the call that takes it then defines
     # a method, runs a string, or looks another such method up.
     HANDLES = (DEFINERS + EVALUATORS + SENDS + CAPTURES + %w[to_proc inject reduce]).freeze #: Array[String]
@@ -63,10 +64,43 @@ module Tydy
       @found = templates? || trees.any? { |path, tree| replaces?(path, tree) }
     end
 
+    # The names of the methods that an evaluated string gives a class, where
+    # the project shows each text it can be and each one only writes defs. nil
+    # where it does not, where a def there may make another method once it
+    # runs, or where code elsewhere may pass a name that no text shows.
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    def coded_defs(path, node) #: Array[String]?
+      return unless %w[class_eval module_eval].include?(node.name.to_s) && node.block.nil?
+      code = node.arguments&.arguments&.first or return
+      written = code.is_a?(Prism::StringNode) ? [code.unescaped] : texts(path, code)
+      return if written.nil? || any?
+      written.flat_map do |text|
+        result = Prism.parse(text)
+        return unless result.success?
+        result.value.statements.body.map do |statement|
+          return unless statement.is_a?(Prism::DefNode) && statement.receiver.nil? && statement.body&.breadth_first_search { |inner| changes?(inner) }.nil?
+          statement.name.to_s
+        end
+      end.uniq
+    end
+
     # The files that run with the project's code.
     def programs = trees.keys #: Array[String]
 
     private
+
+    # Whether a node may give a class a method, or a body, or a module.
+    # @rbs node: Prism::Node
+    def changes?(node) #: bool
+      case node
+      when Prism::DefNode, Prism::AliasMethodNode, Prism::ClassNode, Prism::ModuleNode, Prism::SingletonClassNode then true
+      when Prism::CallNode
+        name = node.name.to_s
+        [DEFINERS, EVALUATORS, SENDS, CAPTURES, MIXERS].any? { _1.include?(name) } || name.start_with?("attr")
+      else false
+      end
+    end
 
     # @rbs found: Array[String]
     def words(found) = /(?<![[:alnum:]_])(?:#{Regexp.union(*found)})(?![[:alnum:]_])/ #: Regexp

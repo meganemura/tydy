@@ -75,6 +75,57 @@ class ForwardsToTest < Minitest::Test
     assert_refused("Order.recent", "a method writer can run with a forwarding class as self")
   end
 
+  # A macro whose string only writes defs, each under a symbol that a caller writes.
+  MACRO = <<~'RUBY'
+    module Macros
+      def titled(name)
+        class_eval <<-CODE, __FILE__, __LINE__ + 1
+          def #{name}
+            long_#{name} || build_#{name}
+          end
+          def #{name}?
+            long_#{name}.to_s != ""
+          end
+        CODE
+      end
+    end
+    class Page
+      extend Macros
+      titled(:body)
+    end
+  RUBY
+
+  def test_a_macro_that_writes_defs_of_other_names_passes
+    [MACRO, MACRO.sub("titled(:body)", "titled(:body)\n  titled :other"), "class Page\n  class_eval \"def body = 1\"\nend\n"].each do |text|
+      @copy = nil if @copy && FileUtils.rm_rf(@copy)
+      script(text)
+      status, rows, = tydy("rename", "Order.recent", "newest", "--strict", "--write", fixture: FIXTURE)
+      assert_equal 0, status, rows.inspect
+      assert_includes file(RUBY), "relation.newest(5)"
+    end
+  end
+
+  def test_a_macro_that_may_write_the_forwarder_is_refused
+    {
+      "the new name" => MACRO.sub("titled(:body)", "titled(:newest)"),
+      "the old name" => MACRO.sub("titled(:body)", "titled(:recent)"),
+      "a name from data" => MACRO.sub("titled(:body)", "titled(ARGV.first)"),
+      "a string, which may change" => MACRO.sub("titled(:body)", "titled(\"body\")"),
+      "a call by a computed name" => MACRO + "Page.send(ARGV.first, ARGV.last)\n",
+      "a module mixed in" => MACRO.sub("CODE\n  end", "  include Extra\n    CODE\n  end"),
+      "a def that makes another" => MACRO.sub("build_\#{name}", "self.class.define_method(ARGV.first) { 1 }"),
+      "a def that hands a name on" => MACRO.sub("build_\#{name}", "self.class.send(ARGV.first, :newest) { 1 }"),
+      "the name in the body alone" => MACRO.sub("def \#{name}\n", "attr_reader :newest\n          def \#{name}\n"),
+      "a block" => "module Macros\n  def titled = class_eval { def newest(limit) = self }\nend\n"
+    }.each do |what, text|
+      @copy = nil if @copy && FileUtils.rm_rf(@copy)
+      script(text)
+      status, rows, = tydy("rename", "Order.recent", "newest", "--write", fixture: FIXTURE)
+      assert_equal 1, status, what
+      refute_empty kind(rows, "blocker"), what
+    end
+  end
+
   def test_a_selector_alone_supplies_no_name_to_a_method_writer
     edit(RUBY) do |text|
       text.sub("relation.recent(5)", "key = :size; 5.to_s.send(key); relation.recent(5)")

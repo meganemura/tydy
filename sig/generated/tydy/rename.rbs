@@ -5,7 +5,7 @@ module Tydy
   # is an edit, a place that names another method, or a blocker with its
   # reason. It writes only when there is no blocker (docs/decisions/0001).
   class Rename
-    @interface_members: Array[String]
+    @private: bool?
 
     @class_body: Hash[String, Hash[Integer, [ String, Symbol ]]]
 
@@ -41,6 +41,8 @@ module Tydy
 
     @hierarchy: Hierarchy
 
+    @interface_members: Array[String]
+
     @interface: String?
 
     @twins: Hash[String, Hierarchy::MailerAction]
@@ -65,6 +67,8 @@ module Tydy
 
     @concern_blocks: ConcernBlocks?
 
+    @evaluated: ReplacedBodies?
+
     @exception_readers: ExceptionReaders?
 
     @nil_texts: NilTexts?
@@ -72,8 +76,6 @@ module Tydy
     @run_time_names: RunTimeName?
 
     @ordinary_try_cache: Hash[String, bool]
-
-    @private: bool?
 
     class Edit < Data
       attr_reader path(): untyped
@@ -888,6 +890,13 @@ module Tydy
     # broader scan to prove the project owns a library declaration.
     # @rbs method: Target
     def forwarding_writers: (Target method) -> Array[String]
+
+    # Whether a string that runs as a class body only writes methods of other
+    # names, as a macro does that every caller hands a symbol.
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    # @rbs method: Target
+    def other_defs?: (String path, Prism::CallNode node, Target method) -> bool
 
     # Sending or capturing a writer can separate its invocation from the
     # target name. The checker need not see the resulting definition.

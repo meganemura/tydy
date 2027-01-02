@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A call through a method marked `forwards_to` no longer stops at a macro whose `class_eval` string only writes defs, where every caller hands it a symbol and none names the method or its new name
+
 - A rename through a receiver that may be nil no longer stops at a `rescue` or an `assert_raises` that cannot read the old name: one that takes no NoMethodError and asks the exception only for plain facts, or an assertion whose exception nobody reads. Compiled templates are read as Ruby instead of as text.
 
 - The `bin/bundle` that Bundler wrote no longer counts as a reader of the exception that a call on nil raises, and an ERB template that nothing compiled is read by its tags
