@@ -9,7 +9,7 @@ module Tydy
   class RunTimeName
     @checked: Array[String]
 
-    @alias_sources: Array[String?]?
+    @indirect_sources: Array[String?]?
 
     @hierarchy: Hierarchy
 
@@ -82,7 +82,8 @@ module Tydy
     # @rbs path: String
     # @rbs visit: Source::Visit
     # @rbs node: Prism::Node?
-    def local_values: (String path, Source::Visit visit, Prism::Node? node) -> (Array[String] | :mutable | :aliased)?
+    # @rbs exact: bool
+    def local_values: (String path, Source::Visit visit, Prism::Node? node, ?exact: bool) -> (Array[String] | :mutable | :aliased)?
 
     # A local assigned before the statement the read is in.
     # @rbs path: String
@@ -115,11 +116,39 @@ module Tydy
     # @rbs visit: Source::Visit
     # @rbs scope: Prism::DefNode
     # @rbs name: Symbol
-    def parameter_values: (String path, Source::Visit visit, Prism::DefNode scope, Symbol name) -> (Array[String] | :mutable | :aliased)?
+    # @rbs exact: bool
+    def parameter_values: (String path, Source::Visit visit, Prism::DefNode scope, Symbol name, exact: bool) -> (Array[String] | :mutable | :aliased)?
 
-    # Calls to an alias do not appear in calls.named(original). A computed
-    # source can copy any method, including an inherited one.
-    def alias_sources: () -> Array[String?]
+    # @rbs visit: Source::Visit
+    # @rbs scope: Prism::DefNode
+    # @rbs name: Symbol
+    def direct_values: (Source::Visit visit, Prism::DefNode scope, Symbol name) -> (Array[String] | :mutable | :aliased)?
+
+    # Check a method template for the names supplied by direct callers.
+    # Even a clean expansion cannot rule out other callers, so this can
+    # only leave an assumption, never prove the selector set complete.
+    # @rbs file: String
+    # @rbs visit: Source::Visit
+    # @rbs code: Prism::Node?
+    # @rbs method: String
+    def unrelated_definitions?: (String file, Source::Visit visit, Prism::Node? code, String method) -> bool
+
+    CAPTURES: Array[String]
+
+    EVALUATORS: Array[String]
+
+    INDIRECT_CALLS: Array[String]
+
+    # A reflective caller may hide the selector with escapes, adjacent
+    # strings or a variable. The checker records the dispatcher alone.
+    # @rbs method: String
+    # @rbs required: Integer
+    def indirect_caller: (String method, Integer required) -> (:linked | :unknown)?
+
+    # A call to a subclass or alias can pass arguments to the original
+    # without appearing among its direct calls. In a method definition
+    # block, super uses the installed name instead of the enclosing def.
+    def indirect_sources: () -> Array[String?]
 
     # A literal, an unchecked file, or a template that spells the method.
     # @rbs method: String

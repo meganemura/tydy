@@ -1785,8 +1785,11 @@ module Tydy
           (value.is_a?(Prism::SymbolNode) || value.is_a?(Prism::StringNode)) &&
             (names.include?(value.unescaped) || value.unescaped == new_name)
         end
-        # may_reach? has already matched the spelling and receiver.
-        if @strict || literal || run_time_names.values(path, v, args.first, exact: true) || run_time_names.indirect_selector?(path, v, args.first)
+        # Direct callers may supply known names without exhausting all
+        # possible selectors. Only a matching known name proves a hit.
+        known = run_time_names.values(path, v, args.first, exact: true)
+        hit = known && (names | [new_name, new_bare]).any? { |s| known.any? { _1.match?(s) } }
+        if @strict || literal || hit || run_time_names.indirect_selector?(path, v, args.first)
           refuse(path, loc.start_line, reason,
             "check the receiver and possible method names at column #{loc.start_character_column + 1} before renaming")
         else
@@ -1865,7 +1868,7 @@ module Tydy
     # the maker at the call site. Follow nested sends before checking it.
     # @rbs node: Prism::CallNode
     # @rbs name: String
-    def installs_yielder?(node, name) #: bool
+    def installs_method?(node, name) #: bool
       operation = node.name.to_s
       args = Array(node.arguments&.arguments)
       index = 0
@@ -1893,7 +1896,7 @@ module Tydy
 
     # An override can be absent from RBS or live on a single object.
     # @rbs name: String
-    def replaces_yielder?(name) #: bool
+    def may_replace_method?(name) #: bool
       @source.ruby_paths.any? do |file|
         @source.marks(file).any? do |visit|
           node = visit.node
@@ -1905,10 +1908,12 @@ module Tydy
             old = node.old_name
             !aliased.is_a?(Prism::SymbolNode) || aliased.unescaped == name ||
               !old.is_a?(Prism::SymbolNode) || INDIRECT_MAKERS.include?(old.unescaped)
-          when Prism::SymbolNode, Prism::StringNode
-            INDIRECT_MAKERS.include?(node.unescaped)
+          when Prism::SymbolNode
+            INDIRECT_MAKERS.include?(node.unescaped) || (node.closing != ":" && node.unescaped == name)
+          when Prism::StringNode
+            node.unescaped == name || INDIRECT_MAKERS.include?(node.unescaped)
           when Prism::CallNode
-            installs_yielder?(node, name)
+            installs_method?(node, name)
           else
             false
           end
@@ -1932,7 +1937,7 @@ module Tydy
       if %w[tap then yield_self].include?(call.name)
         return false unless call.decls == ["::Kernel##{call.name}"]
       end
-      return false if replaces_yielder?(call.name)
+      return false if may_replace_method?(call.name)
       classes = @hierarchy.yielded(type, call.name) or return false
       sent = sent_to(classes, symbol.unescaped)
       return false if sent == :unknown || (sent == :target && private?)
@@ -2195,25 +2200,7 @@ module Tydy
 
     # @rbs name: Symbol
     def dispatch_unchanged?(name) #: bool
-      # A literal can also name the installer, as in method(:define_method)
-      # or __send__(:alias_method, computed_name, :other). Its arguments
-      # need not be at the same site, so the new method can be hidden.
-      installers = %w[define_method define_singleton_method alias_method]
-      @source.ruby_paths.none? do |path|
-        @source.marks(path).any? do |visit|
-          case node = visit.node
-          when Prism::DefNode then node.name == name
-          when Prism::StringNode then installers.include?(node.unescaped) || node.unescaped == name.to_s
-          when Prism::SymbolNode then installers.include?(node.unescaped) || (node.unescaped == name.to_s && node.closing != ":")
-          when Prism::CallNode
-            next false unless %i[define_method define_singleton_method alias_method].include?(node.name)
-
-            first = node.arguments&.arguments&.first
-            !first.is_a?(Prism::SymbolNode) && !first.is_a?(Prism::StringNode)
-          else false
-          end
-        end
-      end
+      !may_replace_method?(name.to_s)
     end
 
     # Calls of a class body that change who may call the methods they name.

@@ -608,11 +608,11 @@ module Tydy
     # the maker at the call site. Follow nested sends before checking it.
     # @rbs node: Prism::CallNode
     # @rbs name: String
-    def installs_yielder?: (Prism::CallNode node, String name) -> bool
+    def installs_method?: (Prism::CallNode node, String name) -> bool
 
     # An override can be absent from RBS or live on a single object.
     # @rbs name: String
-    def replaces_yielder?: (String name) -> bool
+    def may_replace_method?: (String name) -> bool
 
     # Follows `items.map(&:total)`, whose proc sends the name to each value
     # the method yields, and says whether it could. The checker records the
