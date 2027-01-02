@@ -1892,13 +1892,7 @@ module Tydy
     # @rbs path: String
     # @rbs node: Prism::CallNode
     def recorded(path, node) #: Calls::Call?
-      found = @calls.named(node.name.to_s).select do |c|
-        next false unless c.path == path && c.kind == "typed" && @source.offset(path, c.line, c.column) == node.location.start_offset
-        finish = c.data["end"]
-        finish.nil? || @source.offset(path, finish["line"].to_i, finish["column"].to_i) == node.location.end_offset
-      end
-      return unless found.one?
-      call = found.fetch(0)
+      call = run_time_names.typed_call(path, node) or return
       call unless uncertain_result(call, @calls)
     end
 
@@ -2395,12 +2389,8 @@ module Tydy
     # @rbs n: Prism::CallNode
     def ordinary_try?(path, n) #: bool
       return false unless %i[try try!].include?(n.name)
-      call = @calls.named(n.name.to_s).find do |c|
-        c.path == path && c.line == n.location.start_line &&
-          @source.offset(path, c.line, c.column) == n.location.start_offset
-      end
-      return false unless call && call.kind == "typed" && !call.decls.empty?
-      return false if uncertain_result(call, @calls)
+      call = recorded(path, n) or return false
+      return false if call.decls.empty?
       call.decls.all? { ordinary_try_decl?(_1, n.name.to_s) }
     end
 

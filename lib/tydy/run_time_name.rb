@@ -47,12 +47,9 @@ module Tydy
       end
     end
 
-    # The types the calls JSON gives the receiver, as class names with
-    # whether each is a singleton, or nil when one is anything else.
     # @rbs path: String
-    # @rbs visit: Source::Visit
     # @rbs call: Prism::CallNode
-    def receivers(path, visit, call) #: Array[[String, bool]]?
+    def typed_call(path, call) #: Calls::Call?
       return unless @checked.include?(path)
       # Chained sends can share a start. The checkers need not list
       # inner and outer calls in the same order.
@@ -71,6 +68,16 @@ module Tydy
       return unless matches.one?
       found = matches.fetch(0)
       return unless found.kind == "typed" && !found.built?
+      found
+    end
+
+    # The types the calls JSON gives the receiver, as class names with
+    # whether each is a singleton, or nil when one is anything else.
+    # @rbs path: String
+    # @rbs visit: Source::Visit
+    # @rbs call: Prism::CallNode
+    def receivers(path, visit, call) #: Array[[String, bool]]?
+      found = typed_call(path, call) or return
       text = found.receiver_type.to_s
       return [[visit.owner, visit.singleton]] if text == "self"
       root = RBS::Parser.parse_type(text, require_eof: true) or return
