@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A rename past a record's attributes also reads the queries in files that are no Ruby, as `config/queries.yml`, `db/top.SQL`, and what stands behind `__END__`.
+
 - A rename writes `{ title: }` and `show(title:)` as `{ title: label }` and `show(title: label)`. Before, it changed the key with the call.
 
 - A rename refuses where a line of `delegate` takes the method's name from a list, as `delegate *%i[title], to: :leaf` does, or where a line of Ruby's `Forwardable` calls the name. Before, it left the line, which then raised.

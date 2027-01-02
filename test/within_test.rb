@@ -176,6 +176,11 @@ class WithinTest < Minitest::Test
       assert_refused(CAUGHT, ruby: "#{line}\n", sig: RECORD)
     end
     assert_refused(CAUGHT, sig: RECORD, files: { "db/structure.sql" => "CREATE TABLE pictures (id integer, \"label\" varchar);\n" })
+    # A query may stand in any file that the project's Ruby reads as text.
+    { "db/top.SQL" => "SELECT 7 AS label", "db/top.sql.erb" => "SELECT <%= 7 %> AS label", "config/queries.yml" => "top: SELECT 7 label\n", "config/queries.json" => "{ \"top\": \"select 7 as label\" }\n",
+      "config/top.query" => "select 7 as label\n", "lib/top.rb" => "TOP = DATA.read\n__END__\nSELECT 7 AS label\n" }.each do |path, text|
+      assert_refused(CAUGHT, sig: RECORD, files: { path => text })
+    end
     assert_refused(CAUGHT, sig: RECORD, files: { "db/schema.rb" => "create_table \"pictures\" do |t|\n  t.string \"label\"\nend\n" })
   end
 
