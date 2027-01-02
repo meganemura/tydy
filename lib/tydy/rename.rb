@@ -1294,7 +1294,7 @@ module Tydy
       return unless target.kind == :instance
       @owners.each do |owner|
         singleton = Target.parse("#{owner}.#{target.name}")
-        next if @family.include?(singleton.to_s) || @twins.key?(singleton.to_s) || @singleton_defs.include?(owner)
+        next if one_method.include?(singleton.to_s) || @twins.key?(singleton.to_s) || @singleton_defs.include?(owner)
         next unless @hierarchy.declares_itself?(owner, singleton)
         refuse("", 0, "the RBS declares #{singleton} and no def in the project makes it, so a library may pass it to the instance method", "change it by hand, with the class-level calls")
       end

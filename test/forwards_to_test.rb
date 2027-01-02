@@ -15,6 +15,40 @@ class ForwardsToTest < Minitest::Test
   RUBY = "lib/order.rb"
   MARK = "    %a{forwards_to: ::Order.recent}\n"
 
+  def test_a_generated_class_method_forwards_to_its_own_instance_method
+    same_owner
+    status, rows, = tydy("rename", "Desk#item", "choice", "--strict", "--write", fixture: FIXTURE)
+    assert_equal 0, status, rows.inspect
+    assert_includes file(RUBY), "def choice ="
+    assert_includes file(RUBY), "[Desk.choice, Desk.new.choice]"
+    assert_includes file(SIG), "%a{forwards_to: ::Desk#choice}"
+    assert_includes file(SIG), "def self.choice:"
+  end
+
+  def test_an_unmarked_class_method_still_blocks_the_instance_rename
+    same_owner
+    edit(SIG) { _1.sub("  %a{forwards_to: ::Desk#item}\n", "") }
+    assert_refused("Desk#item", "the RBS declares ::Desk.item and no def in the project makes it, so a library may pass it to the instance method")
+  end
+
+  def test_a_class_probe_can_observe_a_same_owner_forwarder
+    same_owner
+    edit(RUBY) { _1.sub("[Desk.item", "[Desk.respond_to?(:newest).to_s, Desk.item") }
+    assert_refused("Desk#item", "respond_to? can observe the rename through newest")
+  end
+
+  def test_a_same_owner_forwarder_cannot_hide_a_written_class_method
+    same_owner
+    edit(RUBY) { _1.sub("class Desk\n", "class Desk\n  def self.item = 'other'\n") }
+    assert_refused("Desk#item", "::Desk.item is marked as forwarding to ::Desk#item, and the project's Ruby writes item in ::Desk")
+  end
+
+  def test_a_same_owner_forwarder_checks_class_side_collisions
+    same_owner
+    edit(SIG) { _1.sub("class Desk\n", "class Desk\n  def self.newest: () -> String\n") }
+    assert_refused("Desk#item", "::Desk.newest already exists")
+  end
+
   def test_a_computed_send_on_an_unrelated_receiver_stays_separate
     edit(RUBY) do |text|
       text.sub("relation.recent(5)", "key = :newest; 5.public_send(key) rescue nil; relation.recent(5)")
@@ -256,6 +290,31 @@ end
   end
 
   private
+
+  def same_owner
+    edit(RUBY) do
+      <<~CODE
+        class Desk
+          def item = "tea"
+        end
+        class Reader
+          def read = [Desk.item, Desk.new.item]
+        end
+      CODE
+    end
+    edit(SIG) do
+      <<~RBS
+        class Desk
+          def item: () -> String
+          %a{forwards_to: ::Desk#item}
+          def self.item: () -> String
+        end
+        class Reader
+          def read: () -> Array[String]
+        end
+      RBS
+    end
+  end
 
   def script(text)
     root = copy(FIXTURE)
