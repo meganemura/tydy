@@ -332,7 +332,7 @@ module Tydy
               next unless key.unescaped == name
             when Prism::LocalVariableReadNode
               # A grouped expression can write the name before reading it.
-              names = key.equal?(args.first) ? local_method_names(visit, key) : nil
+              names = key.equal?(args.first) ? local_method_names(path, visit, key) : nil
               unless names
                 # Only attribute an unknown name to a receiver we can
                 # connect to the new method. The key need not equal it.
@@ -676,14 +676,17 @@ module Tydy
     # Trace the last assignments in the same method, nearest first.
     # A conditional assignment leaves the previous value reachable. A
     # direct assignment stops the search. Unsupported flow stays unknown.
+    # @rbs path: String
     # @rbs visit: Visit
     # @rbs key: Prism::LocalVariableReadNode
-    def local_method_names(visit, key) #: Array[String]?
+    def local_method_names(path, visit, key) #: Array[String]?
       scope = visit.scopes.last
       return unless scope.is_a?(Prism::DefNode) && key.depth.zero?
       body = scope.body
       return unless body.is_a?(Prism::StatementsNode)
       at = body.body.index { _1.location.start_offset == visit.node.location.start_offset } or return
+      # An earlier closure can run inside this statement after assignment.
+      return unless stable_read?(path, key, body.body.fetch(at))
       wanted = key.name
       names = [] #: Array[String]
       body.body.take(at).reverse_each do |statement|

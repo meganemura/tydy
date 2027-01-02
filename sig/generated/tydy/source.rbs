@@ -254,9 +254,10 @@ module Tydy
     # Trace the last assignments in the same method, nearest first.
     # A conditional assignment leaves the previous value reachable. A
     # direct assignment stops the search. Unsupported flow stays unknown.
+    # @rbs path: String
     # @rbs visit: Visit
     # @rbs key: Prism::LocalVariableReadNode
-    def local_method_names: (Visit visit, Prism::LocalVariableReadNode key) -> Array[String]?
+    def local_method_names: (String path, Visit visit, Prism::LocalVariableReadNode key) -> Array[String]?
 
     # Parentheses can hide a literal name, a false flag or a superclass.
     # @rbs node: Prism::Node?

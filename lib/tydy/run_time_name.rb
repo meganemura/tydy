@@ -164,9 +164,9 @@ module Tydy
       return unless node.is_a?(Prism::LocalVariableReadNode)
       scope = visit.scopes[-1 - node.depth] or return
       case scope
-      when Prism::BlockNode then written?(scope, node.name) ? nil : block_values(path, scope, node.name)
+      when Prism::BlockNode then @source.stable_read?(path, node, scope) ? block_values(path, scope, node.name) : nil
       when Prism::DefNode
-        statement_values(path, node) || (written?(scope, node.name) ? nil : parameter_values(path, visit, scope, node.name))
+        statement_values(path, node) || (@source.stable_read?(path, node, scope) ? parameter_values(path, visit, scope, node.name) : nil)
       end
     end
 
@@ -177,7 +177,7 @@ module Tydy
       @source.visits_at(path, read.location.start_offset).each do |v|
         next unless v.node.equal?(read)
         statement = @source.visits_at(path, statement_start(v, read)).first or next
-        return @source.local_method_names(statement, read)
+        return @source.local_method_names(path, statement, read)
       end
       nil
     end
@@ -280,18 +280,6 @@ module Tydy
       quoted = /[:"']#{Regexp.escape(method)}(?![A-Za-z0-9_])/
       @source.ruby_paths.any? { (@checked.include?(_1) ? quoted : word).match?(@source.text(_1)) } ||
         @source.template_paths.any? { word.match?(@source.text(_1)) }
-    end
-
-    # Whether the scope writes the local again, so a value read from
-    # elsewhere may be replaced.
-    # @rbs scope: Prism::Node
-    # @rbs name: Symbol
-    def written?(scope, name) #: bool
-      !scope.breadth_first_search do |n|
-        (n.is_a?(Prism::LocalVariableWriteNode) || n.is_a?(Prism::LocalVariableOperatorWriteNode) ||
-          n.is_a?(Prism::LocalVariableOrWriteNode) || n.is_a?(Prism::LocalVariableAndWriteNode) ||
-          n.is_a?(Prism::LocalVariableTargetNode)) && n.name == name && n.depth.zero?
-      end.nil?
     end
   end
 end

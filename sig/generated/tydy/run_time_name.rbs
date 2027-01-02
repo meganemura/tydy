@@ -114,11 +114,5 @@ module Tydy
     # A literal, an unchecked file, or a template that spells the method.
     # @rbs method: String
     def named_elsewhere?: (String method) -> bool
-
-    # Whether the scope writes the local again, so a value read from
-    # elsewhere may be replaced.
-    # @rbs scope: Prism::Node
-    # @rbs name: Symbol
-    def written?: (Prism::Node scope, Symbol name) -> bool
   end
 end
