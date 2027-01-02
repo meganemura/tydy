@@ -1,0 +1,181 @@
+# Generated from lib/tydy/reported_exceptions.rb with RBS::Inline
+
+module Tydy
+  # Which handlers of the project do nothing with an exception but report it
+  # to a person: in the log (`Rails.logger.error "failed: #{error.message}"`),
+  # to Sentry, or in the failure of a test. An exception that no handler takes
+  # ends there too, with its message, so the program computes the same after
+  # a rename and only the report says the new name. ExceptionReaders asks it,
+  # and a rename says each such place as an assumption.
+  #
+  # It is an allowlist: every read of the exception has to be one of these
+  # forms, and a project that may read its own log or reports back, in a form
+  # that its text shows, has none of them.
+  class ReportedExceptions
+    @required: Hash[Prism::Node, bool]?
+
+    @fixed_doubles: Hash[Prism::Node, bool]?
+
+    @uses: ExceptionUses
+
+    @failures: Hash[Prism::Node, bool]?
+
+    @read_back: Hash[String, bool]
+
+    @texts: ^() -> Array[Prism::Node]
+
+    LEVELS: Array[Symbol]
+
+    # What else code may ask the logger that hands on no line of the log.
+    ASKS: Array[Symbol]
+
+    DOUBLES: Array[Symbol]
+
+    # What an exception says of itself, and what makes a shorter text of it.
+    SAYS: Array[Symbol]
+
+    SHORTENS: Array[Symbol]
+
+    # What Sentry is told beside an exception, and its settings.
+    SENTRY: Array[Symbol]
+
+    # The hooks that hand each report to code of the project.
+    HOOKS: Regexp
+
+    # What takes the output of the process, or of a part of it.
+    CAPTURES: Array[Symbol]
+
+    RAILS_LOG: Regexp
+
+    LOGGERS: Array[String]
+
+    FORMATTERS: Array[String]
+
+    # What the body of a formatter that only scrubs the line may hold.
+    SCRUBS: Array[Class]
+
+    # The libraries whose own bodies have to stand.
+    OWNERS: Array[String]
+
+    # @rbs uses: ExceptionUses
+    # @rbs &texts: () -> Array[Prism::Node] -- every node of the project's Ruby and of its templates
+    def initialize: (ExceptionUses uses) { () -> Array[Prism::Node] } -> void
+
+    # What the handler, with the nodes around it, does with the exception:
+    # :report where it reports it, :nothing where no read of it tells a name
+    # (ExceptionUses), and nil for anything else.
+    # @rbs handler: Prism::RescueNode
+    # @rbs parents: Array[Prism::Node]
+    # @rbs file: String -- where it is written
+    def use: (Prism::RescueNode handler, Array[Prism::Node] parents, String file) -> (:report | :nothing)?
+
+    # Whether the node stands in the text that a failed assertion prints of
+    # what the handlers of a test gathered.
+    # @rbs node: Prism::Node
+    def failure_text?: (Prism::Node node) -> bool
+
+    private
+
+    # What a read of the exception goes into, and nothing else: a level of
+    # the log, "sentry", or the "output" of a command.
+    # @rbs around: Array[Prism::Node]
+    def report: (Array[Prism::Node] around) -> String?
+
+    # @rbs node: Prism::Node?
+    def logger?: (Prism::Node? node) -> bool
+
+    # Whether the project shows a way to read the log's lines of the level,
+    # or the reports, or to write them in another way, or to take what the
+    # file prints.
+    # @rbs report: String
+    # @rbs file: String
+    def read_back?: (String report, String file) -> bool
+
+    # Whether the code may take what the process itself prints.
+    # @rbs node: Prism::Node
+    def takes_output?: (Prism::Node node) -> bool
+
+    # Whether a text names the file, or a pattern of files that may find it,
+    # as one that loads it, or runs it and takes what it prints, has to.
+    # @rbs file: String
+    def runs?: (String file) -> bool
+
+    # Whether each formatter that the project gives a logger is a library's, or
+    # a class whose body only puts fixed texts in place of what fixed patterns
+    # find in the line. Such a pattern may find a name too: the line of the log
+    # says it then in another way, and no more.
+    def formatters_plain?: () -> bool
+
+    # Whether each logger that the project sets is a library's, writing to the
+    # output of the process.
+    def loggers_plain?: () -> bool
+
+    # @rbs body: Prism::ClassNode
+    def scrubs?: (Prism::ClassNode body) -> bool
+
+    # @rbs node: Prism::Node
+    # @rbs report: String
+    def reads?: (Prism::Node node, String report) -> bool
+
+    # The libraries that the texts name to load them, as `require "logger"`
+    # and a Steepfile's `library "logger"` do, and the files it checks.
+    def required: () -> Hash[Prism::Node, bool]
+
+    # @rbs node: Prism::CallNode
+    # @rbs report: String
+    def reading_call?: (Prism::CallNode node, String report) -> bool
+
+    # A double of one level sees no line of the others.
+    # @rbs node: Prism::CallNode
+    # @rbs level: String
+    def double_of_another?: (Prism::CallNode node, String level) -> bool
+
+    # The doubles that ask a line only for a fixed text that no name is in, as
+    # `expects(:warn).with(regexp_matches(/Errno::EPIPE/))` does.
+    def fixed_doubles: () -> Hash[Prism::Node, bool]
+
+    # Whether the logger itself goes anywhere but into a call on it.
+    def escapes?: () -> bool
+
+    # Whether the handler only puts the exception into a list that the test
+    # around it then wants empty. A test that gathered one fails before and
+    # after a rename, so what else it does with the list changes nothing but
+    # the text of the failure.
+    # @rbs handler: Prism::RescueNode
+    # @rbs name: Symbol
+    # @rbs parents: Array[Prism::Node]
+    def gathered?: (Prism::RescueNode handler, Symbol name, Array[Prism::Node] parents) -> bool
+
+    # Whether a read of the exception is the one that puts it into the list.
+    # @rbs around: Array[Prism::Node]
+    # @rbs list: Symbol
+    def gathers?: (Array[Prism::Node] around, Symbol list) -> bool
+
+    # The statements of a test, or nil for another node.
+    # @rbs node: Prism::Node
+    def test_body: (Prism::Node node) -> Array[Prism::Node]?
+
+    # Whether the test makes the list empty, only adds to it, and then
+    # asserts at its own level that it is empty.
+    # @rbs test: Prism::Node
+    # @rbs list: Symbol
+    def wanted_empty?: (Prism::Node test, Symbol list) -> bool
+
+    # @rbs node: Prism::Node
+    # @rbs list: Symbol
+    def empties?: (Prism::Node node, Symbol list) -> bool
+
+    # @rbs node: Prism::Node
+    # @rbs list: Symbol
+    def writes?: (Prism::Node node, Symbol list) -> bool
+
+    # @rbs around: Array[Prism::Node]
+    def adds?: (Array[Prism::Node] around) -> bool
+
+    # @rbs node: Prism::Node
+    def holds_handler?: (Prism::Node node) -> bool
+
+    # Every node in the message that such an assertion is given.
+    def failures: () -> Hash[Prism::Node, bool]
+  end
+end

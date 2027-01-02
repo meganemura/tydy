@@ -819,6 +819,20 @@ exception and possible handlers in template text. A caller can capture the
 exception under a class alias and pass it to another method. Even an
 unrelated binding can block a rename. Check external error handlers too.
 
+A read that gives the same under both names does not block: `error.class`,
+`raise error`, or `error.message.include?("no such shelf")`. A handler that
+only reports the exception is an assumption. With
+`rescue => error` on line 4 of `app/mend.rb` and nothing but
+`Rails.logger.error "Failed: #{error.message}"` in its body,
+`tydy rename 'Owner#label' title` prints this line, and `--strict` refuses.
+
+```json
+{"assumption":{"path":"app/mend.rb","line":4,"reason":"the code here only reports an exception, in the log, to Sentry, or in the text of a failed test, so where nil did not answer the method, that report will say the new name; no other program is taken to read it there"}}
+```
+
+Before you accept it, check whether an alert or a search outside the project
+matches the old name in the log.
+
 With `%a{mailer_action: notifier application_mailer}` on `def self.welcome` and `def self.receipt`, and the templates `app/views/notifier/welcome.html.erb` and `welcome.text.erb`, `tydy rename 'Notifier#welcome' greet_guest --write` prints:
 
 ```jsonl

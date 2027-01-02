@@ -1,0 +1,92 @@
+# Generated from lib/tydy/exception_uses.rb with RBS::Inline
+
+module Tydy
+  # Which reads of an exception give the same under the old name and the new
+  # one, of whatever class the exception is: a NoMethodError differs in its
+  # text and its `name` alone. ExceptionReaders asks it about a local that
+  # holds one.
+  #
+  # It is an allowlist of forms, each with the whole use of the value around
+  # the read, and each stands only where the project gives the method that it
+  # calls no body of its own.
+  class ExceptionUses
+    @own_errors: bool?
+
+    @own: Hash[Symbol, bool]
+
+    @made: ^(String) -> bool
+
+    @texts: ^() -> Array[Prism::Node]
+
+    # The assertions that ask an object for its class, with the place of the
+    # object. The text of a failure may hold the exception, and the test
+    # fails either way.
+    KINDS: Hash[Symbol, Integer]
+
+    # The classes of a NoMethodError, where the project may give `class` or
+    # `message` a body of its own.
+    ERRORS: Array[String]
+
+    MIXERS: Array[Symbol]
+
+    SENDS: Array[Symbol]
+
+    # Whether every read of a local in a tree fits, given the nodes around it
+    # from the outermost in, the read last. A write of it under another
+    # operator gives the old value, so none does then.
+    # @rbs scope: Prism::Node
+    # @rbs name: Symbol
+    # @rbs &block: (Array[Prism::Node]) -> untyped
+    def self.each: (Prism::Node scope, Symbol name) { (Array[Prism::Node]) -> untyped } -> bool
+
+    # The body that a local of a node in it belongs to.
+    # @rbs parents: Array[Prism::Node]
+    def self.scope: (Array[Prism::Node] parents) -> Prism::Node?
+
+    # The name of a constant written from the top, or nil for another node.
+    # @rbs node: Prism::Node?
+    def self.constant: (Prism::Node? node) -> String?
+
+    # Whether the call may put code into one of the classes or modules.
+    # @rbs node: Prism::CallNode
+    # @rbs owners: Array[String]
+    def self.mixes?: (Prism::CallNode node, Array[String] owners) -> bool
+
+    # Whether the literal is in the text of a NoMethodError under both names
+    # or under none. The text holds the name between quotes, or after two
+    # spaces at the end of a line, and a name holds no such character as this
+    # literal does.
+    # @rbs node: Prism::Node?
+    def self.apart_from_names?: (Prism::Node? node) -> bool
+
+    # @rbs made: ^(String) -> bool -- whether code that runs may give a method of a name
+    # @rbs &texts: () -> Array[Prism::Node] -- every node of the project's Ruby and of its templates
+    def initialize: (^(String) -> bool made) { () -> Array[Prism::Node] } -> void
+
+    # Whether a read, given the nodes around it, tells no name.
+    # @rbs around: Array[Prism::Node]
+    def same?: (Array[Prism::Node] around) -> bool
+
+    # Whether the project may change what a NoMethodError says of itself.
+    def own_errors?: () -> bool
+
+    # Whether the project may write a method of the name: by a def, by a call
+    # that takes the name, or in a way that the caller knows.
+    # @rbs name: Symbol
+    def own?: (Symbol name) -> bool
+
+    private
+
+    # @rbs node: Prism::Node
+    # @rbs name: Symbol
+    def named?: (Prism::Node node, Symbol name) -> bool
+
+    # @rbs node: Prism::ClassNode
+    def opens_string?: (Prism::ClassNode node) -> bool
+
+    # Whether the message is only asked for a literal that no name is in.
+    # @rbs message: Prism::Node
+    # @rbs around: Array[Prism::Node]
+    def same_text?: (Prism::Node message, Array[Prism::Node] around) -> bool
+  end
+end
