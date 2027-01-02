@@ -113,6 +113,17 @@ class NilUnionTest < Minitest::Test
     assert_refused("Owner#label", "title", "report.erb may observe the name of label in the exception raised on nil")
   end
 
+  def test_an_escaped_exception_assertion_in_a_template_keeps_the_original_name
+    copy(FIXTURE)
+    template = '<%= send(:"\x61ssert_raises", NoMethodError) { Window.new.show(Shelf.new) }.name %>'
+    File.write(File.join(@copy, "report.erb"), template)
+    before = [file(RUBY), file(SIG)]
+    status, rows, = tydy("rename", "Owner#label", "title", "--strict", "--write", fixture: FIXTURE)
+    assert_equal 1, status, rows.inspect
+    assert_includes kind(rows, "blocker").map { _1["reason"] }, "report.erb may observe the name of label in the exception raised on nil"
+    assert_equal before, [file(RUBY), file(SIG)]
+  end
+
   def test_mentioning_an_assertion_in_a_comment_does_not_read_an_exception
     edit(RUBY) { _1 + "# TracePoint and assert_raises\n" }
     status, rows, = tydy("rename", "Owner#label", "title", "--strict", "--write", fixture: FIXTURE)

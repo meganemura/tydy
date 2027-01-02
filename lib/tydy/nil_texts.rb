@@ -62,7 +62,9 @@ module Tydy
       # The template text is not a Ruby syntax tree. A handler or the
       # current exception there is enough to keep the refusal.
       @source.template_paths.each do |file|
-        return file if @source.text(file).match?(EXCEPTION_TEXT)
+        # Without a Ruby tree we cannot decode an escaped selector.
+        text = @source.text(file)
+        return file if text.match?(EXCEPTION_TEXT) || text.include?("\\")
       end
       @source.ruby_paths.each do |file|
         # A quoted selector can spell an observer with escape sequences.
