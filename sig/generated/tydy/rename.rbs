@@ -776,7 +776,8 @@ module Tydy
     # target, another method on each of them, or not one of the two.
     # @rbs classes: Array[String]
     # @rbs name: String
-    def sent_to: (Array[String] classes, String name) -> (:target | :other | :unknown)
+    # @rbs through: bool -- whether the name is called on the objects, as a call the checker records is
+    def sent_to: (Array[String] classes, String name, ?through: bool) -> (:target | :other | :unknown)
 
     # The checker's typed call at a node, told from the others of its chain
     # by where it ends.

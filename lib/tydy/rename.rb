@@ -2202,17 +2202,21 @@ module Tydy
     # @rbs symbol: Prism::SymbolNode
     def block_symbol(path, node, symbol) #: bool
       call = recorded(path, node) or return false
-      type = call.receiver_type.to_s
+      # An object of a union is one of its classes, so each must show
+      # which method runs and what that hands the symbol.
+      types = alternatives_of(call.receiver_type.to_s)
       # `&.` calls nothing on nil.
-      type = (alternatives_of(type) - ["nil"]).then { _1.size == 1 ? _1.fetch(0) : type } if node.safe_navigation?
-      return false unless call.decls == [@hierarchy.reached(type, call.name)]
+      types -= ["nil"] if node.safe_navigation?
+      reached = types.map { @hierarchy.reached(_1, call.name) }
+      return false if reached.empty? || reached.any?(&:nil?) || call.decls.sort != reached.compact.uniq.sort
       if %w[tap then yield_self].include?(call.name)
         return false unless call.decls == ["::Kernel##{call.name}"]
       end
       return false if may_replace_method?(call.name)
       return false if rewritten_locals(call, @calls, source: true)&.first(call, elements: true)
-      classes = @hierarchy.yielded(type, call.name) or return false
-      sent = sent_to(classes, symbol.unescaped)
+      classes = types.map { @hierarchy.yielded(_1, call.name) }
+      return false if classes.any?(&:nil?)
+      sent = sent_to(classes.compact.flatten.uniq, symbol.unescaped, through: true)
       return false if sent == :unknown || (sent == :target && private?)
       note_member(path, symbol.location.start_offset)
       loc = symbol.value_loc
@@ -2224,13 +2228,18 @@ module Tydy
     # target, another method on each of them, or not one of the two.
     # @rbs classes: Array[String]
     # @rbs name: String
-    def sent_to(classes, name) #: :target | :other | :unknown
+    # @rbs through: bool -- whether the name is called on the objects, as a call the checker records is
+    def sent_to(classes, name, through: false) #: :target | :other | :unknown
       reached = classes.map { @hierarchy.reached_on_object(_1, name) }
       return :unknown if reached.empty? || reached.any?(&:nil?)
-      # An included interface can hide the mixin that supplies the body.
-      # Unlike reached_verdict, this path has no implementer check.
-      return :unknown if reached.compact.any? { |decl| decl.include?("#") && @hierarchy.interface?(decl.partition("#").first) }
-      hits = reached.count { one_method.include?(_1) }
+      # An included interface can hide the mixin that supplies the body. A
+      # call then reaches what the classes behind the interface answer, and
+      # anything else that takes the name says nothing of them.
+      hidden, shown = reached.compact.partition { |decl| decl.include?("#") && @hierarchy.interface?(decl.partition("#").first) }
+      return :unknown if hidden.any? && !through
+      behind = hidden.uniq.to_h { [_1, through_interface(_1).first] }
+      return :unknown if behind.values.include?(:refused)
+      hits = shown.count { one_method.include?(_1) } + hidden.count { behind[_1] == :reaches }
       return :other if hits.zero?
       hits == reached.size ? :target : :unknown
     end
@@ -2509,7 +2518,7 @@ module Tydy
       return :unknown unless node && node.arguments&.arguments&.first.equal?(n)
       call = recorded(path, node)
       return :unknown unless call && call.decls.any? && (call.decls - TRIES).empty?
-      sent = sent_to(alternatives_of(call.receiver_type.to_s) - ["nil"], n.unescaped)
+      sent = sent_to(alternatives_of(call.receiver_type.to_s) - ["nil"], n.unescaped, through: true)
       sent == :target && private? ? :unknown : sent
     end
 
