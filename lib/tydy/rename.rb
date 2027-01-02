@@ -30,6 +30,7 @@ module Tydy
     # @rbs @run_time_names: RunTimeName?
     # @rbs @nil_texts: NilTexts?
     # @rbs @assumed_sends: bool?
+    # @rbs @assumed_reports: Array[String]
     # @rbs @exception_readers: ExceptionReaders?
     # @rbs @record_attributes: RecordAttributes?
     # @rbs @evaluated: ReplacedBodies?
@@ -124,6 +125,7 @@ module Tydy
       @past_nil_calls = {}
       @untyped_calls = Set.new
       @assumed_sends = nil
+      @assumed_reports = []
       @rewritten_locals = {}
       @member_symbols = {} #: Hash[String, Array[Integer]]
       @reader_lines = {} #: Hash[String, Hash[Integer, Integer]]
@@ -1297,11 +1299,21 @@ module Tydy
     # @rbs path: String
     def exception_reader(path) #: String?
       found = exception_readers.first(path)
+      assume_reports unless found
       return found if found || @assumed_sends || (place = exception_readers.assumed).nil?
       @assumed_sends = true
       file, _, line = place.rpartition(":")
       assume(file, line.to_i, "a send of a name that the text does not show, as the one here, is taken not to run a test and read the exception that the test's assertion returns, which names the method that nil did not answer")
       found
+    end
+
+    # Says each handler that gives the exception to a person alone, once.
+    def assume_reports #: void
+      (exception_readers.reported - @assumed_reports).each do |place|
+        @assumed_reports << place
+        file, _, line = place.rpartition(":")
+        assume(file, line.to_i, "the code here only reports an exception, in the log, to Sentry, or in the text of a failed test, so where nil did not answer the method, that report will say the new name; no other program is taken to read it there")
+      end
     end
 
     # A call typed to an interface member. An interface is structural, so

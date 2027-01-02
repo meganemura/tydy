@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- A rename goes past a handler or an assertion that reads an exception only in ways that give the same under both names, as `error.class`, `raise error`, and `assert_includes error.message, "no such shelf"`. Before, any such read stopped the rename of a method that a call reaches on a value that may be nil.
+- A rename also goes past a handler that does nothing with an exception but report it: a line for `Rails.logger`, `Sentry.capture_exception`, or the `puts` of a command. The text then names the method by its new name, so each such place is an assumption, and `--strict` refuses it. It refuses as before where the project may read the text again, as with a logger or a formatter of its own or a test that looks into the log.
+
 - A name that a test only reads from a parsed answer, as in `assert_equal 6, response.parsed_body["title"]`, no longer counts as an attribute that a record may hold. The test may hold the answer or a part of it in a local, and do nothing with it but compare it with literals or ask it its size and the like. It counts in a class below `ActionDispatch::IntegrationTest`, where no code that the test could run names `parsed_body`.
 
 - With `--templates DIR`, a rename follows `json.total shelf.total` in a Jbuilder template also where `shelf` has no type and the folder says what it stands on (`apart.within`). Before, it refused a line with both names.

@@ -4,46 +4,55 @@ module Tydy
   # What the project's Ruby and templates may read of the NoMethodError that
   # a call on nil raises. Nil still raises after a rename, but the exception
   # carries the old selector, and a caller can read it even if the callee has
-  # no rescue. Every way to hold an exception counts, but for four that are
+  # no rescue. Every way to hold an exception counts, but for these, which are
   # shown to read no selector:
   # - a `rescue Klass => error` or an `error = assert_raises(Klass)` where no
   #   NoMethodError is a Klass, and the code asks the exception only for what
   #   holds none of another exception;
   # - an `assert_raises` whose value nobody reads;
   # - a computed send with no argument, where no trace event can exist;
-  # - the handler of the `bin/bundle` that Bundler wrote (BundlerBinstub).
+  # - the handler of the `bin/bundle` that Bundler wrote (BundlerBinstub);
+  # - a handler, or an assertion, whose every read gives the same under both
+  #   names (ExceptionUses), and a handler that only reports the exception to a
+  #   person (ReportedExceptions), which a rename says as an assumption.
   # It reads the project's text and its RBS, never a library's body, as the
   # rest of tydy does: a library that catches the error itself is not seen.
   class ExceptionReaders
-    @opened: Array[String]?
-
-    @written_constants: Array[String]?
-
-    @apart: Hash[[ String, String ], String?]
-
-    @facts: Hash[Symbol, bool]
-
-    @assumed: String?
-
-    @test_files: Array[Prism::Node]?
-
-    @test_texts: Array[Prism::Node]?
-
-    @texts: Array[Prism::Node]?
-
-    @tags: Hash[String, Prism::Node?]
-
-    @places: Hash[String, String?]
-
-    @bodies: ReplacedBodies
-
-    @scripts: OwnScripts
-
-    @templates: Templates?
+    @source: Source
 
     @hierarchy: Hierarchy
 
-    @source: Source
+    @templates: Templates?
+
+    @scripts: OwnScripts
+
+    @bodies: ReplacedBodies
+
+    @places: Hash[String, String?]
+
+    @uses: ExceptionUses
+
+    @reports: ReportedExceptions
+
+    @reported: Hash[String, Array[Integer]]
+
+    @tags: Hash[String, Prism::Node?]
+
+    @texts: Array[Prism::Node]?
+
+    @test_texts: Array[Prism::Node]?
+
+    @test_files: Array[Prism::Node]?
+
+    @assumed: String?
+
+    @facts: Hash[Symbol, bool]
+
+    @apart: Hash[[ String, String ], String?]
+
+    @written_constants: Array[String]?
+
+    @opened: Array[String]?
 
     # A trace callback, a walk over every object, and exception assertions can expose the original
     # exception without a rescue clause in the project's own code.
@@ -73,11 +82,20 @@ module Tydy
     # as its body says: RecordInvalid takes a record and makes its message
     # of the record's validation errors, and ruby-vips hands Vips::Error its
     # own words or the ones of libvips. Read the body before adding a row.
+    # Ruby raises the errors of a socket and a file with the words of the
+    # system or its own, and a library that puts the text of another one there
+    # caught that one itself. OptionParser makes its message of the arguments.
     # Another class may carry one: ActionView::Template::Error gives the
     # message of the exception that the template raised.
     LIBRARY: Hash[String, Array[String]]
 
     ASSERTIONS: Array[Symbol]
+
+    # The assertions of Active Support that give back what their block gave.
+    WRAPPERS: Array[Symbol]
+
+    # The methods of Ruby's own that give back what their block gave.
+    OPENERS: Array[String]
 
     # What has to have the library's or Ruby's own body for the value of an
     # assertion to go nowhere.
@@ -102,6 +120,10 @@ module Tydy
     # @rbs path: String
     def first: (String path) -> String?
 
+    # The handlers that only report the exception, as `file:line`, in the files
+    # read so far.
+    def reported: () -> Array[String]
+
     # The place of a send that the last answer of none takes to run no test,
     # or nil where that answer takes nothing for granted.
     attr_reader assumed: String?
@@ -125,7 +147,9 @@ module Tydy
     # The first node, in the order of the text, that may hold the exception.
     # @rbs node: Prism::Node
     # @rbs parents: Array[Prism::Node]
-    def walk: (Prism::Node node, Array[Prism::Node] parents) -> Prism::Node?
+    # @rbs reported: Array[Integer] -- takes the line of each handler that only reports
+    # @rbs file: String
+    def walk: (Prism::Node node, Array[Prism::Node] parents, Array[Integer] reported, String file) -> Prism::Node?
 
     # @rbs node: Prism::Node
     # @rbs parents: Array[Prism::Node]
@@ -144,6 +168,14 @@ module Tydy
     # @rbs node: Prism::RescueNode
     # @rbs parents: Array[Prism::Node]
     def harmless_rescue?: (Prism::RescueNode node, Array[Prism::Node] parents) -> bool
+
+    # What a handler that does nothing with the exception but report it does,
+    # or nil for another one. What it raises carries the exception as its
+    # cause, so nobody may read one.
+    # @rbs node: Prism::RescueNode
+    # @rbs parents: Array[Prism::Node]
+    # @rbs file: String
+    def reported_use: (Prism::RescueNode node, Array[Prism::Node] parents, String file) -> (:report | :nothing)?
 
     # Minitest and test-unit give the exception as the value of the call.
     # Where nobody reads it, the test passes or fails the same: an exception
@@ -169,6 +201,41 @@ module Tydy
     # @rbs parents: Array[Prism::Node]
     def dropped?: (Prism::Node node, Array[Prism::Node] parents) -> bool
 
+    # Whether the value of the call's block goes nowhere but into the value of
+    # the call: an assertion that gives back what its block gave, or a method
+    # of the project that only yields.
+    # @rbs call: Prism::CallNode
+    # @rbs parents: Array[Prism::Node]
+    # @rbs owner: String -- the class or module around the call
+    def gives_back?: (Prism::CallNode call, Array[Prism::Node] parents, ?owner: String) -> bool
+
+    # Whether the project opens one of Ruby's classes of OPENERS.
+    def own_opener?: () -> bool
+
+    # Whether the one body of the method does nothing with its block but
+    # yield to it, where the value goes nowhere or is what the method gives.
+    # @rbs owner: String
+    # @rbs name: String
+    # @rbs singleton: bool
+    def yields_back?: (String owner, String name, singleton: bool) -> bool
+
+    # Each def of the name, with the class or module it is written in.
+    # @rbs name: String
+    def defs_of: (String name) -> Array[[ Prism::DefNode, String ]]
+
+    # @rbs node: Prism::Node
+    # @rbs parents: Array[Prism::Node]
+    # @rbs body: Prism::DefNode
+    # @rbs owner: String -- the class or module of the def
+    def only_yields?: (Prism::Node node, Array[Prism::Node] parents, Prism::DefNode body, String owner) -> bool
+
+    # Whether a value in the def goes nowhere, or is what the def gives.
+    # @rbs node: Prism::Node
+    # @rbs parents: Array[Prism::Node]
+    # @rbs body: Prism::DefNode
+    # @rbs owner: String
+    def passed_on?: (Prism::Node node, Array[Prism::Node] parents, Prism::DefNode body, String owner) -> bool
+
     # Whether code of the project may read what a test method gives: a text
     # spells its name outside its own def, a second body of the name can take
     # it with `super`, or a file of tests sends a name
@@ -178,8 +245,8 @@ module Tydy
     def test_read?: (String name) -> bool
 
     # Whether the texts write a test of the name twice, in any two classes or
-    # modules. A `test` whose name no text shows is such a second one where
-    # its block has a `super`.
+    # modules, where one of the bodies has a `super`, which may give it the
+    # value of the other. A `test` whose name no text shows counts as one.
     # @rbs name: String
     def written_again?: (String name) -> bool
 
@@ -283,6 +350,10 @@ module Tydy
     # @rbs owner: String
     # @rbs methods: Array[String]
     def writers: (String owner, Array[String] methods) -> Array[Prism::Node]
+
+    # Whether the project may read an exception through another one. The text
+    # of a failed assertion is for a person alone.
+    def unwrapped?: () -> bool
 
     # @rbs node: Prism::Node
     def unwraps?: (Prism::Node node) -> bool

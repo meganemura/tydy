@@ -5,14 +5,17 @@ module Tydy
   # What the project's Ruby and templates may read of the NoMethodError that
   # a call on nil raises. Nil still raises after a rename, but the exception
   # carries the old selector, and a caller can read it even if the callee has
-  # no rescue. Every way to hold an exception counts, but for four that are
+  # no rescue. Every way to hold an exception counts, but for these, which are
   # shown to read no selector:
   # - a `rescue Klass => error` or an `error = assert_raises(Klass)` where no
   #   NoMethodError is a Klass, and the code asks the exception only for what
   #   holds none of another exception;
   # - an `assert_raises` whose value nobody reads;
   # - a computed send with no argument, where no trace event can exist;
-  # - the handler of the `bin/bundle` that Bundler wrote (BundlerBinstub).
+  # - the handler of the `bin/bundle` that Bundler wrote (BundlerBinstub);
+  # - a handler, or an assertion, whose every read gives the same under both
+  #   names (ExceptionUses), and a handler that only reports the exception to a
+  #   person (ReportedExceptions), which a rename says as an assumption.
   # It reads the project's text and its RBS, never a library's body, as the
   # rest of tydy does: a library that catches the error itself is not seen.
   class ExceptionReaders
@@ -22,6 +25,9 @@ module Tydy
     # @rbs @scripts: OwnScripts
     # @rbs @bodies: ReplacedBodies
     # @rbs @places: Hash[String, String?]
+    # @rbs @uses: ExceptionUses
+    # @rbs @reports: ReportedExceptions
+    # @rbs @reported: Hash[String, Array[Integer]]
     # @rbs @tags: Hash[String, Prism::Node?]
     # @rbs @texts: Array[Prism::Node]?
     # @rbs @test_texts: Array[Prism::Node]?
@@ -54,14 +60,22 @@ module Tydy
     # as its body says: RecordInvalid takes a record and makes its message
     # of the record's validation errors, and ruby-vips hands Vips::Error its
     # own words or the ones of libvips. Read the body before adding a row.
+    # Ruby raises the errors of a socket and a file with the words of the
+    # system or its own, and a library that puts the text of another one there
+    # caught that one itself. OptionParser makes its message of the arguments.
     # Another class may carry one: ActionView::Template::Error gives the
     # message of the exception that the template raised.
-    LIBRARY = { "::ActiveRecord::RecordInvalid" => %w[message record], "::Vips::Error" => %w[message] }.freeze #: Hash[String, Array[String]]
+    LIBRARY = { "::IOError" => %w[message], "::SystemCallError" => %w[message], "::SocketError" => %w[message], "::OpenSSL::SSL::SSLError" => %w[message], "::OptionParser::ParseError" => %w[message],
+                "::ActiveRecord::RecordInvalid" => %w[message record], "::Vips::Error" => %w[message] }.freeze #: Hash[String, Array[String]]
 
     ASSERTIONS = %i[assert_raises assert_raise].freeze #: Array[Symbol]
+    # The assertions of Active Support that give back what their block gave.
+    WRAPPERS = %i[assert_difference assert_no_difference assert_changes assert_no_changes assert_nothing_raised].freeze #: Array[Symbol]
+    # The methods of Ruby's own that give back what their block gave.
+    OPENERS = %w[File.open Tempfile.create Dir.mktmpdir Timeout.timeout].freeze #: Array[String]
     # What has to have the library's or Ruby's own body for the value of an
     # assertion to go nowhere.
-    RUNNERS = [*ASSERTIONS, :test, :each].freeze #: Array[Symbol]
+    RUNNERS = [*ASSERTIONS, :test, :each, *WRAPPERS].freeze #: Array[Symbol]
     # The calls that take a symbol of such a name and define no method by it.
     ASKS = %i[to_enum enum_for respond_to? group].freeze #: Array[Symbol]
     # The library calls that define a method by a string too.
@@ -80,6 +94,9 @@ module Tydy
       @scripts = OwnScripts.new(source)
       @bodies = ReplacedBodies.new(source, MESSAGE + %w[class ===] + RUNNERS.map(&:to_s), literals: false)
       @places = {}
+      @uses = ExceptionUses.new(->(name) { made?(name) }) { texts }
+      @reports = ReportedExceptions.new(@uses) { texts }
+      @reported = {}
       @tags = {}
       @texts = nil
       @test_texts = nil
@@ -107,6 +124,10 @@ module Tydy
       @source.template_paths.find { compiled(_1) ? place(_1) : (text = @source.text(_1)).match?(DISPATCH_TEXT) || text.include?("\\") }
     end
 
+    # The handlers that only report the exception, as `file:line`, in the files
+    # read so far.
+    def reported = @reported.flat_map { |file, lines| lines.map { |line| "#{file}:#{line}" } } #: Array[String]
+
     # The place of a send that the last answer of none takes to run no test,
     # or nil where that answer takes nothing for granted.
     attr_reader :assumed #: String?
@@ -129,7 +150,10 @@ module Tydy
       text = tree.slice.scrub
       # A quoted selector can spell an observer with escape sequences.
       line = if text.match?(EXCEPTION_TEXT) || text.match?(DISPATCH_TEXT) || text.include?("\\")
-        walk(tree, [])&.location&.start_line
+        reported = [] #: Array[Integer]
+        found = walk(tree, [], reported, file)
+        @reported[file] = reported.uniq
+        found&.location&.start_line
       end
       @places[file] = line && "#{file}:#{line}"
     end
@@ -145,11 +169,17 @@ module Tydy
     # The first node, in the order of the text, that may hold the exception.
     # @rbs node: Prism::Node
     # @rbs parents: Array[Prism::Node]
-    def walk(node, parents) #: Prism::Node?
-      return node if reads?(node, parents)
+    # @rbs reported: Array[Integer] -- takes the line of each handler that only reports
+    # @rbs file: String
+    def walk(node, parents, reported, file) #: Prism::Node?
+      if reads?(node, parents)
+        use = reported_use(node, parents, file) if node.is_a?(Prism::RescueNode)
+        return node unless use
+        reported << node.location.start_line if use == :report
+      end
       inner = [*parents, node]
       node.compact_child_nodes.each do |child|
-        found = walk(child, inner)
+        found = walk(child, inner, reported, file)
         return found if found
       end
       nil
@@ -218,6 +248,16 @@ module Tydy
       asked_safely?(reference.name, parents, classes)
     end
 
+    # What a handler that does nothing with the exception but report it does,
+    # or nil for another one. What it raises carries the exception as its
+    # cause, so nobody may read one.
+    # @rbs node: Prism::RescueNode
+    # @rbs parents: Array[Prism::Node]
+    # @rbs file: String
+    def reported_use(node, parents, file) #: (:report | :nothing)?
+      @reports.use(node, parents, file) unless unwrapped?
+    end
+
     # Minitest and test-unit give the exception as the value of the call.
     # Where nobody reads it, the test passes or fails the same: an exception
     # that the assertion lets through ends the test before and after.
@@ -228,6 +268,8 @@ module Tydy
       return true if dropped?(node, parents)
       write = parents.last
       return false unless write.is_a?(Prism::LocalVariableWriteNode) && dropped?(write, parents[0...-1].to_a)
+      scope = ExceptionUses.scope(parents)
+      return true if scope && !unwrapped? && ExceptionUses.each(scope, write.name) { @uses.same?(_1) }
       given = Array(node.arguments&.arguments)
       return false if given.empty?
       classes = classes_of(given, parents) or return false
@@ -271,7 +313,7 @@ module Tydy
       when Prism::StatementsNode then !parent.body.last.equal?(node) || dropped?(parent, above)
       when Prism::ProgramNode then true
       when Prism::IfNode, Prism::UnlessNode then parent.predicate.equal?(node) ? false : dropped?(parent, above)
-      when Prism::ElseNode then dropped?(parent, above)
+      when Prism::ElseNode, Prism::BeginNode, Prism::RescueNode, Prism::EnsureNode then dropped?(parent, above)
       when Prism::DefNode then parent.name.start_with?("test_") && parent.receiver.nil? && !test_read?(parent.name.to_s)
       when Prism::BlockNode
         call = above.last
@@ -279,7 +321,106 @@ module Tydy
         # The `each` of a list written there gives the list, and `test "..." do`
         # of Active Support defines a method, whose name it makes of the text.
         return call.receiver.is_a?(Prism::ArrayNode) if call.name == :each
+        return dropped?(call, above[0...-1].to_a) if gives_back?(call, above)
         call.name == :test && call.receiver.nil? && !(named = test_named(call)).nil? && !test_read?(named)
+      else false
+      end
+    end
+
+    # Whether the value of the call's block goes nowhere but into the value of
+    # the call: an assertion that gives back what its block gave, or a method
+    # of the project that only yields.
+    # @rbs call: Prism::CallNode
+    # @rbs parents: Array[Prism::Node]
+    # @rbs owner: String -- the class or module around the call
+    def gives_back?(call, parents, owner: owner_in(parents)) #: bool
+      receiver = call.receiver
+      return !own_runner? if receiver.nil? && WRAPPERS.include?(call.name)
+      name = call.name.to_s
+      if receiver.nil?
+        found = @hierarchy.answered_by(owner, name) or return false
+        # An object of a class below may answer with another body.
+        return false if defs_of(name).any? { |_, at| @hierarchy.below(owner).include?(at) }
+        yields_back?(found, name, singleton: false)
+      elsif constant?(receiver)
+        return true if OPENERS.include?(receiver.slice.delete_prefix("::") + ".#{name}") && !own_opener?
+        named = @hierarchy.classes_named(receiver.slice.delete_prefix("::"), owner)
+        !named.nil? && named.one? && yields_back?(named.first.to_s, name, singleton: true)
+      else
+        false
+      end
+    end
+
+    # Whether the project opens one of Ruby's classes of OPENERS.
+    def own_opener? #: bool
+      names = OPENERS.map { _1[/\A\w+/].to_s }
+      fact(:own_opener) do
+        texts.any? do |node|
+          case node
+          when Prism::ClassNode, Prism::ModuleNode then names.include?(ExceptionUses.constant(node.constant_path).to_s.split("::").last)
+          when Prism::SingletonClassNode then names.include?(ExceptionUses.constant(node.expression))
+          when Prism::DefNode then names.include?(ExceptionUses.constant(node.receiver))
+          when Prism::CallNode then ExceptionUses.mixes?(node, names)
+          else false
+          end
+        end || !(names & written_constants).empty?
+      end
+    end
+
+    # Whether the one body of the method does nothing with its block but
+    # yield to it, where the value goes nowhere or is what the method gives.
+    # @rbs owner: String
+    # @rbs name: String
+    # @rbs singleton: bool
+    def yields_back?(owner, name, singleton:) #: bool
+      key = :"yields #{owner} #{name} #{singleton}" #: Symbol
+      known = @facts[key]
+      return known unless known.nil?
+      # A body that calls itself asks again on the way.
+      @facts[key] = false
+      return false if made?(name)
+      bodies = defs_of(name).filter_map { |node, at| node if at == owner }
+      body = bodies.first
+      return false unless bodies.one? && body && body.receiver.is_a?(Prism::SelfNode) == singleton && body.parameters&.block.nil?
+      @facts[key] = only_yields?(body, [], body, owner)
+    end
+
+    # Each def of the name, with the class or module it is written in.
+    # @rbs name: String
+    def defs_of(name) #: Array[[Prism::DefNode, String]]
+      found = [] #: Array[[Prism::DefNode, String]]
+      @source.ruby_paths.each do |path|
+        @source.marks(path).each { |v| (node = v.node).is_a?(Prism::DefNode) && node.name.to_s == name && found << [node, v.owner] }
+      end
+      found
+    end
+
+    # @rbs node: Prism::Node
+    # @rbs parents: Array[Prism::Node]
+    # @rbs body: Prism::DefNode
+    # @rbs owner: String -- the class or module of the def
+    def only_yields?(node, parents, body, owner) #: bool
+      case node
+      when Prism::YieldNode then return false unless passed_on?(node, parents, body, owner)
+      when Prism::ForwardingSuperNode, Prism::SuperNode then return false
+      when Prism::CallNode then return false if %i[binding eval instance_eval instance_exec].include?(node.name) && node.receiver.nil?
+      end
+      node.compact_child_nodes.all? { only_yields?(_1, [*parents, node], body, owner) }
+    end
+
+    # Whether a value in the def goes nowhere, or is what the def gives.
+    # @rbs node: Prism::Node
+    # @rbs parents: Array[Prism::Node]
+    # @rbs body: Prism::DefNode
+    # @rbs owner: String
+    def passed_on?(node, parents, body, owner) #: bool
+      parent = parents.last
+      above = parents[0...-1].to_a
+      case parent
+      when Prism::StatementsNode then !parent.body.last.equal?(node) || passed_on?(parent, above, body, owner)
+      when Prism::BeginNode, Prism::EnsureNode, Prism::RescueNode, Prism::ElseNode then passed_on?(parent, above, body, owner)
+      when Prism::DefNode then parent.equal?(body)
+      when Prism::BlockNode then (call = above.last).is_a?(Prism::CallNode) && gives_back?(call, above, owner: owner) && passed_on?(call, above[0...-1].to_a, body, owner)
       else false
       end
     end
@@ -298,21 +439,18 @@ module Tydy
     end
 
     # Whether the texts write a test of the name twice, in any two classes or
-    # modules. A `test` whose name no text shows is such a second one where
-    # its block has a `super`.
+    # modules, where one of the bodies has a `super`, which may give it the
+    # value of the other. A `test` whose name no text shows counts as one.
     # @rbs name: String
     def written_again?(name) #: bool
-      found = texts.count do |node|
+      found = texts.select do |node|
         case node
         when Prism::DefNode then node.name.to_s == name
-        when Prism::CallNode
-          next false unless node.name == :test && node.arguments && node.block
-          named = test_named(node)
-          named ? named == name : node.block&.slice.to_s.match?(/\bsuper\b/)
+        when Prism::CallNode then node.name == :test && node.arguments && node.block && [nil, name].include?(test_named(node))
         else false
         end
       end
-      found > 1
+      found.size > 1 && found.any? { _1.slice.include?("super") }
     end
 
     # The method that Active Support makes of `test "a name" do`.
@@ -496,7 +634,7 @@ module Tydy
     # @rbs parents: Array[Prism::Node]
     # @rbs classes: Array[String]
     def asked_safely?(name, parents, classes) #: bool
-      return false if fact(:unwraps) { @bodies.any? || texts.any? { unwraps?(_1) } }
+      return false if unwrapped?
       scope = parents.rindex { _1.is_a?(Prism::DefNode) || _1.is_a?(Prism::ClassNode) || _1.is_a?(Prism::ModuleNode) || _1.is_a?(Prism::SingletonClassNode) || _1.is_a?(Prism::ProgramNode) }
       body = scope && parents[scope]
       body ? reads_safe?(body, nil, name, classes) : false
@@ -590,6 +728,12 @@ module Tydy
         end
         found
       end
+    end
+
+    # Whether the project may read an exception through another one. The text
+    # of a failed assertion is for a person alone.
+    def unwrapped? #: bool
+      fact(:unwraps) { @bodies.any? || texts.any? { unwraps?(_1) && !@reports.failure_text?(_1) } }
     end
 
     # @rbs node: Prism::Node

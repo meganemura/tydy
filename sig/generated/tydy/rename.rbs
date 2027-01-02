@@ -5,9 +5,9 @@ module Tydy
   # is an edit, a place that names another method, or a blocker with its
   # reason. It writes only when there is no blocker (docs/decisions/0001).
   class Rename
-    @interface_members: Array[String]
-
     @exception_readers: ExceptionReaders?
+
+    @assumed_reports: Array[String]
 
     @assumed_sends: bool?
 
@@ -52,6 +52,8 @@ module Tydy
     @source: Source
 
     @hierarchy: Hierarchy
+
+    @interface_members: Array[String]
 
     # whether the caller named a class, and only the family fits the interface
     @by_class: bool
@@ -531,6 +533,9 @@ module Tydy
     # can stand on an assumption about the project's sends, said once.
     # @rbs path: String
     def exception_reader: (String path) -> String?
+
+    # Says each handler that gives the exception to a person alone, once.
+    def assume_reports: () -> void
 
     # A call typed to an interface member. An interface is structural, so
     # any object may stand behind it, unless the interface lists the
