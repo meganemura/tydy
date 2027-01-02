@@ -131,6 +131,10 @@ module Tydy
     # the block, which gets one element.
     LOOKS: Array[Symbol]
 
+    # Each makes a new list of two and leaves both as they are, unless the
+    # project writes a method of the name.
+    COMBINES: Array[Symbol]
+
     # Each asks whether a value is of a module, and puts it nowhere.
     QUESTIONS: Array[Symbol]
 
@@ -241,6 +245,11 @@ module Tydy
     # @rbs form: singleton(Prism::LocalVariableReadNode) | singleton(Prism::ConstantReadNode)
     def self.grown: (Source source, Array[String] paths, String name, singleton(Prism::LocalVariableReadNode) | singleton(Prism::ConstantReadNode) form) -> [ Array[[ String, Prism::Node ]], bool ]
 
+    # Whether a text may write a method with the name of an operator.
+    # @rbs text: String
+    # @rbs operator: Symbol
+    def self.writes?: (String text, Symbol operator) -> bool
+
     # Whether the value is the list of the name: a read of it, or a call that
     # gives back the list it ran on, as `ALL << :size` does.
     # @rbs node: Prism::Node
@@ -295,6 +304,15 @@ module Tydy
     def initialize: (Source source, Hierarchy hierarchy, RunTimeName names, ReplacedBodies evaluated, owners: Array[String], lacking: Array[String], target: Target, new_name: String, ?delegates: Array[Delegations::Line]) -> void
 
     def find: () -> Array[[ String, ObjectMethods::Found ]]
+
+    # Each answers names that its class does not write.
+    HOLDERS: Array[String]
+
+    # Whether the project's text may give the name to an object of a class
+    # that is none of these: by a maker, a string of code, or a name made at
+    # run time, or by a class that answers what another object does.
+    # @rbs classes: Array[String]
+    def elsewhere?: (Array[String] classes) -> bool
 
     private
 

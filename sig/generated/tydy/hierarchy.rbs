@@ -105,6 +105,8 @@ module Tydy
       def members: () -> [ :owner, :name, :prefixes, :file, :line, :problem ]
     end
 
+    @owners_by_interface: Hash[String, Array[String]]?
+
     @declaring_owners: Hash[[ Symbol, String ], Array[String]]?
 
     @fitting: Hash[String, Array[String]?]
@@ -157,6 +159,11 @@ module Tydy
     # the interface says nothing of the class.
     # @rbs interface: String
     def fitting: (String interface) -> Array[String]?
+
+    # The classes and modules that the project's own signature files give a
+    # method of the name, for their objects or for themselves.
+    # @rbs name: String
+    def own_declarers: (String name) -> Array[String]
 
     # Every forwards_to mark in the project's own signature files. A mark in
     # a library's file is not read: tydy changes no library, so it could not
@@ -446,6 +453,11 @@ module Tydy
     # @rbs name: String
     # @rbs kind: :instance | :singleton
     def declaring_owners: (String name, :instance | :singleton kind) -> Array[String]
+
+    # The classes and modules that have the method from an interface they
+    # include or extend, as a generator writes what a record answers.
+    # @rbs name: String
+    def owners_by_interface: (String name) -> Array[String]
 
     # A class meets an interface only through its public methods.
     # @rbs owner: String

@@ -78,7 +78,7 @@ Give the receiver one class, or call the method directly.
 
 ## When a value is typed only by an interface
 
-A call through `(_Paper paper)` names no class, so it refuses a rename of `Order#total` and gives `_Paper#total` as the method to rename. Name that one, and the family is every class that the RBS gives all the methods of `_Paper`. In the behind_interface fixture, `Shelf` has a `total` too and no `receipt`, so it stays:
+A call through `(_Paper paper)` names no class, so it refuses a rename of `Order#total` where another class of the project has a `total` too, and gives `_Paper#total` as the method to rename. Where only `Order` has one, the rename of `Order#total` goes on with the same assumption. Name the interface's method, and the family is every class that the RBS gives all the methods of `_Paper`. In the behind_interface fixture, `Shelf` has a `total` too and no `receipt`, so it stays:
 
 ```sh
 tydy rename '_Paper#total' amount --write
@@ -92,7 +92,7 @@ tydy rename '_Paper#total' amount --write
 {"edit":{"path":"sig/desk.rbs","line":3,"kind":"signature","text":"amount"}}
 {"edit":{"path":"sig/desk.rbs","line":8,"kind":"signature","text":"amount (@total)"}}
 {"edit":{"path":"sig/desk.rbs","line":14,"kind":"signature","text":"amount"}}
-{"assumption":{"path":"","line":0,"reason":"every value typed ::_Paper is taken to be of ::Order or ::Refund, since the RBS gives no other class all its methods; an object of a class the RBS does not know, passed in from untyped code, would still have the old name"}}
+{"assumption":{"path":"","line":0,"reason":"every value typed ::_Paper is taken to be of ::Order or ::Refund, since the RBS gives no other class all its methods; any other object that untyped code passes in, as one of a class the RBS does not know, would still have the old name"}}
 {"result":{"method":"::_Paper#total","to":"amount","family":["::Order#total","::Refund#total"],"edits":7,"elsewhere":1,"blockers":0,"assumptions":1,"verdict":"written","proof":"checked","input":"73be18cb9045a0c9ff4b11d59d07b9115f3870a0446f4d27aec1df92c06c3711","command":"tydy rename ::_Paper#total amount"}}
 ```
 

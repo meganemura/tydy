@@ -77,6 +77,9 @@ module Tydy
     # the block, which gets one element.
     LOOKS = %i[each each_with_index each_key each_pair map flat_map filter_map select reject include? any? all? none? size length count empty? first last
       fetch [] join inspect to_s to_set sort sum dup index == hash].freeze #: Array[Symbol]
+    # Each makes a new list of two and leaves both as they are, unless the
+    # project writes a method of the name.
+    COMBINES = %i[+ - | &].freeze #: Array[Symbol]
     # Each asks whether a value is of a module, and puts it nowhere.
     QUESTIONS = %i[is_a? kind_of? instance_of? include? == != < <= > >= === raise rescue_from assert_kind_of assert_instance_of assert_includes
       assert_respond_to assert_raises assert_equal].freeze #: Array[Symbol]
@@ -367,6 +370,7 @@ module Tydy
     def self.grown(source, paths, name, form) #: [Array[[String, Prism::Node]], bool]
       added = [] #: Array[[String, Prism::Node]]
       whole = true
+      combines = COMBINES.reject { |operator| source.ruby_paths.any? { writes?(source.text(_1), operator) } } #: Array[Symbol]
       paths.each do |path|
         next unless source.text(path).include?(name)
         still = dropped(source.tree(path).value)
@@ -375,6 +379,7 @@ module Tydy
           case node
           when Prism::CallNode
             list = node.receiver
+            still.merge([list, *Array(node.arguments&.arguments)].compact) if combines.include?(node.name)
             if list && list?(list, name, form)
               if GROWS.include?(node.name)
                 still << list
@@ -398,6 +403,13 @@ module Tydy
         end
       end
       [added, whole]
+    end
+
+    # Whether a text may write a method with the name of an operator.
+    # @rbs text: String
+    # @rbs operator: Symbol
+    def self.writes?(text, operator) #: bool
+      text.match?(/(?:def\s+(?:[\w.]+\.)?|(?:define_method|alias_method|alias)[\s(]+[:"']*)#{Regexp.escape(operator.to_s)}/)
     end
 
     # Whether the value is the list of the name: a read of it, or a call that
@@ -546,6 +558,33 @@ module Tydy
 
     def find #: Array[[String, ObjectMethods::Found]]
       made + delegated + opened + mixed + unnamed
+    end
+
+    # Each answers names that its class does not write.
+    HOLDERS = %w[SimpleDelegator Delegator DelegateClass OpenStruct].freeze #: Array[String]
+
+    # Whether the project's text may give the name to an object of a class
+    # that is none of these: by a maker, a string of code, or a name made at
+    # run time, or by a class that answers what another object does.
+    # @rbs classes: Array[String]
+    def elsewhere?(classes) #: bool
+      return true if sites.given.any? do |given|
+        next false if given.receiver.nil? && classes.include?(given.visit.owner)
+        next true if (names_of(given) & [@target.name, "method_missing"]).any?
+        given.computed.any? do |arg|
+          next false unless unknown?(given, arg, @target.name)
+          # `attr_reader(*NAMES)` takes what the text writes in the list.
+          names, whole = GivenMethods.listed(@source, given.path, arg)
+          !whole || names.any? { |name| [name, "#{name}="].include?(@target.name) }
+        end
+      end
+      @source.ruby_paths.any? do |path|
+        text = @source.text(path)
+        next false unless HOLDERS.any? { text.include?(_1) }
+        found = false
+        @source.each_visit(path) { |v| found ||= HOLDERS.include?(v.node.name.to_s) if v.node.is_a?(Prism::ConstantReadNode) || v.node.is_a?(Prism::ConstantPathNode) || v.node.is_a?(Prism::CallNode) }
+        found
+      end
     end
 
     private

@@ -46,6 +46,7 @@ module Tydy
 
     # @rbs @fitting: Hash[String, Array[String]?]
     # @rbs @declaring_owners: Hash[[Symbol, String], Array[String]]?
+    # @rbs @owners_by_interface: Hash[String, Array[String]]?
 
     attr_reader :env #: RBS::Environment
 
@@ -160,6 +161,17 @@ module Tydy
     def fitting(interface) #: Array[String]?
       return @fitting[interface] if @fitting.key?(interface)
       @fitting[interface] = find_fitting(interface)
+    end
+
+    # The classes and modules that the project's own signature files give a
+    # method of the name, for their objects or for themselves.
+    # @rbs name: String
+    def own_declarers(name) #: Array[String]
+      kinds = %i[instance singleton] #: Array[:instance | :singleton]
+      found = kinds.flat_map do |kind|
+        declaring_owners(name, kind).select { |owner| declaring_files(owner, Target.new(owner, name, kind)).any? { @own_files.include?(_1) } }
+      end
+      (found | owners_by_interface(name).reject { own_files_of(_1).empty? }).sort
     end
 
     # Every forwards_to mark in the project's own signature files. A mark in
@@ -778,11 +790,11 @@ module Tydy
       names = @builder.build_interface(RBS::TypeName.parse(interface)).methods.keys.map(&:to_s)
       return if names.empty? || names.all? { answers?("::Object", :instance, _1) }
       wanted = names.reject { answers?("::Object", :instance, _1) }
-      owners = wanted.map { declaring_owners(_1, :instance) }.min_by(&:size) || []
+      owners = wanted.map { declaring_owners(_1, :instance) | owners_by_interface(_1) }.min_by(&:size) || []
       objects = owners.flat_map { [_1, *below(_1)] }.uniq.select { class?(_1) && fits?(_1, :instance, names) }
       own = wanted.reject { answers?("::Class", :instance, _1) }
       return objects.sort if own.empty?
-      holders = own.map { declaring_owners(_1, :singleton) | declaring_owners(_1, :instance) }.min_by(&:size) || []
+      holders = own.map { declaring_owners(_1, :singleton) | declaring_owners(_1, :instance) | owners_by_interface(_1) }.min_by(&:size) || []
       themselves = classes.select { |c| holders.include?(c) || ancestors(c, :singleton).any? { holders.include?(_1) } }
       objects.sort + themselves.select { fits?(_1, :singleton, names) }.sort.map { "singleton(#{_1})" }
     end
@@ -809,6 +821,26 @@ module Tydy
         found.transform_values(&:uniq)
       end
       index.fetch([kind, name], [])
+    end
+
+    # The classes and modules that have the method from an interface they
+    # include or extend, as a generator writes what a record answers.
+    # @rbs name: String
+    def owners_by_interface(name) #: Array[String]
+      index = @owners_by_interface ||= begin
+        found = {} #: Hash[String, Array[String]]
+        env.class_decls.each do |type, entry|
+          entry.each_decl do |decl|
+            next unless decl.respond_to?(:members)
+            decl.members.each do |m|
+              next unless (m.is_a?(RBS::AST::Members::Include) || m.is_a?(RBS::AST::Members::Extend)) && m.name.interface?
+              (found[m.name.to_s] ||= []) << type.to_s
+            end
+          end
+        end
+        found.transform_values(&:uniq)
+      end
+      index.filter_map { |interface, owners| owners if interface_answers?(interface, name) }.flatten.uniq
     end
 
     # A class meets an interface only through its public methods.
