@@ -1063,7 +1063,7 @@ module Tydy
         [:left, nil, nil]
       elsif inside.size < reached.size
         [:refused, "the interface #{found.interface} #{found.file.empty? ? "fits" : "lists"} #{found.classes.join(", ")}, and a call through it reaches #{inside.join(", ")} and also #{(reached - inside).join(", ")}",
-         found.file.empty? ? "rename #{found.interface}##{name}, which renames the method of all of them, or give the receiver a class type" : "rename the method in every class the annotation lists, or give the receiver a class type"]
+         found.file.empty? ? "rename #{found.interface}##{name}, which renames the method of all of them, or give the receiver a class type" : "inspect the whole family with tydy refs #{found.interface}##{name} before renaming the interface method and its implementations together"]
       else
         [:reaches, nil, nil]
       end

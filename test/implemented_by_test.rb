@@ -39,6 +39,19 @@ class ImplementedByTest < Minitest::Test
       "the interface ::_Titled lists ::Page, ::Section, ::Note, and a call through it reaches ::Article#title, ::Section#title and also ::Note#title")
   end
 
+  def test_a_partial_rename_points_to_the_whole_family_without_changing_it
+    edit(SIG) { _1.sub("::Page, ::Section}", "::Page, ::Section, ::Note}") }
+    before = [file(RUBY), file(SIG)]
+    status, lines, = tydy("rename", "Article#title", "label", "--write", fixture: FIXTURE)
+    assert_equal 1, status, lines.inspect
+    advice = kind(lines, "blocker").map { _1["fix"] }.join
+    assert_includes advice, "tydy refs ::_Titled#title"
+    status, lines, = tydy("refs", "::_Titled#title", fixture: FIXTURE)
+    assert_equal 0, status, lines.inspect
+    assert_equal %w[::Article#title ::Note#title ::Section#title], lines.last.dig("result", "family").sort
+    assert_equal before, [file(RUBY), file(SIG)]
+  end
+
   def test_an_includer_the_list_leaves_out_is_refused
     edit(SIG) { _1.sub("class Note\n", "class Note\n  include Headed\n") }
     edit(RUBY) { _1.sub("class Note\n", "class Note\n  include Headed\n") }
