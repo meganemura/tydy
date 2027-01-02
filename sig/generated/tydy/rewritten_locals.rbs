@@ -85,8 +85,11 @@ module Tydy
 
     # The first write that the checker's type of the call's receiver may
     # leave out. One that gives an object is told before one that gives nil.
+    # elements asks for what a list or a hash holds as well, for a call that
+    # sends each of them a name.
     # @rbs call: Calls::Call
-    def first: (Calls::Call call) -> Found?
+    # @rbs elements: bool
+    def first: (Calls::Call call, ?elements: bool) -> Found?
 
     private
 
@@ -147,10 +150,12 @@ module Tydy
     # read. With no type at hand, the writes have to agree among themselves.
     # @rbs read: Prism::LocalVariableReadNode
     # @rbs types: Array[String]?
-    def left_out: (Prism::LocalVariableReadNode read, Array[String]? types) -> Array[Found]
+    # @rbs inside: bool -- whether what a list holds counts
+    def left_out: (Prism::LocalVariableReadNode read, Array[String]? types, ?inside: bool) -> Array[Found]
 
     # Whether the checker followed what the local holds at the read: it
-    # follows every write, and the read runs once or there is one write.
+    # follows every write, and the read runs once or one write is all that
+    # gives a value. A parameter holds one before any write.
     # @rbs read: Prism::LocalVariableReadNode
     # @rbs writes: Array[Write]
     def followed_to?: (Prism::LocalVariableReadNode read, Array[Write] writes) -> bool
@@ -170,6 +175,11 @@ module Tydy
     # @rbs writes: Array[Write]
     def last?: (Write one, Prism::LocalVariableReadNode read, Array[Prism::Node] above, Array[Write] writes) -> bool
 
+    # Whether the text below a node may run more than once: a loop, or a body
+    # that a `retry` starts again.
+    # @rbs node: Prism::Node
+    def again?: (Prism::Node node) -> bool
+
     # @rbs classes: Array[singleton(Prism::Node)]
     # @rbs node: Prism::Node
     def any_of?: (Array[singleton(Prism::Node)] classes, Prism::Node node) -> bool
@@ -182,6 +192,13 @@ module Tydy
     # @rbs node: Prism::Node?
     # @rbs depth: Integer
     def type_of: (Prism::Node? node, Integer depth) -> Array[String]?
+
+    # The type of a list or a hash written out, by the values in it. The keys
+    # of a hash are left out. Empty brackets stand for an empty one.
+    # @rbs name: String
+    # @rbs values: Array[Prism::Node]
+    # @rbs depth: Integer
+    def holding: (String name, Array[Prism::Node] values, Integer depth) -> Array[String]
 
     # @rbs left: Array[String]?
     # @rbs right: Array[String]?
@@ -200,13 +217,18 @@ module Tydy
     def wrapped?: (String text) -> bool
 
     # @rbs text: String
-    def split: (String text) -> Array[String]
+    # @rbs mark: String
+    def split: (String text, ?String mark) -> Array[String]
 
-    # Whether an object of one class is among those of the other. What a
-    # collection holds is no question of its class, and a call behind one
-    # asks the writes for the same text.
+    # Whether an object of one type is among those of the other. What a list
+    # holds counts only for a call behind it, so the caller says whether.
     # @rbs type: String
     # @rbs held: String
-    def covers?: (String type, String held) -> bool
+    # @rbs inside: bool
+    def covers?: (String type, String held, bool inside) -> bool
+
+    # The arguments of a generic type.
+    # @rbs type: String
+    def given_to: (String type) -> Array[String]
   end
 end

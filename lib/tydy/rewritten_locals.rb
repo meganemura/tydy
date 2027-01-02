@@ -43,7 +43,8 @@ module Tydy
       Prism::StatementsNode, Prism::ParenthesesNode, Prism::ArgumentsNode, Prism::CallNode, Prism::ReturnNode,
       Prism::IfNode, Prism::UnlessNode, Prism::ElseNode, Prism::AndNode, Prism::OrNode, Prism::CaseNode, Prism::WhenNode,
       Prism::ArrayNode, Prism::HashNode, Prism::KeywordHashNode, Prism::AssocNode,
-      Prism::LocalVariableWriteNode, Prism::InstanceVariableWriteNode, Prism::MultiWriteNode
+      Prism::LocalVariableWriteNode, Prism::InstanceVariableWriteNode, Prism::MultiWriteNode,
+      Prism::LocalVariableOrWriteNode, Prism::LocalVariableAndWriteNode, Prism::IndexOrWriteNode, Prism::IndexAndWriteNode, Prism::CallOrWriteNode, Prism::CallAndWriteNode
     ].freeze #: Array[singleton(Prism::Node)]
 
     # The class of a literal.
@@ -52,7 +53,7 @@ module Tydy
       Prism::IntegerNode => "::Integer", Prism::FloatNode => "::Float", Prism::SymbolNode => "::Symbol", Prism::InterpolatedSymbolNode => "::Symbol",
       Prism::StringNode => "::String", Prism::InterpolatedStringNode => "::String", Prism::XStringNode => "::String", Prism::InterpolatedXStringNode => "::String",
       Prism::RegularExpressionNode => "::Regexp", Prism::InterpolatedRegularExpressionNode => "::Regexp",
-      Prism::ArrayNode => "::Array", Prism::HashNode => "::Hash", Prism::RangeNode => "::Range", Prism::LambdaNode => "::Proc"
+      Prism::RangeNode => "::Range", Prism::LambdaNode => "::Proc"
     }.freeze #: Hash[singleton(Prism::Node), String]
     PLAIN = { "true" => "bool", "false" => "bool" }.freeze #: Hash[String, String]
 
@@ -80,8 +81,11 @@ module Tydy
 
     # The first write that the checker's type of the call's receiver may
     # leave out. One that gives an object is told before one that gives nil.
+    # elements asks for what a list or a hash holds as well, for a call that
+    # sends each of them a name.
     # @rbs call: Calls::Call
-    def first(call) #: Found?
+    # @rbs elements: bool
+    def first(call, elements: false) #: Found?
       node = node_of(call) or return
       receiver = node.receiver or return
       found = [] #: Array[Found]
@@ -89,7 +93,7 @@ module Tydy
       direct = ungroup(receiver)
       if direct.is_a?(Prism::LocalVariableReadNode)
         seen[direct.object_id] = true
-        found.concat(left_out(direct, members(call.receiver_type.to_s)))
+        found.concat(left_out(direct, members(call.receiver_type.to_s), inside: elements))
         origins(direct).each { chase(_1, found, seen) }
       else
         chase(receiver, found, seen)
@@ -240,7 +244,8 @@ module Tydy
     # read. With no type at hand, the writes have to agree among themselves.
     # @rbs read: Prism::LocalVariableReadNode
     # @rbs types: Array[String]?
-    def left_out(read, types) #: Array[Found]
+    # @rbs inside: bool -- whether what a list holds counts
+    def left_out(read, types, inside: true) #: Array[Found]
       key = key_of(read) or return []
       writes = @writes[key] || []
       return [] if writes.empty? || followed_to?(read, writes)
@@ -251,21 +256,22 @@ module Tydy
       # A parameter has a type of its own, which no write here says.
       types ||= (given.filter_map { _2 }.find { |one| one != ["nil"] } || ["nil"] unless @params.key?(key)) || [] #: Array[String]
       given.filter_map do |one, held|
-        left = held ? held.reject { |type| types.any? { covers?(_1, type) } } : ["untyped"]
+        left = held ? held.reject { |type| types.any? { covers?(_1, type, inside) } } : ["untyped"]
         next if left.empty?
         Found.new(name: read.name.to_s, line: one.node.location.start_line, only_nil: left == ["nil"])
       end
     end
 
     # Whether the checker followed what the local holds at the read: it
-    # follows every write, and the read runs once or there is one write.
+    # follows every write, and the read runs once or one write is all that
+    # gives a value. A parameter holds one before any write.
     # @rbs read: Prism::LocalVariableReadNode
     # @rbs writes: Array[Write]
     def followed_to?(read, writes) #: bool
       above = @reads.fetch(read.object_id)
       own = above[(scope_at(above, read.depth) || 0) + 1..].to_a
-      again = own.any? { any_of?(CLOSURES, _1) || any_of?(LOOPS, _1) }
-      writes.all? { followed?(_1.above[1..].to_a) } && (!again || writes.one?)
+      again = own.any? { any_of?(CLOSURES, _1) || again?(_1) }
+      writes.all? { followed?(_1.above[1..].to_a) } && (!again || (writes.one? && !@params.key?(key_of(read))))
     end
 
     # The one write whose value the read gives, where a write stands before
@@ -294,7 +300,7 @@ module Tydy
       return false unless one.node.location.end_offset <= start
       inside = above[at + 1..].to_a
       later = inside.any? { any_of?(CLOSURES, _1) }
-      again = inside.select { any_of?(LOOPS, _1) }
+      again = inside.select { again?(_1) }
       writes.none? do |other|
         next false if other.equal?(one)
         place = other.node.location.start_offset
@@ -302,6 +308,17 @@ module Tydy
         closed = other.above[1..].to_a.any? { |node| any_of?(CLOSURES, node) && above.none? { |outer| outer.equal?(node) } }
         between || closed || (later && place > start) || again.any? { within?(other.node, _1) }
       end
+    end
+
+    # Whether the text below a node may run more than once: a loop, or a body
+    # that a `retry` starts again.
+    # @rbs node: Prism::Node
+    def again?(node) #: bool
+      return true if any_of?(LOOPS, node)
+      return false unless node.is_a?(Prism::BeginNode) && node.rescue_clause
+      nodes = [node.rescue_clause].compact #: Array[Prism::Node]
+      nodes.each { nodes.concat(_1.compact_child_nodes) }
+      nodes.any?(Prism::RetryNode)
     end
 
     # @rbs classes: Array[singleton(Prism::Node)]
@@ -340,7 +357,21 @@ module Tydy
         one, *others = @writes[key]
         type_of(one.value, depth + 1) if one && one.value && others.empty? && !@params.key?(key)
       when Prism::CallNode then returned(node, node.name.to_s)
+      when Prism::ArrayNode then holding("::Array", node.elements, depth)
+      when Prism::HashNode
+        values = node.elements.map { _1.is_a?(Prism::AssocNode) ? _1.value : _1 }
+        holding("::Hash", values, depth)
       end
+    end
+
+    # The type of a list or a hash written out, by the values in it. The keys
+    # of a hash are left out. Empty brackets stand for an empty one.
+    # @rbs name: String
+    # @rbs values: Array[Prism::Node]
+    # @rbs depth: Integer
+    def holding(name, values, depth) #: Array[String]
+      held = values.flat_map { type_of(_1, depth + 1) || ["untyped"] }
+      ["#{name}[#{held.uniq.join(" | ")}]"]
     end
 
     # @rbs left: Array[String]?
@@ -378,27 +409,45 @@ module Tydy
     end
 
     # @rbs text: String
-    def split(text) #: Array[String]
+    # @rbs mark: String
+    def split(text, mark = "|") #: Array[String]
       depth = 0
       parts = [+""] #: Array[String]
       text.each_char do |char|
         depth += 1 if "([{".include?(char)
         depth -= 1 if ")]}".include?(char)
-        char == "|" && depth.zero? ? parts << +"" : parts.last&.concat(char)
+        char == mark && depth.zero? ? parts << +"" : parts.last&.concat(char)
       end
       parts.map(&:strip)
     end
 
-    # Whether an object of one class is among those of the other. What a
-    # collection holds is no question of its class, and a call behind one
-    # asks the writes for the same text.
+    # Whether an object of one type is among those of the other. What a list
+    # holds counts only for a call behind it, so the caller says whether.
     # @rbs type: String
     # @rbs held: String
-    def covers?(type, held) #: bool
+    # @rbs inside: bool
+    def covers?(type, held, inside) #: bool
       return true if type == held
       upper, lower = type[/\A::[\w:]+/], held[/\A::[\w:]+/]
       return false unless upper && lower
-      (upper == type || upper == lower) && @hierarchy.classes?([upper, lower]) && @hierarchy.under?(lower, upper)
+      return false unless [upper, upper + type[upper.size..].to_s[/\A\[.*\]\z/].to_s].include?(type)
+      return false unless upper == lower || (@hierarchy.classes?([upper, lower]) && @hierarchy.under?(lower, upper))
+      return true unless inside
+      wide, narrow = given_to(type), given_to(held)
+      return true if narrow == [""] || (wide.empty? && narrow.empty?)
+      # The checker writes a hash with its keys, and a literal here has none.
+      wide = wide.last(1) if upper == "::Hash" && narrow.size == 1
+      narrow = narrow.last(1) if upper == "::Hash" && wide.size == 1
+      upper == lower && wide.size == narrow.size && wide.zip(narrow).all? do |one, other|
+        members(other.to_s).all? { |low| members(one).any? { |high| covers?(high, low, true) } }
+      end
+    end
+
+    # The arguments of a generic type.
+    # @rbs type: String
+    def given_to(type) #: Array[String]
+      text = type[/\A::[\w:]+\[(.*)\]\z/, 1] or return []
+      text.empty? ? [""] : split(text, ",")
     end
   end
 end

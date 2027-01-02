@@ -2016,6 +2016,7 @@ module Tydy
         return false unless call.decls == ["::Kernel##{call.name}"]
       end
       return false if may_replace_method?(call.name)
+      return false if rewritten_locals(call, @calls, source: true)&.first(call, elements: true)
       classes = @hierarchy.yielded(type, call.name) or return false
       sent = sent_to(classes, symbol.unescaped)
       return false if sent == :unknown || (sent == :target && private?)
