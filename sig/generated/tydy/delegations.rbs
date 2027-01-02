@@ -1,0 +1,75 @@
+# Generated from lib/tydy/delegations.rb with RBS::Inline
+
+module Tydy
+  # The lines of Active Support's `delegate :title, to: :leaf` whose method
+  # runs a method of the family and nothing else, so the two have one name:
+  # Ruby calls on the target the very name that the line defines. Such a
+  # method joins the family, and the line, its signature, and its calls are
+  # renamed with the method behind it.
+  #
+  # It says which class has the method and which objects the target gives:
+  # by the RBS, or, where the target has no type, by the generator of the
+  # templates folder (Apart). It never says that those objects answer with
+  # the family's method: Rename asks that. A line in any form it does not
+  # list stays a literal that names the method, which refuses the rename.
+  class Delegations
+    # A delegated method. `offset` is where the symbol in the line starts,
+    # `classes` the classes of the target's objects, `nullable` whether the
+    # target can be nil, and `assumes` what the generator takes for granted.
+    class Line < Data
+      attr_reader owner(): untyped
+
+      attr_reader path(): untyped
+
+      attr_reader line(): untyped
+
+      attr_reader offset(): untyped
+
+      attr_reader to(): untyped
+
+      attr_reader classes(): untyped
+
+      attr_reader nullable(): untyped
+
+      attr_reader assumes(): untyped
+
+      def self.new: (untyped owner, untyped path, untyped line, untyped offset, untyped to, untyped classes, untyped nullable, untyped assumes) -> instance
+                  | (owner: untyped, path: untyped, line: untyped, offset: untyped, to: untyped, classes: untyped, nullable: untyped, assumes: untyped) -> instance
+
+      def self.members: () -> [ :owner, :path, :line, :offset, :to, :classes, :nullable, :assumes ]
+
+      def members: () -> [ :owner, :path, :line, :offset, :to, :classes, :nullable, :assumes ]
+    end
+
+    # The options that leave the name and the call as they are written.
+    OPTIONS: Array[String]
+
+    @source: Source
+
+    @hierarchy: Hierarchy
+
+    @apart: Apart?
+
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs apart: Apart?
+    def initialize: (Source source, Hierarchy hierarchy, Apart? apart) -> void
+
+    # The lines that delegate an instance method of the name, in the body of
+    # a class whose RBS declares it.
+    # @rbs name: String
+    def of: (String name) -> Array[Line]
+
+    private
+
+    # @rbs path: String
+    # @rbs visit: Source::Visit
+    # @rbs name: String
+    def line: (String path, Source::Visit visit, String name) -> Line?
+
+    # The method that `to:` names, or nil where the line has an option that
+    # changes the name, as `prefix:` does, or a target that is no method.
+    # @rbs options: Prism::KeywordHashNode
+    def target: (Prism::KeywordHashNode options) -> String?
+  end
+end

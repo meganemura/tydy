@@ -1471,7 +1471,7 @@ module Tydy
     def rename_plan(target, new_name, options, calls, hierarchy, source) #: Rename
       templates = templates_of(options)
       Rename.new(target, new_name, calls: calls, hierarchy: hierarchy, source: source, strict: options[:strict] == true,
-                 members: options[:members] == true, templates: templates, compiles: !options[:write] || !options[:compile].nil?, mailer_actions: true)
+                 members: options[:members] == true, templates: templates, compiles: !options[:write] || !options[:compile].nil?, mailer_actions: true, delegates: true)
     end
 
     # @rbs plan: Rename

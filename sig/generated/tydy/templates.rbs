@@ -215,6 +215,20 @@ module Tydy
     # @rbs project: Hierarchy
     def separate_view?: (String view, Array[String] owners, String name, Hierarchy project) -> bool
 
+    # Whether a bare name in the template can reach no method of the owners,
+    # also where a render leaves the local of the name out: then the view
+    # answers it, or raises, and the block says that the view and the owners
+    # have nothing to do with each other. A view may forward the name to a
+    # controller, so no forwarded one counts.
+    # @rbs entry: Entry
+    # @rbs bare: String
+    # @rbs &separate: (String) -> bool
+    def name_apart?: (Entry entry, String bare) { (String) -> bool } -> bool
+
+    # The class that the first line of a compiled template opens.
+    # @rbs line: String
+    def view_of: (String line) -> String?
+
     # A compiler can bind a local from local_assigns before the first
     # expression. Match the original Ruby to a unique place in the compiled
     # line and require an actual local read at the same byte in that Ruby.

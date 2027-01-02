@@ -71,6 +71,28 @@ class ApartTest < Minitest::Test
     assert_equal [["lib/till.rb", 3], ["lib/till.rb", 7]], blocked(lines).uniq
   end
 
+  def test_a_row_says_for_itself_whether_it_speaks_of_a_class_or_of_its_objects
+    opened = lambda do
+      root = copy("apart")
+      { "lib/orders.rb" => "class OrdersController\n  def self.update = 1\nend\n", "sig/twin.rbs" => "class OrdersController\n  def self.update: () -> Integer\nend\n" }.each do |path, text|
+        File.write(File.join(root, path), text, mode: "a")
+      end
+    end
+    opened.call
+    list(owners: ["singleton(::OrdersController)"])
+    status, lines, = rename(target: "OrdersController.update")
+    assert_equal 0, status, lines.inspect
+    assert_equal [3, 7], kind(lines, "assumption").map { _1["line"] }.uniq
+    status, lines, = rename
+    assert_equal 1, status
+    assert_equal [["lib/till.rb", 3], ["lib/till.rb", 7]], blocked(lines).uniq
+
+    list
+    status, lines, = rename(target: "OrdersController.update")
+    assert_equal 1, status
+    assert_equal [["lib/till.rb", 3], ["lib/till.rb", 7]], blocked(lines).uniq
+  end
+
   def test_a_text_that_changed_or_came_after_the_list_refuses
     list
     path = File.join(copy("apart"), "lib/orders.rb")

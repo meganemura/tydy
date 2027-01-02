@@ -5,37 +5,39 @@ module Tydy
   # which class or module body a node is written in. It knows nothing of
   # types: the calls JSON and the hierarchy give those.
   class Source
-    @symbol_proc_override: [ String, Prism::Location ]?
-
-    @ambiguous_constants: Set[String]?
-
-    @given_sites: GivenMethods::Sites?
-
-    @opened: Set[String]?
-
-    @return_sites: Hash[String, Array[[ String, Prism::DefNode ]]]?
-
-    @marks: Hash[String, Array[Visit]]
-
-    @dispatch_inputs: Hash[String, Hash[[ Integer, Symbol ], Array[Prism::Node]]]
-
-    @assigned: Hash[String, Hash[[ Integer, Symbol ], Array[Prism::Node]]]
-
-    @index: Hash[String, Hash[Integer, Array[Visit]]]
-
-    @starts: Hash[String, Array[Integer]]
-
-    @trees: Hash[String, Prism::ParseResult]
-
-    @text: Hash[String, String]
-
-    @others: Array[String]
-
-    @data: Array[String]
+    @ruby: Array[String]
 
     @templates: Array[String]
 
-    @ruby: Array[String]
+    @data: Array[String]
+
+    @others: Array[String]
+
+    @text: Hash[String, String]
+
+    @trees: Hash[String, Prism::ParseResult]
+
+    @starts: Hash[String, Array[Integer]]
+
+    @index: Hash[String, Hash[Integer, Array[Visit]]]
+
+    @assigned: Hash[String, Hash[[ Integer, Symbol ], Array[Prism::Node]]]
+
+    @dispatch_inputs: Hash[String, Hash[[ Integer, Symbol ], Array[Prism::Node]]]
+
+    @marks: Hash[String, Array[Visit]]
+
+    @return_sites: Hash[String, Array[[ String, Prism::DefNode ]]]?
+
+    @opened: Set[String]?
+
+    @given_sites: GivenMethods::Sites?
+
+    @ambiguous_constants: Set[String]?
+
+    @replaced: Hash[String, bool]
+
+    @symbol_proc_override: [ String, Prism::Location ]?
 
     # Even a public-only lookup can distinguish a missing method from a
     # private one by the reason for its exception.
@@ -158,6 +160,11 @@ module Tydy
     # plans thousands of methods on one source.
     # @rbs path: String
     def marks: (String path) -> Array[Visit]
+
+    # Whether a text may give a method of the name another body, as
+    # ReplacedBodies follows it. Every name that a run asks about shares it.
+    # @rbs name: String
+    def replaced?: (String name) -> bool
 
     # Where the texts give a class a method by another way than its body,
     # kept for the same reason as #marks.

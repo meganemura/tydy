@@ -23,6 +23,7 @@ module Tydy
     # @rbs @lacking: Array[String]
     # @rbs @target: Target
     # @rbs @new_name: String
+    # @rbs @delegates: Array[Delegations::Line]
 
     # A place that gives some object a method. The names are the ones that
     # its text shows, and `computed` holds each argument that shows none.
@@ -288,7 +289,8 @@ module Tydy
     # @rbs lacking: Array[String] -- the classes that raise at a call of the method
     # @rbs target: Target
     # @rbs new_name: String
-    def initialize(source, hierarchy, names, evaluated, owners:, lacking:, target:, new_name:) #: void
+    # @rbs delegates: Array[Delegations::Line] -- the lines that the rename follows
+    def initialize(source, hierarchy, names, evaluated, owners:, lacking:, target:, new_name:, delegates: []) #: void
       @source = source
       @hierarchy = hierarchy
       @names = names
@@ -297,6 +299,7 @@ module Tydy
       @lacking = lacking
       @target = target
       @new_name = new_name
+      @delegates = delegates
     end
 
     def find #: Array[[String, ObjectMethods::Found]]
@@ -320,12 +323,20 @@ module Tydy
       sites.given.filter_map do |given|
         line = given.node.location.start_line
         shown = one_line(given.node)
-        hit = watched.find { |name, classes| names_of(given).include?(name) && reaches?(given, name, classes) }
+        hit = watched.find { |name, classes| names_of(given).include?(name) && !followed?(given, name) && reaches?(given, name, classes) }
         next [given.path, found(line, "#{shown} may give a class or an object the method #{hit.first}", "declare the method in the RBS, or rename by hand")] if hit
         open = given.computed.any? { |arg| watched.keys.any? { |name| unknown?(given, arg, name) } }
         next unless open && !in_body?(given) && reaches?(given, nil, @owners | @lacking)
         [given.path, found(line, "#{shown} makes a method by a name made at run time", nil)]
       end
+    end
+
+    # Whether the rename takes the method that the line makes along.
+    # @rbs given: Given
+    # @rbs name: String
+    def followed?(given, name) #: bool
+      place = given.node.location
+      name == @target.name && @delegates.any? { _1.path == given.path && _1.offset.between?(place.start_offset, place.end_offset) }
     end
 
     # Whether ObjectMethods asks about the computed name already.

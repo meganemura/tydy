@@ -332,6 +332,20 @@ class ForwardsToTest < Minitest::Test
     assert_refused("Order.recent", "::Shortcut#newest may be defined on a forwarding class")
   end
 
+  # Every caller of the private method writes the name that the send takes.
+  def test_a_parameter_stands_for_the_symbols_its_callers_write
+    with = lambda do |call|
+      script("class Setup\n  def run = #{call}\n\n  private\n\n  def ask(op, value) = Object.public_send(op, value, Order::Relation)\nend\nclass Shortcut; def newest(limit) = self; end")
+    end
+    with.("ask(:instance_of?, :Shortcut)")
+    _, rows, = tydy("rename", "Order.recent", "newest", fixture: FIXTURE)
+    assert_equal ["public_send names a method at run time"], kind(rows, "blocker").map { _1["reason"] }
+    ["ask(:const_set, :Shortcut)", "ask(:send, :Shortcut)", "ask(:class_eval, 'Shortcut = Order::Relation')", "ask(gets.to_sym, :Shortcut)"].each do |call|
+      with.(call)
+      assert_refused("Order.recent", "::Shortcut#newest may be defined on a forwarding class")
+    end
+  end
+
   def test_const_set_can_give_the_forwarder_a_second_spelling
     script("Object.const_set(:Shortcut, Order::Relation); class Shortcut; def newest(limit) = self; end")
     assert_refused("Order.recent", "::Shortcut#newest may be defined on a forwarding class")

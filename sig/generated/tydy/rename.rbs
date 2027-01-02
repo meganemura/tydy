@@ -5,6 +5,8 @@ module Tydy
   # is an edit, a place that names another method, or a blocker with its
   # reason. It writes only when there is no blocker (docs/decisions/0001).
   class Rename
+    @exception_readers: ExceptionReaders?
+
     @assumed_sends: bool?
 
     @nil_texts: NilTexts?
@@ -57,6 +59,8 @@ module Tydy
 
     @mailer_actions: bool
 
+    @delegates: Array[Delegations::Line]
+
     @forwarders: Array[String]
 
     @forwarding_hosts: Set[String]
@@ -91,7 +95,7 @@ module Tydy
 
     @evaluated: ReplacedBodies?
 
-    @exception_readers: ExceptionReaders?
+    @record_attributes: RecordAttributes?
 
     class Edit < Data
       attr_reader path(): untyped
@@ -185,7 +189,8 @@ module Tydy
     # @rbs templates: Templates?
     # @rbs compiles: bool -- whether templates are compiled again after a write
     # @rbs mailer_actions: bool -- whether a mailer action's class-level twin and views are renamed with it
-    def initialize: (Target target, String new_name, calls: Calls, hierarchy: Hierarchy, source: Source, ?strict: bool, ?members: bool, ?templates: Templates?, ?compiles: bool, ?mailer_actions: bool) -> void
+    # @rbs delegates: bool -- whether a method that `delegate` makes of the target is renamed with it
+    def initialize: (Target target, String new_name, calls: Calls, hierarchy: Hierarchy, source: Source, ?strict: bool, ?members: bool, ?templates: Templates?, ?compiles: bool, ?mailer_actions: bool, ?delegates: bool) -> void
 
     # The line of the renamed file that a line of the file before is on. A
     # reader that becomes a def can take a line more.
@@ -300,6 +305,20 @@ module Tydy
 
     def check_name: () -> void
 
+    # A method that `delegate` makes runs the method of the same name on its
+    # target. Where that may be one of the family's, the two are one method,
+    # with what overrides the delegated one, and so on for a line that
+    # delegates to that one.
+    def join_delegates: () -> void
+
+    # @rbs line: Delegations::Line
+    def behind_delegate: (Delegations::Line line) -> Hierarchy::Implementers
+
+    # Each object that a delegated method runs on must answer with the
+    # family's method, as each object of a call must. Nil raises there by
+    # the name, before the rename and after it.
+    def check_delegates: () -> void
+
     # A method of an interface is one method with that of every class that
     # may stand behind the interface: the ones it lists, or else the classes
     # of the RBS that have all its methods. The first stands for the target.
@@ -336,9 +355,10 @@ module Tydy
 
     # A computed constant can have any spelling. Keep that uncertainty
     # separate from the literal names a script assigns to unrelated classes.
+    # @rbs path: String
     # @rbs node: Prism::CallNode
     # @rbs names: Set[String?]
-    def assigned_by_call: (Prism::CallNode node, Set[String?] names) -> void
+    def assigned_by_call: (String path, Prism::CallNode node, Set[String?] names) -> void
 
     # The forwarders' own declarations, named with the family.
     def plan_forwarder_signatures: () -> void
@@ -422,10 +442,15 @@ module Tydy
     def unresolved_hint: (Calls::Call call) -> String?
 
     # Whether the generator that wrote the templates folder shows that the
-    # call reaches no object of the family's classes. It says so of instances
-    # alone. What it takes for granted is an assumption of this call.
+    # call reaches no method of the family. What it takes for granted is an
+    # assumption of this call.
     # @rbs call: Calls::Call
     def apart?: (Calls::Call call) -> bool
+
+    # The family's classes as a row of the generator names them: an object of
+    # a class is no class, so a row that names one settles nothing for the
+    # methods of the class itself.
+    def apart_owners: () -> Array[String]
 
     # What a call with no type does with the target, where the generator of
     # the templates folder names the classes of every object it can stand on,
@@ -478,6 +503,9 @@ module Tydy
     # @rbs return: NilTexts
     def nil_texts: () -> NilTexts
 
+    # @rbs return: RecordAttributes
+    def record_attributes: () -> RecordAttributes
+
     # @rbs return: ExceptionReaders
     def exception_readers: () -> ExceptionReaders
 
@@ -501,7 +529,8 @@ module Tydy
     # @rbs name: String
     def reached_through: (Hierarchy::Implementers found, String name) -> Array[String]
 
-    # The owners the project's Ruby writes an instance method of the name in.
+    # The owners the project's Ruby writes an instance method of the name in,
+    # with those of the `delegate` lines that the rename follows.
     # @rbs name: String
     def written_in: (String name) -> Array[String]
 
@@ -511,6 +540,24 @@ module Tydy
     # other name on.
     # @rbs names: Array[String]
     def test_answers: (Array[String] names) -> Hash[String, bool]
+
+    # What the method_missing of a library may answer, by the class or the
+    # module that has it, for each one whose body is known.
+    # @rbs names: Array[String]
+    def library_answers: (Array[String] names) -> Hash[String, bool]
+
+    # An attachment of Active Storage hands a name it does not have to its
+    # blob (`delegate_missing_to :blob`), and to nothing else.
+    ATTACHMENT: String
+
+    BLOB: String
+
+    BLOB_NAMES: Regexp
+
+    # Whether a blob may answer one of the names.
+    # @rbs names: Array[String]
+    # @rbs known: Hash[String, bool]
+    def blob_answers?: (Array[String] names, Hash[String, bool] known) -> bool
 
     # Whether a set of fixtures has the name, which Rails makes of the path of
     # the set's file below a folder that the text may not show.
@@ -545,6 +592,12 @@ module Tydy
     # goes through.
     # @rbs decls: Array[String]
     def lacking_behind: (Array[String] decls) -> String?
+
+    # Says what keeps a record without the method from answering the name.
+    # @rbs classes: Array[String]
+    # @rbs name: String
+    # @rbs at: String
+    def assume_no_attribute: (Array[String] classes, String name, String at) -> void
 
     # @rbs found: Hierarchy::Implementers
     # @rbs name: String
@@ -729,15 +782,8 @@ module Tydy
 
     EXECUTORS: Array[String]
 
-    INDIRECT_MAKERS: Array[String]
-
-    # A handle or alias can install a replacement later, without spelling
-    # the maker at the call site. Follow nested sends before checking it.
-    # @rbs node: Prism::CallNode
-    # @rbs name: String
-    def installs_method?: (Prism::CallNode node, String name) -> bool
-
-    # An override can be absent from RBS or live on a single object.
+    # An override can be absent from RBS or live on a single object, or in a
+    # template or a script.
     # @rbs name: String
     def may_replace_method?: (String name) -> bool
 
@@ -754,7 +800,8 @@ module Tydy
     # target, another method on each of them, or not one of the two.
     # @rbs classes: Array[String]
     # @rbs name: String
-    def sent_to: (Array[String] classes, String name) -> (:target | :other | :unknown)
+    # @rbs through: bool -- whether the name is called on the objects, as a call the checker records is
+    def sent_to: (Array[String] classes, String name, ?through: bool) -> (:target | :other | :unknown)
 
     # The checker's typed call at a node, told from the others of its chain
     # by where it ends.
@@ -937,6 +984,22 @@ module Tydy
     # satisfying the interface only if its member is renamed with them. An
     # interface with no list is not one method with the family.
     def plan_interfaces: () -> void
+
+    # What sigfactory writes at the top of each file that it writes again.
+    GENERATED: Regexp
+
+    # Takes the member out of an interface that sigfactory made of what the
+    # classes behind it have in common (`_Shared`), where only some of them
+    # get the new name. They share the method no more, so the next file that
+    # sigfactory writes has no such member. Only a call through the interface
+    # would miss it: none may be left, and none may be a call that the checker
+    # could not follow, which the plan refuses by itself. An interface that a
+    # person wrote says what its author asks for, and stays.
+    # @rbs interface: String
+    # @rbs full: String -- the path of the signature file
+    # @rbs member: RBS::AST::Members::MethodDefinition
+    # @rbs found: Hierarchy::Implementers
+    def drop_member: (String interface, String full, RBS::AST::Members::MethodDefinition member, Hierarchy::Implementers found) -> bool
 
     # Where rbs-inline reads an interface from (`# @rbs!`). The signature
     # file it writes would take the old name again.
@@ -1141,6 +1204,10 @@ module Tydy
     # @rbs line: Integer
     # @rbs spellings: Array[TemplateText::Spelling]
     def plan_template_line: (String path, Templates::Entry entry, Integer line, Array[TemplateText::Spelling] spellings) -> void
+
+    # @rbs templates: Templates
+    # @rbs entry: Templates::Entry
+    def local_apart?: (Templates templates, Templates::Entry entry) -> bool
 
     # The actions `resources` and `resource` reach by their conventional
     # names, without spelling them.

@@ -295,6 +295,39 @@ class NilUnionTest < Minitest::Test
     assert_refused("Badge#label", "title", "the type checker could not resolve the call (no_method) on (::Owner | nil)")
   end
 
+  # A folder that the type checker does not read, such as one of benchmarks,
+  # has no signatures. The text of such a module shows what it gives.
+  def test_a_module_that_only_ruby_writes_gives_nil_the_names_its_text_shows
+    timer = "module TimerSupport\n  LIMIT = 3\n  def run(*command) = system(*command)\n  def clock = run(\"date\")\n"
+    with_text("#{timer}end\ninclude TimerSupport\nrun(\"ls\")\n")
+    status, lines, = tydy("rename", "Owner#label", "title", fixture: FIXTURE)
+    assert_equal 0, status, lines.inspect
+
+    ["def title = 1", "private def title = 1", "attr_reader :title", "define_method(:title) { 1 }", "alias title clock", "alias_method :title, :clock", "def method_missing(name, *) = 1", "define_method(ENV[\"NAME\"]) { 1 }",
+     "include Unseen", "extend Unseen", "def self.included(base) = base.define_method(:title) { 1 }", "def self.append_features(base) = base.attr_reader(:title)", "class_eval(\"def title = 1\")", "%i[title].each { |one| attr_reader one }",
+     "def label = 1"].each do |line|
+      with_text("#{timer}  #{line}\nend\ninclude TimerSupport\n")
+      assert_equal 1, tydy("rename", "Owner#label", "title", fixture: FIXTURE).first, line
+    end
+    ["TimerSupport.define_method(:title) { 1 }", "module TimerSupport\n  def title = 1\nend", "Other = TimerSupport\nmodule Other\n  def title = 1\nend", "TimerSupport = Class.new", "Object.const_get(:TimerSupport).attr_reader(:title)",
+     "[TimerSupport].each { |one| one.attr_reader(:title) }", "class Module\n  def included(base) = base.attr_reader(:title)\nend"].each do |text|
+      with_text("#{timer}end\n#{text}\ninclude TimerSupport\n")
+      assert_equal 1, tydy("rename", "Owner#label", "title", fixture: FIXTURE).first, text
+    end
+  end
+
+  def test_a_module_that_a_library_may_write_too_gives_any_name
+    gem = Dir.mktmpdir
+    FileUtils.mkdir_p(File.join(gem, "lib"))
+    File.write(File.join(gem, "lib/timer.rb"), "module TimerSupport\n  def title = 1\nend\n")
+    Tydy::Libraries.dirs = [gem]
+    with_text("module TimerSupport\n  def clock = 1\nend\ninclude TimerSupport\n")
+    assert_equal 1, tydy("rename", "Owner#label", "title", fixture: FIXTURE).first
+  ensure
+    Tydy::Libraries.dirs = nil
+    FileUtils.rm_rf(gem)
+  end
+
   def test_the_included_hook_can_add_a_second_module_to_object
     edit(RUBY) do |text|
       text + <<~RUBY

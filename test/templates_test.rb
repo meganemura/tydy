@@ -275,6 +275,54 @@ class TemplatesTest < Minitest::Test
     assert_includes file("lib/shelf.rb"), "def amount"
   end
 
+  # The local that the first line binds is read on the second.
+  def rename_with_a_later_local(target: "Shelf#total", view_body: "")
+    path = "views/shelves/_later.html.erb"
+    File.write(File.join(copy("views"), path), "<p>Here</p>\n<%= display(total) if total %>\n")
+    compile
+    view = File.read(File.join(@compiled, "#{path}.rb"))[/class (View\d+)/, 1]
+    File.write(File.join(@copy, "sig/view.rbs"), "class #{view}#{view_body}\nend\n")
+    yield if block_given?
+    status, rows, = tydy("rename", target, "amount", "--templates", @compiled, "--write", "--compile", compile_command, fixture: "views")
+    [status, kind(rows, "blocker").map { [_1["path"], _1["line"]] }, [path, 2], rows]
+  end
+
+  def test_a_local_on_a_later_line_is_left
+    status, blocked, _, rows = rename_with_a_later_local
+    assert_equal [0, []], [status, blocked], rows.inspect
+    assert_includes file("lib/shelf.rb"), "def amount"
+  end
+
+  def test_a_local_on_a_later_line_can_stand_for_a_method_of_the_view
+    status, blocked, place, = rename_with_a_later_local(view_body: " < Shelf")
+    assert_equal 1, status
+    assert_includes blocked, place
+  end
+
+  def test_a_local_on_a_later_line_can_stand_for_another_method_of_the_view
+    status, blocked, place, = rename_with_a_later_local(view_body: "\n  def total: () -> Integer")
+    assert_equal 1, status
+    assert_includes blocked, place
+  end
+
+  def test_a_local_on_a_later_line_can_stand_for_a_helper
+    status, blocked, place, = rename_with_a_later_local(target: "CountHelper#total") do
+      File.write(File.join(@copy, "lib/count.rb"), "module CountHelper\n  def total = 7\nend\n")
+      File.write(File.join(@copy, "sig/count.rbs"), "module CountHelper\n  def total: () -> Integer\nend\n")
+    end
+    assert_equal 1, status
+    assert_includes blocked, place
+  end
+
+  def test_a_local_on_a_later_line_can_stand_for_a_forwarded_method
+    path = "views/shelves/_later_forwarded.html.erb"
+    File.write(File.join(copy("views"), path), "<p>Here</p>\n<%= display(summary) if summary %>\n")
+    compile
+    status, rows, = tydy("rename", "Counter#summary", "caption", "--templates", @compiled, "--write", "--compile", compile_command, fixture: "views")
+    assert_equal 1, status
+    assert_includes kind(rows, "blocker").map { [_1["path"], _1["line"]] }, [path, 2]
+  end
+
   def test_a_compiler_local_can_contribute_to_a_dynamic_method_name
     status, rows, path = rename_with_count_partial("@shelf.public_send(('to' + 'tal') * total)")
     assert_equal 1, status

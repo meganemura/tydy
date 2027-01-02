@@ -264,6 +264,28 @@ module Tydy
       false
     end
 
+    # Whether a bare name in the template can reach no method of the owners,
+    # also where a render leaves the local of the name out: then the view
+    # answers it, or raises, and the block says that the view and the owners
+    # have nothing to do with each other. A view may forward the name to a
+    # controller, so no forwarded one counts.
+    # @rbs entry: Entry
+    # @rbs bare: String
+    # @rbs &separate: (String) -> bool
+    def name_apart?(entry, bare) #: bool
+      return false if forwards.any? { |key, methods| key.end_with?("##{bare}") || methods.any? { _1.end_with?("##{bare}") } }
+      path = File.join(@dir, entry.compiled.to_s)
+      view = view_of(File.open(path, &:gets).to_s) if File.file?(path)
+      !view.nil? && yield(view)
+    end
+
+    # The class that the first line of a compiled template opens.
+    # @rbs line: String
+    def view_of(line) #: String?
+      view = line[/\Aclass ((?:::)?[A-Z]\w*(?:::[A-Z]\w*)*); def template\(/, 1]
+      "::#{view.delete_prefix("::")}" if view
+    end
+
     # A compiler can bind a local from local_assigns before the first
     # expression. Match the original Ruby to a unique place in the compiled
     # line and require an actual local read at the same byte in that Ruby.
@@ -281,8 +303,8 @@ module Tydy
       return false unless code.match?(/#{helper}(?:\(#{Regexp.escape(bare)}\)| +#{Regexp.escape(bare)} +do)\z/)
       text = File.binread(path)
       line = text.lines.first or return false
-      view = line[/\Aclass ((?:::)?[A-Z]\w*(?:::[A-Z]\w*)*); def template\(/, 1] or return false
-      return false unless yield("::#{view.delete_prefix("::")}")
+      view = view_of(line) or return false
+      return false unless yield(view)
       start = line.index(code) or return false
       return false unless start == line.rindex(code)
       result = Prism.parse(text)

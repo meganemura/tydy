@@ -199,14 +199,17 @@ module Tydy
     # it, and where that is the member of an interface the class includes, the
     # class or module that has the body. An interface says that the object
     # answers and never who does, so its member read as a method of its own
-    # left the calls of the real one out of a rename.
+    # left the calls of the real one out of a rename. An object that is also an
+    # interface, such as an unsaved record, answers with its class.
     # @rbs type: String
     # @rbs name: String
     # @rbs written: Array[String] -- the owners the project's Ruby writes the method in
     def answered(type, name, written: []) #: String?
-      decl = reached(type, name) or return
+      decl = reached_on_object(type, name) or return
       return decl unless decl.include?("#") && interface?(decl.split("#").first.to_s)
       holders = written | declaring_owners(name, :instance)
+      parts = type.delete_prefix("(").delete_suffix(")").split(" & ")
+      type = parts.find { !_1.split("::").last.to_s.start_with?("_") } || type if parts.size > 1
       owner = ancestors(type.sub(/\[.*\]\z/, ""), :instance).find { holders.include?(_1) }
       owner ? "#{owner}##{name}" : decl
     end
@@ -337,6 +340,34 @@ module Tydy
       found = places.uniq.map { |place| RBS::TypeName.parse("::#{[place, name].reject(&:empty?).join("::")}") }
       return if found.any? { env.module_decl?(_1) || env.class_alias_decls.key?(_1) }
       found.select { env.class_decl?(_1) }.map(&:to_s)
+    end
+
+    # The classes of what the instance method gives, and whether that can be
+    # nil. nil where the RBS does not name one class for each value: a type
+    # variable, an interface alone, untyped, a module, or a signature that
+    # the overloads do not agree on.
+    # @rbs owner: String
+    # @rbs name: String
+    def objects_of(owner, name) #: [Array[String], bool]?
+      # A class below may give the method another type.
+      types = [owner, *below(owner)].flat_map do |each|
+        method = @builder.build_instance(RBS::TypeName.parse(each)).methods[name.to_sym] or return
+        method.method_types.map { _1.type.return_type }
+      end.uniq
+      return unless types.one?
+      type = types.fetch(0)
+      type = type.type if (nullable = type.is_a?(RBS::Types::Optional))
+      parts = type.is_a?(RBS::Types::Union) ? type.types : [type]
+      nullable ||= parts.any?(RBS::Types::Bases::Nil)
+      classes = parts.grep_v(RBS::Types::Bases::Nil).map do |part|
+        # An object that is also an interface's is of the class beside it.
+        part = part.types.grep_v(RBS::Types::Interface).then { |left| left.one? ? left.fetch(0) : part } if part.is_a?(RBS::Types::Intersection)
+        return unless part.is_a?(RBS::Types::ClassInstance)
+        part.name.to_s
+      end
+      [classes, nullable] if classes.any? && classes?(classes)
+    rescue RBS::BaseError, StandardError
+      nil
     end
 
     # The class or module whose instance method of the name an object of
@@ -577,14 +608,17 @@ module Tydy
       method = definition.methods[name.to_sym]
       # An extension gives the class a module instance method. The
       # module singleton of the same name is a different declaration.
+      separator = "#"
       if singleton && method
         return if method.alias_of || method.defs.empty?
-        return unless method.defs.all? do |definition|
+        kinds = method.defs.map do |definition|
           member = definition.member
-          member.is_a?(RBS::AST::Members::MethodDefinition) && member.kind == :singleton && definition.defined_in == method.defined_in
-        end
+          member.kind if member.is_a?(RBS::AST::Members::MethodDefinition) && definition.defined_in == method.defined_in
+        end.uniq
+        separator = { singleton: ".", instance: "#" }[kinds.fetch(0) || :none] if kinds.one?
+        return unless kinds.one? && separator
       end
-      method && "#{method.defined_in}#{singleton ? "." : "#"}#{name}"
+      method && "#{method.defined_in}#{separator}#{name}"
     rescue RBS::BaseError, StandardError
       nil
     end

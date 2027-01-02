@@ -31,6 +31,7 @@ module Tydy
     # @rbs @nil_texts: NilTexts?
     # @rbs @assumed_sends: bool?
     # @rbs @exception_readers: ExceptionReaders?
+    # @rbs @record_attributes: RecordAttributes?
     # @rbs @evaluated: ReplacedBodies?
     # @rbs @loops: Hash[String, Set[Prism::Node]]
     # @rbs @ruby_modules: Set[String]?
@@ -48,6 +49,7 @@ module Tydy
     # @rbs @assigned_constants: Set[String?]?
     # @rbs @forwarding_hosts: Set[String]
     # @rbs @forwarders: Array[String]
+    # @rbs @delegates: Array[Delegations::Line]
     # @rbs @mailer_actions: bool
     # @rbs @twins: Hash[String, Hierarchy::MailerAction]
     # @rbs @interface: String?
@@ -90,7 +92,8 @@ module Tydy
     # @rbs templates: Templates?
     # @rbs compiles: bool -- whether templates are compiled again after a write
     # @rbs mailer_actions: bool -- whether a mailer action's class-level twin and views are renamed with it
-    def initialize(target, new_name, calls:, hierarchy:, source:, strict: false, members: false, templates: nil, compiles: false, mailer_actions: false) #: void
+    # @rbs delegates: bool -- whether a method that `delegate` makes of the target is renamed with it
+    def initialize(target, new_name, calls:, hierarchy:, source:, strict: false, members: false, templates: nil, compiles: false, mailer_actions: false, delegates: false) #: void
       @mailer_actions = mailer_actions
       @members = members
       @templates = templates
@@ -106,8 +109,10 @@ module Tydy
       @strict = strict
       @blockers = []
       @written_in = {} #: Hash[String, Array[String]]
+      @delegates = [] #: Array[Delegations::Line]
       seeds = hierarchy.interface?(target.owner) ? behind_interface : [target]
       @family = seeds.flat_map { hierarchy.family(_1) }.uniq
+      join_delegates if delegates && !@interface && target.kind == :instance
       @owners = @family.map { _1.delete_suffix(target.separator + target.name) }
       @receivers = @owners | @owners.flat_map { @hierarchy.below(_1) }.sort
       @edits = []
@@ -134,6 +139,7 @@ module Tydy
         return
       end
       check_name
+      check_delegates
       check_forwarders
       plan_mailer_actions
       plan_calls
@@ -430,6 +436,49 @@ module Tydy
       end
     end
 
+    # A method that `delegate` makes runs the method of the same name on its
+    # target. Where that may be one of the family's, the two are one method,
+    # with what overrides the delegated one, and so on for a line that
+    # delegates to that one.
+    def join_delegates #: void
+      lines = Delegations.new(@source, @hierarchy, @templates&.apart).of(target.name)
+      loop do
+        found, lines = lines.partition { |line| reached_through(behind_delegate(line), target.name).intersect?(@family) }
+        break if found.empty?
+        @delegates.concat(found)
+        @family |= found.flat_map { @hierarchy.family(target.class.new(_1.owner, target.name, :instance)) }
+      end
+    end
+
+    # @rbs line: Delegations::Line
+    def behind_delegate(line) #: Hierarchy::Implementers
+      classes = line.classes.flat_map { [_1, *@hierarchy.below(_1)] }.uniq.sort
+      Hierarchy::Implementers.new(interface: "", classes: classes, file: "", line: 0, problem: nil)
+    end
+
+    # Each object that a delegated method runs on must answer with the
+    # family's method, as each object of a call must. Nil raises there by
+    # the name, before the rename and after it.
+    def check_delegates #: void
+      @delegates.each do |line|
+        verdict, reason, fix = implementers_verdict(behind_delegate(line), target.name)
+        next refuse(line.path, line.line, reason || "#{line.to} gives an object whose #{target.name} is another method", fix || "rename by hand") unless verdict == :reaches
+        if line.nullable
+          names = [target.name, new_name]
+          if (name = names.find { @hierarchy.nil_answers?(_1) || nil_texts.answers(_1, line.path) })
+            next refuse(line.path, line.line, "#{line.to} may be nil, and nil may answer #{name}", "choose a name nil does not answer")
+          elsif (reader = exception_reader(line.path))
+            next refuse(line.path, line.line, "#{reader} may observe the name of #{target.name} in the exception raised on nil", "check how the exception is used")
+          end
+        end
+        next unless (assumes = line.assumes)
+        reason = "#{assumes}, so the line delegates to the family's #{target.name}"
+        next refuse(line.path, line.line, reason, "give #{line.to} a type, or leave out --strict") if @strict
+        @apart_calls = true
+        assume(line.path, line.line, reason)
+      end
+    end
+
     # A method of an interface is one method with that of every class that
     # may stand behind the interface: the ones it lists, or else the classes
     # of the RBS that have all its methods. The first stands for the target.
@@ -554,7 +603,7 @@ module Tydy
             node = visit.node
             case node
             when Prism::CallNode
-              assigned_by_call(node, names)
+              assigned_by_call(path, node, names)
               if names.include?(nil)
                 loc = node.message_loc || node.location
                 @computed_writer ||= "#{node.name} at #{path}:#{loc.start_line}"
@@ -605,9 +654,10 @@ module Tydy
 
     # A computed constant can have any spelling. Keep that uncertainty
     # separate from the literal names a script assigns to unrelated classes.
+    # @rbs path: String
     # @rbs node: Prism::CallNode
     # @rbs names: Set[String?]
-    def assigned_by_call(node, names) #: void
+    def assigned_by_call(path, node, names) #: void
       op = node.name
       return unless CONSTANT_WRITERS.include?(op)
       args = Array(node.arguments&.arguments)
@@ -616,6 +666,9 @@ module Tydy
         called = @source.ungroup(args[index])
         index += 1
         unless called.is_a?(Prism::SymbolNode) || called.is_a?(Prism::StringNode)
+          # A parameter stands for the symbols that its callers write.
+          sent = evaluated.sent_names(path, called) if called.is_a?(Prism::LocalVariableReadNode)
+          return if sent&.none? { CONSTANT_WRITERS.include?(_1.to_sym) || EVALUATORS.include?(_1) || EXECUTORS.include?(_1) }
           # Even one argument can retrieve method(:const_set).
           names << nil if args.size > index || args.any? { _1.is_a?(Prism::SplatNode) || _1.is_a?(Prism::ForwardingArgumentsNode) }
           return
@@ -779,7 +832,7 @@ module Tydy
         end
         [:refused, "the type checker could not resolve the call (#{call.kind}) on #{call.receiver_type}", hint]
       else
-        if target.separator == "#" && (apart = @templates&.apart) && apart.assumes(call, @owners) && (path = apart.unread(@source))
+        if (apart = @templates&.apart) && apart.assumes(call, apart_owners) && (path = apart.unread(@source))
           return [:refused, "the receiver is untyped, so the call may reach #{target}", "write the templates folder again: #{path} is not as its generator read it"]
         end
         [:refused, "the receiver is untyped, so the call may reach #{target}", source ? lost_hint(call) : "give the receiver a type"]
@@ -1038,12 +1091,12 @@ module Tydy
     end
 
     # Whether the generator that wrote the templates folder shows that the
-    # call reaches no object of the family's classes. It says so of instances
-    # alone. What it takes for granted is an assumption of this call.
+    # call reaches no method of the family. What it takes for granted is an
+    # assumption of this call.
     # @rbs call: Calls::Call
     def apart?(call) #: bool
       apart = @templates&.apart or return false
-      return false unless target.separator == "#" && (assumes = apart.assumes(call, @owners)) && apart.unread(@source).nil?
+      return false unless (assumes = apart.assumes(call, apart_owners)) && apart.unread(@source).nil?
       place = @templates&.source_of(call.path) || call.path
       reason = "the receiver has no type, and #{assumes}, so the call reaches no method of #{@owners.join(" or ")}"
       @apart_calls = true
@@ -1053,6 +1106,13 @@ module Tydy
         assume(place, call.line, reason)
       end
       true
+    end
+
+    # The family's classes as a row of the generator names them: an object of
+    # a class is no class, so a row that names one settles nothing for the
+    # methods of the class itself.
+    def apart_owners #: Array[String]
+      target.kind == :instance ? @owners : @owners.map { "singleton(#{_1})" }
     end
 
     # What a call with no type does with the target, where the generator of
@@ -1175,6 +1235,9 @@ module Tydy
     # @rbs return: NilTexts
     def nil_texts = @nil_texts ||= NilTexts.new(@source, @hierarchy)
 
+    # @rbs return: RecordAttributes
+    def record_attributes = @record_attributes ||= RecordAttributes.new(@source, @templates)
+
     # @rbs return: ExceptionReaders
     def exception_readers = @exception_readers ||= ExceptionReaders.new(@source, @hierarchy, @templates)
 
@@ -1225,10 +1288,12 @@ module Tydy
       @hierarchy.reached_through(found, name, written: written_in(name))
     end
 
-    # The owners the project's Ruby writes an instance method of the name in.
+    # The owners the project's Ruby writes an instance method of the name in,
+    # with those of the `delegate` lines that the rename follows.
     # @rbs name: String
     def written_in(name) #: Array[String]
-      @written_in[name] ||= writers(Target.new("::Object", name, :instance)).map { |_, visit| visit.owner }.uniq
+      written = @written_in[name] ||= writers(Target.new("::Object", name, :instance)).map { |_, visit| visit.owner }.uniq
+      name == target.name ? written | @delegates.map(&:owner) : written
     end
 
     # What the method_missing of Rails' own tests may answer, as their bodies
@@ -1238,6 +1303,34 @@ module Tydy
     # @rbs names: Array[String]
     def test_answers(names) #: Hash[String, bool]
       { "::ActionView::TestCase::Behavior" => names.any? { route_name?(_1) }, "::ActiveRecord::TestFixtures" => names.any? { fixture_name?(_1) } }
+    end
+
+    # What the method_missing of a library may answer, by the class or the
+    # module that has it, for each one whose body is known.
+    # @rbs names: Array[String]
+    def library_answers(names) #: Hash[String, bool]
+      known = test_answers(names).merge(RecordAttributes::OWNER => record_attributes.answers?(names))
+      known.merge(ATTACHMENT => blob_answers?(names, known))
+    end
+
+    # An attachment of Active Storage hands a name it does not have to its
+    # blob (`delegate_missing_to :blob`), and to nothing else.
+    ATTACHMENT = "::ActiveStorage::Attachment" #: String
+    BLOB = "::ActiveStorage::Blob" #: String
+    BLOB_NAMES = /ActiveStorage::(?:Blob|Record)\b|\bclass Blob\b|active_storage_(?:blob|record)\b/ #: Regexp
+
+    # Whether a blob may answer one of the names.
+    # @rbs names: Array[String]
+    # @rbs known: Hash[String, bool]
+    def blob_answers?(names, known) #: bool
+      above = @hierarchy.ancestors(BLOB, :instance)
+      # Without its signature nothing says what it answers.
+      return true unless above.include?(RecordAttributes::OWNER)
+      return true if names.any? { |name| @hierarchy.answers?(BLOB, :instance, name) || written_in(name).intersect?(above) }
+      return true if @hierarchy.caught_by([BLOB], names.first.to_s, written: written_in("method_missing"), known: known)
+      # A text can give it a method_missing by a macro or in a block.
+      texts = (@source.ruby_paths + @source.other_paths).reject { _1.end_with?(".rbs", ".md") }.map { @source.text(_1).scrub }
+      texts.any? { _1.match?(BLOB_NAMES) } && texts.any? { _1.match?(/delegate_missing_to|method_missing/) }
     end
 
     # Whether a set of fixtures has the name, which Rails makes of the path of
@@ -1328,6 +1421,16 @@ module Tydy
       nil
     end
 
+    # Says what keeps a record without the method from answering the name.
+    # @rbs classes: Array[String]
+    # @rbs name: String
+    # @rbs at: String
+    def assume_no_attribute(classes, name, at) #: void
+      silent = classes.find { |c| !@hierarchy.answers?(c, :instance, name) && @hierarchy.ancestors(c, :instance).include?(RecordAttributes::OWNER) } or return
+      reason = "#{silent} may stand #{at} and has no method #{name}; #{RecordAttributes::PREMISE}"
+      assume("", 0, reason) if @assumptions.none? { _1.reason == reason }
+    end
+
     # @rbs found: Hierarchy::Implementers
     # @rbs name: String
     def implementers_verdict(found, name) #: [Symbol, String?, String?]
@@ -1339,10 +1442,11 @@ module Tydy
           "declare the method in the RBS of #{silent}"]
       end
       inside = reached & one_method
-      if inside.any? && (caught = @hierarchy.caught_by(found.classes, name, written: written_in("method_missing"), known: test_answers([name, new_name])))
+      if inside.any? && (caught = @hierarchy.caught_by(found.classes, name, written: written_in("method_missing"), known: library_answers([name, new_name])))
         return [:refused, "#{caught} may stand #{at}, has no method #{name}, and may answer it in its method_missing",
           "declare the method in the RBS of #{caught}, or give the receiver a class type"]
       end
+      assume_no_attribute(found.classes, name, at) if inside.any?
       # Such an object raised at the call, and would answer it now.
       taken = inside.any? && found.classes.find { |c| @hierarchy.answered(c, name).nil? && (@hierarchy.answers?(c, :instance, new_name) || written_in(new_name).intersect?(@hierarchy.ancestors(c, :instance))) }
       if taken
@@ -1880,7 +1984,7 @@ module Tydy
 
     # What gives one of the classes a method that its RBS does not say.
     def check_given_methods #: void
-      GivenMethods.new(@source, @hierarchy, run_time_names, evaluated, owners: @owners, lacking: lacking, target: target, new_name: new_name).find.each do |path, f|
+      GivenMethods.new(@source, @hierarchy, run_time_names, evaluated, owners: @owners, lacking: lacking, target: target, new_name: new_name, delegates: @delegates).find.each do |path, f|
         # ObjectMethods says the same of a module that one object is given.
         next if f.reason.include?("mixes in a module that the text does not name") && @assumptions.any? { _1.path == path && _1.line == f.line && _1.reason.end_with?("a module the source does not name") }
         f.fix ? refuse(path, f.line, f.reason, f.fix) : assume(path, f.line, f.reason)
@@ -2144,64 +2248,11 @@ module Tydy
     MAKERS = %w[define_method define_singleton_method alias_method].freeze #: Array[String]
     EVALUATORS = %w[eval class_eval module_eval instance_eval].freeze #: Array[String]
     EXECUTORS = %w[class_exec module_exec instance_exec].freeze #: Array[String]
-    INDIRECT_MAKERS = (MAKERS + SENDS + CAPTURES + EVALUATORS).freeze #: Array[String]
 
-    # A handle or alias can install a replacement later, without spelling
-    # the maker at the call site. Follow nested sends before checking it.
-    # @rbs node: Prism::CallNode
+    # An override can be absent from RBS or live on a single object, or in a
+    # template or a script.
     # @rbs name: String
-    def installs_method?(node, name) #: bool
-      operation = node.name.to_s
-      args = Array(node.arguments&.arguments)
-      index = 0
-      while SENDS.include?(operation)
-        selector = args[index]
-        return true unless selector.is_a?(Prism::SymbolNode) || selector.is_a?(Prism::StringNode)
-        operation = selector.unescaped
-        index += 1
-      end
-      # The evaluated source has no DefNode in this tree. A callable
-      # converted from a symbol can also escape the direct call scan.
-      return true if EVALUATORS.include?(operation) || operation == "to_proc"
-      return false unless MAKERS.include?(operation) || CAPTURES.include?(operation)
-      key = args[index]
-      return true unless key.is_a?(Prism::StringNode) || key.is_a?(Prism::SymbolNode)
-      if CAPTURES.include?(operation)
-        return INDIRECT_MAKERS.include?(key.unescaped)
-      end
-      return true if key.unescaped == name
-      return false unless operation == "alias_method"
-      old = args[index + 1]
-      return true unless old.is_a?(Prism::SymbolNode) || old.is_a?(Prism::StringNode)
-      INDIRECT_MAKERS.include?(old.unescaped)
-    end
-
-    # An override can be absent from RBS or live on a single object.
-    # @rbs name: String
-    def may_replace_method?(name) #: bool
-      @source.ruby_paths.any? do |file|
-        @source.marks(file).any? do |visit|
-          node = visit.node
-          case node
-          when Prism::DefNode
-            node.name.to_s == name
-          when Prism::AliasMethodNode
-            aliased = node.new_name
-            old = node.old_name
-            !aliased.is_a?(Prism::SymbolNode) || aliased.unescaped == name ||
-              !old.is_a?(Prism::SymbolNode) || INDIRECT_MAKERS.include?(old.unescaped)
-          when Prism::SymbolNode
-            INDIRECT_MAKERS.include?(node.unescaped) || (node.closing != ":" && node.unescaped == name)
-          when Prism::StringNode
-            node.unescaped == name || INDIRECT_MAKERS.include?(node.unescaped)
-          when Prism::CallNode
-            installs_method?(node, name)
-          else
-            false
-          end
-        end
-      end
-    end
+    def may_replace_method?(name) = @source.replaced?(name) #: bool
 
     # Follows `items.map(&:total)`, whose proc sends the name to each value
     # the method yields, and says whether it could. The checker records the
@@ -2212,17 +2263,21 @@ module Tydy
     # @rbs symbol: Prism::SymbolNode
     def block_symbol(path, node, symbol) #: bool
       call = recorded(path, node) or return false
-      type = call.receiver_type.to_s
+      # An object of a union is one of its classes, so each must show
+      # which method runs and what that hands the symbol.
+      types = alternatives_of(call.receiver_type.to_s)
       # `&.` calls nothing on nil.
-      type = (alternatives_of(type) - ["nil"]).then { _1.size == 1 ? _1.fetch(0) : type } if node.safe_navigation?
-      return false unless call.decls == [@hierarchy.reached(type, call.name)]
+      types -= ["nil"] if node.safe_navigation?
+      reached = types.map { @hierarchy.reached(_1, call.name) }
+      return false if reached.empty? || reached.any?(&:nil?) || call.decls.sort != reached.compact.uniq.sort
       if %w[tap then yield_self].include?(call.name)
         return false unless call.decls == ["::Kernel##{call.name}"]
       end
       return false if may_replace_method?(call.name)
       return false if rewritten_locals(call, @calls, source: true)&.first(call, elements: true)
-      classes = @hierarchy.yielded(type, call.name) or return false
-      sent = sent_to(classes, symbol.unescaped)
+      classes = types.map { @hierarchy.yielded(_1, call.name) }
+      return false if classes.any?(&:nil?)
+      sent = sent_to(classes.compact.flatten.uniq, symbol.unescaped, through: true)
       return false if sent == :unknown || (sent == :target && private?)
       note_member(path, symbol.location.start_offset)
       loc = symbol.value_loc
@@ -2234,13 +2289,18 @@ module Tydy
     # target, another method on each of them, or not one of the two.
     # @rbs classes: Array[String]
     # @rbs name: String
-    def sent_to(classes, name) #: :target | :other | :unknown
+    # @rbs through: bool -- whether the name is called on the objects, as a call the checker records is
+    def sent_to(classes, name, through: false) #: :target | :other | :unknown
       reached = classes.map { @hierarchy.reached_on_object(_1, name) }
       return :unknown if reached.empty? || reached.any?(&:nil?)
-      # An included interface can hide the mixin that supplies the body.
-      # Unlike reached_verdict, this path has no implementer check.
-      return :unknown if reached.compact.any? { |decl| decl.include?("#") && @hierarchy.interface?(decl.partition("#").first) }
-      hits = reached.count { one_method.include?(_1) }
+      # An included interface can hide the mixin that supplies the body. A
+      # call then reaches what the classes behind the interface answer, and
+      # anything else that takes the name says nothing of them.
+      hidden, shown = reached.compact.partition { |decl| decl.include?("#") && @hierarchy.interface?(decl.partition("#").first) }
+      return :unknown if hidden.any? && !through
+      behind = hidden.uniq.to_h { [_1, through_interface(_1).first] }
+      return :unknown if behind.values.include?(:refused)
+      hits = shown.count { one_method.include?(_1) } + hidden.count { behind[_1] == :reaches }
       return :other if hits.zero?
       hits == reached.size ? :target : :unknown
     end
@@ -2395,6 +2455,9 @@ module Tydy
       elsif parent && VISIBILITY.include?(parent) && (sent = shown(path, v, n)) != :unknown
         loc = n.is_a?(Prism::SymbolNode) ? n.value_loc : n.content_loc
         edit(path, loc, new_name, "visibility") if sent == :target && loc
+      elsif parent == :delegate && n.is_a?(Prism::SymbolNode) && @delegates.any? { _1.path == path && _1.offset == n.location.start_offset }
+        loc = n.value_loc
+        edit(path, loc, new_bare, "delegate") if loc
       elsif parent && %i[try try!].include?(parent) && (sent = tried(path, n)) != :unknown
         loc = n.is_a?(Prism::SymbolNode) ? n.value_loc : n.content_loc
         edit(path, loc, new_name, "named call") if sent == :target && loc
@@ -2519,7 +2582,7 @@ module Tydy
       return :unknown unless node && node.arguments&.arguments&.first.equal?(n)
       call = recorded(path, node)
       return :unknown unless call && call.decls.any? && (call.decls - TRIES).empty?
-      sent = sent_to(alternatives_of(call.receiver_type.to_s) - ["nil"], n.unescaped)
+      sent = sent_to(alternatives_of(call.receiver_type.to_s) - ["nil"], n.unescaped, through: true)
       sent == :target && private? ? :unknown : sent
     end
 
@@ -2815,6 +2878,7 @@ module Tydy
         # A wrong list says nothing about a rename of a class it does not name.
         verdict, reason, fix = :refused, found.problem, "correct the annotation at #{relative(found.file)}:#{found.line}" if found.problem && verdict != :left
         next if verdict == :left
+        next if verdict == :refused && found.problem.nil? && drop_member(interface, full, member, found)
         next refuse(path, line, reason.to_s, fix) if verdict == :refused
         if @hierarchy.interface_answers?(interface, new_name)
           next refuse(path, line, "the interface #{interface} has a method #{new_name} already", "choose another name")
@@ -2827,6 +2891,36 @@ module Tydy
         loc = member.location&.[](:name)
         @edits << Edit.new(path: path, from: byte(text, loc.start_pos), to: byte(text, loc.end_pos), text: new_name, why: "signature") if loc
       end
+    end
+
+    # What sigfactory writes at the top of each file that it writes again.
+    GENERATED = /\A# Generated by sigfactory\b/ #: Regexp
+
+    # Takes the member out of an interface that sigfactory made of what the
+    # classes behind it have in common (`_Shared`), where only some of them
+    # get the new name. They share the method no more, so the next file that
+    # sigfactory writes has no such member. Only a call through the interface
+    # would miss it: none may be left, and none may be a call that the checker
+    # could not follow, which the plan refuses by itself. An interface that a
+    # person wrote says what its author asks for, and stays.
+    # @rbs interface: String
+    # @rbs full: String -- the path of the signature file
+    # @rbs member: RBS::AST::Members::MethodDefinition
+    # @rbs found: Hierarchy::Implementers
+    def drop_member(interface, full, member, found) #: bool
+      reached = reached_through(found, target.name)
+      text, = @hierarchy.signature(full)
+      return false if @interface || (reached & one_method).empty? || (reached - one_method).empty?
+      return false unless interface.end_with?("::_Shared") && text.match?(GENERATED)
+      decl = "#{interface}##{target.name}"
+      return false if [@calls, @templates&.calls].compact.any? { |calls| calls.named(target.name).any? { _1.decls.include?(decl) } }
+      lines = text.lines
+      loc = member.location or return false
+      first = [loc, *member.annotations.filter_map(&:location)].map(&:start_line).min || loc.start_line
+      from = lines.take(first - 1).sum(&:bytesize)
+      size = lines[first - 1..loc.end_line - 1].to_a.sum(&:bytesize)
+      @edits << Edit.new(path: relative(full), from: from, to: from + size, text: "", why: "signature")
+      true
     end
 
     # Where rbs-inline reads an interface from (`# @rbs!`). The signature
@@ -3480,6 +3574,10 @@ module Tydy
       if verdicts.size + locals != spellings.size
         refuse(path, line, "the line spells #{target.bare} #{spellings.size} times in its Ruby, and the compiled template has #{verdicts.size} calls and #{locals} locals of the name there",
           "rename it in the template by hand")
+      # Each spelling is a local of the compiled text, and no object of the
+      # owners is the view, so none of them is a call of the target.
+      elsif verdicts.empty? && local_apart?(templates, entry)
+        @left += spellings.size
       # A compiler can add a local for one render. If another omits
       # it, a bare name can call a helper even with no compiled call.
       elsif locals > spellings.size - calls.size || (reaching.positive? && locals != spellings.size - calls.size)
@@ -3501,6 +3599,14 @@ module Tydy
         calls.each { @edits << Edit.new(path: path, from: _1.from, to: _1.to, text: new_bare, why: "template call") }
       else
         @left += verdicts.size
+      end
+    end
+
+    # @rbs templates: Templates
+    # @rbs entry: Templates::Entry
+    def local_apart?(templates, entry) #: bool
+      target.kind == :instance && @forwarders.empty? && @hierarchy.classes?(@owners) && templates.name_apart?(entry, target.bare) do |view|
+        @hierarchy.separate_view?(view, @owners, target.bare) && templates.separate_view?(view, @owners, target.bare, @hierarchy)
       end
     end
 

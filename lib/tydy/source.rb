@@ -23,6 +23,7 @@ module Tydy
     # @rbs @opened: Set[String]?
     # @rbs @given_sites: GivenMethods::Sites?
     # @rbs @ambiguous_constants: Set[String]?
+    # @rbs @replaced: Hash[String, bool]
     # @rbs @symbol_proc_override: [String, Prism::Location]?
 
     # Even a public-only lookup can distinguish a missing method from a
@@ -136,6 +137,7 @@ module Tydy
       @assigned = {}
       @dispatch_inputs = {}
       @marks = {} #: Hash[String, Array[Visit]]
+      @replaced = {} #: Hash[String, bool]
     end
 
     def ruby_paths #: Array[String]
@@ -239,6 +241,13 @@ module Tydy
         each_visit(path) { found << _1 if MARKS.include?(_1.node.class) }
         found
       end
+    end
+
+    # Whether a text may give a method of the name another body, as
+    # ReplacedBodies follows it. Every name that a run asks about shares it.
+    # @rbs name: String
+    def replaced?(name) #: bool
+      @replaced.fetch(name) { @replaced[name] = ReplacedBodies.new(self, [name], alone: true).any? }
     end
 
     # Where the texts give a class a method by another way than its body,

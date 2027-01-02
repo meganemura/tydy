@@ -18,6 +18,8 @@ module Tydy
 
     self.@engines: Hash[String, Array[String]?]?
 
+    self.@names: Hash[String, bool]?
+
     # The root of each gem the process loaded, but tydy's own.
     def self.dirs: () -> Array[String]
 
@@ -40,6 +42,11 @@ module Tydy
 
     # @rbs engine: String
     def self.read_engine_names: (String engine) -> Array[String]?
+
+    # Whether a gem or a file of Ruby's own library writes the constant, as a
+    # class, a module, or a value.
+    # @rbs constant: String -- the last part of its name
+    def self.names?: (String constant) -> bool
 
     # @rbs file: String
     def self.gem_of: (String file) -> String

@@ -28,6 +28,8 @@ module Tydy
 
     @words: Regexp
 
+    @alone: Regexp?
+
     @literals: bool
 
     @names: Array[String]
@@ -53,6 +55,10 @@ module Tydy
     # The names that define a method and are no common words.
     NAMED: Array[String]
 
+    # The actions of Capybara that take the text of a button or a link and do
+    # nothing with it but look for it on the page.
+    CLICKS: Array[Symbol]
+
     # A word that a file with no Ruby name must hold before it is parsed. Each
     # way above spells one of them.
     HINTS: Regexp
@@ -62,7 +68,9 @@ module Tydy
     # @rbs literals: bool -- whether a name the project writes out counts, or only one that it makes
     # @rbs constants: Array[String] -- modules whose every use may replace a body
     # @rbs extended: String? -- the one of them that `extend` leaves as it is
-    def initialize: (Source source, Array[String] names, ?literals: bool, ?constants: Array[String], ?extended: String?) -> void
+    # @rbs alone: bool -- whether a literal counts only where the name is all of it, or where its text
+    #   defines something. The name as a word of a sentence or of a path reaches no macro as a name.
+    def initialize: (Source source, Array[String] names, ?literals: bool, ?constants: Array[String], ?extended: String?, ?alone: bool) -> void
 
     def any?: () -> bool
 
@@ -118,7 +126,19 @@ module Tydy
 
     # Any use of a module but the named `extend` may open it or hand it on.
     # @rbs node: Prism::Node
-    def parts: (Prism::Node node) -> Array[Prism::Node]
+    # @rbs path: String
+    def parts: (Prism::Node node, String path) -> Array[Prism::Node]
+
+    # Whether a call is Capybara's click on a text, where no text of the
+    # project writes the action again, as a def or under its name.
+    # @rbs node: Prism::CallNode
+    def click?: (Prism::CallNode node) -> bool
+
+    # Whether a call names libraries alone, as `require "delegate"` does and
+    # `library "delegate"` in a Steepfile, which the project never runs.
+    # @rbs node: Prism::CallNode
+    # @rbs path: String
+    def loads?: (Prism::CallNode node, String path) -> bool
 
     # @rbs text: String
     # @rbs path: String -- empty for code that the project makes

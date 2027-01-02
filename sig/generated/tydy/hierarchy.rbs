@@ -182,7 +182,8 @@ module Tydy
     # it, and where that is the member of an interface the class includes, the
     # class or module that has the body. An interface says that the object
     # answers and never who does, so its member read as a method of its own
-    # left the calls of the real one out of a rename.
+    # left the calls of the real one out of a rename. An object that is also an
+    # interface, such as an unsaved record, answers with its class.
     # @rbs type: String
     # @rbs name: String
     # @rbs written: Array[String] -- the owners the project's Ruby writes the method in
@@ -250,6 +251,14 @@ module Tydy
     # @rbs name: String
     # @rbs owner: String
     def classes_named: (String name, String owner) -> Array[String]?
+
+    # The classes of what the instance method gives, and whether that can be
+    # nil. nil where the RBS does not name one class for each value: a type
+    # variable, an interface alone, untyped, a module, or a signature that
+    # the overloads do not agree on.
+    # @rbs owner: String
+    # @rbs name: String
+    def objects_of: (String owner, String name) -> [ Array[String], bool ]?
 
     # The class or module whose instance method of the name an object of
     # `owner` answers with, or nil.

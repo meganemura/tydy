@@ -95,6 +95,13 @@ module Tydy
     # @rbs itself: bool
     def found: (String name, Array[Symbol] hooks, Array[String] seen, ?itself: bool) -> [ Array[String]?, String? ]
 
+    # Whether the project's Ruby alone makes the module, so that its text shows
+    # all that the module gives. No signature may declare it, as with one in
+    # a folder that the type checker does not read, and no library or file of
+    # Ruby's own may write a module of that last name, which could be the same.
+    # @rbs name: String
+    def only_written?: (String name) -> bool
+
     # The names that the modules mixed into one in its body give, or nil and
     # the place that may add others. Ruby runs the hooks of such a module
     # while the body around it loads, where they may give the outer module

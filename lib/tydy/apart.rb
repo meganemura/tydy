@@ -58,6 +58,16 @@ module Tydy
       @within.find { |r| r.calls.dig(call.name, call.path)&.include?([call.line, call.column]) }
     end
 
+    # The row that names the classes of the objects that a `delegate` line
+    # calls the name on, where the symbol of the name starts at the place.
+    # @rbs name: String
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs column: Integer
+    def within_symbol(name, path, line, column) #: Within?
+      @within.find { |r| r.calls.dig(name, path)&.include?([line, column]) }
+    end
+
     # The rows that list a call of the name.
     # @rbs name: String
     def listing(name) = @within.select { _1.calls.key?(name) } #: Array[Within]

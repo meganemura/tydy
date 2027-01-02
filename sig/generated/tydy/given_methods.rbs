@@ -14,6 +14,8 @@ module Tydy
   # that is not known to put it on none refuses. It reads the project's text
   # and no library's.
   class GivenMethods
+    @delegates: Array[Delegations::Line]
+
     @new_name: String
 
     @target: Target
@@ -204,7 +206,8 @@ module Tydy
     # @rbs lacking: Array[String] -- the classes that raise at a call of the method
     # @rbs target: Target
     # @rbs new_name: String
-    def initialize: (Source source, Hierarchy hierarchy, RunTimeName names, ReplacedBodies evaluated, owners: Array[String], lacking: Array[String], target: Target, new_name: String) -> void
+    # @rbs delegates: Array[Delegations::Line] -- the lines that the rename follows
+    def initialize: (Source source, Hierarchy hierarchy, RunTimeName names, ReplacedBodies evaluated, owners: Array[String], lacking: Array[String], target: Target, new_name: String, ?delegates: Array[Delegations::Line]) -> void
 
     def find: () -> Array[[ String, ObjectMethods::Found ]]
 
@@ -218,6 +221,11 @@ module Tydy
     def watched: () -> Hash[String, Array[String]]
 
     def made: () -> Array[[ String, ObjectMethods::Found ]]
+
+    # Whether the rename takes the method that the line makes along.
+    # @rbs given: Given
+    # @rbs name: String
+    def followed?: (Given given, String name) -> bool
 
     # Whether ObjectMethods asks about the computed name already.
     # @rbs given: Given
