@@ -8,13 +8,14 @@ module Tydy
   # A project can write a `class_methods` of its own, or put one ahead of the
   # library's, and keep the value. The checker names the signature that a call
   # reaches and not the body that runs, so a text that may give the name
-  # another body keeps the refusal. It reads no library's body.
+  # another body keeps the refusal. It reads no library's body, and takes for
+  # granted that no gem puts another body ahead of Active Support's.
   class ConcernBlocks
     @source: Source
 
     @calls: Calls
 
-    @replaced: bool?
+    @bodies: ReplacedBodies
 
     LIBRARY: String
 
@@ -22,8 +23,9 @@ module Tydy
     # may keep the value.
     NAMES: Array[String]
 
-    # What gives a method a name that the text may not spell.
-    DEFINERS: Array[Symbol]
+    # A use of the library's module may open it, and a trace sees what each
+    # method and block returns.
+    CONSTANTS: Array[String]
 
     # @rbs source: Source
     # @rbs calls: Calls
@@ -32,21 +34,5 @@ module Tydy
     # @rbs path: String
     # @rbs node: Prism::CallNode
     def dropped?: (String path, Prism::CallNode node) -> bool
-
-    private
-
-    # Whether a text of the project may give either method another body.
-    def replaced?: () -> bool
-
-    # @rbs node: Prism::Node
-    def replaces?: (Prism::Node node) -> bool
-
-    # `extend ActiveSupport::Concern` is the one use that leaves the module
-    # as it is. Any other may open it or hand it on, so its name counts there.
-    # @rbs node: Prism::Node
-    def parts: (Prism::Node node) -> Array[Prism::Node]
-
-    # @rbs text: String
-    def spelled?: (String text) -> bool
   end
 end

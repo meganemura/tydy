@@ -26,6 +26,8 @@ module Tydy
 
     @places: Hash[String, String?]
 
+    @bodies: ReplacedBodies
+
     @scripts: OwnScripts
 
     @templates: Templates?
@@ -167,6 +169,11 @@ module Tydy
     # @rbs name: Symbol
     # @rbs classes: Array[String]
     def reads_safe?: (Prism::Node node, Prism::Node? parent, Symbol name, Array[String] classes) -> bool
+
+    # Whether code that runs may give a method of the name, which a macro of
+    # the project or a string of code then writes and no class shows.
+    # @rbs method: String
+    def made?: (String method) -> bool
 
     # Whether a method of an exception gives nothing of another exception.
     # @rbs owner: String

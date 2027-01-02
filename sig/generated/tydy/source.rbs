@@ -27,6 +27,8 @@ module Tydy
 
     @text: Hash[String, String]
 
+    @others: Array[String]
+
     @data: Array[String]
 
     @templates: Array[String]
@@ -114,6 +116,10 @@ module Tydy
     def ruby_paths_with: (String path) -> Array[String]
 
     def template_paths: () -> Array[String]
+
+    # The files that are neither Ruby by their name nor a template. `load`
+    # takes a file of any name.
+    def other_paths: () -> Array[String]
 
     # The files the project's Ruby may read as data. A folder such as
     # `.github` holds the settings of other programs.

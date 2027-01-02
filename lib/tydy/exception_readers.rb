@@ -19,6 +19,7 @@ module Tydy
     # @rbs @hierarchy: Hierarchy
     # @rbs @templates: Templates?
     # @rbs @scripts: OwnScripts
+    # @rbs @bodies: ReplacedBodies
     # @rbs @places: Hash[String, String?]
     # @rbs @texts: Array[Prism::Node]?
     # @rbs @facts: Hash[Symbol, bool]
@@ -62,6 +63,7 @@ module Tydy
       @hierarchy = hierarchy
       @templates = templates
       @scripts = OwnScripts.new(source)
+      @bodies = ReplacedBodies.new(source, MESSAGE + %w[class === test], literals: false)
       @places = {}
       @texts = nil
       @facts = {}
@@ -75,7 +77,7 @@ module Tydy
       # A template's text is no Ruby tree. A handler or the current exception
       # there is enough to keep the refusal.
       @source.template_paths.each { return _1 if @source.text(_1).match?(EXCEPTION_TEXT) }
-      @source.ruby_paths.each do |file|
+      (@source.ruby_paths | @bodies.programs).each do |file|
         next if file != path && @scripts.include?(file)
         found = place(file)
         return found if found
@@ -92,7 +94,7 @@ module Tydy
     def place(file) #: String?
       return @places[file] if @places.key?(file)
       tree = compiled(file) || @source.tree(file).value
-      text = tree.slice
+      text = tree.slice.scrub
       # A quoted selector can spell an observer with escape sequences.
       line = if text.match?(EXCEPTION_TEXT) || text.match?(DISPATCH_TEXT) || text.include?("\\")
         walk(tree, [])&.location&.start_line
@@ -127,7 +129,7 @@ module Tydy
       when Prism::ConstantReadNode, Prism::ConstantPathNode then node.name == :TracePoint
       when Prism::AliasMethodNode
         old = node.old_name
-        !old.is_a?(Prism::SymbolNode) || DISPATCH_TEXT.match?(old.unescaped) || OBSERVERS.include?(old.unescaped)
+        !old.is_a?(Prism::SymbolNode) || DISPATCH_TEXT.match?(old.unescaped.scrub) || OBSERVERS.include?(old.unescaped)
       when Prism::CallNode
         return !(ASSERTIONS.include?(node.name) && harmless_assertion?(node, parents)) if OBSERVERS.include?(node.name.to_s)
         dispatches?(node)
@@ -151,7 +153,7 @@ module Tydy
         (SENDS.include?(node.name) && (node.block || args.size <= 1 || splat))
       selector = node.name == :alias_method ? args[1] : args.first
       if selector.is_a?(Prism::StringNode) || selector.is_a?(Prism::SymbolNode)
-        return OBSERVERS.include?(selector.unescaped) || DISPATCH_TEXT.match?(selector.unescaped)
+        return OBSERVERS.include?(selector.unescaped) || DISPATCH_TEXT.match?(selector.unescaped.scrub)
       end
       return true if node.block || splat || !SENDS.include?(node.name)
       fact(:trace) { texts.any? { traces?(_1) } }
@@ -310,7 +312,7 @@ module Tydy
         case node
         when Prism::ConstantWriteNode, Prism::ConstantOrWriteNode, Prism::ConstantAndWriteNode, Prism::ConstantOperatorWriteNode, Prism::ConstantTargetNode, Prism::ConstantPathTargetNode then node.name.to_s
         when Prism::ConstantPathWriteNode, Prism::ConstantPathOrWriteNode, Prism::ConstantPathAndWriteNode, Prism::ConstantPathOperatorWriteNode then node.target.name.to_s
-        when Prism::SymbolNode, Prism::StringNode then node.unescaped if node.unescaped.match?(/\A[A-Z]\w*\z/)
+        when Prism::SymbolNode, Prism::StringNode then node.unescaped if node.unescaped.b.match?(/\A[A-Z]\w*\z/n)
         end
       end.uniq
     end
@@ -321,7 +323,7 @@ module Tydy
     # @rbs parents: Array[Prism::Node]
     # @rbs classes: Array[String]
     def asked_safely?(name, parents, classes) #: bool
-      return false if fact(:unwraps) { texts.any? { unwraps?(_1) } }
+      return false if fact(:unwraps) { @bodies.any? || texts.any? { unwraps?(_1) } }
       scope = parents.rindex { _1.is_a?(Prism::DefNode) || _1.is_a?(Prism::ClassNode) || _1.is_a?(Prism::ModuleNode) || _1.is_a?(Prism::SingletonClassNode) || _1.is_a?(Prism::ProgramNode) }
       body = scope && parents[scope]
       body ? reads_safe?(body, nil, name, classes) : false
@@ -344,11 +346,20 @@ module Tydy
       node.compact_child_nodes.all? { reads_safe?(_1, node, name, classes) }
     end
 
+    # Whether code that runs may give a method of the name, which a macro of
+    # the project or a string of code then writes and no class shows.
+    # @rbs method: String
+    def made?(method) #: bool
+      return false if (MESSAGE + %w[class === test]).include?(method)
+      fact(:"made #{method}") { ReplacedBodies.new(@source, [method], literals: false).any? }
+    end
+
     # Whether a method of an exception gives nothing of another exception.
     # @rbs owner: String
     # @rbs method: String
     def plain?(owner, method) #: bool
       return true if method == "class"
+      return false if made?(method)
       return LIBRARY.fetch(owner).include?(method) && writers(owner, [method, *MESSAGE]).empty? if LIBRARY.key?(owner)
       above = @hierarchy.ancestors(owner, :instance)
       base = above.find { PLAIN.include?(_1) } or return false
@@ -427,7 +438,7 @@ module Tydy
     # Every node of the project's Ruby and of its compiled templates.
     def texts #: Array[Prism::Node]
       @texts ||= begin
-        found = @source.ruby_paths.map { @source.tree(_1).value } + @source.template_paths.filter_map { compiled(_1) } #: Array[Prism::Node]
+        found = (@source.ruby_paths | @bodies.programs).map { @source.tree(_1).value } + @source.template_paths.filter_map { compiled(_1) } #: Array[Prism::Node]
         found.each { found.concat(_1.compact_child_nodes) }
         found
       end

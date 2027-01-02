@@ -83,6 +83,10 @@ class ExceptionReadersTest < Minitest::Test
       "a message of a class below" => "class Lost\n  def message = other\nend\nbegin\n  run\nrescue Refused => error\n  puts error.message\nend",
       "a message from a module" => "class Refused\n  include Passing\nend\nbegin\n  run\nrescue Lost => error\n  puts error.message\nend",
       "a computed definition" => "class Refused\n  NAMES.each { |name| define_method(name) { 1 } }\nend\nbegin\n  run\nrescue Refused => error\n  puts error.message\nend",
+      "a reader that a macro of the project makes" => "module Passing\n  def marked(name) = class_eval(\"def \#{name} = other\")\nend\nclass Refused\n  extend Passing\n  marked :code\nend\nbegin\n  run\nrescue Refused => error\n  #{use}\nend",
+      "a definition through a send" => "Refused.send(:define_method, \"mess\" + \"age\") { other }\nbegin\n  run\nrescue Refused => error\n  puts error.message\nend",
+      "a definition in code made at run time" => "Refused.class_eval(\"def mess\" + \"age = other\")\nbegin\n  run\nrescue Refused => error\n  puts error.message\nend",
+      "an alias in parts" => "PART = \"mess\"\nclass Refused\n  alias :\"\#{PART}age\" other\nend\nbegin\n  run\nrescue Refused => error\n  puts error.message\nend",
       "a def in place of the reader" => "class Refused\n  def code = other\nend\nbegin\n  run\nrescue Refused => error\n  #{use}\nend",
       "a reader of a class below" => "class Lost\n  def code = other\nend\nbegin\n  run\nrescue Refused => error\n  #{use}\nend",
       "a reader the class does not write" => "begin\n  run\nrescue Refused => error\n  puts error.record\nend"
@@ -164,6 +168,17 @@ class ExceptionReadersTest < Minitest::Test
   end
 
   private
+
+  # `load` runs a file of any name, and a text may hold any bytes.
+  def test_a_handler_in_a_file_with_no_ruby_name
+    Dir.mktmpdir("tydy") do |dir|
+      File.binwrite(File.join(dir, "text.rb"), "run\nputs \"\\xFF\", \"send \xFF\", :\"\\xFF\"\n".b)
+      source = -> { Tydy::ExceptionReaders.new(Tydy::Source.new(dir, %w[text.rb]), hierarchy, nil).first("text.rb") }
+      assert_nil source.call
+      File.write(File.join(dir, "keep"), "begin\n  run\nrescue => error\n  puts error.name\nend\n")
+      assert_equal "keep:1", source.call
+    end
+  end
 
   def first(*texts)
     Dir.mktmpdir("tydy") do |dir|
