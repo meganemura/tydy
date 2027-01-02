@@ -1,0 +1,52 @@
+# Generated from lib/tydy/concern_blocks.rb with RBS::Inline
+
+module Tydy
+  # Whether the value of a `class_methods` block goes nowhere. The block of
+  # ActiveSupport::Concern#class_methods returns its last statement to that
+  # method, which returns it to the caller and keeps it nowhere. So where the
+  # call is a statement, nobody reads the name that a def in last place gives.
+  # A project can write a `class_methods` of its own, or put one ahead of the
+  # library's, and keep the value. The checker names the signature that a call
+  # reaches and not the body that runs, so a text that may give the name
+  # another body keeps the refusal. It reads no library's body.
+  class ConcernBlocks
+    @source: Source
+
+    @calls: Calls
+
+    @replaced: bool?
+
+    LIBRARY: String
+
+    # The methods between the block and the statement. Another body of either
+    # may keep the value.
+    NAMES: Array[String]
+
+    # What gives a method a name that the text may not spell.
+    DEFINERS: Array[Symbol]
+
+    # @rbs source: Source
+    # @rbs calls: Calls
+    def initialize: (Source source, Calls calls) -> void
+
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    def dropped?: (String path, Prism::CallNode node) -> bool
+
+    private
+
+    # Whether a text of the project may give either method another body.
+    def replaced?: () -> bool
+
+    # @rbs node: Prism::Node
+    def replaces?: (Prism::Node node) -> bool
+
+    # `extend ActiveSupport::Concern` is the one use that leaves the module
+    # as it is. Any other may open it or hand it on, so its name counts there.
+    # @rbs node: Prism::Node
+    def parts: (Prism::Node node) -> Array[Prism::Node]
+
+    # @rbs text: String
+    def spelled?: (String text) -> bool
+  end
+end

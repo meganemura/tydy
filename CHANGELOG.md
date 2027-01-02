@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A rename accepts the last def of a `class_methods` block where the call is a statement and reaches `ActiveSupport::Concern#class_methods`, which only returns the name. Project code that may give `class_methods` or `module_eval` another body keeps the refusal.
+
 - Rename can follow a single Mocha `any_instance.unstub` selector when the class and dispatch are known and the statement discards the returned names.
 
 - Rename refuses a Mocha selector when project code can redirect the double or its any_instance proxy.
