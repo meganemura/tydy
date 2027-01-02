@@ -555,7 +555,7 @@ module Tydy
             node = visit.node
             case node
             when Prism::CallNode
-              assigned_by_call(node, names)
+              assigned_by_call(path, node, names)
               if names.include?(nil)
                 loc = node.message_loc || node.location
                 @computed_writer ||= "#{node.name} at #{path}:#{loc.start_line}"
@@ -606,9 +606,10 @@ module Tydy
 
     # A computed constant can have any spelling. Keep that uncertainty
     # separate from the literal names a script assigns to unrelated classes.
+    # @rbs path: String
     # @rbs node: Prism::CallNode
     # @rbs names: Set[String?]
-    def assigned_by_call(node, names) #: void
+    def assigned_by_call(path, node, names) #: void
       op = node.name
       return unless CONSTANT_WRITERS.include?(op)
       args = Array(node.arguments&.arguments)
@@ -617,6 +618,9 @@ module Tydy
         called = @source.ungroup(args[index])
         index += 1
         unless called.is_a?(Prism::SymbolNode) || called.is_a?(Prism::StringNode)
+          # A parameter stands for the symbols that its callers write.
+          sent = evaluated.sent_names(path, called) if called.is_a?(Prism::LocalVariableReadNode)
+          return if sent&.none? { CONSTANT_WRITERS.include?(_1.to_sym) || EVALUATORS.include?(_1) || EXECUTORS.include?(_1) }
           # Even one argument can retrieve method(:const_set).
           names << nil if args.size > index || args.any? { _1.is_a?(Prism::SplatNode) || _1.is_a?(Prism::ForwardingArgumentsNode) }
           return

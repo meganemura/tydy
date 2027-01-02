@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- A rename no longer stops at a send by a parameter where every caller writes a symbol for it and none of them defines a constant or runs code: it took such a send for one that may assign a constant.
 - A rename follows `shelves.map(&:title)` where `shelves` is one of several classes that include `Enumerable`, or the objects answer the method through an interface that its classes include.
 - A rename follows a name written in `send(:title)`, `stubs(:title)`, and their kin in more projects: a class that extends a module, an unsaved record, and a project that spells `method:` or `"send"` where nothing can define a method. It also refuses where a template, a script, or a string of code may give `send` or `stubs` another body, which it did not read before.
 - With `--templates DIR`, a name that is a local of the compiled template on any line no longer stops a rename where the view and the method's classes have nothing to do with each other.

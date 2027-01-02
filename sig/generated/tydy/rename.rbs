@@ -338,9 +338,10 @@ module Tydy
 
     # A computed constant can have any spelling. Keep that uncertainty
     # separate from the literal names a script assigns to unrelated classes.
+    # @rbs path: String
     # @rbs node: Prism::CallNode
     # @rbs names: Set[String?]
-    def assigned_by_call: (Prism::CallNode node, Set[String?] names) -> void
+    def assigned_by_call: (String path, Prism::CallNode node, Set[String?] names) -> void
 
     # The forwarders' own declarations, named with the family.
     def plan_forwarder_signatures: () -> void
