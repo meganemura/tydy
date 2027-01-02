@@ -693,6 +693,9 @@ module Tydy
         return [:refused, "an untyped argument may select another result of #{choice} before #{call.name}",
           "give the argument a type that selects one overload"]
       end
+      if call.past_nil? && (name, place = nil_that_answers(call, source ? @calls : @templates&.calls))
+        return [:refused, "the call is read as if nil raised on #{name}, and #{place} may make nil answer it", "write the templates folder again, or give the receiver a type without nil"]
+      end
       if call.kind == "typed" && decls.any?
         verdict = reached_verdict(decls)
         if verdict.first == :reaches && (producer = implicit_nil_source(call, source ? @calls : @templates&.calls))
@@ -707,27 +710,13 @@ module Tydy
               "check the implicitly-returns-nil annotation and rule out nil at this call"]
           end
         end
-        verdict
+        call.raises_on_nil? ? past_nil_verdict(call, decls, source: source) : verdict
       elsif call.kind == "typed"
         [:left, nil, nil]
       elsif apart?(call)
         [:left, nil, nil]
       elsif call.kind == "no_method" && (reached = past_nil(call) { |place| nil_place = place })
-        verdict = reached_verdict(reached)
-        @past_nil_calls[[call.path, call.line, call.name]] = verdict.first == :reaches
-        if verdict.first == :reaches && (reader = exception_readers.first(call.path))
-          hint = nullable_receiver_hint(call) if source
-          [:refused, "#{reader} may observe the name of #{call.name} in the exception raised on nil",
-           hint || "rule out nil at the call or check how the exception is used"]
-        elsif verdict.first == :reaches && @hierarchy.nil_answers?(new_name)
-          [:refused, "the call runs on #{call.receiver_type}, and nil answers #{new_name}, so after the rename a nil receiver would not raise",
-           "choose a name nil does not answer"]
-        elsif verdict.first == :reaches && (place = nil_texts.answers(new_name, call.path))
-          [:refused, "the call runs on #{call.receiver_type}, and #{place} may make nil answer #{new_name}, so after the rename a nil receiver may not raise",
-           "choose a name nil does not answer"]
-        else
-          verdict
-        end
+        past_nil_verdict(call, reached, source: source)
       elsif call.kind == "no_method" || call.kind == "error"
         hint = unresolved_hint(call) if source
         if nil_place
@@ -749,6 +738,46 @@ module Tydy
         end
         [:refused, "the receiver is untyped, so the call may reach #{target}", source ? lost_hint(call) : "give the receiver a type"]
       end
+    end
+
+    # What a call on a value that may be nil does with the target, where nil
+    # raises and the call reaches these declarations on the other values. Nil
+    # has to raise on the new name as well, and no code may read the name
+    # that the exception holds.
+    # @rbs call: Calls::Call
+    # @rbs reached: Array[String]
+    # @rbs source: bool
+    def past_nil_verdict(call, reached, source:) #: [Symbol, String?, String?]
+      verdict = reached_verdict(reached)
+      @past_nil_calls[[call.path, call.line, call.name]] = verdict.first == :reaches
+      if verdict.first == :reaches && (reader = exception_readers.first(call.path))
+        hint = nullable_receiver_hint(call) if source
+        [:refused, "#{reader} may observe the name of #{call.name} in the exception raised on nil",
+         hint || "rule out nil at the call or check how the exception is used"]
+      elsif verdict.first == :reaches && @hierarchy.nil_answers?(new_name)
+        [:refused, "the call runs on #{call.receiver_type}, and nil answers #{new_name}, so after the rename a nil receiver would not raise",
+         "choose a name nil does not answer"]
+      elsif verdict.first == :reaches && (place = nil_texts.answers(new_name, call.path))
+        [:refused, "the call runs on #{call.receiver_type}, and #{place} may make nil answer #{new_name}, so after the rename a nil receiver may not raise",
+         "choose a name nil does not answer"]
+      else
+        verdict
+      end
+    end
+
+    # A name that the generator took nil to raise on in the call's file, with
+    # the place that may make nil answer it, or nil where there is none. The
+    # type of a call may stand on any of them, through a local or a chain.
+    # @rbs call: Calls::Call
+    # @rbs calls: Calls?
+    def nil_that_answers(call, calls) #: [String, String]?
+      return unless calls
+      calls.raising_on_nil(call.path).each do |name|
+        return [name, "a signature"] if @hierarchy.nil_answers?(name)
+        place = nil_texts.answers(name, call.path)
+        return [name, place] if place
+      end
+      nil
     end
 
     # @rbs call: Calls::Call

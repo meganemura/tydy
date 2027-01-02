@@ -163,3 +163,23 @@ The same folder can list such calls ([why](decisions/0005-calls-apart-from-a-cla
 | `rows[].calls` | By method name and path, the line and the column where each call starts, as in `calls.json`. Every call of that name that starts there is meant. A template's or a routes file's path is its `compiled` path. |
 
 Each call left this way is an assumption, which `--strict` refuses, and a write is `checked` in place of `proven`.
+
+## Calls past a nil
+
+The checker refuses a call on a value that may be nil, as `refresh` in `Desk.open.refresh.label` where `open` gives `Desk?`, and gives no type to the calls behind it.
+Where nothing gives nil a method `refresh`, the line raises on nil, so `label` only ever runs on what `Desk#refresh` gives.
+A generator that knows which names raise on nil can hand the checker that, and put what it then says of a call beside the plain reading, in the entry of the call in `calls.json`:
+
+```json
+{"method_name": "refresh", "start": {"line": 6, "column": 4}, "kind": "no_method", "receiver_type": "(::Desk | nil)", "return_type": "untyped",
+ "past_nil": {"kind": "typed", "receiver_type": "(::Desk | nil)", "return_type": "::Desk", "method_decls": ["::Desk#refresh"], "raises_on_nil": true}}
+```
+
+| Field | What tydy reads it for |
+| --- | --- |
+| `past_nil` | The fields of the call in that reading. tydy takes them in place of the plain ones. Only a call that the plain reading leaves without a type has it. |
+| `past_nil.raises_on_nil` | `true` where nil itself may be the receiver. `method_decls` then leaves nil's own line out. |
+
+tydy still asks what the generator cannot know.
+A call that nil may get is refused where nil answers the new name, or where code may read the method's name in the exception.
+Any call read so is refused where a signature or a text of the project may give nil one of the names that the file's reading stands on, since the folder may be older than the text.

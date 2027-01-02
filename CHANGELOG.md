@@ -10,6 +10,8 @@
 
 - The `bin/bundle` that Bundler wrote no longer counts as a reader of the exception that a call on nil raises, and an ERB template that nothing compiled is read by its tags
 
+- With `--templates DIR`, a rename follows the calls behind one that raises on nil, as `label` in `Desk.open.refresh.label`, where the folder's `calls.json` says what they reach (`past_nil`, docs/templates.md). It still refuses where nil answers the new name or code may read the name in the exception.
+
 - A rename accepts the last def of a `class_methods` block where the call is a statement and reaches `ActiveSupport::Concern#class_methods`, which only returns the name. Project code that may give `class_methods` or `module_eval` another body keeps the refusal. This counts a name made at run time, code in a string, a file of any name that Ruby can load, and a trace.
 
 - Rename can follow a single Mocha `any_instance.unstub` selector when the class and dispatch are known and the statement discards the returned names.
@@ -229,7 +231,6 @@
 - A `--templates` folder that holds noted texts and no compiled template or routes file leaves the templates and the routes file read as without the folder. Before, every name a template or the routes file spells was refused with "the compiled templates hold no text".
 
 - With `--templates`, the folder can hold noted texts: a project file with the comments a generator hands its own checker, such as `# @type self:`, and the checker's calls over it (`noted` in `templates.json`, docs/templates.md). tydy reads those calls in place of the file's own, so a call that only a note resolves is renamed with the method. A noted text whose file changed after it was written is refused, and a write over noted calls needs `--compile`, which writes the folder again for the check.
-
 
 - `tydy rename` reads `%a{implemented_by: ::A, ::B}` on an interface as the only classes behind a call through it. When those classes and the classes below them answer the name with the family alone, the call and the interface member are renamed with it. When they reach another method of the name, the rename is refused. A list that names something other than a class, a class that no RBS declares or that lacks a method of the interface, or that leaves out a class that includes a module whose self type is the interface, is refused with its place. An interface with no list is refused as before.
 

@@ -90,7 +90,7 @@ module Tydy
       forwards = given.to_h { |k, v| [k.to_s, v.map(&:to_s)] }
       noted_list = Array(json["noted"]) #: Array[Hash[String, untyped]]
       noted = noted_list.map { Noted.new(path: _1.fetch("path").to_s, text: _1.fetch("text").to_s, original: _1.fetch("original").to_s) }
-      new(dir, entries, Calls.read(File.join(dir, "calls.json")), forwards: forwards, routes: routes, unsettled: unsettled, noted: noted, apart: Apart.of(json["apart"]))
+      new(dir, entries, Calls.read(File.join(dir, "calls.json")).past_nil, forwards: forwards, routes: routes, unsettled: unsettled, noted: noted, apart: Apart.of(json["apart"]))
     end
 
     # @rbs dir: String
