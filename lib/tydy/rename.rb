@@ -3501,6 +3501,10 @@ module Tydy
           spellings.map(&:line).uniq.each { refuse(path, _1, "the template names #{target.bare} in its Ruby, and it was not compiled: #{reason}", "rename it in the template by hand") }
           next
         end
+      # Each spelling is a local of the compiled text, and no object of the
+      # owners is the view, so none of them is a call of the target.
+      elsif verdicts.empty? && local_apart?(templates, entry)
+        @left += spellings.size
         lines = spellings.map(&:line).uniq
         all.select { lines.include?(_1.line) }.group_by(&:line).each { |line, on_line| plan_template_line(path, entry, line, on_line) }
       end
@@ -3525,6 +3529,14 @@ module Tydy
     # either all reach the target or none does, unless both Ruby trees
     # identify the argument of a Jbuilder field at the same position.
     # @rbs path: String
+    # @rbs templates: Templates
+    # @rbs entry: Templates::Entry
+    def local_apart?(templates, entry) #: bool
+      target.kind == :instance && @forwarders.empty? && @hierarchy.classes?(@owners) && templates.name_apart?(entry, target.bare) do |view|
+        @hierarchy.separate_view?(view, @owners, target.bare) && templates.separate_view?(view, @owners, target.bare, @hierarchy)
+      end
+    end
+
     # @rbs entry: Templates::Entry
     # @rbs line: Integer
     # @rbs spellings: Array[TemplateText::Spelling]

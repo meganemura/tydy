@@ -60,10 +60,10 @@ Dir.glob("views/**/*.{erb,slim,jbuilder}", base: root).sort.each_with_index do |
          else erb(text)
          end
   # Model a partial compiler that binds its locals before the first tag.
-  local = %w[_count.html.erb _inherited_count.html.erb _extra_count.html.erb _count.json.jbuilder _forwarded.html.erb].include?(File.basename(path))
+  local = %w[_count.html.erb _inherited_count.html.erb _extra_count.html.erb _count.json.jbuilder _forwarded.html.erb _later.html.erb _later_forwarded.html.erb].include?(File.basename(path))
   if local
     extra = File.basename(path) == "_extra_count.html.erb" ? "copy = total; " : ""
-    binding_name = File.basename(path) == "_forwarded.html.erb" ? "summary" : "total"
+    binding_name = path.end_with?("_forwarded.html.erb") ? "summary" : "total"
     body = "#{binding_name} = local_assigns[:#{binding_name}]; #{extra}#{body}"
   end
   name = "View#{i}"

@@ -1180,6 +1180,10 @@ module Tydy
     # A line is a place only when every spelling of the name in its Ruby
     # is a call, a local, or a parameter of the compiled text, the template and the compiled text agree on which are locals, and the calls
     # either all reach the target or none does, unless both Ruby trees
+    # @rbs templates: Templates
+    # @rbs entry: Templates::Entry
+    def local_apart?: (Templates templates, Templates::Entry entry) -> bool
+
     # identify the argument of a Jbuilder field at the same position.
     # @rbs path: String
     # @rbs entry: Templates::Entry
