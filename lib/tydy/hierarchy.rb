@@ -13,6 +13,7 @@ module Tydy
     # @rbs @root: String
     # @rbs @builder: RBS::DefinitionBuilder
     # @rbs @ancestors: Hash[String, Array[String]]
+    # @rbs @below: Hash[String, Array[String]]?
     # @rbs @classes: Array[String]
     # @rbs @signatures: Hash[String, [String, Array[untyped]]]
     # @rbs @implementers: Hash[String, Implementers?]
@@ -172,12 +173,12 @@ module Tydy
     # it in a method_missing. A test can include one helper of a page without
     # the others. A call that such a class does not answer raises before a
     # rename and after it, but a method_missing may take it.
-    # @rbs implementers: Implementers
+    # @rbs classes: Array[String]
     # @rbs name: String
     # @rbs written: Array[String] -- the owners whose method_missing the project's Ruby writes
     # @rbs known: Hash[String, bool] -- whether a library's method_missing of an owner may answer the old name or the new one
-    def caught_by(implementers, name, written:, known:) #: String?
-      implementers.classes.find do |c|
+    def caught_by(classes, name, written:, known:) #: String?
+      classes.find do |c|
         next if answers?(c, :instance, name)
         ancestors(c, :instance).any? do |owner|
           next true if written.include?(owner)
@@ -534,10 +535,16 @@ module Tydy
       ancestors(name, :instance).include?(ancestor)
     end
 
-    # Every class below `owner`, not `owner` itself.
+    # Every class below `owner`, not `owner` itself. They are read from one
+    # table, since an interface of a view asks for many of them.
     # @rbs owner: String
     def below(owner) #: Array[String]
-      classes.select { _1 != owner && under?(_1, owner) }
+      table = @below
+      unless table
+        table = @below = {} #: Hash[String, Array[String]]
+        classes.each { |name| ancestors(name, :instance).uniq.each { |above| (table[above] ||= []) << name unless above == name } }
+      end
+      table.fetch(owner, []).dup
     end
 
     # Whether `owner` resolves instance method `name` to a different defining

@@ -21,6 +21,7 @@ module Tydy
     # @rbs @marks: Hash[String, Array[Visit]]
     # @rbs @return_sites: Hash[String, Array[[String, Prism::DefNode]]]?
     # @rbs @opened: Set[String]?
+    # @rbs @given_sites: GivenMethods::Sites?
     # @rbs @ambiguous_constants: Set[String]?
     # @rbs @symbol_proc_override: [String, Prism::Location]?
 
@@ -239,6 +240,10 @@ module Tydy
         found
       end
     end
+
+    # Where the texts give a class a method by another way than its body,
+    # kept for the same reason as #marks.
+    def given_sites = @given_sites ||= GivenMethods.sites(self) #: GivenMethods::Sites
 
     # A test can bind a constant absent from the signatures. In that
     # case the checked owner alone cannot identify a double's subject.

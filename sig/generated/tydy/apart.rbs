@@ -26,7 +26,26 @@ module Tydy
       def members: () -> [ :owners, :assumes, :calls ]
     end
 
+    # `classes` are the classes whose objects, with those of the classes
+    # below them, are all that a listed call stands on, but for nil.
+    class Within < Data
+      attr_reader classes(): untyped
+
+      attr_reader assumes(): untyped
+
+      attr_reader calls(): untyped
+
+      def self.new: (untyped classes, untyped assumes, untyped calls) -> instance
+                  | (classes: untyped, assumes: untyped, calls: untyped) -> instance
+
+      def self.members: () -> [ :classes, :assumes, :calls ]
+
+      def members: () -> [ :classes, :assumes, :calls ]
+    end
+
     @rows: Array[Row]
+
+    @within: Array[Within]
 
     @read: Hash[String, String]
 
@@ -37,13 +56,22 @@ module Tydy
 
     # @rbs rows: Array[Row]
     # @rbs read: Hash[String, String] -- the SHA-256 of each text the generator read, by path
-    def initialize: (Array[Row] rows, Hash[String, String] read) -> void
+    # @rbs within: Array[Within]
+    def initialize: (Array[Row] rows, Hash[String, String] read, ?Array[Within] within) -> void
 
     # What the generator takes for granted when it says that the call reaches
     # no object of the owners, or nil where it does not say so.
     # @rbs call: Calls::Call
     # @rbs owners: Array[String]
     def assumes: (Calls::Call call, Array[String] owners) -> String?
+
+    # The row that names the classes whose objects the call stands on.
+    # @rbs call: Calls::Call
+    def within: (Calls::Call call) -> Within?
+
+    # The rows that list a call of the name.
+    # @rbs name: String
+    def listing: (String name) -> Array[Within]
 
     # The first text that is not as the generator read it, or a Ruby file of
     # the project that it did not read: with one, no row stands.

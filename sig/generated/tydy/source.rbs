@@ -9,6 +9,8 @@ module Tydy
 
     @ambiguous_constants: Set[String]?
 
+    @given_sites: GivenMethods::Sites?
+
     @opened: Set[String]?
 
     @return_sites: Hash[String, Array[[ String, Prism::DefNode ]]]?
@@ -156,6 +158,10 @@ module Tydy
     # plans thousands of methods on one source.
     # @rbs path: String
     def marks: (String path) -> Array[Visit]
+
+    # Where the texts give a class a method by another way than its body,
+    # kept for the same reason as #marks.
+    def given_sites: () -> GivenMethods::Sites
 
     # A test can bind a constant absent from the signatures. In that
     # case the checked owner alone cannot identify a double's subject.

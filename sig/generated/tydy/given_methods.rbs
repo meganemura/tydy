@@ -1,0 +1,323 @@
+# Generated from lib/tydy/given_methods.rb with RBS::Inline
+
+module Tydy
+  # The methods that the project's Ruby gives a class in a way that neither
+  # its RBS nor a def in its body shows: `Page.define_method(:label)`,
+  # `Page.include(Late)`, `class Page < Struct.new(:label)`, a string that
+  # runs as its body, a delegator, a body opened under another constant. The
+  # checker reads a call on such an object as if the class had its RBS alone,
+  # so the class may answer the old name or the new one and nothing would
+  # report it.
+  #
+  # A module counts by its uses. One that the project writes with such a name
+  # may be put on any object by a use that the RBS does not hold, so each use
+  # that is not known to put it on none refuses. It reads the project's text
+  # and no library's.
+  class GivenMethods
+    @new_name: String
+
+    @target: Target
+
+    @lacking: Array[String]
+
+    @owners: Array[String]
+
+    @evaluated: ReplacedBodies
+
+    @names: RunTimeName
+
+    @hierarchy: Hierarchy
+
+    @source: Source
+
+    # A place that gives some object a method. The names are the ones that
+    # its text shows, and `computed` holds each argument that shows none.
+    class Given < Data
+      attr_reader path(): String
+
+      attr_reader visit(): Source::Visit
+
+      attr_reader node(): Prism::Node
+
+      attr_reader receiver(): Prism::Node?
+
+      attr_reader singleton(): bool
+
+      attr_reader names(): Array[String]
+
+      attr_reader computed(): Array[Prism::Node]
+
+      def self.new: (String path, Source::Visit visit, Prism::Node node, Prism::Node? receiver, bool singleton, Array[String] names, Array[Prism::Node] computed) -> instance
+                  | (path: String, visit: Source::Visit, node: Prism::Node, receiver: Prism::Node?, singleton: bool, names: Array[String], computed: Array[Prism::Node]) -> instance
+
+      def self.members: () -> [ :path, :visit, :node, :receiver, :singleton, :names, :computed ]
+
+      def members: () -> [ :path, :visit, :node, :receiver, :singleton, :names, :computed ]
+    end
+
+    # A place that names a module, with the call that mixes it in, if one does.
+    class Use < Data
+      attr_reader path(): String
+
+      attr_reader visit(): Source::Visit
+
+      attr_reader node(): Prism::Node
+
+      attr_reader mixer(): Prism::CallNode?
+
+      def self.new: (String path, Source::Visit visit, Prism::Node node, Prism::CallNode? mixer) -> instance
+                  | (path: String, visit: Source::Visit, node: Prism::Node, mixer: Prism::CallNode?) -> instance
+
+      def self.members: () -> [ :path, :visit, :node, :mixer ]
+
+      def members: () -> [ :path, :visit, :node, :mixer ]
+    end
+
+    # What the project's texts hold, whatever is renamed.
+    class Sites < Data
+      attr_reader given(): Array[Given]
+
+      attr_reader defs(): Hash[String, Array[[ String, Source::Visit ]]]
+
+      attr_reader uses(): Hash[String, Array[Use]]
+
+      attr_reader spelled(): Hash[String, Array[[ String, Integer ]]]
+
+      attr_reader modules(): Hash[String, Array[String]]
+
+      attr_reader aliases(): Set[String]
+
+      attr_reader unnamed(): Array[Use]
+
+      def self.new: (Array[Given] given, Hash[String, Array[[ String, Source::Visit ]]] defs, Hash[String, Array[Use]] uses, Hash[String, Array[[ String, Integer ]]] spelled, Hash[String, Array[String]] modules, Set[String] aliases, Array[Use] unnamed) -> instance
+                  | (given: Array[Given], defs: Hash[String, Array[[ String, Source::Visit ]]], uses: Hash[String, Array[Use]], spelled: Hash[String, Array[[ String, Integer ]]], modules: Hash[String, Array[String]], aliases: Set[String], unnamed: Array[Use]) -> instance
+
+      def self.members: () -> [ :given, :defs, :uses, :spelled, :modules, :aliases, :unnamed ]
+
+      def members: () -> [ :given, :defs, :uses, :spelled, :modules, :aliases, :unnamed ]
+    end
+
+    SENDS: Array[Symbol]
+
+    MIXERS: Array[Symbol]
+
+    EVALUATORS: Array[Symbol]
+
+    # Each runs its block as the body of its receiver.
+    OPENERS: Array[Symbol]
+
+    CAPTURES: Array[Symbol]
+
+    # Each runs the method object it is asked of.
+    CALLS: Array[Symbol]
+
+    MAKERS: Array[Symbol]
+
+    # Each asks whether a value is of a module, and puts it nowhere.
+    QUESTIONS: Array[Symbol]
+
+    # Each holds any class, or stands above every class.
+    ANY: Array[String]
+
+    # Each gives the module, or its text, to nobody.
+    READS: Array[Symbol]
+
+    # @rbs source: Source
+    def self.sites: (Source source) -> Sites
+
+    # @rbs source: Source
+    # @rbs path: String
+    # @rbs found: Sites
+    def self.read: (Source source, String path, Sites found) -> void
+
+    # The operation that a call runs, and its arguments, through a send of a
+    # name written there, or a method object made on the spot.
+    # @rbs node: Prism::CallNode
+    def self.dispatched: (Prism::CallNode node) -> [ Symbol, Array[Prism::Node] ]
+
+    # The call whose receiver gets the method: the one that makes the method
+    # object in `Page.method(:define_method).call(:label)`, else the call.
+    # @rbs node: Prism::CallNode
+    def self.subject: (Prism::CallNode node) -> Prism::CallNode
+
+    # Whether the call reads a string as code that may open any class.
+    # @rbs node: Prism::CallNode
+    # @rbs operation: Symbol
+    def self.sequence?: (Prism::CallNode node, Symbol operation) -> bool
+
+    # @rbs node: Prism::Node
+    def self.constant?: (Prism::Node node) -> bool
+
+    # @rbs node: Prism::Node?
+    def self.word: (Prism::Node? node) -> String?
+
+    # Whether a call on a module only asks it, or runs a method of its own.
+    # @rbs node: Prism::CallNode
+    # @rbs source: Source
+    def self.reads?: (Prism::CallNode node, Source source) -> bool
+
+    # Whether the value of a constant is a class or module of its own.
+    # @rbs value: Prism::Node
+    def self.made?: (Prism::Node value) -> bool
+
+    # @rbs v: Source::Visit
+    # @rbs node: Prism::Node
+    def self.qualified: (Source::Visit v, Prism::Node node) -> String
+
+    # `class Page < Struct.new(:label)` and `Page = Struct.new(:label)`.
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs value: Prism::Node?
+    # @rbs constant: Prism::Node?
+    # @rbs found: Sites
+    # @rbs name: String?
+    def self.member_class: (String path, Source::Visit v, Prism::Node? value, Prism::Node? constant, Sites found, ?name: String?) -> void
+
+    # @rbs source: Source
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs n: Prism::CallNode
+    # @rbs operation: Symbol
+    # @rbs args: Array[Prism::Node]
+    def self.given: (Source source, String path, Source::Visit v, Prism::CallNode n, Symbol operation, Array[Prism::Node] args) -> Given?
+
+    # The arguments that name what a maker makes, and what stands in front.
+    # @rbs operation: Symbol
+    # @rbs args: Array[Prism::Node]
+    def self.named_by: (Symbol operation, Array[Prism::Node] args) -> [ Array[Prism::Node], String ]
+
+    # @rbs operation: Symbol
+    # @rbs name: String
+    def self.spelled: (Symbol operation, String name) -> Array[String]
+
+    # The names that a literal string of code may give a method, nil where the
+    # text is made at run time. Every word of such a string counts, since it
+    # may make a method in any way.
+    # @rbs code: Prism::Node
+    def self.coded: (Prism::Node code) -> Array[String]?
+
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs names: RunTimeName
+    # @rbs evaluated: ReplacedBodies
+    # @rbs owners: Array[String]
+    # @rbs lacking: Array[String] -- the classes that raise at a call of the method
+    # @rbs target: Target
+    # @rbs new_name: String
+    def initialize: (Source source, Hierarchy hierarchy, RunTimeName names, ReplacedBodies evaluated, owners: Array[String], lacking: Array[String], target: Target, new_name: String) -> void
+
+    def find: () -> Array[[ String, ObjectMethods::Found ]]
+
+    private
+
+    def sites: () -> Sites
+
+    # Each name that one of the classes must not gain, with those classes. A
+    # class with the method answers the call itself, and its method_missing
+    # is never asked.
+    def watched: () -> Hash[String, Array[String]]
+
+    def made: () -> Array[[ String, ObjectMethods::Found ]]
+
+    # Whether ObjectMethods asks about the computed name already.
+    # @rbs given: Given
+    def in_body?: (Given given) -> bool
+
+    # @rbs given: Given
+    def names_of: (Given given) -> Array[String]
+
+    # Whether an argument with no name in the text may be the name.
+    # @rbs given: Given
+    # @rbs arg: Prism::Node
+    # @rbs name: String
+    def unknown?: (Given given, Prism::Node arg, String name) -> bool
+
+    # A body opened under a constant that holds a class of another name.
+    def opened: () -> Array[[ String, ObjectMethods::Found ]]
+
+    # Each use of a module of the project that holds one of the names.
+    def mixed: () -> Array[[ String, ObjectMethods::Found ]]
+
+    # Each mixin of a module that the text does not name, as `include
+    # Object.const_get(name)`, where a module of the project holds one of the
+    # names and an object of the classes may be given it.
+    def unnamed: () -> Array[[ String, ObjectMethods::Found ]]
+
+    # Whether a mixin may reach one of the classes by what it stands on.
+    # @rbs use: Use
+    def gains?: (Use use) -> bool
+
+    # The methods that each module of the project gives an object it is put
+    # on, the ones of the modules in it included.
+    def held: () -> Hash[String, Array[String]]
+
+    # Whether the use names another module of the same last name.
+    # @rbs use: Use
+    # @rbs mod: String
+    def other?: (Use use, String mod) -> bool
+
+    # Whether the RBS holds the mixin that a use writes, or its class is apart
+    # from the ones asked about.
+    # @rbs use: Use
+    # @rbs mod: String
+    # @rbs classes: Array[String]
+    def placed?: (Use use, String mod, Array[String] classes) -> bool
+
+    # Whether the checker knows the object that a module is put on for one of
+    # another class.
+    # @rbs use: Use
+    # @rbs mixer: Prism::CallNode
+    # @rbs classes: Array[String]
+    def apart?: (Use use, Prism::CallNode mixer, Array[String] classes) -> bool
+
+    # @rbs owner: String
+    # @rbs mod: String
+    def holds?: (String owner, String mod) -> bool
+
+    # The classes that the RBS gives a module to, or the class itself.
+    # @rbs owner: String
+    def hosts: (String owner) -> Array[String]
+
+    # Whether what a place makes may be a method of one of the classes that
+    # the RBS does not say.
+    # @rbs given: Given
+    # @rbs name: String?
+    # @rbs classes: Array[String]
+    def reaches?: (Given given, String? name, Array[String] classes) -> bool
+
+    # Whether a string of code may open any class: one with no class around
+    # it, or one that names a constant.
+    # @rbs given: Given
+    def opens_any?: (Given given) -> bool
+
+    # Whether the RBS of the class itself declares the method.
+    # @rbs owner: String
+    # @rbs name: String?
+    def said?: (String owner, String? name) -> bool
+
+    # @rbs owner: String
+    # @rbs classes: Array[String]
+    def related?: (String owner, Array[String] classes) -> bool
+
+    def singleton?: () -> bool
+
+    # Whether a body opens a constant that the text writes, and that the RBS
+    # does not know as a class of its own.
+    # @rbs owner: String
+    def renamed?: (String owner) -> bool
+
+    # The class or module that a constant names in its nesting, nil for any
+    # other expression.
+    # @rbs v: Source::Visit
+    # @rbs node: Prism::Node
+    def constant: (Source::Visit v, Prism::Node node) -> String?
+
+    # @rbs node: Prism::Node
+    def one_line: (Prism::Node node) -> String
+
+    # @rbs line: Integer
+    # @rbs reason: String
+    # @rbs fix: String?
+    def found: (Integer line, String reason, String? fix) -> ObjectMethods::Found
+  end
+end

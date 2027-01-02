@@ -172,6 +172,9 @@ module Tydy
     # declaration for them, so the sameness check reads the rename from here.
     attr_reader past_nil_calls: Hash[[ String, Integer, String ], bool]
 
+    # The calls with no type that are renamed, by path, line, column, and name.
+    attr_reader untyped_calls: Set[[ String, Integer, Integer, String ]]
+
     # @rbs target: Target
     # @rbs new_name: String
     # @rbs calls: Calls
@@ -424,6 +427,21 @@ module Tydy
     # @rbs call: Calls::Call
     def apart?: (Calls::Call call) -> bool
 
+    # What a call with no type does with the target, where the generator of
+    # the templates folder names the classes of every object it can stand on,
+    # or nil where that settles nothing. An object of one that lacks the name
+    # raises, as nil does, before the rename and after it, so nothing may
+    # give one the new name, and no code may read the name that the exception
+    # holds.
+    # @rbs call: Calls::Call
+    # @rbs source: bool
+    def within: (Calls::Call call, bool source) -> [ Symbol, String?, String? ]?
+
+    # The classes that the objects of a row's calls are of, as the classes
+    # behind an interface with no name.
+    # @rbs row: Apart::Within
+    def standing: (Apart::Within row) -> Hierarchy::Implementers
+
     # @rbs decls: Array[String] -- what a typed call reaches
     def reached_verdict: (Array[String] decls) -> [ Symbol, String?, String? ]
 
@@ -501,9 +519,14 @@ module Tydy
 
     # Whether Rails may answer the name with the helper of a route or of a
     # mounted engine. An engine gives its own name to a mount without `as:`,
-    # and the text does not show it.
+    # which the text of its gem shows.
     # @rbs name: String
     def route_name?: (String name) -> bool
+
+    # The names that a mount with no `as:` may have, nil among them for any:
+    # the one that the engine's file gives it, else its class's.
+    # @rbs mount: Prism::CallNode
+    def engine_names: (Prism::CallNode mount) -> Array[String?]
 
     # The classes that may stand behind an interface whose method reaches the
     # family, and that have no such method. A call raises on their objects
@@ -511,8 +534,12 @@ module Tydy
     # so each place that is asked about the family is asked about them too.
     def lacking: () -> Array[String]
 
+    # The classes that the annotation of an interface with the method names.
     # @rbs interface: String
-    def lacking_of: (String interface) -> Array[String]
+    def behind: (String interface) -> Hierarchy::Implementers?
+
+    # @rbs found: Hierarchy::Implementers
+    def lacking_of: (Hierarchy::Implementers found) -> Array[String]
 
     # The first class without the method behind an interface that the call
     # goes through.
@@ -653,6 +680,9 @@ module Tydy
     def run_time_names: () -> RunTimeName
 
     def object_methods: () -> ObjectMethods
+
+    # What gives one of the classes a method that its RBS does not say.
+    def check_given_methods: () -> void
 
     def member?: () -> bool
 

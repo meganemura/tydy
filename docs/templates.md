@@ -164,6 +164,32 @@ The same folder can list such calls ([why](decisions/0005-calls-apart-from-a-cla
 
 Each call left this way is an assumption, which `--strict` refuses, and a write is `checked` in place of `proven`.
 
+### Calls within some classes
+
+A generator may also know every class whose object a call can stand on, though the receiver has no type.
+A polymorphic `belongs_to` is such a place: `leaf.content.title` runs on a `Page`, a `Section`, or a `Picture`, and on nothing else but nil.
+`within`, beside `rows`, lists such calls:
+
+```json
+{"apart": {"read": {"app/views/leaves/show.html.erb.rb": "<SHA-256>"},
+           "rows": [],
+           "within": [{"classes": ["::Page", "::Section", "::Picture"],
+                       "assumes": "no library puts an object of another class in Leaf#content",
+                       "calls": {"title": {"app/views/leaves/show.html.erb.rb": [[3, 12]]}}}]}}
+```
+
+| Field | What tydy reads it for |
+| --- | --- |
+| `within[].classes` | The classes. An object of a class below one counts too, and so does nil. |
+| `within[].assumes`, `within[].calls` | As in `rows`. |
+
+tydy renames such a call where every class that has the method reaches the method renamed, leaves it where none does, and refuses where they differ.
+An object of a class that lacks the method raises at the call, and so does nil.
+So tydy also refuses where such an object, or nil, may answer the old name or the new one, or where code may read the name in the exception.
+It does not read the row where two calls of the name start at one place, as in `content.title.title`.
+Each call that stands on a row is an assumption, renamed or left.
+An older tydy does not read `within`, and refuses these calls.
+
 ## Calls past a nil
 
 The checker refuses a call on a value that may be nil, as `refresh` in `Desk.open.refresh.label` where `open` gives `Desk?`, and gives no type to the calls behind it.

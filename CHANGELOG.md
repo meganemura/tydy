@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- A rename refuses where the project's Ruby may give a class the old name or the new one in a way that its RBS does not say: `Page.define_method(:label)`, `Page.include(Late)` of a module with such a method, a struct's member, a delegator, a string run as the body of the class, or a body opened under another constant. Before, such a rename could change what a call answers.
+- A test of a view no longer stops the rename of a helper where the routes mount an engine with no `as:`, if the gem of the engine shows the name that Rails gives it.
+- With `--templates DIR`, a rename follows a call with no type where the folder's list names the classes of every object the call can stand on, as the reader of a polymorphic association (`apart.within`, docs/templates.md). Each such call is an assumption, and `--strict` refuses it.
+
 - A rename of an instance method takes the class method that a library writes for it along, as Active Support does on a class of `CurrentAttributes`, where the RBS marks the class method `forwards_to` the instance method
 
 - `tydy rename` reads `%a{implemented_by_includers}` on an interface as a list of the classes that the RBS gives a module whose self type is the interface, such as the views that hold a Rails helper.

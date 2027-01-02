@@ -16,7 +16,12 @@ module Tydy
     # each call starts at.
     Row = Data.define(:owners, :assumes, :calls)
 
+    # `classes` are the classes whose objects, with those of the classes
+    # below them, are all that a listed call stands on, but for nil.
+    Within = Data.define(:classes, :assumes, :calls)
+
     # @rbs @rows: Array[Row]
+    # @rbs @within: Array[Within]
     # @rbs @read: Hash[String, String]
     # @rbs @unread: [String?]?
 
@@ -24,13 +29,17 @@ module Tydy
     def self.of(json) #: Apart
       rows = Array(json && json["rows"]) #: Array[Hash[String, untyped]]
       read = (json && json["read"]) || {} #: Hash[String, String]
-      new(rows.map { Row.new(owners: _1.fetch("owners").map(&:to_s), assumes: _1.fetch("assumes").to_s, calls: _1.fetch("calls")) }, read)
+      within = Array(json && json["within"]) #: Array[Hash[String, untyped]]
+      new(rows.map { Row.new(owners: _1.fetch("owners").map(&:to_s), assumes: _1.fetch("assumes").to_s, calls: _1.fetch("calls")) }, read,
+        within.map { Within.new(classes: _1.fetch("classes").map(&:to_s), assumes: _1.fetch("assumes").to_s, calls: _1.fetch("calls")) })
     end
 
     # @rbs rows: Array[Row]
     # @rbs read: Hash[String, String] -- the SHA-256 of each text the generator read, by path
-    def initialize(rows, read) #: void
+    # @rbs within: Array[Within]
+    def initialize(rows, read, within = []) #: void
       @rows = rows
+      @within = within
       @read = read
       @unread = nil
     end
@@ -42,6 +51,16 @@ module Tydy
     def assumes(call, owners) #: String?
       @rows.find { |r| (owners - r.owners).empty? && r.calls.dig(call.name, call.path)&.include?([call.line, call.column]) }&.assumes
     end
+
+    # The row that names the classes whose objects the call stands on.
+    # @rbs call: Calls::Call
+    def within(call) #: Within?
+      @within.find { |r| r.calls.dig(call.name, call.path)&.include?([call.line, call.column]) }
+    end
+
+    # The rows that list a call of the name.
+    # @rbs name: String
+    def listing(name) = @within.select { _1.calls.key?(name) } #: Array[Within]
 
     # The first text that is not as the generator read it, or a Ruby file of
     # the project that it did not read: with one, no row stands.
