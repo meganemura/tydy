@@ -510,8 +510,8 @@ module Tydy
     # @rbs prefix: String
     def named_views: (String prefix) -> void
 
-    # Source treats a class_methods block as the ClassMethods module.
-    # Its last expression still goes to the caller of the block.
+    # A nested class can return its final statement to the caller, as
+    # can a class_methods block. Neither returns earlier declarations.
     # @rbs path: String
     # @rbs node: Prism::Node
     def discarded_declaration?: (String path, Prism::Node node) -> bool

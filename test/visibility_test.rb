@@ -81,6 +81,26 @@ class VisibilityTest < Minitest::Test
     end
   end
 
+  def test_a_nested_class_returns_only_its_last_statement
+    plan(":done", "", "refs", "Item#total", definition: "def total = 3")
+    File.write(File.join(@copy, "lib/item.rb"), file("lib/item.rb").sub("class Item", "VALUE = class Item"))
+    status, rows, = tydy("rename", "Item#total", "amount", "--strict", "--write")
+    assert_equal 0, status, rows.inspect
+    assert_includes file("lib/item.rb"), "def amount = 3"
+    out, result = Open3.capture2e(RbConfig.ruby, "-r./lib/item.rb", "-e",
+      "p [VALUE, Item.new.raw]", chdir: @copy)
+    assert result.success?, out
+    assert_equal "[:done, 3]", out.strip
+  end
+
+  def test_a_nested_class_can_save_a_nonfinal_definition
+    line = "class ::Item; SAVED = def total = 3; :done; end"
+    status, rows, = plan(line, "", "rename", "Item#total", "amount", "--write", definition: "")
+    assert_equal 1, status, rows.inspect
+    assert kind(rows, "blocker").any? { _1["reason"].include?("returns its name") }, rows.inspect
+    assert_includes file("lib/item.rb"), line
+  end
+
   def test_a_standalone_private_definition_still_renames
     status, rows, = plan("private def total = 3", "", "rename", "Item#total", "amount", "--strict", "--write", definition: "")
     assert_equal 0, status, rows.inspect

@@ -1382,8 +1382,8 @@ module Tydy
       end
     end
 
-    # Source treats a class_methods block as the ClassMethods module.
-    # Its last expression still goes to the caller of the block.
+    # A nested class can return its final statement to the caller, as
+    # can a class_methods block. Neither returns earlier declarations.
     # @rbs path: String
     # @rbs node: Prism::Node
     def discarded_declaration?(path, node) #: bool
@@ -1391,11 +1391,15 @@ module Tydy
       return true if direct_statement?(root, node)
 
       @source.marks(path).any? do |visit|
-        call = visit.node
-        next false unless call.is_a?(Prism::CallNode) && call.name == :class_methods && call.receiver.nil?
-        block = call.block
-        next false unless block.is_a?(Prism::BlockNode)
-        body = block.body
+        outer = visit.node
+        body = case outer
+        when Prism::ClassNode, Prism::ModuleNode, Prism::SingletonClassNode
+          outer.body
+        when Prism::CallNode
+          next false unless outer.name == :class_methods && outer.receiver.nil?
+          block = outer.block
+          block.body if block.is_a?(Prism::BlockNode)
+        end
         body.is_a?(Prism::StatementsNode) && body.body[0...-1].to_a.include?(node)
       end
     end
