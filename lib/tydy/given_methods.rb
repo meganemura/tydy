@@ -393,9 +393,9 @@ module Tydy
     def gains?(use) #: bool
       mixer = use.mixer or return true
       receiver = mixer.receiver
-      return true unless receiver.nil? || receiver.is_a?(Prism::SelfNode) || GivenMethods.constant?(receiver)
-      return true if use.visit.scopes.any? && !GivenMethods.constant?(receiver)
-      owner = GivenMethods.constant?(receiver) ? constant(use.visit, receiver) : use.visit.owner
+      named = receiver if receiver && GivenMethods.constant?(receiver)
+      return true unless named || ((receiver.nil? || receiver.is_a?(Prism::SelfNode)) && use.visit.scopes.empty?)
+      owner = named ? constant(use.visit, named) : use.visit.owner
       # A module or a body that the RBS does not know may be in any class.
       return true if owner.nil? || owner.end_with?("(object)") || sites.modules.key?(owner) || renamed?(owner) || ANY.include?(owner)
       classes = @owners | @lacking
