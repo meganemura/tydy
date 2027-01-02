@@ -161,9 +161,16 @@ module Tydy
     # rename the forwarder with its source.
     def forwarders: () -> Array[Forwarder]
 
-    # The declarations a call of `name` through an annotated interface
-    # reaches: one per listed class and per class below one, since an
-    # object of a subclass stands behind the interface as well.
+    # The first of the classes that has no method of the name and may answer
+    # it in a method_missing. A test can include one helper of a page without
+    # the others. A call that such a class does not answer raises before a
+    # rename and after it, but a method_missing may take it.
+    # @rbs implementers: Implementers
+    # @rbs name: String
+    # @rbs written: Array[String] -- the owners whose method_missing the project's Ruby writes
+    # @rbs known: Hash[String, bool] -- whether a library's method_missing of an owner may answer the old name or the new one
+    def caught_by: (Implementers implementers, String name, written: Array[String], known: Hash[String, bool]) -> String?
+
     # @rbs implementers: Implementers
     # @rbs name: String
     # @rbs written: Array[String] -- the owners the project's Ruby writes the method in
@@ -220,6 +227,8 @@ module Tydy
     # Whether an object of exactly this class raises for `name`: a class
     # that the RBS declares, with no method of the name and no hook that
     # answers for one. Rails calls action_missing for an action that is none.
+    # The method_missing of Rails' lazy routes draws the routes and sends the
+    # name to the same object again.
     # @rbs type: String
     # @rbs name: String
     def raises_on?: (String type, String name) -> bool
@@ -447,6 +456,19 @@ module Tydy
     # @rbs interface: String
     # @rbs classes: Array[String]
     def implementers_problem: (String interface, Array[String] classes) -> String?
+
+    # The first class that lacks a method of the interface, with the method.
+    # @rbs interface: String
+    # @rbs classes: Array[String]
+    def unanswered: (String interface, Array[String] classes) -> String?
+
+    # The modules whose self type is the interface.
+    # @rbs interface: String
+    def self_typed: (String interface) -> Array[String]
+
+    # The classes of the RBS that have one of the modules.
+    # @rbs modules: Array[String]
+    def includers_of: (Array[String] modules) -> Array[String]
 
     HIDDEN_BY: Array[String]
 

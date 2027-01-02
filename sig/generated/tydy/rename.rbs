@@ -5,6 +5,10 @@ module Tydy
   # is an edit, a place that names another method, or a blocker with its
   # reason. It writes only when there is no blocker (docs/decisions/0001).
   class Rename
+    @interface_members: Array[String]
+
+    @nil_texts: NilTexts?
+
     @run_time_names: RunTimeName?
 
     @ordinary_try_cache: Hash[String, bool]
@@ -45,8 +49,6 @@ module Tydy
 
     @hierarchy: Hierarchy
 
-    @interface_members: Array[String]
-
     @interface: String?
 
     @twins: Hash[String, Hierarchy::MailerAction]
@@ -62,6 +64,12 @@ module Tydy
     @computed_writer: String?
 
     @written_in: Hash[String, Array[String]]
+
+    @mounted: Array[String?]?
+
+    @own_fixtures: bool?
+
+    @fixture_sets: Array[String]?
 
     @compiles: bool
 
@@ -82,8 +90,6 @@ module Tydy
     @exception_readers: ExceptionReaders?
 
     @assumed_sends: bool?
-
-    @nil_texts: NilTexts?
 
     class Edit < Data
       attr_reader path(): untyped
@@ -478,6 +484,24 @@ module Tydy
     # The owners the project's Ruby writes an instance method of the name in.
     # @rbs name: String
     def written_in: (String name) -> Array[String]
+
+    # What the method_missing of Rails' own tests may answer, as their bodies
+    # say: one of a view's sends the controller the helper of a route, one of
+    # a test with fixtures gives the records of a set, and each hands any
+    # other name on.
+    # @rbs names: Array[String]
+    def test_answers: (Array[String] names) -> Hash[String, bool]
+
+    # Whether a set of fixtures has the name, which Rails makes of the path of
+    # the set's file below a folder that the text may not show.
+    # @rbs name: String
+    def fixture_name?: (String name) -> bool
+
+    # Whether Rails may answer the name with the helper of a route or of a
+    # mounted engine. An engine gives its own name to a mount without `as:`,
+    # and the text does not show it.
+    # @rbs name: String
+    def route_name?: (String name) -> bool
 
     # @rbs found: Hierarchy::Implementers
     # @rbs name: String

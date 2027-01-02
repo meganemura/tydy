@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- `tydy rename` reads `%a{implemented_by_includers}` on an interface as a list of the classes that the RBS gives a module whose self type is the interface, such as the views that hold a Rails helper.
+
+- A route that `resource` draws for an action its controller lacks no longer stops the rename of that action in other controllers on Rails 8, whose lazy routes give every controller a `method_missing`.
+
 - A rename through a method marked `forwards_to` also refuses where a method that runs with the forwarding class as self mixes in a module, or runs in a loop or a block of an installer, that may give the class the old or the new name. Code whose every name is written and is another one passes.
 
 - A call through a method marked `forwards_to` no longer stops at a macro whose `class_eval` string only writes defs, where every caller hands it a symbol and none names the method or its new name. A send by a parameter counts as a send of each symbol its callers write

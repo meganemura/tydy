@@ -39,6 +39,9 @@ module Tydy
     # @rbs @templates: Templates?
     # @rbs @apart_calls: bool
     # @rbs @compiles: bool
+    # @rbs @fixture_sets: Array[String]?
+    # @rbs @own_fixtures: bool?
+    # @rbs @mounted: Array[String?]?
     # @rbs @written_in: Hash[String, Array[String]]
     # @rbs @computed_writer: String?
     # @rbs @assigned_constants: Set[String?]?
@@ -1175,11 +1178,68 @@ module Tydy
       @written_in[name] ||= writers(Target.new("::Object", name, :instance)).map { |_, visit| visit.owner }.uniq
     end
 
+    # What the method_missing of Rails' own tests may answer, as their bodies
+    # say: one of a view's sends the controller the helper of a route, one of
+    # a test with fixtures gives the records of a set, and each hands any
+    # other name on.
+    # @rbs names: Array[String]
+    def test_answers(names) #: Hash[String, bool]
+      { "::ActionView::TestCase::Behavior" => names.any? { route_name?(_1) }, "::ActiveRecord::TestFixtures" => names.any? { fixture_name?(_1) } }
+    end
+
+    # Whether a set of fixtures has the name, which Rails makes of the path of
+    # the set's file below a folder that the text may not show.
+    # @rbs name: String
+    def fixture_name?(name) #: bool
+      sets = @fixture_sets ||= @source.project_files.filter_map { |path| "/#{path.delete_suffix(".yml")}".tr("/", "_") if path.end_with?(".yml") }
+      return true if sets.any? { _1.end_with?("_#{name}") }
+      # A folder of fixtures outside the project, or a set named by hand.
+      @own_fixtures = @source.ruby_paths.any? { @source.text(_1).match?(/fixture_(?:paths?|sets|table_names)\b|setup_fixture_accessors/) } if @own_fixtures.nil?
+      @own_fixtures == true
+    end
+
+    # Whether Rails may answer the name with the helper of a route or of a
+    # mounted engine. An engine gives its own name to a mount without `as:`,
+    # and the text does not show it.
+    # @rbs name: String
+    def route_name?(name) #: bool
+      return true if name == "main_app" || name.end_with?("_path", "_url")
+      mounted = @mounted ||= @source.ruby_paths.flat_map do |path|
+        next [] unless @source.text(path).include?("mount")
+        names = [] #: Array[String?]
+        @source.each_visit(path) do |v|
+          node = v.node
+          next unless node.is_a?(Prism::CallNode) && node.name == :mount
+          as = node.arguments&.arguments.to_a.grep(Prism::KeywordHashNode).flat_map(&:compact_child_nodes).find do |one|
+            one.is_a?(Prism::AssocNode) && one.key.is_a?(Prism::SymbolNode) && one.key.unescaped == "as"
+          end
+          value = as.value if as.is_a?(Prism::AssocNode)
+          names << (value.is_a?(Prism::SymbolNode) || value.is_a?(Prism::StringNode) ? value.unescaped : nil)
+        end
+        names
+      end
+      mounted.any? { _1.nil? || _1 == name }
+    end
+
     # @rbs found: Hierarchy::Implementers
     # @rbs name: String
     def implementers_verdict(found, name) #: [Symbol, String?, String?]
       reached = reached_through(found, name)
+      silent = found.classes.find { |c| @hierarchy.answered(c, name).nil? && written_in(name).intersect?(@hierarchy.ancestors(c, :instance)) }
+      if silent
+        return [:refused, "#{silent} may stand behind the interface #{found.interface}, and the project's Ruby gives it a method #{name} that no RBS declares",
+          "declare the method in the RBS of #{silent}"]
+      end
       inside = reached & one_method
+      if inside.any? && (caught = @hierarchy.caught_by(found, name, written: written_in("method_missing"), known: test_answers([name, new_name])))
+        return [:refused, "#{caught} may stand behind the interface #{found.interface}, has no method #{name}, and may answer it in its method_missing",
+          "declare the method in the RBS of #{caught}, or give the receiver a class type"]
+      end
+      # Such an object raised at the call, and would answer it now.
+      taken = inside.any? && found.classes.find { |c| @hierarchy.answered(c, name).nil? && (@hierarchy.answers?(c, :instance, new_name) || written_in(new_name).intersect?(@hierarchy.ancestors(c, :instance))) }
+      if taken
+        return [:refused, "#{taken} may stand behind the interface #{found.interface}, has no method #{name}, and answers #{new_name}", "choose another name"]
+      end
       if inside.empty?
         [:left, nil, nil]
       elsif inside.size < reached.size
