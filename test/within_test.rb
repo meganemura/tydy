@@ -1,0 +1,151 @@
+# frozen_string_literal: true
+
+require "test_helper"
+require "digest"
+
+# A rename through calls with no type where the generator of the templates
+# folder names the classes of every object they can stand on.
+class WithinTest < Minitest::Test
+  include FixtureProject
+
+  WORD = "no library puts an object of another class in Leaf#content"
+  RUBY = <<~RUBY
+    class Sheet
+      def title = "sheet"
+    end
+    class Page < Sheet
+    end
+    class Section < Sheet
+      def title = "section"
+    end
+    class Picture
+    end
+    class Note
+      def title = "note"
+    end
+    class Leaf
+      def show(content)
+        content.title
+      end
+    end
+  RUBY
+  SIG = <<~RBS
+    class Sheet
+      def title: () -> String
+    end
+    class Page < Sheet
+    end
+    class Section < Sheet
+      def title: () -> String
+    end
+    class Picture
+    end
+    class Note
+      def title: () -> String
+    end
+    class Leaf
+      def show: (untyped content) -> untyped
+    end
+  RBS
+
+  def setup
+    @folder = Dir.mktmpdir("tydy-within")
+  end
+
+  def teardown
+    super
+    FileUtils.rm_rf(@folder)
+  end
+
+  def rename(*options, target: "Sheet#title", classes: %w[::Page ::Section ::Picture], ruby: "", sig: "", at: [[16, 4]])
+    FileUtils.rm_rf(@copy) if @copy
+    @copy = nil
+    root = copy("apart")
+    FileUtils.rm_rf([File.join(root, "lib"), File.join(root, "sig")])
+    { "lib/leaf.rb" => RUBY + ruby, "sig/leaf.rbs" => SIG + sig }.each do |path, text|
+      FileUtils.mkdir_p(File.dirname(File.join(root, path)))
+      File.write(File.join(root, path), text)
+    end
+    read = { "lib/leaf.rb" => Digest::SHA256.file(File.join(root, "lib/leaf.rb")).hexdigest }
+    row = { classes: classes, assumes: WORD, calls: { title: { "lib/leaf.rb" => at } } }
+    File.write(File.join(@folder, "templates.json"), JSON.generate({ version: 1, templates: [], apart: { read: read, rows: [], within: [row] } }))
+    File.write(File.join(@folder, "calls.json"), JSON.generate({ version: 1, files: [] }))
+    tydy("rename", target, "label", "--templates", @folder, *options, fixture: "apart")
+  end
+
+  def reasons(lines, kind = "blocker") = kind(lines, kind).map { _1["reason"] }.uniq
+
+  def assert_refused(reason, **)
+    status, lines, = rename("--write", **)
+    assert_equal 1, status, lines.inspect
+    assert reasons(lines).any? { _1.include?(reason) }, lines.inspect
+    assert_includes file("lib/leaf.rb"), "content.title"
+  end
+
+  def test_renames_the_call_and_says_what_that_takes_for_granted
+    status, lines, = rename("--write")
+
+    assert_equal 0, status, lines.inspect
+    assert_equal %w[written checked], kind(lines, "result").first.values_at("verdict", "proof")
+    assert_equal ["#{WORD}, so the call reaches ::Section#title or ::Sheet#title"], reasons(lines, "assumption")
+    assert_includes file("lib/leaf.rb"), "content.label"
+    assert_includes file("lib/leaf.rb"), "class Note\n  def title"
+  end
+
+  def test_leaves_the_call_where_no_class_has_the_method_and_says_so
+    status, lines, = rename("--write", target: "Note#title")
+
+    assert_equal 0, status, lines.inspect
+    assert_equal ["#{WORD}, so the call reaches ::Section#title or ::Sheet#title"], reasons(lines, "assumption")
+    assert_includes file("lib/leaf.rb"), "content.title"
+  end
+
+  def test_strict_refuses_both
+    ["Sheet#title", "Note#title"].each do |target|
+      status, lines, = rename("--strict", target: target)
+      assert_equal 1, status
+      assert_includes reasons(lines), "#{WORD}, so the call reaches ::Section#title or ::Sheet#title"
+    end
+  end
+
+  def test_a_call_that_is_not_listed_refuses
+    assert_refused("the receiver is untyped", at: [[16, 5]])
+    assert_refused("the receiver is untyped", classes: %w[::Picture])
+    assert_refused("the receiver is untyped", classes: %w[::Page ::Unknown])
+    assert_refused("the receiver is untyped", classes: %w[::Page ::Titled], sig: "module Titled\nend\n", ruby: "module Titled\nend\n")
+  end
+
+  def test_two_calls_of_the_name_at_one_place_refuse
+    assert_refused("the receiver is untyped", ruby: "class Leaf\n  def twice(content)\n    content.title.title\n  end\nend\n", at: [[16, 4], [21, 4]])
+  end
+
+  def test_a_typed_call_of_the_name_beside_it_keeps_its_own
+    status, lines, = rename("--write", ruby: "class Leaf\n  def both(content)\n    Note.new.title + content.title\n  end\nend\n", at: [[16, 4], [21, 21]])
+    assert_equal 0, status, lines.inspect
+    assert_includes file("lib/leaf.rb"), "Note.new.title + content.label"
+  end
+
+  def test_a_class_with_a_method_of_its_own_refuses
+    assert_refused("the call stands on an object of ::Note or ::Page, and reaches ::Sheet#title and also ::Note#title", classes: %w[::Page ::Note])
+  end
+
+  def test_a_class_without_the_method_that_may_answer_either_name_refuses
+    opened = ->(body) { { ruby: "class Picture\n  #{body}\nend\n" } }
+    assert_refused("gives it a method title that no RBS declares", **opened.("def title = 1"))
+    assert_refused("::Picture may stand at the call, has no method title, and answers label", **opened.("def label = 1"))
+    assert_refused("::Picture may stand at the call, has no method title, and may answer it in its method_missing", **opened.("def method_missing(name) = name.to_s"))
+    assert_refused("gives one object a label of its own", ruby: "one = Picture.new\ndef one.label = 1\n")
+    assert_refused("gives one object a title of its own", ruby: "one = Picture.new\ndef one.title = 1\n")
+    assert_refused("::Low may inherit from ::Picture but is missing from its RBS descendants", ruby: "class Low < Picture\n  def label = 1\nend\n")
+    assert_refused("::Drawing may stand at the call, has no method title, and answers label", ruby: "class Drawing < Picture\n  def label = 1\nend\n", sig: "class Drawing < Picture\n  def label: () -> Integer\nend\n")
+  end
+
+  def test_code_that_reads_the_name_in_the_exception_refuses
+    assert_refused("may observe the name of title", ruby: "begin\n  Leaf.new.show(nil)\nrescue NameError => e\n  puts e.name\nend\n")
+  end
+
+  def test_nil_that_answers_either_name_refuses
+    assert_refused("nil answer label", ruby: "class NilClass\n  def label = 1\nend\n")
+    assert_refused("the receiver is untyped", ruby: "class NilClass\n  def title = 1\nend\n")
+  end
+end

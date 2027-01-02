@@ -77,6 +77,8 @@ module Tydy
     # with whether the rename rewrites them. The checker names no
     # declaration for them, so the sameness check reads the rename from here.
     attr_reader :past_nil_calls #: Hash[[String, Integer, String], bool]
+    # The calls with no type that are renamed, by path, line, column, and name.
+    attr_reader :untyped_calls #: Set[[String, Integer, Integer, String]]
 
     # @rbs target: Target
     # @rbs new_name: String
@@ -113,6 +115,7 @@ module Tydy
       @spelled = []
       @left = 0
       @past_nil_calls = {}
+      @untyped_calls = Set.new
       @assumed_sends = nil
       @rewritten_locals = {}
       @member_symbols = {} #: Hash[String, Array[Integer]]
@@ -1052,30 +1055,44 @@ module Tydy
     end
 
     # What a call with no type does with the target, where the generator of
-    # the templates folder names the classes of every object it can stand on.
-    # An object of one that lacks the name raises, as nil does, before the
-    # rename, so it has to lack the new name too, and no code may read the
-    # name that the exception holds.
+    # the templates folder names the classes of every object it can stand on,
+    # or nil where that settles nothing. An object of one that lacks the name
+    # raises, as nil does, before the rename and after it, so nothing may
+    # give one the new name, and no code may read the name that the exception
+    # holds.
     # @rbs call: Calls::Call
     # @rbs source: bool
     def within(call, source) #: [Symbol, String?, String?]?
       apart = @templates&.apart or return
       return unless target.separator == "#" && (row = apart.within(call)) && apart.unread(@source).nil?
-      classes = row.classes.flat_map { [_1, *@hierarchy.below(_1)] }.uniq
-      reached = classes.to_h { [_1, @hierarchy.reached(_1, call.name)] }
-      found = reached.values.compact.uniq
-      return if found.empty?
-      verdict = past_nil_verdict(call, found, source: source)
-      return verdict unless verdict.first == :reaches
-      if (other = reached.find { |owner, decl| decl.nil? && @hierarchy.reached(owner, new_name) }&.first)
-        return [:refused, "the call may stand on an object of #{other}, which answers #{new_name} and not #{call.name}", "choose a name that #{other} does not answer"]
+      # `leaf.title.title` has two calls of the name at one place.
+      return unless @hierarchy.classes?(row.classes) && (source ? @calls : @templates&.calls)&.starting_at(call.path, call.line, call.column).to_a.one? { _1.name == call.name }
+      found = standing(row)
+      reached = reached_through(found, call.name)
+      return if reached.empty?
+      verdict = implementers_verdict(found, call.name)
+      return verdict if verdict.first == :refused
+      if verdict.first == :reaches
+        return if @hierarchy.nil_answers?(call.name) || nil_texts.answers(call.name, call.path)
+        verdict = past_nil_verdict(call, reached, source: source)
+        return verdict unless verdict.first == :reaches
       end
-      reason = "#{row.assumes}, so the call reaches #{found.sort.join(" or ")}"
+      # A call left where it is stands on the same word as one renamed.
+      reason = "#{row.assumes}, so the call reaches #{reached.sort.join(" or ")}"
       place = @templates&.source_of(call.path) || call.path
       @apart_calls = true
       return [:refused, reason, "give the receiver a type, or leave out --strict"] if @strict
       assume(place, call.line, reason)
+      @untyped_calls << [call.path, call.line, call.column, call.name] if verdict.first == :reaches
       verdict
+    end
+
+    # The classes that the objects of a row's calls are of, as the classes
+    # behind an interface with no name.
+    # @rbs row: Apart::Within
+    def standing(row) #: Hierarchy::Implementers
+      classes = row.classes.flat_map { [_1, *@hierarchy.below(_1)] }.uniq.sort
+      Hierarchy::Implementers.new(interface: "", classes: classes, file: "", line: 0, problem: nil)
     end
 
     # @rbs decls: Array[String] -- what a typed call reaches
@@ -1263,14 +1280,22 @@ module Tydy
     def lacking #: Array[String]
       @lacking ||= begin
         names = target.kind == :instance ? @hierarchy.env.interface_decls.keys.map(&:to_s) : [] #: Array[String]
-        names.flat_map { lacking_of(_1) }.uniq.sort
+        rows = (target.kind == :instance && @templates&.apart&.listing(target.name)) || [] #: Array[Apart::Within]
+        found = names.filter_map { behind(_1) } + rows.select { @hierarchy.classes?(_1.classes) }.map { standing(_1) }
+        found.flat_map { lacking_of(_1) }.uniq.sort
       end
     end
 
+    # The classes that the annotation of an interface with the method names.
     # @rbs interface: String
-    def lacking_of(interface) #: Array[String]
+    def behind(interface) #: Hierarchy::Implementers?
       found = @hierarchy.implementers(interface)
-      return [] if found.nil? || found.problem || !@hierarchy.interface_answers?(interface, target.name) || (reached_through(found, target.name) & one_method).empty?
+      found if found && found.problem.nil? && @hierarchy.interface_answers?(interface, target.name)
+    end
+
+    # @rbs found: Hierarchy::Implementers
+    def lacking_of(found) #: Array[String]
+      return [] if (reached_through(found, target.name) & one_method).empty?
       found.classes.select { @hierarchy.answered(_1, target.name).nil? }
     end
 
@@ -1281,8 +1306,9 @@ module Tydy
       return if lacking.empty?
       decls.each do |decl|
         interface = decl.split(/[#.]/).first.to_s
-        found = lacking_of(interface).first if @hierarchy.interface?(interface)
-        return found if found
+        found = behind(interface) if @hierarchy.interface?(interface)
+        first = lacking_of(found).first if found
+        return first if first
       end
       nil
     end
@@ -1291,23 +1317,26 @@ module Tydy
     # @rbs name: String
     def implementers_verdict(found, name) #: [Symbol, String?, String?]
       reached = reached_through(found, name)
+      at = found.interface.empty? ? "at the call" : "behind the interface #{found.interface}"
       silent = found.classes.find { |c| @hierarchy.answered(c, name).nil? && written_in(name).intersect?(@hierarchy.ancestors(c, :instance)) }
       if silent
-        return [:refused, "#{silent} may stand behind the interface #{found.interface}, and the project's Ruby gives it a method #{name} that no RBS declares",
+        return [:refused, "#{silent} may stand #{at}, and the project's Ruby gives it a method #{name} that no RBS declares",
           "declare the method in the RBS of #{silent}"]
       end
       inside = reached & one_method
-      if inside.any? && (caught = @hierarchy.caught_by(found, name, written: written_in("method_missing"), known: test_answers([name, new_name])))
-        return [:refused, "#{caught} may stand behind the interface #{found.interface}, has no method #{name}, and may answer it in its method_missing",
+      if inside.any? && (caught = @hierarchy.caught_by(found.classes, name, written: written_in("method_missing"), known: test_answers([name, new_name])))
+        return [:refused, "#{caught} may stand #{at}, has no method #{name}, and may answer it in its method_missing",
           "declare the method in the RBS of #{caught}, or give the receiver a class type"]
       end
       # Such an object raised at the call, and would answer it now.
       taken = inside.any? && found.classes.find { |c| @hierarchy.answered(c, name).nil? && (@hierarchy.answers?(c, :instance, new_name) || written_in(new_name).intersect?(@hierarchy.ancestors(c, :instance))) }
       if taken
-        return [:refused, "#{taken} may stand behind the interface #{found.interface}, has no method #{name}, and answers #{new_name}", "choose another name"]
+        return [:refused, "#{taken} may stand #{at}, has no method #{name}, and answers #{new_name}", "choose another name"]
       end
       if inside.empty?
         [:left, nil, nil]
+      elsif inside.size < reached.size && found.interface.empty?
+        [:refused, "the call stands on an object of #{found.classes.join(" or ")}, and reaches #{inside.join(", ")} and also #{(reached - inside).join(", ")}", "rename the methods of these classes by hand together"]
       elsif inside.size < reached.size
         [:refused, "the interface #{found.interface} #{found.file.empty? ? "fits" : "lists"} #{found.classes.join(", ")}, and a call through it reaches #{inside.join(", ")} and also #{(reached - inside).join(", ")}",
          found.file.empty? ? "give the receiver a class type, or run tydy refs #{found.interface}##{name} to check every matching class and the assumptions before renaming the interface" : "inspect the whole family with tydy refs #{found.interface}##{name} before renaming the interface method and its implementations together"]

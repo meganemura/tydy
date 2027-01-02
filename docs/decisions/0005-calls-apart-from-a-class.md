@@ -21,6 +21,11 @@ So each call left this way is an assumption of its own, `--strict` refuses it, a
 The list holds the digest of every text it was made from.
 Where one changed, or the project holds a Ruby file that the list was not made from, the calls block as before.
 
+The same list may name the classes that a call with no type stands within (`within`).
+Rails gives the reader of a polymorphic association no type, and a generator that reads each write of it knows the classes.
+There the rename follows the call, as it follows a call on a union.
+It asks of a class without the method what it asks behind an interface ([0002](0002-implemented-by.md)), and of nil what it asks of a receiver that may be nil.
+
 ## Alternatives refused
 
 - Read the project's texts for this in tydy. What Rails hands on, and which modules a booted class holds, is what the generator knows.

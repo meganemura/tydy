@@ -172,12 +172,12 @@ module Tydy
     # it in a method_missing. A test can include one helper of a page without
     # the others. A call that such a class does not answer raises before a
     # rename and after it, but a method_missing may take it.
-    # @rbs implementers: Implementers
+    # @rbs classes: Array[String]
     # @rbs name: String
     # @rbs written: Array[String] -- the owners whose method_missing the project's Ruby writes
     # @rbs known: Hash[String, bool] -- whether a library's method_missing of an owner may answer the old name or the new one
-    def caught_by(implementers, name, written:, known:) #: String?
-      implementers.classes.find do |c|
+    def caught_by(classes, name, written:, known:) #: String?
+      classes.find do |c|
         next if answers?(c, :instance, name)
         ancestors(c, :instance).any? do |owner|
           next true if written.include?(owner)

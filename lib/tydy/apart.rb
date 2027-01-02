@@ -16,8 +16,8 @@ module Tydy
     # each call starts at.
     Row = Data.define(:owners, :assumes, :calls)
 
-    # `classes` are classes whose objects, with those of the classes below
-    # them, are all but nil that a listed call stands on.
+    # `classes` are the classes whose objects, with those of the classes
+    # below them, are all that a listed call stands on, but for nil.
     Within = Data.define(:classes, :assumes, :calls)
 
     # @rbs @rows: Array[Row]
@@ -57,6 +57,10 @@ module Tydy
     def within(call) #: Within?
       @within.find { |r| r.calls.dig(call.name, call.path)&.include?([call.line, call.column]) }
     end
+
+    # The rows that list a call of the name.
+    # @rbs name: String
+    def listing(name) = @within.select { _1.calls.key?(name) } #: Array[Within]
 
     # The first text that is not as the generator read it, or a Ruby file of
     # the project that it did not read: with one, no row stands.

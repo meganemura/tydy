@@ -26,8 +26,8 @@ module Tydy
       def members: () -> [ :owners, :assumes, :calls ]
     end
 
-    # `classes` are classes whose objects, with those of the classes below
-    # them, are all but nil that a listed call stands on.
+    # `classes` are the classes whose objects, with those of the classes
+    # below them, are all that a listed call stands on, but for nil.
     class Within < Data
       attr_reader classes(): untyped
 
@@ -68,6 +68,10 @@ module Tydy
     # The row that names the classes whose objects the call stands on.
     # @rbs call: Calls::Call
     def within: (Calls::Call call) -> Within?
+
+    # The rows that list a call of the name.
+    # @rbs name: String
+    def listing: (String name) -> Array[Within]
 
     # The first text that is not as the generator read it, or a Ruby file of
     # the project that it did not read: with one, no row stands.

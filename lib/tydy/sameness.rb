@@ -52,7 +52,8 @@ module Tydy
         # A typed call on the same line has its own declarations, even
         # when its name also occurs on a receiver that may be nil.
         past_nil = c.kind == "no_method" && @rename.past_nil_calls[[c.path, c.line, c.name]] == true
-        hit = renamed && (reached.any? { @rename.renames?(_1) } || past_nil)
+        unread = c.kind == "untyped" && @rename.untyped_calls.include?([c.path, c.line, c.column, c.name])
+        hit = renamed && (reached.any? { @rename.renames?(_1) } || past_nil || unread)
         name = hit ? @rename.new_name : c.name
         name = @rename.new_bare if hit && name == @rename.target.bare
         path = renamed ? @rename.moved(c.path) : c.path
