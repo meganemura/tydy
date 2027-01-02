@@ -235,9 +235,8 @@ module Tydy
 
     DEFINITION_HOOKS: Array[String]
 
-    # @rbs node: Prism::Node
-    # @rbs owner: String
-    def definition_hook: (Prism::Node node, String owner) -> String?
+    # @rbs visit: Source::Visit
+    def definition_hook: (Source::Visit visit) -> String?
 
     # Ruby passes each new name to a hook, even for an unused method.
     # A hook can be inherited or mixed into the singleton class without

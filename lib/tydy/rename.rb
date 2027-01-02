@@ -270,9 +270,10 @@ module Tydy
 
     DEFINITION_HOOKS = %w[method_added singleton_method_added].freeze #: Array[String]
 
-    # @rbs node: Prism::Node
-    # @rbs owner: String
-    def definition_hook(node, owner) #: String?
+    # @rbs visit: Source::Visit
+    def definition_hook(visit) #: String?
+      node = visit.node
+      owner = visit.owner
       case node
       when Prism::DefNode
         return node.name.to_s if DEFINITION_HOOKS.include?(node.name.to_s)
@@ -283,6 +284,13 @@ module Tydy
         return unless %i[define_method define_singleton_method alias_method attr attr_accessor attr_reader delegate send public_send __send__].include?(node.name)
         args = node.arguments or return
         if @owners.include?(owner) && %i[define_method define_singleton_method alias_method].include?(node.name)
+          # A bare define_method in an ordinary class body changes instances,
+          # not the class object that receives method_added. ObjectMethods
+          # still checks whether the generated name collides with the rename.
+          if node.name == :define_method && !node.receiver && !visit.singleton && visit.scopes.empty? &&
+              @hierarchy.classes?([owner]) && !@hierarchy.under?("::Class", owner)
+            return nil
+          end
           first = @source.ungroup(args.arguments.first)
           unless first.is_a?(Prism::SymbolNode) || first.is_a?(Prism::StringNode)
             return "a computed method_added or singleton_method_added"
@@ -307,7 +315,7 @@ module Tydy
       @source.ruby_paths.each do |path|
         @source.marks(path).each do |visit|
           node = visit.node
-          name = definition_hook(node, visit.owner) or next
+          name = definition_hook(visit) or next
           refuse(path, node.location.start_line, "#{name} may observe the name of #{target} when Ruby defines it",
             "check which names the hook sees and rename by hand")
         end
