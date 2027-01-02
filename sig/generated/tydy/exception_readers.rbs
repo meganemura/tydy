@@ -39,7 +39,7 @@ module Tydy
 
     @source: Source
 
-    # A trace callback and exception assertions can expose the original
+    # A trace callback, a walk over every object, and exception assertions can expose the original
     # exception without a rescue clause in the project's own code.
     OBSERVERS: Array[String]
 
@@ -72,6 +72,19 @@ module Tydy
     LIBRARY: Hash[String, Array[String]]
 
     ASSERTIONS: Array[Symbol]
+
+    # What has to have the library's or Ruby's own body for the value of an
+    # assertion to go nowhere.
+    RUNNERS: Array[Symbol]
+
+    # The calls that take a symbol of such a name and define no method by it.
+    ASKS: Array[Symbol]
+
+    # The library calls that define a method by a string too.
+    MACROS: Array[Symbol]
+
+    # What can give the name of a test that no text spells.
+    LISTS: Array[Symbol]
 
     # @rbs source: Source
     # @rbs hierarchy: Hierarchy
@@ -129,14 +142,39 @@ module Tydy
     # @rbs parents: Array[Prism::Node]
     def harmless_assertion?: (Prism::CallNode node, Array[Prism::Node] parents) -> bool
 
+    # Whether the project may give an assertion, `test`, or the `each` of a
+    # list a body of its own: by a name that it writes out, in any form, or
+    # by one that it makes.
+    def own_runner?: () -> bool
+
     # @rbs node: Prism::Node
-    def own_assertion?: (Prism::Node node) -> bool
+    def names_runner?: (Prism::Node node) -> bool
+
+    # @rbs node: Prism::Node
+    def runner?: (Prism::Node node) -> bool
 
     # Whether the value of a node goes nowhere: it is a statement before the
     # last, or the last of a body whose value the runner drops.
     # @rbs node: Prism::Node
     # @rbs parents: Array[Prism::Node]
     def dropped?: (Prism::Node node, Array[Prism::Node] parents) -> bool
+
+    # Whether code of the project may read what the test method gives: a text
+    # spells its name outside its own def, or a name that the text does not
+    # show may be it.
+    # @rbs name: String
+    def test_read?: (String name) -> bool
+
+    # @rbs node: Prism::Node
+    # @rbs name: String
+    def spells?: (Prism::Node node, String name) -> bool
+
+    # @rbs node: Prism::Node
+    def lists_tests?: (Prism::Node node) -> bool
+
+    # A send of a name that the text does not show. A test takes no argument.
+    # @rbs node: Prism::CallNode
+    def sends_unseen?: (Prism::CallNode node) -> bool
 
     # The full names of the classes that a handler lists, where each is a
     # class that no NoMethodError is one of. nil where one may be.

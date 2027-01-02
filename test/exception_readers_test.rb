@@ -119,6 +119,49 @@ class ExceptionReadersTest < Minitest::Test
     }.each { |label, text| assert_match(/\Atext\.rb:\d+\z/, first(CLASSES, text).to_s, label) }
   end
 
+  # Each text gives `test`, `each` or the assertion a body of its own, or
+  # reads what a test method gives.
+  def test_an_assertion_whose_runner_the_project_may_write
+    dropped = "class CallTest\n  test(\"call\") { assert_raises(NameError) { run } }\nend"
+    assert_nil first(CLASSES, dropped)
+    {
+      "an alias" => "class CallTest\n  class << self\n    alias test check\n  end\nend",
+      "alias_method" => "CallTest.singleton_class.alias_method(:test, :check)",
+      "alias_method with texts" => "CallTest.singleton_class.alias_method(\"test\", \"check\")",
+      "a joined name" => "CallTest.singleton_class.alias_method(\"te\" \"st\", \"check\")",
+      "define_method" => "CallTest.singleton_class.define_method(:test) { |name, &block| block.call.name }",
+      "define_singleton_method" => "define_singleton_method(:test) { |name, &block| block.call.name }",
+      "a send of a definer" => "CallTest.singleton_class.send(:define_method, :test) { |name, &block| block.call.name }",
+      "a macro" => "def make(name) = define_method(name) { |*, &block| block.call.name }\nmake(:test)",
+      "a macro that takes a text" => "def make(name) = define_method(name) { |*, &block| block.call.name }\nmake(\"test\")",
+      "a string of code" => "CallTest.class_eval(\"def self.test(name) = yield.name\")",
+      "a module" => "module Runs\n  def test(name) = yield.name\nend\nCallTest.extend(Runs)",
+      "the assertion by another name" => "class CallTest\n  alias assert_raises keep\nend",
+      "a name made at run time" => "def make(name) = define_method(name + \"t\") { |*, &block| block.call.name }",
+      "a call of the test" => "CallTest.new.test_call.name",
+      "a send of the test" => "CallTest.new.send(:test_call).name",
+      "a method object" => "CallTest.new.method(\"test_call\").call.name",
+      "a list of the tests" => "CallTest.instance_methods(false).each { |name| puts name }",
+      "a send of any name" => "def call(name) = CallTest.new.public_send(name).name"
+    }.each { |label, text| assert_match(/\Atext\.rb:\d+\z/, first(CLASSES, "#{dropped}\n#{text}").to_s, label) }
+  end
+
+  def test_an_assertion_in_an_each_that_the_project_may_write
+    dropped = "class CallTest\n  def test_call\n    [1].each { assert_raises(NameError) { run } }\n  end\nend"
+    assert_nil first(CLASSES, dropped)
+    assert_nil first(CLASSES, "#{dropped}\ndef rows = @rows.to_enum(:each)")
+    ["class Array\n  def each = yield(1).name\nend", "class Array\n  alias each visit\nend", "Array.define_method(:each) { |&block| block.call(1).name }"].each do |text|
+      assert_match(/\Atext\.rb:\d+\z/, first(CLASSES, "#{dropped}\n#{text}").to_s, text)
+    end
+  end
+
+  def test_a_test_method_whose_value_the_project_reads
+    test = "class CallTest\n  def test_call\n    assert_raises(NameError) { run }\n  end\nend"
+    ["CallTest.new.test_call.name", "class CallTest\n  def again = test_call.name\nend", "class CallTest\n  alias again test_call\nend", "CallTest.new.send(:\"test_#{"\#{kind}"}\").name"].each do |text|
+      assert_match(/\Atext\.rb:\d+\z/, first(CLASSES, "#{test}\n#{text}").to_s, text)
+    end
+  end
+
   def test_a_computed_send_reads_the_exception_of_a_trace_event_alone
     send = "def read(event, name) = event.public_send(name)"
     assert_nil first(CLASSES, send)

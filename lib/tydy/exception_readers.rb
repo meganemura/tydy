@@ -29,9 +29,9 @@ module Tydy
     # @rbs @written_constants: Array[String]?
     # @rbs @opened: Array[String]?
 
-    # A trace callback and exception assertions can expose the original
+    # A trace callback, a walk over every object, and exception assertions can expose the original
     # exception without a rescue clause in the project's own code.
-    OBSERVERS = %w[TracePoint raised_exception assert_raise assert_raises assert_raise_with_message raise_error raise_exception].freeze #: Array[String]
+    OBSERVERS = %w[TracePoint ObjectSpace raised_exception assert_raise assert_raises assert_raise_with_message raise_error raise_exception].freeze #: Array[String]
     EXCEPTION_TEXT = Regexp.union(/\brescue\b|\$(?:!|@|ERROR_)/, *OBSERVERS) #: Regexp
 
     LOOKUPS = %i[method public_method instance_method public_instance_method].freeze #: Array[Symbol]
@@ -56,6 +56,16 @@ module Tydy
     LIBRARY = { "::ActiveRecord::RecordInvalid" => %w[message record], "::Vips::Error" => %w[message] }.freeze #: Hash[String, Array[String]]
 
     ASSERTIONS = %i[assert_raises assert_raise].freeze #: Array[Symbol]
+    # What has to have the library's or Ruby's own body for the value of an
+    # assertion to go nowhere.
+    RUNNERS = [*ASSERTIONS, :test, :each].freeze #: Array[Symbol]
+    # The calls that take a symbol of such a name and define no method by it.
+    ASKS = %i[to_enum enum_for respond_to? group].freeze #: Array[Symbol]
+    # The library calls that define a method by a string too.
+    MACROS = [*ReplacedBodies::DEFINERS.map(&:to_sym), :attr, :attr_reader, :attr_accessor, :let, :let!, :subject, :scope, :new, :define].freeze #: Array[Symbol]
+    # What can give the name of a test that no text spells.
+    LISTS = %i[instance_methods public_instance_methods private_instance_methods methods public_methods private_methods singleton_methods
+      runnable_methods method_added singleton_method_added run_one_method test_methods].freeze #: Array[Symbol]
 
     # @rbs source: Source
     # @rbs hierarchy: Hierarchy
@@ -65,7 +75,7 @@ module Tydy
       @hierarchy = hierarchy
       @templates = templates
       @scripts = OwnScripts.new(source)
-      @bodies = ReplacedBodies.new(source, MESSAGE + %w[class === test], literals: false)
+      @bodies = ReplacedBodies.new(source, MESSAGE + %w[class ===] + RUNNERS.map(&:to_s), literals: false)
       @places = {}
       @tags = {}
       @texts = nil
@@ -139,7 +149,7 @@ module Tydy
     # @rbs parents: Array[Prism::Node]
     def reads?(node, parents) #: bool
       case node
-      when Prism::ConstantReadNode, Prism::ConstantPathNode then node.name == :TracePoint
+      when Prism::ConstantReadNode, Prism::ConstantPathNode then OBSERVERS.include?(node.name.to_s)
       when Prism::AliasMethodNode
         old = node.old_name
         !old.is_a?(Prism::SymbolNode) || DISPATCH_TEXT.match?(old.unescaped.scrub) || OBSERVERS.include?(old.unescaped)
@@ -177,7 +187,7 @@ module Tydy
     # @rbs node: Prism::Node
     def traces?(node) #: bool
       case node
-      when Prism::ConstantReadNode, Prism::ConstantPathNode then node.name == :TracePoint
+      when Prism::ConstantReadNode, Prism::ConstantPathNode then OBSERVERS.include?(node.name.to_s)
       when Prism::SymbolNode, Prism::StringNode then node.unescaped.include?("Trace")
       when Prism::CallNode
         args = Array(node.arguments&.arguments)
@@ -204,7 +214,7 @@ module Tydy
     # @rbs node: Prism::CallNode
     # @rbs parents: Array[Prism::Node]
     def harmless_assertion?(node, parents) #: bool
-      return false unless node.receiver.nil? && node.block.is_a?(Prism::BlockNode) && !fact(:own_assertion) { texts.any? { own_assertion?(_1) } }
+      return false unless node.receiver.nil? && node.block.is_a?(Prism::BlockNode) && !own_runner?
       return true if dropped?(node, parents)
       write = parents.last
       return false unless write.is_a?(Prism::LocalVariableWriteNode) && dropped?(write, parents[0...-1].to_a)
@@ -214,9 +224,28 @@ module Tydy
       asked_safely?(write.name, parents, classes)
     end
 
+    # Whether the project may give an assertion, `test`, or the `each` of a
+    # list a body of its own: by a name that it writes out, in any form, or
+    # by one that it makes.
+    def own_runner? #: bool
+      fact(:own_runner) { @bodies.any? || texts.any? { names_runner?(_1) } }
+    end
+
     # @rbs node: Prism::Node
-    def own_assertion?(node) #: bool
-      node.is_a?(Prism::DefNode) && [*ASSERTIONS, :test].include?(node.name)
+    def names_runner?(node) #: bool
+      case node
+      when Prism::DefNode then RUNNERS.include?(node.name)
+      when Prism::AliasMethodNode then runner?(node.new_name)
+      when Prism::CallNode
+        args = Array(node.arguments&.arguments)
+        args.any? { |arg| runner?(arg) && (arg.is_a?(Prism::SymbolNode) ? !ASKS.include?(node.name) : MACROS.include?(node.name)) }
+      else false
+      end
+    end
+
+    # @rbs node: Prism::Node
+    def runner?(node) #: bool
+      (node.is_a?(Prism::SymbolNode) || node.is_a?(Prism::StringNode)) && RUNNERS.include?(node.unescaped.to_sym)
     end
 
     # Whether the value of a node goes nowhere: it is a statement before the
@@ -231,14 +260,53 @@ module Tydy
       when Prism::ProgramNode then true
       when Prism::IfNode, Prism::UnlessNode then parent.predicate.equal?(node) ? false : dropped?(parent, above)
       when Prism::ElseNode then dropped?(parent, above)
-      when Prism::DefNode then parent.name.start_with?("test_") && parent.receiver.nil?
+      when Prism::DefNode then parent.name.start_with?("test_") && parent.receiver.nil? && !test_read?(parent.name.to_s)
       when Prism::BlockNode
         call = above.last
         return false unless call.is_a?(Prism::CallNode)
-        # `test "..." do` of Active Support, and the `each` of a list written there.
-        (call.name == :test && call.receiver.nil?) || (call.name == :each && call.receiver.is_a?(Prism::ArrayNode))
+        # The `each` of a list written there gives the list, and `test "..." do`
+        # of Active Support defines a method, whose name it makes of the text.
+        return call.receiver.is_a?(Prism::ArrayNode) if call.name == :each
+        name = call.arguments&.arguments&.first
+        call.name == :test && call.receiver.nil? && name.is_a?(Prism::StringNode) && !test_read?("test_#{name.unescaped.gsub(/\s+/, "_")}")
       else false
       end
+    end
+
+    # Whether code of the project may read what the test method gives: a text
+    # spells its name outside its own def, or a name that the text does not
+    # show may be it.
+    # @rbs name: String
+    def test_read?(name) #: bool
+      fact(:"read #{name}") { texts.any? { spells?(_1, name) } } || fact(:lists_tests) { texts.any? { lists_tests?(_1) } }
+    end
+
+    # @rbs node: Prism::Node
+    # @rbs name: String
+    def spells?(node, name) #: bool
+      case node
+      when Prism::CallNode then node.name.to_s == name
+      when Prism::SymbolNode, Prism::StringNode then node.unescaped.scrub.include?(name)
+      else false
+      end
+    end
+
+    # @rbs node: Prism::Node
+    def lists_tests?(node) #: bool
+      case node
+      when Prism::CallNode then LISTS.include?(node.name) || sends_unseen?(node)
+      when Prism::DefNode then LISTS.include?(node.name)
+      when Prism::SymbolNode, Prism::StringNode then LISTS.include?(node.unescaped.to_sym)
+      else false
+      end
+    end
+
+    # A send of a name that the text does not show. A test takes no argument.
+    # @rbs node: Prism::CallNode
+    def sends_unseen?(node) #: bool
+      args = Array(node.arguments&.arguments)
+      return false unless (SENDS + LOOKUPS).include?(node.name) && (args.one? || args.any? { _1.is_a?(Prism::SplatNode) })
+      !args.first.is_a?(Prism::SymbolNode) && !args.first.is_a?(Prism::StringNode)
     end
 
     # The full names of the classes that a handler lists, where each is a
@@ -363,7 +431,7 @@ module Tydy
     # the project or a string of code then writes and no class shows.
     # @rbs method: String
     def made?(method) #: bool
-      return false if (MESSAGE + %w[class === test]).include?(method)
+      return false if (MESSAGE + %w[class ===]).include?(method)
       fact(:"made #{method}") { ReplacedBodies.new(@source, [method], literals: false).any? }
     end
 
