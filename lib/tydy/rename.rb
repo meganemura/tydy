@@ -29,6 +29,7 @@ module Tydy
     # @rbs @ordinary_try_cache: Hash[String, bool]
     # @rbs @run_time_names: RunTimeName?
     # @rbs @nil_texts: NilTexts?
+    # @rbs @concern_blocks: ConcernBlocks?
     # @rbs @templates: Templates?
     # @rbs @apart_calls: bool
     # @rbs @compiles: bool
@@ -1413,7 +1414,9 @@ module Tydy
     end
 
     # A nested class can return its final statement to the caller, as
-    # can a class_methods block. Neither returns earlier declarations.
+    # can a class_methods block. Neither returns earlier declarations. The
+    # last one of a class_methods block is discarded with the call where
+    # the call is ActiveSupport's, which only returns it.
     # @rbs path: String
     # @rbs node: Prism::Node
     def discarded_declaration?(path, node) #: bool
@@ -1430,9 +1433,14 @@ module Tydy
           block = outer.block
           block.body if block.is_a?(Prism::BlockNode)
         end
-        body.is_a?(Prism::StatementsNode) && body.body[0...-1].to_a.include?(node)
+        next false unless body.is_a?(Prism::StatementsNode) && body.body.include?(node)
+        next true unless body.body.last.equal?(node)
+        outer.is_a?(Prism::CallNode) && concern_blocks.dropped?(path, outer) && discarded_declaration?(path, outer)
       end
     end
+
+    # @rbs return: ConcernBlocks
+    def concern_blocks = @concern_blocks ||= ConcernBlocks.new(@source, @calls)
 
     # Declarations return names. Allow a direct declaration or a
     # visibility modifier used as a statement, e.g. private def foo.

@@ -1,0 +1,170 @@
+# Generated from lib/tydy/replaced_bodies.rb with RBS::Inline
+
+module Tydy
+  # Whether the project may give a method of one of some names another body,
+  # on whatever class. It asks how a body gets its name, and never on which
+  # class it lands: a def, an alias, a call that defines one by a name it is
+  # handed, code in a string, and a method that runs by a name made at run
+  # time, since that may be any of these. Each place must show in full what
+  # it names. A name that only a parameter holds counts as shown where every
+  # call of the method writes a symbol for it.
+  #
+  # A file of any name may be loaded, so each that Ruby can parse is read,
+  # and one that it cannot parse is no program. It takes for granted that no
+  # library replaces the method: it reads no library's body.
+  class ReplacedBodies
+    @found: bool?
+
+    @index: Hash[String, Array[Prism::Node]]?
+
+    @trees: Hash[String, Prism::Node]?
+
+    @extended: String?
+
+    @constants: Array[String]
+
+    @words: Regexp
+
+    @names: Array[String]
+
+    @source: Source
+
+    # Each takes the name of the method that it makes, or the method that
+    # stands in for another, as its arguments.
+    DEFINERS: Array[String]
+
+    EVALUATORS: Array[String]
+
+    SENDS: Array[String]
+
+    CAPTURES: Array[String]
+
+    # What a symbol must not name, since the call that takes it then defines
+    # a method, runs a string, or looks another such method up.
+    HANDLES: Array[String]
+
+    # A word that a file with no Ruby name must hold before it is parsed. Each
+    # way above spells one of them.
+    HINTS: Regexp
+
+    # @rbs source: Source
+    # @rbs names: Array[String]
+    # @rbs constants: Array[String] -- modules whose every use may replace a body
+    # @rbs extended: String? -- the one of them that `extend` leaves as it is
+    def initialize: (Source source, Array[String] names, ?constants: Array[String], ?extended: String?) -> void
+
+    def any?: () -> bool
+
+    private
+
+    # A template's text is no Ruby tree. A send of one name hands nothing on
+    # that could be defined or run, and any other whose name is no literal is
+    # taken for one that does.
+    def templates?: () -> bool
+
+    # The project's Ruby, and each other file that `load` would run.
+    # What a script in a process of its own replaces reaches no other file.
+    def trees: () -> Hash[String, Prism::Node]
+
+    # Signatures parse as Ruby where they hold no method. An alias is the one
+    # statement there that gives a method a name in Ruby too.
+    # @rbs path: String
+    # @rbs text: String
+    def signature?: (String path, String text) -> bool
+
+    # A file that is one list or table, as JSON is, parses as Ruby too. Its
+    # strings run nothing by themselves, and whoever runs one shows no name.
+    # @rbs node: Prism::Node
+    def data?: (Prism::Node node) -> bool
+
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    def replaces?: (String path, Prism::Node node) -> bool
+
+    # Any use of a module but the named `extend` may open it or hand it on.
+    # @rbs node: Prism::Node
+    def parts: (Prism::Node node) -> Array[Prism::Node]
+
+    # @rbs text: String
+    def spelled?: (String text) -> bool
+
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    def call?: (String path, Prism::CallNode node) -> bool
+
+    # Each argument may be a name. An object that a name stands for, such as
+    # the method in `define_method(:size, other)`, comes after the name.
+    # @rbs path: String
+    # @rbs name: String
+    # @rbs args: Array[Prism::Node]
+    def defines?: (String path, String name, Array[Prism::Node] args) -> bool
+
+    # A call with the name alone hands nothing on that could be defined or run.
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    # @rbs args: Array[Prism::Node]
+    def sends?: (String path, Prism::CallNode node, Array[Prism::Node] args) -> bool
+
+    # Whether the text shows the whole name, and it is none that defines or
+    # runs another. The words of a literal are asked
+    # where the walk meets it.
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    def clear?: (String path, Prism::Node node) -> bool
+
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    def code?: (String path, Prism::Node node) -> bool
+
+    # A page in a string runs the Ruby in it. A literal one is asked for its
+    # words where the walk meets the string.
+    # @rbs args: Array[Prism::Node]
+    def inline?: (Array[Prism::Node] args) -> bool
+
+    # A symbol, a method by its name, the block that the method was given, and
+    # a lambda written there. Any other value may be a name made at run time.
+    # @rbs path: String
+    # @rbs node: Prism::BlockArgumentNode
+    def shown_block?: (String path, Prism::BlockArgumentNode node) -> bool
+
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    def visit_of: (String path, Prism::Node node) -> Source::Visit?
+
+    # Every text that a name or a piece of code can be, or nil where the
+    # project does not show it.
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    def texts: (String path, Prism::Node node) -> Array[String]?
+
+    # What one `#{...}` holds, or the part itself.
+    # @rbs part: Prism::Node
+    def value_of: (Prism::Node part) -> Prism::Node
+
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    def own_receive?: (String path, Prism::CallNode node) -> bool
+
+    # @rbs node: Prism::Node
+    def text_of: (Prism::Node node) -> String
+
+    # The symbols that the calls of a method write for the parameter a read
+    # is of. The one def of the name takes every call of it, whatever the
+    # receiver. A call by a name made at run time, which could pass another
+    # value, is refused wherever it stands, and a literal of the name here.
+    # So is a name that Ruby may call from a place that is no call of it.
+    # @rbs path: String
+    # @rbs read: Prism::LocalVariableReadNode
+    def symbols: (String path, Prism::LocalVariableReadNode read) -> Array[String]?
+
+    # The name as a call or a literal in the Ruby of a template. In the text
+    # of a page, or as a part of a longer string, it runs nothing.
+    # @rbs path: String
+    # @rbs name: String
+    def calls?: (String path, String name) -> bool
+
+    # Each def, call, and literal by the name it spells, and each call that
+    # runs a string under every word of it.
+    def index: () -> Hash[String, Array[Prism::Node]]
+  end
+end

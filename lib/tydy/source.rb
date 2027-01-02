@@ -11,6 +11,7 @@ module Tydy
     # @rbs @ruby: Array[String]
     # @rbs @templates: Array[String]
     # @rbs @data: Array[String]
+    # @rbs @others: Array[String]
     # @rbs @text: Hash[String, String]
     # @rbs @trees: Hash[String, Prism::ParseResult]
     # @rbs @starts: Hash[String, Array[Integer]]
@@ -126,6 +127,7 @@ module Tydy
       @ruby = (ruby_paths + listed.select { ruby?(_1) }).uniq.select { File.file?(File.join(root, _1)) }.sort
       @templates = listed.select { TEMPLATES.include?(File.extname(_1).delete_prefix(".")) }.sort
       @data = listed.select { DATA.include?(File.extname(_1)) && !_1.start_with?(".") && File.file?(File.join(root, _1)) }.sort
+      @others = listed.select { File.file?(File.join(root, _1)) }.sort - @ruby - @templates
       @text = {} #: Hash[String, String]
       @trees = {} #: Hash[String, Prism::ParseResult]
       @starts = {} #: Hash[String, Array[Integer]]
@@ -150,6 +152,12 @@ module Tydy
 
     def template_paths #: Array[String]
       @templates
+    end
+
+    # The files that are neither Ruby by their name nor a template. `load`
+    # takes a file of any name.
+    def other_paths #: Array[String]
+      @others
     end
 
     # The files the project's Ruby may read as data. A folder such as

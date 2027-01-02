@@ -1,0 +1,28 @@
+module Readable
+  extend ActiveSupport::Concern
+end
+
+module Readable::ClassMethods
+  def titled: (String title) -> String
+end
+
+module Ordered
+  extend ActiveSupport::Concern
+end
+
+module Ordered::ClassMethods
+  def first_place: () -> Integer
+
+  private
+
+  def place_after: (Integer place) -> Integer
+end
+
+class Book
+  include Readable
+  extend Readable::ClassMethods
+  include Ordered
+  extend Ordered::ClassMethods
+
+  def self.sample: () -> String
+end

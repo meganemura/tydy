@@ -1,0 +1,7 @@
+# What a tool writes for the library's module.
+module ActiveSupport
+end
+
+module ActiveSupport::Concern
+  def class_methods: () { () -> void } -> untyped
+end

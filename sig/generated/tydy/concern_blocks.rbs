@@ -1,0 +1,38 @@
+# Generated from lib/tydy/concern_blocks.rb with RBS::Inline
+
+module Tydy
+  # Whether the value of a `class_methods` block goes nowhere. The block of
+  # ActiveSupport::Concern#class_methods returns its last statement to that
+  # method, which returns it to the caller and keeps it nowhere. So where the
+  # call is a statement, nobody reads the name that a def in last place gives.
+  # A project can write a `class_methods` of its own, or put one ahead of the
+  # library's, and keep the value. The checker names the signature that a call
+  # reaches and not the body that runs, so a text that may give the name
+  # another body keeps the refusal. It reads no library's body, and takes for
+  # granted that no gem puts another body ahead of Active Support's.
+  class ConcernBlocks
+    @source: Source
+
+    @calls: Calls
+
+    @bodies: ReplacedBodies
+
+    LIBRARY: String
+
+    # The methods between the block and the statement. Another body of either
+    # may keep the value.
+    NAMES: Array[String]
+
+    # A use of the library's module may open it, and a trace sees what each
+    # method and block returns.
+    CONSTANTS: Array[String]
+
+    # @rbs source: Source
+    # @rbs calls: Calls
+    def initialize: (Source source, Calls calls) -> void
+
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    def dropped?: (String path, Prism::CallNode node) -> bool
+  end
+end
