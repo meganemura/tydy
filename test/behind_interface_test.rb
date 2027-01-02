@@ -106,9 +106,46 @@ class BehindInterfaceTest < Minitest::Test
     end
   end
 
+  # One object can get the method, and a name can come from anywhere.
+  def test_a_class_that_alone_fits_is_refused_beside_an_object_that_is_given_the_method
+    ["row = Shelf.new\nrow.define_singleton_method(:total) { 1 }\n", "row = Shelf.new\nrow.define_singleton_method(ENV.fetch(\"X\", \"to\" + \"tal\")) { 1 }\n", "def make(*names) = Struct.new(*names)\nmake(:total)\n",
+     "row = JSON.parse('{\"total\": 1}')\nStruct.new(*row.keys.map(&:to_sym))\n", "S = Struct\nS.new(:sum)\n", "Struct.method(:new).call(:sum)\n", "class Made < Struct\nend\n", "Object.const_get(\"Struct\").new(gets.to_sym)\n",
+     "class Row\n  def self.method_missing(name) = 1\nend\n", "class Row\n  class << self\n    def method_missing(name) = 1\n  end\nend\n", "row = Shelf.new\nclass << row\n  def method_missing(name) = 1\nend\n", "def (Shelf.new).method_missing(name) = 1\n",
+     "class Order\n  def self.method_missing(name) = 1\nend\n", "Shelf.new.define_singleton_method(:method_missing) { |name| 1 }\n", "Shelf.new.public_send(:define_singleton_method, gets) { 1 }\n", "Shelf.select(\"1 AS total\")\n", "Shelf.select(\"1 \#{gets} total\")\n",
+     "Struct.new(:sum, *gets.split)\n", "Struct.new(:sum, &gets)\n", "ActiveSupport::OrderedOptions.new\n", "def test(name) = Struct\ntest \"total\"\n", "case gets\nwhen \"total\" then 1\nend\n"].each do |code|
+      @copy = nil
+      only_order
+      edit(RUBY) { _1 + "\n" + code }
+      assert_refused("the call goes through the interface ::_Paper#total", "Order#total")
+    end
+  end
+
+  # `load` takes a file of any name.
+  def test_a_class_that_alone_fits_is_refused_beside_a_file_that_load_may_run
+    { "class Extra\n  def total = 1\nend\n" => false, "class Extra\n  define_method(gets) { 1 }\nend\n" => false, "The total: 1 (see below\n" => true, "class Extra\n  def sum = 1\nend\n" => true }.each do |text, renamed|
+      @copy = nil
+      only_order
+      edit(RUBY) { _1 + "\nload File.join(__dir__, \"../script/x\") if ARGV.any?\n" }
+      FileUtils.mkdir_p(File.join(@copy, "script"))
+      File.write(File.join(@copy, "script/x"), text)
+      next assert_refused("the call goes through the interface ::_Paper#total", "Order#total") unless renamed
+      assert_equal 0, tydy("rename", "Order#total", "amount", fixture: FIXTURE)[0], text
+    end
+  end
+
+  def test_a_class_that_alone_fits_is_renamed_beside_what_gives_no_object_the_method
+    ["Row = Struct.new(:sum, :size, keyword_init: true)\n", "row = Shelf.new\nrow.define_singleton_method(:sum) { 1 }\n", "test \"the total of an order\" do\nend\n", "load Gem.bin_path(\"rake\", \"rake\") if ARGV.any?\n"].each do |code|
+      @copy = nil
+      only_order
+      edit(RUBY) { _1 + "\n" + code }
+      status, lines, = tydy("rename", "Order#total", "amount", fixture: FIXTURE)
+      assert_equal 0, status, [code, lines].inspect
+    end
+  end
+
   def test_a_class_that_alone_fits_is_renamed_beside_a_list_of_other_names
     list = "class Row\n  NAMES = %i[sum size]\n  attr_reader(*NAMES)\nend\n"
-    { list => true, "#{list}ALL = [:total] + Row::NAMES\n" => true, "#{list}ALL = (Row::NAMES | []).size\n" => true, "#{list}Row::NAMES << :total\n" => false, "#{list}keep(Row::NAMES)\n" => false,
+    { list => true, "#{list}ALL = [:due] + Row::NAMES\n" => true, "#{list}ALL = (Row::NAMES | []).size\n" => true, "#{list}Row::NAMES << :total\n" => false, "#{list}keep(Row::NAMES)\n" => false,
       "#{list}class Bag\n  def +(list) = list << :total\nend\nBag.new + Row::NAMES\n" => false }.each do |code, renamed|
       @copy = nil
       only_order

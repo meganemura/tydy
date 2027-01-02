@@ -24,6 +24,8 @@ module Tydy
     # @rbs @target: Target
     # @rbs @new_name: String
     # @rbs @delegates: Array[Delegations::Line]
+    # @rbs @unread_ruby: bool?
+    # @rbs @written: Hash[Symbol, bool]
 
     # A place that gives some object a method. The names are the ones that
     # its text shows, and `computed` holds each argument that shows none.
@@ -554,6 +556,7 @@ module Tydy
       @target = target
       @new_name = new_name
       @delegates = delegates
+      @written = {} #: Hash[Symbol, bool]
     end
 
     def find #: Array[[String, ObjectMethods::Found]]
@@ -561,7 +564,16 @@ module Tydy
     end
 
     # Each answers names that its class does not write.
-    HOLDERS = %w[SimpleDelegator Delegator DelegateClass OpenStruct].freeze #: Array[String]
+    HOLDERS = %w[SimpleDelegator Delegator DelegateClass OpenStruct OrderedOptions InheritableOptions].freeze #: Array[String]
+    # Each makes a class with the methods that its arguments name.
+    STRUCTS = %w[Struct Data].freeze #: Array[String]
+    # Each takes a title, or a script for the browser, and no name.
+    TELLS = %i[test it describe context specify execute_script evaluate_script].freeze #: Array[Symbol]
+    # Each names a method of the class whose body it stands in.
+    NAMES = %i[attr_reader attr_writer attr_accessor private public protected].freeze #: Array[Symbol]
+    # What a text has to hold before it can give an object a method by a name
+    # that it does not spell.
+    GIVES = /#{(HOLDERS + STRUCTS).join("|")}|define_singleton_method|method_missing|\bload\b/n #: Regexp
 
     # Whether the project's text may give the name to an object of a class
     # that is none of these: by a maker, a string of code, or a name made at
@@ -578,16 +590,103 @@ module Tydy
           !whole || names.any? { |name| [name, "#{name}="].include?(@target.name) }
         end
       end
-      @source.ruby_paths.any? do |path|
-        text = @source.text(path)
-        next false unless HOLDERS.any? { text.include?(_1) }
-        found = false
-        @source.each_visit(path) { |v| found ||= HOLDERS.include?(v.node.name.to_s) if v.node.is_a?(Prism::ConstantReadNode) || v.node.is_a?(Prism::ConstantPathNode) || v.node.is_a?(Prism::CallNode) }
-        found
-      end
+      @source.ruby_paths.any? { |path| gives?(path, classes) }
     end
 
     private
+
+    # Whether the text may give an object the name. A literal of the name may
+    # do it in more ways than a list could hold: a struct made by another
+    # method, the key of some data, the alias of a column in SQL. So each one
+    # counts, but the word in a title.
+    # @rbs path: String
+    # @rbs classes: Array[String]
+    def gives?(path, classes) #: bool
+      text = @source.text(path)
+      return false unless text.include?(bare.b) || text.match?(GIVES)
+      told = Set.new.compare_by_identity #: Set[Prism::Node]
+      made = Set.new.compare_by_identity #: Set[Prism::Node]
+      found = false
+      @source.each_visit(path) do |v|
+        case (n = v.node)
+        when Prism::CallNode
+          told.merge(Array(n.arguments&.arguments)) if NAMES.include?(n.name) && n.receiver.nil? && v.scopes.empty? && classes.include?(v.owner)
+          told.merge(Array(n.arguments&.arguments).flat_map { _1.is_a?(Prism::InterpolatedStringNode) ? [_1, *_1.parts] : [_1] }) if TELLS.include?(n.name) && !written?(n.name)
+          made << n.receiver if n.receiver && members_shown?(path, n)
+          found ||= HOLDERS.include?(n.name.to_s) || (n.name == :load && loads?(n)) ||
+            (n.name == :define_singleton_method && !shown?(path, n.arguments&.arguments&.first))
+        when Prism::ConstantReadNode, Prism::ConstantPathNode
+          found ||= HOLDERS.include?(n.name.to_s) || (STRUCTS.include?(n.name.to_s) && !made.include?(n))
+        when Prism::DefNode
+          found ||= n.name == :method_missing
+        when Prism::SymbolNode, Prism::StringNode, Prism::XStringNode
+          word = n.unescaped.scrub
+          found ||= ["method_missing", "define_singleton_method", *STRUCTS, *HOLDERS].include?(word) || (!told.include?(n) && word.match?(/(?<!\w)#{Regexp.escape(bare)}(?!\w)/))
+        end
+      end
+      found
+    end
+
+    # The name as a symbol, a reader, or a column spells it.
+    def bare = @target.name.delete_suffix("=") #: String
+
+    # Whether the project writes a method of the name itself.
+    # @rbs name: Symbol
+    def written?(name) #: bool
+      @written.fetch(name) do
+        @written[name] = sites.given.any? { names_of(_1).include?(name.to_s) } || @source.ruby_paths.any? { @source.text(_1).match?(/\bdef\s+(?:\w+\.)?#{name}\b/n) }
+      end
+    end
+
+    # Whether the call makes a struct, and its text shows every member.
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    def members_shown?(path, node) #: bool
+      return false unless %i[new define].include?(node.name) && !node.block.is_a?(Prism::BlockArgumentNode)
+      Array(node.arguments&.arguments).all? do |arg|
+        next arg.elements.all? { _1.is_a?(Prism::AssocNode) && GivenMethods.word(_1.key) == "keyword_init" } if arg.is_a?(Prism::KeywordHashNode)
+        shown?(path, arg)
+      end
+    end
+
+    # Whether the text shows each name that the argument holds. A name that is
+    # the method's own is a literal, and counts as one.
+    # @rbs path: String
+    # @rbs argument: Prism::Node?
+    def shown?(path, argument) #: bool
+      return false if argument.nil?
+      !GivenMethods.word(argument).nil? || GivenMethods.listed(@source, path, argument).last
+    end
+
+    # Whether the call runs a file of the project, and not a program of a gem.
+    # @rbs node: Prism::CallNode
+    def loads?(node) #: bool
+      return false unless node.receiver.nil? || node.receiver&.slice.to_s.match?(/\A(?:::)?Kernel\z/)
+      node.arguments&.arguments&.first&.slice.to_s.match?(/\AGem\.(?:activate_)?bin_path\b/) ? false : unread_ruby?
+    end
+
+    # Whether the node may make a method or a class.
+    # @rbs node: Prism::Node
+    def defines?(node) #: bool
+      return true if [Prism::DefNode, Prism::ClassNode, Prism::SingletonClassNode, Prism::ModuleNode, Prism::AliasMethodNode].any? { node.is_a?(_1) }
+      return (HOLDERS + STRUCTS).include?(node.name.to_s) if node.is_a?(Prism::ConstantReadNode) || node.is_a?(Prism::ConstantPathNode)
+      node.is_a?(Prism::CallNode) && (MAKERS + EVALUATORS + SENDS + CAPTURES + %i[define_singleton_method]).include?(node.name)
+    end
+
+    # Whether a file with no mark of Ruby in its name or its first line, which
+    # `load` takes as well, may give an object the name.
+    def unread_ruby? #: bool
+      known = @unread_ruby
+      return known unless known.nil?
+      @unread_ruby = @source.other_paths.any? do |path|
+        next false if path.end_with?(".rbs")
+        text = @source.text(path)
+        next false unless text.include?(bare.b) || text.match?(/#{GIVES}|define_method/n)
+        # A picture or a list of words may parse too, and defines nothing.
+        parsed = Prism.parse(text)
+        parsed.success? && !parsed.value.breadth_first_search { defines?(_1) }.nil?
+      end
+    end
 
     def sites = @source.given_sites #: Sites
 
