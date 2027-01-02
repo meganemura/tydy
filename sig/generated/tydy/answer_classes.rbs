@@ -1,0 +1,75 @@
+# Generated from lib/tydy/answer_classes.rb with RBS::Inline
+
+module Tydy
+  # Whether the project leaves alone what Rails parses an answer with and what
+  # holds the parsed data: the session of a test gives the response, an encoder
+  # calls JSON.parse, and the hashes it gives become ones with indifferent
+  # access. AnswerKeys asks it, since a hash with a default of the project's
+  # own, or a session of its own, runs code with the key that a test reads.
+  #
+  # It asks of the classes and not of the ways to change one: each place that
+  # names such a class must be one of the uses listed here, and any other, such
+  # as opening it or handing it on, counts as a change. What a module may bring
+  # to the tests is asked by the name of the method.
+  class AnswerClasses
+    @source: Source
+
+    CLASSES: Set[String]
+
+    # What a call on one of them may be.
+    CALLS: Set[Symbol]
+
+    ASKS: Set[Symbol]
+
+    # What the tests, or an object they answer for, must not have of their own.
+    METHODS: Array[String]
+
+    TESTS: Regexp
+
+    # @rbs source: Source
+    def initialize: (Source source) -> void
+
+    def untouched?: () -> bool
+
+    private
+
+    # @rbs tree: Prism::Node
+    def touched?: (Prism::Node tree) -> bool
+
+    # @rbs node: Prism::Node
+    # @rbs above: Array[Prism::Node]
+    def touches?: (Prism::Node node, Array[Prism::Node] above) -> bool
+
+    # Whether a literal of the arguments is the name of one of the methods.
+    # @rbs arguments: Prism::ArgumentsNode?
+    def spelled?: (Prism::ArgumentsNode? arguments) -> bool
+
+    # Whether a string with the name of such a class stands where a person
+    # reads it: the title of a test.
+    # @rbs above: Array[Prism::Node]
+    def label?: (Array[Prism::Node] above) -> bool
+
+    # Whether the place only asks the class something that changes nothing.
+    # @rbs node: Prism::Node
+    # @rbs above: Array[Prism::Node]
+    def used?: (Prism::Node node, Array[Prism::Node] above) -> bool
+
+    # Whether the code may stand in a test or in what one of the classes holds:
+    # anywhere but in a class with no name of a test, or in a module that such
+    # classes alone include.
+    # @rbs above: Array[Prism::Node]
+    def tested?: (Array[Prism::Node] above) -> bool
+
+    # @rbs node: Prism::ClassNode
+    def testing?: (Prism::ClassNode node) -> bool
+
+    # Whether every place that names a module opens it, or includes it in the
+    # body of a class that is no test.
+    # @rbs name: String
+    def apart?: (String name) -> bool
+
+    # @rbs node: Prism::Node
+    # @rbs above: Array[Prism::Node]
+    def placed?: (Prism::Node node, Array[Prism::Node] above) -> bool
+  end
+end

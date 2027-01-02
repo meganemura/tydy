@@ -22,7 +22,7 @@ module Tydy
   #
   # Only a class written below ActionDispatch::IntegrationTest counts. Its
   # `response` is the one of its session, which a variable of the test cannot
-  # replace.
+  # replace. AnswerClasses asks for what parses the answer and holds it.
   class AnswerKeys
     @named: Hash[Symbol, Integer]?
 

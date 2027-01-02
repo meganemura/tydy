@@ -204,6 +204,10 @@ class WithinTest < Minitest::Test
     ["class LastTest < OtherTest\nend", "OtherTest.instance_method(:token)", "Object.const_get(\"OtherTest\")"].each { |beside| assert_refused(CAUGHT, ruby: answers(line, "#{other}\n#{beside}"), sig: RECORD) }
   end
 
+  # Whether a text may give a record the name that the command tests ask for.
+  # Each text through the whole command takes half a second.
+  def attribute?(ruby) = Tydy::RecordAttributes.new(source(ruby), nil).answers?(["label"])
+
   # Each could put a lambda, a hash with a default block, or an object of the
   # project where the key is read, or reads the key from something else.
   KEY = "page = response.parsed_body[\"page\"]\nassert_equal 6, page[\"label\"]"
@@ -225,12 +229,31 @@ class WithinTest < Minitest::Test
     "module Filling\n  def fill = response.parsed_body.clear\nend", "class ActionDispatch::TestResponse\n  def fill(name, one) = instance_variable_set(name, one)\nend", "class ActionDispatch::TestResponse\n  def response_parser = query\nend",
     "class PagesTest\n  test \"other\" do\n    def fill = response.parsed_body\n  end\nend"].freeze
 
+  # What parses the answer, what holds it, and the session that gives it.
+  WAY = ["def JSON.parse(*) = query", "class << JSON\n  def parse(*) = query\nend", "class PagesTest\n  setup { JSON.stubs(:parse).returns(query) }\nend", "JSON.extend(Pages)", "JSON = Pages", "Object.const_get(\"JSON\").extend(Pages)", "Pages.fill(JSON)", "[JSON, Pages].each(&:fill)",
+    "class Hash\n  def default(name = nil) = query\nend", "class ActiveSupport::HashWithIndifferentAccess\n  def initialize(*) = super { |_, name| query }\nend", "module ActiveSupport\n  class HashWithIndifferentAccess\n    def convert_key(name) = query\n  end\nend",
+    "Hash.prepend(Pages)", "refine(Hash) { def default(name) = query }", "class PagesTest\n  def integration_session = Pages.new\nend", "class PagesTest\n  setup { @integration_session = Pages.new }\nend", "class PagesTest\n  def create_session(app) = Pages.new\nend",
+    "class PagesTest\n  def method_missing(m, *) = Pages.new\nend", "module Filling\n  def method_missing(m, *) = Pages.new\nend\nclass PagesTest\n  include Filling\nend", "module Filling\n  def create_session(app) = Pages.new\nend\nclass PagesTest\n  include Filling\nend", "class PagesTest\n  attr_accessor :integration_session\nend",
+    "ActionDispatch::RequestEncoder.class_eval { @encoders[:json] = Pages.new }", "ActionDispatch::RequestEncoder.parser(:json)", "class ActionDispatch::IntegrationTest\n  def fill = query\nend", "class ActionDispatch::Integration::Session\n  def response = query\nend",
+    "class PagesTest\n  setup { instance_variable_set(\"@\#{name}\", Pages.new) }\nend", "module Filling\n  def keep(name) = instance_variable_set(\"@\#{name}\", self)\nend\nclass PagesTest\n  include Filling\nend", "class String\n  def eql?(other) = query(self)\nend"].freeze
+
+  def test_a_key_of_an_answer_whose_classes_the_project_changes_refuses
+    WAY.each { |beside| assert attribute?(answers(KEY, beside)), beside }
+    ["JSON.parse(\"{}\") if one.is_a?(Hash)\ncounts = Hash.new(0)\nhash = {}", "class Shelf\n  def self.parse(one) = JSON.parse(one)\n  def method_missing(name) = super\nend", "class Page\n  serialize :sizes, coder: JSON\nrescue JSON::ParserError\n  nil\nend",
+     "module Keeping\n  def keep(name) = instance_variable_set(\"@\#{name}\", self)\nend\nclass Shelf\n  include Keeping\nend"].each do |beside|
+      status, lines, = rename("--write", ruby: answers(KEY, beside), sig: RECORD)
+      assert_equal 0, status, [beside, lines].inspect
+    end
+  end
+
   def test_a_key_of_an_answer_that_the_test_may_change_refuses
-    CHANGED.each { |line| assert_refused(CAUGHT, ruby: answers(line), sig: RECORD) }
+    refute attribute?(answers(KEY))
+    assert_refused(CAUGHT, ruby: answers(CHANGED.first), sig: RECORD)
+    CHANGED.each { |line| assert attribute?(answers(line)), line }
   end
 
   def test_a_key_of_an_answer_that_other_code_may_change_refuses
-    BESIDE.each { |beside| assert_refused(CAUGHT, ruby: answers(KEY, beside), sig: RECORD) }
+    BESIDE.each { |beside| assert attribute?(answers(KEY, beside)), beside }
     assert_refused(CAUGHT, ruby: "#{KEY}\n", sig: RECORD)
     # The response of these may be any object that a variable of the test holds.
     ["ActionController::TestCase", "PagesCase"].each { |above| assert_refused(CAUGHT, ruby: answers(KEY).sub("ActionDispatch::IntegrationTest", above), sig: RECORD) }

@@ -3,6 +3,7 @@
 
 require "set"
 require "prism"
+require_relative "answer_classes"
 require_relative "replaced_bodies"
 
 module Tydy
@@ -27,7 +28,7 @@ module Tydy
   #
   # Only a class written below ActionDispatch::IntegrationTest counts. Its
   # `response` is the one of its session, which a variable of the test cannot
-  # replace.
+  # replace. AnswerClasses asks for what parses the answer and holds it.
   class AnswerKeys
     # @rbs @source: Source
     # @rbs @plain: bool?
@@ -43,7 +44,7 @@ module Tydy
     NAMES = (%w[[] response parsed_body decode register_encoder binding local_variable_set] + COMPARES).freeze #: Array[String]
     # The answer by its name, another response in its place, and the ways from
     # a block to the locals around it.
-    SPELLED = /parsed_body|register_encoder|response_parser|local_variable_set|TestResponse|Integration::Session|\.binding\b|\A(?:binding|eval|@response|response=)\z/ #: Regexp
+    SPELLED = /parsed_body|register_encoder|response_parser|integration_session|@encoders|local_variable_set|TestResponse|Integration::Session|\.binding\b|\A(?:binding|eval|@response|response=)\z/ #: Regexp
     # What could run a name or a text that the test does not show.
     RUNS = /eval\z|\A(?:binding|send|public_send|__send__|method|instance_exec)\z/ #: Regexp
     VARIABLES = %i[instance_variable_get instance_variable_set].to_set.freeze #: Set[Symbol]
@@ -230,7 +231,7 @@ module Tydy
       return known unless known.nil?
       @plain = (@source.template_paths + @source.other_paths.grep_v(/\.(?:rbs|md|txt)\z/)).none? { |path| @source.text(path).scrub.match?(SPELLED) } &&
         @source.ruby_paths.none? { |path| reaches?(@source.tree(path).value) } &&
-        !ReplacedBodies.new(@source, NAMES, alone: true).any?
+        !ReplacedBodies.new(@source, NAMES, alone: true).any? && AnswerClasses.new(@source).untouched?
     end
 
     # Whether the code of a tree outside its tests names what leads to a parsed
@@ -285,6 +286,7 @@ module Tydy
       when Prism::InstanceVariableWriteNode, Prism::InstanceVariableTargetNode,
            Prism::InstanceVariableOrWriteNode, Prism::InstanceVariableAndWriteNode, Prism::InstanceVariableOperatorWriteNode, Prism::CallTargetNode
         node.name.match?(SPELLED)
+      when Prism::DefNode then node.name.match?(SPELLED)
       when Prism::ConstantReadNode then node.name == :TestResponse
       when Prism::ConstantPathNode then node.slice.match?(SPELLED)
       when Prism::CallNode
