@@ -14,6 +14,10 @@ module Tydy
   # that is not known to put it on none refuses. It reads the project's text
   # and no library's.
   class GivenMethods
+    @written: Hash[Symbol, bool]
+
+    @unread_ruby: bool?
+
     @delegates: Array[Delegations::Line]
 
     @new_name: String
@@ -131,6 +135,10 @@ module Tydy
     # the block, which gets one element.
     LOOKS: Array[Symbol]
 
+    # Each makes a new list of two and leaves both as they are, unless the
+    # project writes a method of the name.
+    COMBINES: Array[Symbol]
+
     # Each asks whether a value is of a module, and puts it nowhere.
     QUESTIONS: Array[Symbol]
 
@@ -241,6 +249,11 @@ module Tydy
     # @rbs form: singleton(Prism::LocalVariableReadNode) | singleton(Prism::ConstantReadNode)
     def self.grown: (Source source, Array[String] paths, String name, singleton(Prism::LocalVariableReadNode) | singleton(Prism::ConstantReadNode) form) -> [ Array[[ String, Prism::Node ]], bool ]
 
+    # Whether a text may write a method with the name of an operator.
+    # @rbs text: String
+    # @rbs operator: Symbol
+    def self.writes?: (String text, Symbol operator) -> bool
+
     # Whether the value is the list of the name: a read of it, or a call that
     # gives back the list it ran on, as `ALL << :size` does.
     # @rbs node: Prism::Node
@@ -296,7 +309,94 @@ module Tydy
 
     def find: () -> Array[[ String, ObjectMethods::Found ]]
 
+    # Each answers names that its class does not write.
+    HOLDERS: Array[String]
+
+    # Each makes a class with the methods that its arguments name.
+    STRUCTS: Array[String]
+
+    # Each takes a title, or a script for the browser, and no name.
+    TELLS: Array[Symbol]
+
+    # Each names a method of the class whose body it stands in.
+    NAMES: Array[Symbol]
+
+    # Each calls the method that its argument names on what the list holds.
+    FOLDS: Array[Symbol]
+
+    # What a text has to hold before it can give an object a method by a name
+    # that it does not spell.
+    GIVES: Regexp
+
+    # Whether the project's text may give the name to an object of a class
+    # that is none of these: by a maker, a string of code, or a name made at
+    # run time, or by a class that answers what another object does.
+    # @rbs classes: Array[String]
+    def elsewhere?: (Array[String] classes) -> bool
+
+    # Each call whose text shows neither the method it runs nor what it hands
+    # it. One that ran `attr_accessor` would give a class any name.
+    def hidden_sends: () -> Array[[ String, Integer ]]
+
     private
+
+    # Whether the text may give an object the name. A literal of the name may
+    # do it in more ways than a list could hold: a struct made by another
+    # method, the key of some data, the alias of a column in SQL. So each one
+    # counts, but the word in a title.
+    # @rbs path: String
+    # @rbs classes: Array[String]
+    def gives?: (String path, Array[String] classes) -> bool
+
+    # Whether the line stands in the body of one of the classes, and what it
+    # gives goes to the objects of that class. A block or a def around it may
+    # run on another class, and `class << self` gives the class itself.
+    # @rbs receiver: Prism::Node?
+    # @rbs visit: Source::Visit
+    # @rbs classes: Array[String]
+    def own_body?: (Prism::Node? receiver, Source::Visit visit, Array[String] classes) -> bool
+
+    # Whether the call runs a method that the text does not show, with a value
+    # it does not show either: that may be a maker and the name.
+    # @rbs path: String
+    # @rbs visit: Source::Visit
+    # @rbs node: Prism::CallNode
+    def hidden_send?: (String path, Source::Visit visit, Prism::CallNode node) -> bool
+
+    # Whether the text shows that the value is no name, or which one it is.
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    def plain?: (String path, Prism::Node node) -> bool
+
+    # The name as a symbol, a reader, or a column spells it.
+    def bare: () -> String
+
+    # Whether the project writes a method of the name itself.
+    # @rbs name: Symbol
+    def written?: (Symbol name) -> bool
+
+    # Whether the call makes a struct, and its text shows every member.
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    def members_shown?: (String path, Prism::CallNode node) -> bool
+
+    # Whether the text shows each name that the argument holds. A name that is
+    # the method's own is a literal, and counts as one.
+    # @rbs path: String
+    # @rbs argument: Prism::Node?
+    def shown?: (String path, Prism::Node? argument) -> bool
+
+    # Whether the call runs a file of the project, and not a program of a gem.
+    # @rbs node: Prism::CallNode
+    def loads?: (Prism::CallNode node) -> bool
+
+    # Whether the node may make a method or a class.
+    # @rbs node: Prism::Node
+    def defines?: (Prism::Node node) -> bool
+
+    # Whether a file with no mark of Ruby in its name or its first line, which
+    # `load` takes as well, may give an object the name.
+    def unread_ruby?: () -> bool
 
     def sites: () -> Sites
 

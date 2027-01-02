@@ -53,6 +53,7 @@ module Tydy
     # @rbs @mailer_actions: bool
     # @rbs @twins: Hash[String, Hierarchy::MailerAction]
     # @rbs @interface: String?
+    # @rbs @by_class: bool -- whether the caller named a class, and only the family fits the interface
     # @rbs @interface_members: Array[String]
 
     Edit = Data.define(:path, :from, :to, :text, :why)
@@ -92,13 +93,14 @@ module Tydy
     # @rbs templates: Templates?
     # @rbs compiles: bool -- whether templates are compiled again after a write
     # @rbs mailer_actions: bool -- whether a mailer action's class-level twin and views are renamed with it
-    # @rbs delegates: bool -- whether a method that `delegate` makes of the target is renamed with it
+    # @rbs delegates: bool -- whether a method that `delegate` makes of the target is renamed with it, and the member of an interface that the family alone fits: only a rename by itself may, as a plan on top of one moves or hides a method
     def initialize(target, new_name, calls:, hierarchy:, source:, strict: false, members: false, templates: nil, compiles: false, mailer_actions: false, delegates: false) #: void
       @mailer_actions = mailer_actions
       @members = members
       @templates = templates
       @compiles = compiles
       @interface = nil
+      @by_class = false
       @apart_calls = false
       @interface_members = [] #: Array[String]
       @target = target
@@ -130,6 +132,13 @@ module Tydy
       @forwarders = [] #: Array[String]
       @twins = {}
       @moves = []
+      if delegates && !@interface && target.kind == :instance
+        @interface = sole_interface
+        @by_class = !@interface.nil?
+        if @by_class
+          given_methods.hidden_sends.each { |path, line| assume(path, line, "the text shows neither the method that this runs nor what it hands it, and it is taken to give no class a method #{target.name}") }
+        end
+      end
       return if seeds.empty?
       # A failed signature load can leave a def visible without its RBS
       # declaration. Even a method with no callers would then be half renamed.
@@ -175,8 +184,8 @@ module Tydy
       end
     end
 
-    # Whether the method asked for is an interface's, so the classes behind
-    # it come from the RBS and not from the calls.
+    # Whether the plan stands on an interface with no list, so the classes
+    # behind it come from the RBS and not from the calls.
     def by_interface? = !@interface.nil? #: bool
 
     # Whether a call with no type was left on a generator's word (Apart).
@@ -185,7 +194,7 @@ module Tydy
     # The method the caller named, which is not the target when it is an
     # interface's.
     def asked #: String
-      @interface ? "#{@interface}##{target.name}" : target.to_s
+      @interface && !@by_class ? "#{@interface}##{target.name}" : target.to_s
     end
 
     # Whether an attribute becomes a def.
@@ -523,6 +532,31 @@ module Tydy
       seeds = decls.map { Target.parse(_1) }
       @target = seeds.fetch(0)
       seeds
+    end
+
+    # The first interface with no list that a call of the name goes through
+    # and that no class outside the family fits. The rename of its method is
+    # then the rename that was asked for, class by class, so the plan goes on
+    # as if the caller had named the interface. Where more classes fit, the
+    # caller has to name it, since that changes classes nobody asked about.
+    # Untyped code may pass an object that lacks another method of the
+    # interface, and the call then runs where the body never asks for that
+    # one. So no other class of the project may answer the name, by a method
+    # or a method_missing in whatever way its text gives it one.
+    def sole_interface #: String?
+      others = @hierarchy.own_declarers(target.name) | written_in(target.name) | written_in("method_missing")
+      return if (others - @receivers).any? { |owner| suffixes(owner).none? { @receivers.include?(_1) } }
+      # The class itself may be passed as well as an object of it.
+      return if @receivers.any? { @hierarchy.answers?(_1, :singleton, target.name) }
+      named = [@calls, @templates&.calls].compact.flat_map { _1.named(target.name) }
+      found = named.flat_map { |c| c.decls.map { |d| d.split("#").first.to_s } + c.receiver_type.to_s.split(/[^\w:]+/) }.uniq.sort
+      sole = found.find do |name|
+        next unless name.split("::").last.to_s.start_with?("_") && @hierarchy.interface?(name) && @hierarchy.interface_answers?(name, target.name)
+        next if @hierarchy.implementers(name)
+        reached = reached_through(fitting(name) || next, target.name)
+        reached.any? && (reached - @family).empty?
+      end
+      sole unless sole && given_methods.elsewhere?(@receivers)
     end
 
     # What the RBS says stands behind an interface with no list.
@@ -1296,7 +1330,7 @@ module Tydy
 
     # @rbs found: Hierarchy::Implementers
     def assume_fitting(found) #: void
-      assume("", 0, "every value typed #{found.interface} is taken to be of #{found.classes.join(" or ")}, since the RBS gives no other class all its methods; an object of a class the RBS does not know, passed in from untyped code, would still have the old name")
+      assume("", 0, "every value typed #{found.interface} is taken to be of #{found.classes.join(" or ")}, since the RBS gives no other class all its methods; any other object that untyped code passes in, as one of a class the RBS does not know, would still have the old name")
     end
 
     # @rbs found: Hierarchy::Implementers
@@ -1999,9 +2033,13 @@ module Tydy
       @object_methods ||= ObjectMethods.new(@source, @hierarchy, run_time_names, family: @family, target: target, new_name: new_name, lacking: lacking)
     end
 
+    def given_methods #: GivenMethods
+      GivenMethods.new(@source, @hierarchy, run_time_names, evaluated, owners: @owners, lacking: lacking, target: target, new_name: new_name, delegates: @delegates)
+    end
+
     # What gives one of the classes a method that its RBS does not say.
     def check_given_methods #: void
-      GivenMethods.new(@source, @hierarchy, run_time_names, evaluated, owners: @owners, lacking: lacking, target: target, new_name: new_name, delegates: @delegates).find.each do |path, f|
+      given_methods.find.each do |path, f|
         # ObjectMethods says the same of a module that one object is given.
         next if f.reason.include?("mixes in a module that the text does not name") && @assumptions.any? { _1.path == path && _1.line == f.line && _1.reason.end_with?("a module the source does not name") }
         f.fix ? refuse(path, f.line, f.reason, f.fix) : assume(path, f.line, f.reason)
@@ -3410,12 +3448,14 @@ module Tydy
     # interface only in the Ruby, fits though the RBS does not say so.
     # @rbs kind: :instance | :singleton
     def check_hidden_fits(kind) #: void
-      (@hierarchy.interface_methods(@interface.to_s) - [target.name]).each do |name|
-        writers(Target.new(target.owner, name, kind)).each do |path, v|
-          owner = suffixes(v.owner).find { @hierarchy.answers?(_1, kind, target.name) } or next
-          next if @receivers.include?(owner) || @hierarchy.answers?(owner, kind, name)
-          refuse(path, v.node.location.start_line, "#{owner} has #{name}, which the RBS does not declare, so it may stand behind #{@interface}",
-            "declare #{name} in the RBS of #{owner}, or rename by hand")
+      [@interface.to_s, *@interface_members.map { _1.delete_suffix("##{target.name}") }].uniq.each do |interface|
+        (@hierarchy.interface_methods(interface) - [target.name]).each do |name|
+          writers(Target.new(target.owner, name, kind)).each do |path, v|
+            owner = suffixes(v.owner).find { @hierarchy.answers?(_1, kind, target.name) } or next
+            next if @receivers.include?(owner) || @hierarchy.answers?(owner, kind, name)
+            refuse(path, v.node.location.start_line, "#{owner} has #{name}, which the RBS does not declare, so it may stand behind #{interface}",
+              "declare #{name} in the RBS of #{owner}, or rename by hand")
+          end
         end
       end
     end

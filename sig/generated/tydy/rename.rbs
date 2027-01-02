@@ -5,6 +5,8 @@ module Tydy
   # is an edit, a place that names another method, or a blocker with its
   # reason. It writes only when there is no blocker (docs/decisions/0001).
   class Rename
+    @interface_members: Array[String]
+
     @exception_readers: ExceptionReaders?
 
     @assumed_sends: bool?
@@ -51,7 +53,8 @@ module Tydy
 
     @hierarchy: Hierarchy
 
-    @interface_members: Array[String]
+    # whether the caller named a class, and only the family fits the interface
+    @by_class: bool
 
     @interface: String?
 
@@ -189,7 +192,7 @@ module Tydy
     # @rbs templates: Templates?
     # @rbs compiles: bool -- whether templates are compiled again after a write
     # @rbs mailer_actions: bool -- whether a mailer action's class-level twin and views are renamed with it
-    # @rbs delegates: bool -- whether a method that `delegate` makes of the target is renamed with it
+    # @rbs delegates: bool -- whether a method that `delegate` makes of the target is renamed with it, and the member of an interface that the family alone fits: only a rename by itself may, as a plan on top of one moves or hides a method
     def initialize: (Target target, String new_name, calls: Calls, hierarchy: Hierarchy, source: Source, ?strict: bool, ?members: bool, ?templates: Templates?, ?compiles: bool, ?mailer_actions: bool, ?delegates: bool) -> void
 
     # The line of the renamed file that a line of the file before is on. A
@@ -198,8 +201,8 @@ module Tydy
     # @rbs line: Integer?
     def line_after: (String path, Integer? line) -> Integer?
 
-    # Whether the method asked for is an interface's, so the classes behind
-    # it come from the RBS and not from the calls.
+    # Whether the plan stands on an interface with no list, so the classes
+    # behind it come from the RBS and not from the calls.
     def by_interface?: () -> bool
 
     # Whether a call with no type was left on a generator's word (Apart).
@@ -328,6 +331,17 @@ module Tydy
     # of the RBS that have all its methods. The first stands for the target.
     # Empty, with the reason refused, when the RBS does not say which.
     def behind_interface: () -> Array[Target]
+
+    # The first interface with no list that a call of the name goes through
+    # and that no class outside the family fits. The rename of its method is
+    # then the rename that was asked for, class by class, so the plan goes on
+    # as if the caller had named the interface. Where more classes fit, the
+    # caller has to name it, since that changes classes nobody asked about.
+    # Untyped code may pass an object that lacks another method of the
+    # interface, and the call then runs where the body never asks for that
+    # one. So no other class of the project may answer the name, by a method
+    # or a method_missing in whatever way its text gives it one.
+    def sole_interface: () -> String?
 
     # What the RBS says stands behind an interface with no list.
     # @rbs interface: String
@@ -737,6 +751,8 @@ module Tydy
     def run_time_names: () -> RunTimeName
 
     def object_methods: () -> ObjectMethods
+
+    def given_methods: () -> GivenMethods
 
     # What gives one of the classes a method that its RBS does not say.
     def check_given_methods: () -> void

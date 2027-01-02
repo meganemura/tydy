@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- A rename of an interface's method, as `tydy rename '_Paper#total' amount`, also takes a class that has the method by an interface it includes, as a generator writes a record. Before, it left such a class with the old name.
+
+- `tydy rename 'Order#total' amount` goes on past a call through an interface with no list where `Order` alone has all the interface's methods in the RBS. It renames the interface's method too and says the same assumption as `tydy rename '_Paper#total' amount`, which was needed before. Where more classes fit, another class of the project has a method of the name, or a text of the project has a `method_missing` or spells the name as a symbol or in a string, it refuses as before. A send that shows neither its method nor its arguments is listed as an assumption. A class of the project that has another method of any such interface in its Ruby only now refuses, and not for the first interface alone.
+
 - A rename past a record's attributes also reads the queries in files that are no Ruby, as `config/queries.yml`, `db/top.SQL`, and what stands behind `__END__`.
 
 - A rename writes `{ title: }` and `show(title:)` as `{ title: label }` and `show(title: label)`. Before, it changed the key with the call. A template's `<%= { title: } %>` is written the same way; before, its call was left.
