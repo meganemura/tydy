@@ -42,6 +42,18 @@ module Tydy
     # @rbs path: String
     def places: (String name, String path) -> Array[String]
 
+    # A trace callback and exception assertions can expose the original
+    # exception without a rescue clause in the project's own code.
+    OBSERVERS: Array[String]
+
+    EXCEPTION_TEXT: Regexp
+
+    LOOKUPS: Array[Symbol]
+
+    SENDS: Array[Symbol]
+
+    DISPATCH_TEXT: Regexp
+
     # Nil still raises after a rename, but the exception carries the old
     # selector. A caller can read it even if the callee has no rescue.
     # @rbs path: String

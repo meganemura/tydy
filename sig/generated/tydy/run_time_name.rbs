@@ -34,6 +34,10 @@ module Tydy
     # @rbs forwarders: Array[String]
     def may_reach?: (String path, Source::Visit visit, Prism::CallNode call, spellings: Array[String], owners: Array[String], kind: :instance | :singleton, forwarders: Array[String]) -> bool
 
+    # @rbs path: String
+    # @rbs call: Prism::CallNode
+    def typed_call: (String path, Prism::CallNode call) -> Calls::Call?
+
     # The types the calls JSON gives the receiver, as class names with
     # whether each is a singleton, or nil when one is anything else.
     # @rbs path: String

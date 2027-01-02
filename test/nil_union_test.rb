@@ -89,6 +89,79 @@ class NilUnionTest < Minitest::Test
     assert_refused("Owner#label", "title", "report.erb may observe the name of label in the exception raised on nil")
   end
 
+  def test_an_exception_observer_can_read_the_name_without_a_rescue_binding
+    [
+      "TracePoint.new(:raise) { |event| report(event) }",
+      "events.map(&:raised_exception)",
+      'send(:"\x61ssert_raises", NameError) { Window.new.show(Shelf.new) }.name',
+      "assert_raises(NoMethodError) { Window.new.show(Shelf.new) }.name",
+      "send(:assert_raise, NameError) { Window.new.show(Shelf.new) }.name",
+      "expect { Window.new.show(Shelf.new) }.to raise_error { |error| report(error) }"
+    ].each do |reader|
+      edit(RUBY) { original(RUBY, fixture: FIXTURE) + "class Check\n  def example\n    #{reader}\n  end\nend\n" }
+      before = [file(RUBY), file(SIG)]
+      status, lines, = tydy("rename", "Owner#label", "title", "--strict", "--write", fixture: FIXTURE)
+      assert_equal 1, status, lines.inspect
+      assert kind(lines, "blocker").any? { _1["reason"].include?("may observe the name of label") }, lines.inspect
+      assert_equal before, [file(RUBY), file(SIG)]
+    end
+  end
+
+  def test_a_template_can_observe_a_trace_event
+    copy(FIXTURE)
+    File.write(File.join(@copy, "report.erb"), "<%= event.raised_exception.name %>")
+    assert_refused("Owner#label", "title", "report.erb may observe the name of label in the exception raised on nil")
+  end
+
+  def test_an_unrelated_template_escape_does_not_hide_the_handler_location
+    with_text("begin\n  Window.new.show(Shelf.new)\nrescue => error\n  puts error.name\nend")
+    File.write(File.join(@copy, "field.erb"), '<input pattern="\d+">')
+    assert_refused("Owner#label", "title", "script/quiet.rb:3 may observe the name of label in the exception raised on nil")
+  end
+
+  def test_a_computed_assertion_name_is_not_a_literal_non_observer
+    [
+      'send("assert_" "raises", NoMethodError) { Window.new.show(Shelf.new) }.name',
+      'public_send(["assert", "raises"].join("_"), NoMethodError) { Window.new.show(Shelf.new) }.name',
+      'method("assert_" + "raises").call(NoMethodError) { Window.new.show(Shelf.new) }.name'
+    ].each do |reader|
+      with_text(reader)
+      assert_refused("Owner#label", "title", "script/quiet.rb:1 may observe the name of label in the exception raised on nil")
+    end
+  end
+
+  def test_an_alias_can_dispatch_a_computed_assertion
+    ["alias invoke send", "alias_method :invoke, :send"].each do |definition|
+      with_text(definition + "\n" + 'invoke("assert_" "raises", NoMethodError) { Window.new.show(Shelf.new) }.name')
+      assert_refused("Owner#label", "title", "script/quiet.rb:1 may observe the name of label in the exception raised on nil")
+    end
+  end
+
+  def test_adjacent_strings_in_a_template_can_name_an_assertion
+    copy(FIXTURE)
+    template = '<%= send("assert_" "raises", NoMethodError) { Window.new.show(Shelf.new) }.name %>'
+    File.write(File.join(@copy, "report.erb"), template)
+    assert_refused("Owner#label", "title", "report.erb may observe the name of label in the exception raised on nil")
+  end
+
+  def test_an_escaped_exception_assertion_in_a_template_keeps_the_original_name
+    copy(FIXTURE)
+    template = '<%= send(:"\x61ssert_raises", NoMethodError) { Window.new.show(Shelf.new) }.name %>'
+    File.write(File.join(@copy, "report.erb"), template)
+    before = [file(RUBY), file(SIG)]
+    status, rows, = tydy("rename", "Owner#label", "title", "--strict", "--write", fixture: FIXTURE)
+    assert_equal 1, status, rows.inspect
+    assert_includes kind(rows, "blocker").map { _1["reason"] }, "report.erb may observe the name of label in the exception raised on nil"
+    assert_equal before, [file(RUBY), file(SIG)]
+  end
+
+  def test_mentioning_an_assertion_in_a_comment_does_not_read_an_exception
+    edit(RUBY) { _1 + "# TracePoint and assert_raises\n" }
+    status, rows, = tydy("rename", "Owner#label", "title", "--strict", "--write", fixture: FIXTURE)
+    assert_equal 0, status, rows.inspect
+    assert_includes file(RUBY), "shelf.owner.title"
+  end
+
   def test_a_fallback_without_the_exception_keeps_the_rename
     edit(RUBY) { _1.sub("shelf.owner.label", "shelf.owner.label\n  rescue NoMethodError\n    'none'") }
     status, rows, = tydy("rename", "Owner#label", "title", "--strict", "--write", fixture: FIXTURE)

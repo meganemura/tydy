@@ -598,6 +598,22 @@ module Tydy
     # @rbs node: Prism::Node?
     def dispatch_argument: (Prism::Node? node) -> Prism::Node?
 
+    MAKERS: Array[String]
+
+    EVALUATORS: Array[String]
+
+    INDIRECT_MAKERS: Array[String]
+
+    # A handle or alias can install a replacement later, without spelling
+    # the maker at the call site. Follow nested sends before checking it.
+    # @rbs node: Prism::CallNode
+    # @rbs name: String
+    def installs_yielder?: (Prism::CallNode node, String name) -> bool
+
+    # An override can be absent from RBS or live on a single object.
+    # @rbs name: String
+    def replaces_yielder?: (String name) -> bool
+
     # Follows `items.map(&:total)`, whose proc sends the name to each value
     # the method yields, and says whether it could. The checker records the
     # call of `map` alone, so the RBS of `map` on the receiver's type says

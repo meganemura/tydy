@@ -42,6 +42,57 @@ class OrdinaryTryTest < Minitest::Test
     RBS
   end
 
+  def test_a_plain_inner_try_does_not_hide_outer_dispatch
+    source = <<~RUBY
+      class Shelf
+        def title = "tea"
+      end
+      class Desk
+        def try(tag) = Shelf.new
+        def read
+          key = :heading
+          Desk.new.try(:ignored).try(key)
+        end
+      end
+    RUBY
+    sig = <<~RBS
+      class Object
+        def try: (Symbol) -> untyped
+      end
+      class Shelf
+        def title: () -> String
+      end
+      class Desk
+        def try: (Symbol) -> Shelf
+        def read: () -> untyped
+      end
+    RBS
+    File.write(File.join(@copy, "lib/lamp.rb"), source)
+    File.write(File.join(@copy, "sig/lamp.rbs"), sig)
+    status, rows, = tydy("rename", "Shelf#title", "heading", "--strict", "--write")
+    assert_equal 1, status, rows.inspect
+    assert_includes kind(rows, "blocker").map { _1["reason"] }, "try names a method at run time"
+    assert_equal source, file("lib/lamp.rb")
+    assert_equal sig, file("sig/lamp.rbs")
+
+    calls = Tydy::Calls.check(@copy, command: [ENV.fetch("TYDY_TEST_CHECKER", "steep")])
+    entries = calls.files.find { _1["path"] == "lib/lamp.rb" }.fetch("calls")
+    chain = entries.select { _1["method_name"] == "try" }
+    assert_equal 2, chain.size
+    path = File.join(@copy, "calls.json")
+    # Make the ordinary inner call the first record, then drop its end.
+    entries.sort_by! { _1.dig("end", "column").to_i }
+    inner = entries.find { _1["method_name"] == "try" }
+    assert_equal "::Desk", inner["receiver_type"]
+    2.times do
+      File.write(path, JSON.generate(calls.json))
+      status, rows, = tydy("rename", "Shelf#title", "heading", "--strict", "--calls", path)
+      assert_equal 1, status, rows.inspect
+      assert_includes kind(rows, "blocker").map { _1["reason"] }, "try names a method at run time"
+      inner.delete("end")
+    end
+  end
+
   def test_require_keyword_ignores_ordinary_try_on_another_class
     status, rows, err = tydy("require-keyword", "Lamp.power", "bright", "--write")
     assert_equal 0, status, "#{err}\n#{rows.inspect}"

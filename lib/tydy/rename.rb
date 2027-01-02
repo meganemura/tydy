@@ -110,6 +110,13 @@ module Tydy
       @twins = {}
       @moves = []
       return if seeds.empty?
+      # A failed signature load can leave a def visible without its RBS
+      # declaration. Even a method with no callers would then be half renamed.
+      if @calls.untyped_paths.any? && (problem = @calls.signature_diagnostics.first)
+        path, diagnostic = problem
+        refuse(path, diagnostic.dig("start", "line").to_i, "the checker reported a signature problem and left Ruby files unchecked", "fix the signature problem and check the project again")
+        return
+      end
       check_name
       check_forwarders
       plan_mailer_actions
@@ -1850,6 +1857,65 @@ module Tydy
       node
     end
 
+    MAKERS = %w[define_method define_singleton_method alias_method].freeze #: Array[String]
+    EVALUATORS = %w[eval class_eval module_eval instance_eval].freeze #: Array[String]
+    INDIRECT_MAKERS = (MAKERS + SENDS + CAPTURES + EVALUATORS).freeze #: Array[String]
+
+    # A handle or alias can install a replacement later, without spelling
+    # the maker at the call site. Follow nested sends before checking it.
+    # @rbs node: Prism::CallNode
+    # @rbs name: String
+    def installs_yielder?(node, name) #: bool
+      operation = node.name.to_s
+      args = Array(node.arguments&.arguments)
+      index = 0
+      while SENDS.include?(operation)
+        selector = args[index]
+        return true unless selector.is_a?(Prism::SymbolNode) || selector.is_a?(Prism::StringNode)
+        operation = selector.unescaped
+        index += 1
+      end
+      # The evaluated source has no DefNode in this tree. A callable
+      # converted from a symbol can also escape the direct call scan.
+      return true if EVALUATORS.include?(operation) || operation == "to_proc"
+      return false unless MAKERS.include?(operation) || CAPTURES.include?(operation)
+      key = args[index]
+      return true unless key.is_a?(Prism::StringNode) || key.is_a?(Prism::SymbolNode)
+      if CAPTURES.include?(operation)
+        return INDIRECT_MAKERS.include?(key.unescaped)
+      end
+      return true if key.unescaped == name
+      return false unless operation == "alias_method"
+      old = args[index + 1]
+      return true unless old.is_a?(Prism::SymbolNode) || old.is_a?(Prism::StringNode)
+      INDIRECT_MAKERS.include?(old.unescaped)
+    end
+
+    # An override can be absent from RBS or live on a single object.
+    # @rbs name: String
+    def replaces_yielder?(name) #: bool
+      @source.ruby_paths.any? do |file|
+        @source.marks(file).any? do |visit|
+          node = visit.node
+          case node
+          when Prism::DefNode
+            node.name.to_s == name
+          when Prism::AliasMethodNode
+            aliased = node.new_name
+            old = node.old_name
+            !aliased.is_a?(Prism::SymbolNode) || aliased.unescaped == name ||
+              !old.is_a?(Prism::SymbolNode) || INDIRECT_MAKERS.include?(old.unescaped)
+          when Prism::SymbolNode, Prism::StringNode
+            INDIRECT_MAKERS.include?(node.unescaped)
+          when Prism::CallNode
+            installs_yielder?(node, name)
+          else
+            false
+          end
+        end
+      end
+    end
+
     # Follows `items.map(&:total)`, whose proc sends the name to each value
     # the method yields, and says whether it could. The checker records the
     # call of `map` alone, so the RBS of `map` on the receiver's type says
@@ -1863,6 +1929,10 @@ module Tydy
       # `&.` calls nothing on nil.
       type = (alternatives_of(type) - ["nil"]).then { _1.size == 1 ? _1.fetch(0) : type } if node.safe_navigation?
       return false unless call.decls == [@hierarchy.reached(type, call.name)]
+      if %w[tap then yield_self].include?(call.name)
+        return false unless call.decls == ["::Kernel##{call.name}"]
+      end
+      return false if replaces_yielder?(call.name)
       classes = @hierarchy.yielded(type, call.name) or return false
       sent = sent_to(classes, symbol.unescaped)
       return false if sent == :unknown || (sent == :target && private?)
@@ -1892,13 +1962,7 @@ module Tydy
     # @rbs path: String
     # @rbs node: Prism::CallNode
     def recorded(path, node) #: Calls::Call?
-      found = @calls.named(node.name.to_s).select do |c|
-        next false unless c.path == path && c.kind == "typed" && @source.offset(path, c.line, c.column) == node.location.start_offset
-        finish = c.data["end"]
-        finish.nil? || @source.offset(path, finish["line"].to_i, finish["column"].to_i) == node.location.end_offset
-      end
-      return unless found.one?
-      call = found.fetch(0)
+      call = run_time_names.typed_call(path, node) or return
       call unless uncertain_result(call, @calls)
     end
 
@@ -2395,12 +2459,8 @@ module Tydy
     # @rbs n: Prism::CallNode
     def ordinary_try?(path, n) #: bool
       return false unless %i[try try!].include?(n.name)
-      call = @calls.named(n.name.to_s).find do |c|
-        c.path == path && c.line == n.location.start_line &&
-          @source.offset(path, c.line, c.column) == n.location.start_offset
-      end
-      return false unless call && call.kind == "typed" && !call.decls.empty?
-      return false if uncertain_result(call, @calls)
+      call = recorded(path, n) or return false
+      return false if call.decls.empty?
       call.decls.all? { ordinary_try_decl?(_1, n.name.to_s) }
     end
 

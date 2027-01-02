@@ -50,21 +50,54 @@ module Tydy
       end.uniq
     end
 
+    # A trace callback and exception assertions can expose the original
+    # exception without a rescue clause in the project's own code.
+    OBSERVERS = %w[TracePoint raised_exception assert_raise assert_raises assert_raise_with_message raise_error raise_exception].freeze #: Array[String]
+    EXCEPTION_TEXT = Regexp.union(/\brescue\b|\$(?:!|@|ERROR_)/, *OBSERVERS) #: Regexp
+
+    LOOKUPS = %i[method public_method instance_method public_instance_method].freeze #: Array[Symbol]
+    SENDS = %i[send public_send __send__ try try!].freeze #: Array[Symbol]
+    DISPATCH_TEXT = /\b(?:#{Regexp.union(*(LOOKUPS + SENDS).map(&:to_s))}|alias_method)(?![[:alnum:]_])/ #: Regexp
+
     # Nil still raises after a rename, but the exception carries the old
     # selector. A caller can read it even if the callee has no rescue.
     # @rbs path: String
     def exception_reader(path) #: String?
       # The template text is not a Ruby syntax tree. A handler or the
       # current exception there is enough to keep the refusal.
+      possible_template = nil #: String?
       @source.template_paths.each do |file|
-        return file if @source.text(file).match?(/\brescue\b|\$(?:!|@|ERROR_)/)
+        # Without a Ruby tree we cannot decode an escaped selector.
+        text = @source.text(file)
+        return file if text.match?(EXCEPTION_TEXT)
+        possible_template ||= file if text.match?(DISPATCH_TEXT) || text.include?("\\")
       end
       @source.ruby_paths.each do |file|
-        next unless @source.text(file).match?(/rescue|\$(?:!|@|ERROR_)/)
+        # A quoted selector can spell an observer with escape sequences.
+        text = @source.text(file)
+        next unless text.match?(EXCEPTION_TEXT) || text.match?(DISPATCH_TEXT) || text.include?("\\")
         next if file != path && @scripts.include?(file)
         @source.each_visit(file) do |visit|
           node = visit.node
           case node
+          when Prism::ConstantReadNode, Prism::ConstantPathNode
+            next unless node.name == :TracePoint
+          when Prism::AliasMethodNode
+            old = node.old_name
+            next if old.is_a?(Prism::SymbolNode) && !DISPATCH_TEXT.match?(old.unescaped) && !OBSERVERS.include?(old.unescaped)
+          when Prism::CallNode
+            unless OBSERVERS.include?(node.name.to_s)
+              # A computed selector can invoke an assertion with a block,
+              # read a trace event without arguments, or fetch a Method.
+              args = Array(node.arguments&.arguments)
+              next unless node.name == :alias_method || LOOKUPS.include?(node.name) ||
+                (SENDS.include?(node.name) && (node.block || args.size <= 1 || args.any? { _1.is_a?(Prism::SplatNode) }))
+              selector = node.name == :alias_method ? args[1] : args.first
+              next if (selector.is_a?(Prism::StringNode) || selector.is_a?(Prism::SymbolNode)) &&
+                !OBSERVERS.include?(selector.unescaped) && !DISPATCH_TEXT.match?(selector.unescaped)
+            end
+          when Prism::SymbolNode, Prism::StringNode
+            next unless OBSERVERS.include?(node.unescaped)
           when Prism::RescueNode
             # Even a handler in another file can pass the exception on.
             # Its class list can include aliases, splats or expressions.
@@ -77,7 +110,8 @@ module Tydy
           return "#{file}:#{node.location.start_line}"
         end
       end
-      nil
+      # Prefer an actual observer over an unrelated escape in markup.
+      possible_template
     end
 
     private
