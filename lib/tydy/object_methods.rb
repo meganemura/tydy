@@ -213,7 +213,7 @@ module Tydy
           name = answered(mod)
           next unless name && call_may_reach?(path, v, n)
           Found.new(line: line, reason: "extend(#{a.slice}) gives one object the #{name} of #{mod}", fix: "rename #{mod}##{name} first, or give the object a class that includes #{mod}")
-        elsif !a.is_a?(Prism::SelfNode) && @names.receivers(path, v, n)&.any? { |type, singleton| related?(type, singleton) }
+        elsif !a.is_a?(Prism::SelfNode) && @names.receivers(path, v, n)&.any? { |type, singleton| @names.receiver_related?(type, singleton, @owners, @target.kind) }
           Found.new(line: line, reason: "extend(#{a.slice}) gives one object the methods of a module the source does not name", fix: nil)
         end
       end
@@ -272,7 +272,7 @@ module Tydy
       receiver = n.receiver
       return own?(v) if receiver.nil? || receiver.is_a?(Prism::SelfNode)
       types = @names.receivers(path, v, n)
-      return types.any? { |name, singleton| related?(name, singleton) } if types
+      return types.any? { |name, singleton| @names.receiver_related?(name, singleton, @owners, @target.kind) } if types
       may_be_ours?(path, v, receiver)
     end
 

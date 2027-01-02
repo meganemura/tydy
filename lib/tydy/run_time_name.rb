@@ -4,15 +4,14 @@
 module Tydy
   # Whether a `send`, `public_send`, `__send__`, or `try` whose name is
   # made at run time can reach a method. It says no only from what the
-  # project shows: the receiver's type in the calls JSON, a constant that
-  # names a class the project never opens, or a name whose every value is
-  # spelled in the source. Anything it cannot read keeps the answer yes, so
-  # the rename keeps its assumption.
+  # project shows: the receiver's type in the calls JSON or a name whose
+  # every value is spelled in the source. Anything it cannot read keeps
+  # the assumption in place.
   class RunTimeName
     # @rbs @source: Source
     # @rbs @calls: Calls
     # @rbs @hierarchy: Hierarchy
-    # @rbs @opened: Hash[String, bool]
+    # @rbs @alias_sources: Array[String?]?
     # @rbs @checked: Array[String]
 
     # Calls whose block takes each element of the receiver in turn.
@@ -25,7 +24,6 @@ module Tydy
       @source = source
       @calls = calls
       @hierarchy = hierarchy
-      @opened = {}
       @checked = calls.ruby_paths - calls.untyped_paths
     end
 
@@ -35,12 +33,18 @@ module Tydy
     # @rbs spellings: Array[String] -- the method's names before and after the rename
     # @rbs owners: Array[String]
     # @rbs kind: :instance | :singleton
-    def may_reach?(path, visit, call, spellings:, owners:, kind:) #: bool
+    # @rbs forwarders: Array[String]
+    def may_reach?(path, visit, call, spellings:, owners:, kind:, forwarders:) #: bool
       # A public send can report a private method instead of a missing one.
       return false if (patterns = values(path, visit, Array(call.arguments&.arguments).first)) && spellings.none? { |s| patterns.any? { _1.match?(s) } }
-      return false if foreign_constant?(call.receiver)
       found = receivers(path, visit, call) or return true
-      found.any? { |name, singleton| related?(name, singleton, owners, kind) }
+      return true if found.any? { |name, singleton| receiver_related?(name, singleton, owners, kind) }
+      # An instance of a relation can forward to a class method. Check
+      # the side of the forwarding declaration, not that of its source.
+      forwarders.any? do |decl|
+        host = Target.parse(decl)
+        found.any? { |name, singleton| receiver_related?(name, singleton, [host.owner], host.kind) }
+      end
     end
 
     # The types the calls JSON gives the receiver, as class names with
@@ -56,23 +60,53 @@ module Tydy
         next false unless c.path == path && c.line == call.location.start_line && @source.offset(path, c.line, c.column) == call.location.start_offset
         finish = c.data["end"]
         return unless finish && finish["line"].is_a?(Integer) && finish["column"].is_a?(Integer)
-        finish["line"] == call.location.end_line && @source.offset(path, finish["line"], finish["column"]) == call.location.end_offset
+        offset = @source.offset(path, finish["line"], finish["column"])
+        next true if finish["line"] == call.location.end_line && offset == call.location.end_offset
+        # Scarp ends a block call at the closing parenthesis. Require
+        # that exact token on this call, never just a shared start.
+        closing = call.closing_loc
+        c.data["node"] == "block" && call.block.is_a?(Prism::BlockNode) &&
+          closing && finish["line"] == closing.end_line && offset == closing.end_offset
       end
       return unless matches.one?
       found = matches.fetch(0)
       return unless found.kind == "typed" && !found.built?
-      types = split(found.receiver_type.to_s)
+      text = found.receiver_type.to_s
+      return [[visit.owner, visit.singleton]] if text == "self"
+      root = RBS::Parser.parse_type(text, require_eof: true) or return
+      pending = [root] #: Array[RBS::Types::t]
       parsed = [] #: Array[[String, bool]]
-      types.each do |type|
-        # `self` is the class the def is written in, or one that includes it.
-        if type == "self"
-          parsed << [visit.owner, visit.singleton]
-          next
+      while (type = pending.pop)
+        case type
+        when RBS::Types::Union
+          pending.concat(type.types.reverse)
+        when RBS::Types::ClassInstance, RBS::Types::ClassSingleton
+          name = type.name.to_s
+          return unless name.start_with?("::") && @hierarchy.known?(name)
+          parsed << [name, type.is_a?(RBS::Types::ClassSingleton)]
+        else
+          return nil
         end
-        md = type.match(/\A(singleton\()?(::[A-Z]\w*(?:::[A-Z]\w*)*)(?:\[.*\])?\)?\??\z/m) or return nil
-        parsed << [md[2].to_s, !md[1].nil?]
       end
       parsed.empty? ? nil : parsed
+    rescue RBS::ParsingError
+      nil
+    end
+
+    # A module can meet an unrelated type in a subclass. Even when the
+    # signatures do not list such a host, Ruby can include or extend it.
+    # @rbs name: String
+    # @rbs singleton: bool
+    # @rbs owners: Array[String]
+    # @rbs kind: :instance | :singleton
+    def receiver_related?(name, singleton, owners, kind) #: bool
+      return true if kind == :instance && !@hierarchy.classes?(owners)
+      unless singleton
+        return true unless @hierarchy.classes?([name])
+        # A class object can be passed as Class, Module or Object.
+        return true if kind == :singleton && @hierarchy.under?("::Class", name)
+      end
+      related?(name, singleton, owners, kind)
     end
 
     # An object of the receiver's type may be an object that answers the
@@ -121,61 +155,26 @@ module Tydy
       end
     end
 
-    # A literal passed through a local can be mutated through an alias.
-    # Do not trust its original contents even when the binding is stable.
+    # A caller can change a string through another reference or pass a
+    # different selector through a second name for the same method.
     # @rbs path: String
     # @rbs visit: Source::Visit
     # @rbs node: Prism::Node
-    def mutable_selector?(path, visit, node) #: bool
+    def indirect_selector?(path, visit, node) #: bool
       !node.breadth_first_search do |read|
         next false unless read.is_a?(Prism::LocalVariableReadNode)
-        local_values(path, visit, read) == :mutable ||
+        local_values(path, visit, read).is_a?(Symbol) ||
           @source.dispatch_values(path, read).any? { _1.is_a?(Prism::StringNode) && !_1.frozen? }
       end.nil?
     end
 
     private
 
-    # The members of a union at its top level.
-    # @rbs type: String
-    def split(type) #: Array[String]
-      depth = 0
-      parts = [+""]
-      type.each_char do |ch|
-        depth += 1 if "([{".include?(ch)
-        depth -= 1 if ")]}".include?(ch)
-        if ch == "|" && depth.zero?
-          parts << +""
-        else
-          parts.last << ch
-        end
-      end
-      parts.map(&:strip).reject(&:empty?)
-    end
-
-    # A constant receiver that names no class or module the project opens,
-    # extends, or evaluates in: none of the project's methods is on it.
-    # @rbs receiver: Prism::Node?
-    def foreign_constant?(receiver) #: bool
-      return false unless receiver.is_a?(Prism::ConstantReadNode) || receiver.is_a?(Prism::ConstantPathNode)
-      name = receiver.slice.delete_prefix("::")
-      return false unless name.match?(/\A[A-Z]\w*(::[A-Z]\w*)*\z/)
-      @opened[name] = opened?(name) unless @opened.key?(name)
-      !@opened[name]
-    end
-
-    # @rbs name: String
-    def opened?(name) #: bool
-      last = name.split("::").last.to_s
-      touch = /\b#{Regexp.escape(name)}\.(?:include|extend|prepend|class_eval|class_exec|module_eval|module_exec|instance_eval|instance_exec|define_singleton_method|singleton_class|send|public_send|__send__)\b|class\s*<<\s*#{Regexp.escape(name)}\b|def\s+#{Regexp.escape(name)}\./
-      @source.opened.include?(last) || @source.ruby_paths.any? { @source.text(_1).match?(touch) }
-    end
-
     # The literal values a local can hold at a read, or nil.
     # @rbs path: String
     # @rbs visit: Source::Visit
     # @rbs node: Prism::Node?
-    def local_values(path, visit, node) #: (Array[String] | :mutable)?
+    def local_values(path, visit, node) #: (Array[String] | :mutable | :aliased)?
       return unless node.is_a?(Prism::LocalVariableReadNode)
       scope = visit.scopes[-1 - node.depth] or return
       case scope
@@ -258,12 +257,13 @@ module Tydy
     # @rbs visit: Source::Visit
     # @rbs scope: Prism::DefNode
     # @rbs name: Symbol
-    def parameter_values(path, visit, scope, name) #: (Array[String] | :mutable)?
+    def parameter_values(path, visit, scope, name) #: (Array[String] | :mutable | :aliased)?
       list = scope.parameters or return
       at = list.requireds.index { _1.is_a?(Prism::RequiredParameterNode) && _1.name == name } or return
       return unless list.optionals.empty? && list.rest.nil? && list.posts.empty?
       method = scope.name.to_s
       decl = "#{visit.owner}#{scope.receiver || visit.singleton ? "." : "#"}#{method}"
+      return :aliased if alias_sources.include?(method) || alias_sources.include?(nil)
       return if named_elsewhere?(method)
       values = [] #: Array[String]
       @calls.named(method).each do |c|
@@ -288,6 +288,30 @@ module Tydy
       end
       # A method nothing in the project calls is called from elsewhere.
       values.empty? ? nil : values.uniq
+    end
+
+    # Calls to an alias do not appear in calls.named(original). A computed
+    # source can copy any method, including an inherited one.
+    def alias_sources #: Array[String?]
+      @alias_sources ||= begin
+        names = [] #: Array[String?]
+        @source.ruby_paths.each do |path|
+          @source.marks(path).each do |visit|
+            node = visit.node
+            case node
+            when Prism::AliasMethodNode
+              old = node.old_name
+            when Prism::CallNode
+              next unless node.name == :alias_method
+              old = node.arguments&.arguments&.[](1)
+            else
+              next
+            end
+            names << (old.is_a?(Prism::SymbolNode) || old.is_a?(Prism::StringNode) ? old.unescaped : nil)
+          end
+        end
+        names.uniq
+      end
     end
 
     # A literal, an unchecked file, or a template that spells the method.

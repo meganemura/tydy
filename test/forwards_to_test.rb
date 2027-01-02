@@ -15,6 +15,32 @@ class ForwardsToTest < Minitest::Test
   RUBY = "lib/order.rb"
   MARK = "    %a{forwards_to: ::Order.recent}\n"
 
+  def test_a_computed_send_on_an_unrelated_receiver_stays_separate
+    edit(RUBY) do |text|
+      text.sub("relation.recent(5)", "key = :newest; 5.public_send(key) rescue nil; relation.recent(5)")
+    end
+    status, rows, = tydy("rename", "Order.recent", "newest", "--strict", "--write", fixture: FIXTURE)
+    assert_equal 0, status, rows.inspect
+    assert_includes file(RUBY), "5.public_send(key)"
+    assert_includes file(RUBY), "relation.newest(5)"
+  end
+
+  def test_a_computed_send_can_reach_the_forwarder_on_the_other_side
+    edit(SIG) { _1.sub("relation) -> Order::Relation", "relation) -> Order::Relation?") }
+    original = file(RUBY)
+    %w[recent newest].each do |key|
+      source = original.sub("relation.recent(5)", "key = :#{key}; relation.public_send(key, 5) rescue nil")
+      File.write(File.join(@copy, RUBY), source)
+      [[], ["--strict"]].each do |flags|
+        status, rows, = tydy("rename", "Order.recent", "newest", "--write", *flags, fixture: FIXTURE)
+        assert_equal 1, status, rows.inspect
+        assert kind(rows, "blocker").any? { _1["reason"] == "public_send names a method at run time" }, rows.inspect
+        assert_equal source, file(RUBY)
+        assert_includes file(SIG), MARK
+      end
+    end
+  end
+
   def test_a_computed_constant_does_not_duplicate_the_source_definition
     edit(SIG) { _1.sub("def self.recent", "def recent").sub("::Order.recent", "::Order#recent").sub("singleton(Order)", "Order") }
     edit(RUBY) { _1.sub("def self.recent", "def recent").sub("Order.recent", "Order.new.recent") }

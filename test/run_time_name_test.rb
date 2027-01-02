@@ -1,12 +1,203 @@
 # frozen_string_literal: true
 
 # A send whose name is made at run time keeps the rename's assumption only
-# when it can reach the method: by its receiver's type, a constant the
-# project never opens, or a name whose every value the source spells.
+# when it can reach the method by its receiver's type and possible names.
 require "test_helper"
 
 class RunTimeNameTest < Minitest::Test
   include FixtureProject
+
+  def test_a_receiver_can_include_two_unrelated_modules
+    source = <<~RUBY
+      module Sale
+        def title = "tea"
+      end
+      module Label
+      end
+      class Shelf
+        include Sale
+        include Label
+      end
+      class Desk
+        def read(item)
+          key = :heading
+          item.public_send(key) rescue "missing"
+        end
+      end
+    RUBY
+    sig = <<~RBS
+      module Sale
+        def title: () -> String
+      end
+      module Label
+      end
+      class Shelf
+        include Sale
+        include Label
+      end
+      class Desk
+        def read: (Label) -> String
+      end
+    RBS
+    File.write(File.join(@copy, "lib/desk.rb"), source)
+    [sig, sig.sub("  include Sale\n", "")].each do |signature|
+      File.write(File.join(@copy, "sig/desk.rbs"), signature)
+      status, rows, = tydy("rename", "Sale#title", "heading", "--strict", "--write")
+      assert_equal 1, status, rows.inspect
+      assert_includes kind(rows, "blocker").map { [_1["line"], _1["reason"]] }, [13, "public_send names a method at run time"]
+      assert_equal source, file("lib/desk.rb")
+      assert_equal signature, file("sig/desk.rbs")
+    end
+  end
+
+  def test_parentheses_do_not_change_which_receivers_reach_the_method
+    calls = Tydy::Calls.check(@copy, command: [ENV.fetch("TYDY_TEST_CHECKER", "steep")])
+    desk = calls.files.find { _1["path"] == "lib/desk.rb" }
+    send_call = desk.fetch("calls").find { _1["method_name"] == "send" && _1.dig("start", "line") == 12 }
+    path = File.join(@copy, "calls.json")
+    {
+      "::Robot | ::Desk" => false,
+      "(::Robot | ::Desk)" => false,
+      "(::Robot | (::Desk | ::Shelf))" => true,
+      "(::Robot | untyped)" => true,
+      "::Robot | ::Missing" => true,
+      "::Robot | Shelf" => true,
+      "::Robot?" => true,
+      "::Robot)" => true,
+      "::Array[::Robot] & ::Array[::Desk]" => true
+    }.each do |type, reaches|
+      send_call["receiver_type"] = type
+      File.write(path, JSON.generate(calls.json))
+      status, rows, = tydy("refs", "Shelf#title", "--calls", path)
+      assert_equal 0, status, rows.inspect
+      lines = kind(rows, "assumption").select { _1["reason"].end_with?("names a method at run time") }.map { _1["line"] }
+      assert_equal reaches, lines.include?(12), type
+    end
+  end
+
+  def test_a_class_object_can_receive_the_renamed_singleton_method
+    source = <<~RUBY
+      class Sale
+        def self.title = "tea"
+      end
+      class Desk
+        def read(item)
+          key = :heading
+          item.public_send(key) rescue "missing"
+        end
+      end
+    RUBY
+    File.write(File.join(@copy, "lib/desk.rb"), source)
+    %w[Class Module Object].each do |type|
+      sig = <<~RBS
+        class Sale
+          def self.title: () -> String
+        end
+        class Desk
+          def read: (#{type}) -> String
+        end
+      RBS
+      File.write(File.join(@copy, "sig/desk.rbs"), sig)
+      status, rows, = tydy("rename", "Sale.title", "heading", "--strict", "--write")
+      assert_equal 1, status, rows.inspect
+      assert_includes kind(rows, "blocker").map { _1["reason"] }, "public_send names a method at run time"
+      assert_equal source, file("lib/desk.rb")
+      assert_equal sig, file("sig/desk.rbs")
+    end
+  end
+
+  def test_a_block_call_must_end_at_the_block_or_its_own_closing_parenthesis
+    ruby = "lib/desk.rb"
+    File.write(File.join(@copy, ruby), file(ruby).sub("robot.send(name)", "robot.send(name) { 9 }"))
+    calls = Tydy::Calls.check(@copy, command: [ENV.fetch("TYDY_TEST_CHECKER", "steep")])
+    desk = calls.files.find { _1["path"] == ruby }
+    entry = desk.fetch("calls").find { _1["method_name"] == "send" && _1.dig("start", "line") == 12 }
+    path = File.join(@copy, "calls.json")
+    close = file(ruby).lines.fetch(11).index(")") + 1
+    [["block", close, false], ["block", close - 1, true], ["send", close, true], ["block", close + 6, false]].each do |node, column, reaches|
+      entry["node"] = node
+      entry.fetch("end")["column"] = column
+      File.write(path, JSON.generate(calls.json))
+      status, rows, = tydy("refs", "Shelf#title", "--calls", path)
+      assert_equal 0, status, rows.inspect
+      assert_equal reaches, kind(rows, "assumption").any? { _1["line"] == 12 }, [node, column].inspect
+    end
+  end
+
+  def test_a_constant_can_hold_the_target_even_with_space_before_the_dot
+    sig = <<~RBS
+      class Sale
+        def self.title: () -> String
+      end
+      Choice: singleton(Sale)
+      class Desk
+        def read: () -> String
+      end
+    RBS
+    File.write(File.join(@copy, "sig/desk.rbs"), sig)
+    [".", " .", "\n      .", "&."].each do |op|
+      source = <<~RUBY
+        class Sale
+          def self.title = "tea"
+        end
+        Choice = Sale
+        class Desk
+          def read
+            key = :heading
+            Choice#{op}public_send(key) rescue "missing"
+          end
+        end
+      RUBY
+      File.write(File.join(@copy, "lib/desk.rb"), source)
+      status, rows, = tydy("rename", "Sale.title", "heading", "--strict", "--write")
+      assert_equal 1, status, rows.inspect
+      assert_includes kind(rows, "blocker").map { _1["reason"] }, "public_send names a method at run time"
+      assert_equal source, file("lib/desk.rb")
+      assert_equal sig, file("sig/desk.rbs")
+    end
+  end
+
+  def test_an_alias_can_pass_a_selector_missing_from_direct_calls
+    source = <<~RUBY
+      class Shelf
+        def title = "tea"
+        def price = "3"
+      end
+      class Desk
+        def read(item, key)
+          item.public_send(key) rescue "missing"
+        end
+        alias fetch read
+        def both(item)
+          read(item, :price)
+          fetch(item, :heading)
+        end
+      end
+    RUBY
+    sig = <<~RBS
+      class Shelf
+        def title: () -> String
+        def price: () -> String
+      end
+      class Desk
+        def read: (Shelf, Symbol) -> String
+        alias fetch read
+        def both: (Shelf) -> String
+      end
+    RBS
+    File.write(File.join(@copy, "sig/desk.rbs"), sig)
+    ["alias fetch read", "alias_method :fetch, :read"].each do |declaration|
+      ruby = source.sub("alias fetch read", declaration)
+      File.write(File.join(@copy, "lib/desk.rb"), ruby)
+      [[], ["--strict"]].each do |flags|
+        status, rows, = tydy("rename", "Shelf#title", "heading", *flags, "--write")
+        assert_equal 1, status, rows.inspect
+        assert_includes kind(rows, "blocker").map { _1["reason"] }, "public_send names a method at run time"
+        assert_equal ruby, file("lib/desk.rb")
+        assert_equal sig, file("sig/desk.rbs")
+      end
+    end
+  end
 
   def test_chained_callers_do_not_hide_a_computed_argument
     source = <<~RUBY

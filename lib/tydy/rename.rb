@@ -1769,7 +1769,7 @@ module Tydy
         end
       end
       if (Source::DISPATCH.include?(n.name) || n.name.to_s.start_with?("instance_variable")) && args.first && !args.first.is_a?(Prism::SymbolNode) && !args.first.is_a?(Prism::StringNode) && %i[send public_send __send__ try].include?(n.name) && !ordinary_try?(path, n) &&
-         run_time_names.may_reach?(path, v, n, spellings: names | [new_name, new_bare], owners: @owners, kind: target.kind)
+         run_time_names.may_reach?(path, v, n, spellings: names | [new_name, new_bare], owners: @owners, kind: target.kind, forwarders: @forwarders)
         # A chain can start on an earlier line. Two sends on one line
         # also need distinct locations before identical blockers are folded.
         loc = n.message_loc || n.location
@@ -1779,7 +1779,7 @@ module Tydy
             (names.include?(value.unescaped) || value.unescaped == new_name)
         end
         # may_reach? has already matched the spelling and receiver.
-        if @strict || literal || run_time_names.values(path, v, args.first, exact: true) || run_time_names.mutable_selector?(path, v, args.first)
+        if @strict || literal || run_time_names.values(path, v, args.first, exact: true) || run_time_names.indirect_selector?(path, v, args.first)
           refuse(path, loc.start_line, reason,
             "check the receiver and possible method names at column #{loc.start_character_column + 1} before renaming")
         else
