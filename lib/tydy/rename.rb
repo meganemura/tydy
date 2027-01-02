@@ -1857,7 +1857,36 @@ module Tydy
       node
     end
 
-    # A subclass can replace Kernel#tap and yield a different object.
+    MAKERS = %w[define_method define_singleton_method alias_method].freeze #: Array[String]
+    INDIRECT_MAKERS = (MAKERS + SENDS + CAPTURES).freeze #: Array[String]
+
+    # A handle or alias can install a replacement later, without spelling
+    # the maker at the call site. Follow nested sends before checking it.
+    # @rbs node: Prism::CallNode
+    # @rbs name: String
+    def installs_yielder?(node, name) #: bool
+      operation = node.name.to_s
+      args = Array(node.arguments&.arguments)
+      index = 0
+      while SENDS.include?(operation)
+        selector = args[index]
+        return true unless selector.is_a?(Prism::SymbolNode) || selector.is_a?(Prism::StringNode)
+        operation = selector.unescaped
+        index += 1
+      end
+      return false unless MAKERS.include?(operation) || CAPTURES.include?(operation)
+      key = args[index]
+      return true unless key.is_a?(Prism::StringNode) || key.is_a?(Prism::SymbolNode)
+      if CAPTURES.include?(operation)
+        return INDIRECT_MAKERS.include?(key.unescaped)
+      end
+      return true if key.unescaped == name
+      return false unless operation == "alias_method"
+      old = args[index + 1]
+      return true unless old.is_a?(Prism::SymbolNode) || old.is_a?(Prism::StringNode)
+      INDIRECT_MAKERS.include?(old.unescaped)
+    end
+
     # An override can be absent from RBS or live on a single object.
     # @rbs name: String
     def replaces_yielder?(name) #: bool
@@ -1869,26 +1898,11 @@ module Tydy
             node.name.to_s == name
           when Prism::AliasMethodNode
             aliased = node.new_name
-            !aliased.is_a?(Prism::SymbolNode) || aliased.unescaped == name
+            old = node.old_name
+            !aliased.is_a?(Prism::SymbolNode) || aliased.unescaped == name ||
+              !old.is_a?(Prism::SymbolNode) || INDIRECT_MAKERS.include?(old.unescaped)
           when Prism::CallNode
-            args = Array(node.arguments&.arguments)
-            makers = %i[define_method define_singleton_method alias_method]
-            if makers.include?(node.name)
-              key = args.first
-            elsif %i[send __send__ public_send].include?(node.name)
-              selector = args.first
-              if selector.is_a?(Prism::StringNode) || selector.is_a?(Prism::SymbolNode)
-                next false unless makers.include?(selector.unescaped.to_sym)
-              else
-                next true if args.any? { _1.is_a?(Prism::SplatNode) }
-                next false if args.size < 2
-              end
-              key = args[1]
-            else
-              next false
-            end
-            next true unless key.is_a?(Prism::StringNode) || key.is_a?(Prism::SymbolNode)
-            key.unescaped == name
+            installs_yielder?(node, name)
           else
             false
           end

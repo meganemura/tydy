@@ -113,7 +113,13 @@ class BlockSymbolTest < Minitest::Test
   end
 
   def test_a_dynamic_override_can_change_the_object_yielded_by_tap
-    ["define_method(:tap)", "send(:define_method, :tap)", 'send("define_" "method", :tap)'].each do |maker|
+    [
+      "define_method(:tap)", "send(:define_method, :tap)", 'send("define_" "method", :tap)',
+      "method(:define_method).call(:tap)", "send(:__send__, :define_method, :tap)",
+      "class << self\n    alias install define_method\n  end\n  install(:tap)",
+      "class << self\n    alias_method :install, :define_method\n  end\n  install(:tap)",
+      'send(:method, "define_" "method").call(:tap)'
+    ].each do |maker|
       body = "one.tap(&:total).raw"
       plan(body, "refs", "Item#total")
       source = file("lib/desk.rb").sub("class Gift < Item", <<~RUBY.chomp)
