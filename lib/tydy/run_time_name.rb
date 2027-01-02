@@ -105,6 +105,7 @@ module Tydy
           when Prism::EmbeddedStatementsNode
             inner = part.statements&.body
             known = inner&.one? ? local_values(path, visit, inner.first) : nil
+            return nil if known.is_a?(Symbol)
             return nil if exact && !known
             known ? "(?:#{known.map { Regexp.escape(_1) }.join("|")})" : ".*"
           else
@@ -114,8 +115,23 @@ module Tydy
         end
         [/\A#{parts.join}\z/m]
       when Prism::LocalVariableReadNode
-        local_values(path, visit, node)&.map { /\A#{Regexp.escape(_1)}\z/ }
+        known = local_values(path, visit, node)
+        return nil if known.is_a?(Symbol)
+        known&.map { /\A#{Regexp.escape(_1)}\z/ }
       end
+    end
+
+    # A literal passed through a local can be mutated through an alias.
+    # Do not trust its original contents even when the binding is stable.
+    # @rbs path: String
+    # @rbs visit: Source::Visit
+    # @rbs node: Prism::Node
+    def mutable_selector?(path, visit, node) #: bool
+      !node.breadth_first_search do |read|
+        next false unless read.is_a?(Prism::LocalVariableReadNode)
+        local_values(path, visit, read) == :mutable ||
+          @source.dispatch_values(path, read).any? { _1.is_a?(Prism::StringNode) && !_1.frozen? }
+      end.nil?
     end
 
     private
@@ -159,7 +175,7 @@ module Tydy
     # @rbs path: String
     # @rbs visit: Source::Visit
     # @rbs node: Prism::Node?
-    def local_values(path, visit, node) #: Array[String]?
+    def local_values(path, visit, node) #: (Array[String] | :mutable)?
       return unless node.is_a?(Prism::LocalVariableReadNode)
       scope = visit.scopes[-1 - node.depth] or return
       case scope
@@ -198,7 +214,7 @@ module Tydy
     # @rbs path: String
     # @rbs block: Prism::BlockNode
     # @rbs name: Symbol
-    def block_values(path, block, name) #: Array[String]?
+    def block_values(path, block, name) #: (Array[String] | :mutable)?
       params = block.parameters
       list = params.is_a?(Prism::BlockParametersNode) ? params.parameters : nil
       return unless list && list.optionals.empty? && list.rest.nil? && list.posts.empty? && list.keywords.empty?
@@ -218,7 +234,8 @@ module Tydy
     end
 
     # @rbs nodes: Array[Prism::Node]
-    def literals(nodes) #: Array[String]?
+    def literals(nodes) #: (Array[String] | :mutable)?
+      return :mutable if nodes.any? { _1.is_a?(Prism::StringNode) && !_1.frozen? }
       values = nodes.map { _1.is_a?(Prism::SymbolNode) || _1.is_a?(Prism::StringNode) ? _1.unescaped : nil }
       values.all? ? values.compact : nil
     end
@@ -241,7 +258,7 @@ module Tydy
     # @rbs visit: Source::Visit
     # @rbs scope: Prism::DefNode
     # @rbs name: Symbol
-    def parameter_values(path, visit, scope, name) #: Array[String]?
+    def parameter_values(path, visit, scope, name) #: (Array[String] | :mutable)?
       list = scope.parameters or return
       at = list.requireds.index { _1.is_a?(Prism::RequiredParameterNode) && _1.name == name } or return
       return unless list.optionals.empty? && list.rest.nil? && list.posts.empty?
@@ -266,6 +283,7 @@ module Tydy
         return if args.any? { _1.is_a?(Prism::SplatNode) || _1.is_a?(Prism::BlockArgumentNode) }
         arg = args[at]
         return unless arg.is_a?(Prism::SymbolNode) || arg.is_a?(Prism::StringNode)
+        return :mutable if arg.is_a?(Prism::StringNode) && !arg.frozen?
         values << arg.unescaped
       end
       # A method nothing in the project calls is called from elsewhere.

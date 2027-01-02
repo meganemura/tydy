@@ -57,6 +57,13 @@ module Tydy
     # @rbs exact: bool
     def values: (String path, Source::Visit visit, Prism::Node? node, ?exact: bool) -> Array[Regexp]?
 
+    # A literal passed through a local can be mutated through an alias.
+    # Do not trust its original contents even when the binding is stable.
+    # @rbs path: String
+    # @rbs visit: Source::Visit
+    # @rbs node: Prism::Node
+    def mutable_selector?: (String path, Source::Visit visit, Prism::Node node) -> bool
+
     private
 
     # The members of a union at its top level.
@@ -75,7 +82,7 @@ module Tydy
     # @rbs path: String
     # @rbs visit: Source::Visit
     # @rbs node: Prism::Node?
-    def local_values: (String path, Source::Visit visit, Prism::Node? node) -> Array[String]?
+    def local_values: (String path, Source::Visit visit, Prism::Node? node) -> (Array[String] | :mutable)?
 
     # A local assigned before the statement the read is in.
     # @rbs path: String
@@ -92,10 +99,10 @@ module Tydy
     # @rbs path: String
     # @rbs block: Prism::BlockNode
     # @rbs name: Symbol
-    def block_values: (String path, Prism::BlockNode block, Symbol name) -> Array[String]?
+    def block_values: (String path, Prism::BlockNode block, Symbol name) -> (Array[String] | :mutable)?
 
     # @rbs nodes: Array[Prism::Node]
-    def literals: (Array[Prism::Node] nodes) -> Array[String]?
+    def literals: (Array[Prism::Node] nodes) -> (Array[String] | :mutable)?
 
     # @rbs path: String
     # @rbs block: Prism::BlockNode
@@ -108,7 +115,7 @@ module Tydy
     # @rbs visit: Source::Visit
     # @rbs scope: Prism::DefNode
     # @rbs name: Symbol
-    def parameter_values: (String path, Source::Visit visit, Prism::DefNode scope, Symbol name) -> Array[String]?
+    def parameter_values: (String path, Source::Visit visit, Prism::DefNode scope, Symbol name) -> (Array[String] | :mutable)?
 
     # A literal, an unchecked file, or a template that spells the method.
     # @rbs method: String
