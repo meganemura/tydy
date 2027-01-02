@@ -167,6 +167,10 @@ class WithinTest < Minitest::Test
       assert_refused("may give a class or an object the method label", ruby: "class Picture\n  def self.mark\n    #{body}\n  end\n  mark\nend\n")
       assert_refused("may give a class or an object the method label", ruby: "module Marked\n  def mark\n    #{body}\n  end\nend\nclass Picture\n  extend Marked\n  mark\nend\n")
     end
+    both = "class Note\n  include Marked\nend\nclass Picture\n  include Marked\nend\n"
+    ["base.class_eval { def label = 1 }", "base.define_method(:label) { 1 }"].each do |body|
+      assert_refused("may give a class or an object the method label", ruby: "module Marked\n  def self.included(base)\n    #{body}\n  end\nend\n#{both}", sig: "module Marked\nend\n#{both.sub("  include Marked\n", "  include Marked\n  def label: () -> Integer\n")}")
+    end
     ["eval(\"class Picture; def label = 1; end\")", "eval(\"Picture.define_method(:label) { 1 }\")", "binding.eval(\"class Picture; def label = 1; end\")", "Note.class_eval(\"Picture.define_method(:label) { 1 }\")",
      "RubyVM::InstructionSequence.compile(\"class Picture; def label = 1; end\").eval", "Picture.method(:define_method).call(:label) { 1 }"].each do |line|
       assert_refused("may give a class or an object the method label", ruby: "#{line}\n")
@@ -176,7 +180,7 @@ class WithinTest < Minitest::Test
   end
 
   def test_a_name_made_at_run_time_on_a_class_that_no_text_shows_is_an_assumption
-    ["def give(one, name) = one.define_method(name) { 1 }", "MAKE = Picture.method(:define_method)"].each do |line|
+    ["def give(one, name) = one.define_method(name) { 1 }", "MAKE = Picture.method(:define_method)", "def run(code) = eval(code)"].each do |line|
       status, lines, = rename("--write", ruby: "#{line}\n")
       assert_equal 0, status, [line, lines].inspect
       assert reasons(lines, "assumption").any? { _1.include?("makes a method by a name made at run time") }, [line, lines].inspect

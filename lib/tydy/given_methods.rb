@@ -458,13 +458,17 @@ module Tydy
       # the premise of each rename. Where a class without the method may stand
       # at a call, it is said there, since that class must not gain it.
       unshown = !name.nil? || @lacking.any?
-      return !name.nil? if opens_any?(given)
+      return unshown if opens_any?(given)
       if receiver.nil? || receiver.is_a?(Prism::SelfNode)
         owner = visit.owner
         return given.singleton == singleton? && !said?(owner, name) && (renamed?(owner) || related?(owner, classes)) if visit.scopes.empty?
         # Self in a def or a block may be another object. Where the RBS gives
         # a class of this body the method, this is the place that makes it.
-        return name ? hosts(owner).none? { said?(_1, name) } : related?(owner, classes)
+        return related?(owner, classes) unless name
+        mine = hosts(owner)
+        return true if mine.none? { said?(_1, name) }
+        # One of them may have the line of RBS and another lack it.
+        return mine.any? { |one| !sites.modules.key?(one) && related?(one, classes) && !@hierarchy.answers?(one, @target.kind, name) }
       end
       owner = constant(visit, receiver)
       if owner
