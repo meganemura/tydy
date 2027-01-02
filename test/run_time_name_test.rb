@@ -221,7 +221,13 @@ class RunTimeNameTest < Minitest::Test
       'send(:"\x62y_parameter", shelf, :heading)',
       'public_send("by_" "parameter", shelf, :heading)',
       'send(:__send__, "by_" "parameter", shelf, :heading)',
-      'method("by_" "parameter").call(shelf, :heading)'
+      'method("by_" "parameter").call(shelf, :heading)',
+      ':"\x62y_parameter".to_proc.call(self, shelf, :heading)',
+      '("by_" "parameter").to_sym.to_proc.call(self, shelf, :heading)',
+      ':"\x62y_parameter".send(:to_proc).call(self, shelf, :heading)',
+      'proc { |&fn| fn.call(self, shelf, :heading) }.call(&:"\x62y_parameter")',
+      'proc { |&fn| fn.call(self, :"\x62y_parameter", shelf, :heading) }.call(&:send)',
+      'op = :method; send(op, :"\x62y_parameter").call(shelf, :heading)'
     ].each do |extra|
       original = file("lib/desk.rb")
       source = original.sub("by_parameter(shelf, :price)", "by_parameter(shelf, :price)\n    #{extra}")
@@ -263,7 +269,13 @@ class RunTimeNameTest < Minitest::Test
       end
     RBS
     File.write(File.join(@copy, "sig/desk.rbs"), sig)
-    ["alias fetch read", "alias_method :fetch, :read"].each do |declaration|
+    [
+      "alias fetch read",
+      "alias_method :fetch, :read",
+      'send(:alias_method, :fetch, :"\x72ead")',
+      'send(:__send__, :alias_method, :fetch, "re" "ad")',
+      'method(:alias_method).call(:fetch, :"\x72ead")'
+    ].each do |declaration|
       ruby = source.sub("alias fetch read", declaration)
       File.write(File.join(@copy, "lib/desk.rb"), ruby)
       [[], ["--strict"]].each do |flags|

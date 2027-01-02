@@ -312,6 +312,16 @@ module Tydy
           node = visit.node
           next false unless node.is_a?(Prism::CallNode)
           op = node.name.to_s
+          # A symbol converted to a proc sends its name to the first
+          # argument, forwarding the rest. The proc may escape this call.
+          block = node.block
+          if block.is_a?(Prism::BlockArgumentNode)
+            value = block.expression
+            next true unless value.is_a?(Prism::SymbolNode)
+            next true if value.unescaped == method || INDIRECT_CALLS.include?(value.unescaped) ||
+                         %w[alias_method to_proc].include?(value.unescaped)
+          end
+          next true if op == "to_proc"
           next false unless INDIRECT_CALLS.include?(op)
           args = Array(node.arguments&.arguments)
           at = 0
@@ -321,10 +331,26 @@ module Tydy
             capture = CAPTURES.include?(op)
             break true if key.is_a?(Prism::SplatNode) || key.is_a?(Prism::ForwardingArgumentsNode)
             unless key.is_a?(Prism::SymbolNode) || key.is_a?(Prism::StringNode)
-              break capture || args.size - at - 1 >= required || args.any? { _1.is_a?(Prism::SplatNode) }
+              # Two arguments suffice to install an alias. A single
+              # name can also capture a method for a later call.
+              remaining = args.size - at - 1
+              break true if capture || remaining >= [required, 2].min || args.any? { _1.is_a?(Prism::SplatNode) }
+              arg = args[at + 1]
+              break false unless arg
+              break false if arg.is_a?(Prism::FloatNode) || arg.is_a?(Prism::IntegerNode)
+              break true unless arg.is_a?(Prism::SymbolNode) || arg.is_a?(Prism::StringNode)
+              break arg.unescaped == method
             end
             op = key.unescaped
-            break true if op == method
+            break true if op == method || op == "to_proc"
+            # A reflective alias can supply new arguments later. A captured
+            # alias_method can be called with any original name.
+            if op == "alias_method"
+              old = args[at + 2]
+              break true if capture || args.drop(at + 1).any? { _1.is_a?(Prism::SplatNode) }
+              break true unless old.is_a?(Prism::SymbolNode) || old.is_a?(Prism::StringNode)
+              break old.unescaped == method
+            end
             break false if capture || !INDIRECT_CALLS.include?(op)
             at += 1
           end
