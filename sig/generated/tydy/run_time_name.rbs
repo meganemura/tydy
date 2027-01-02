@@ -3,14 +3,11 @@
 module Tydy
   # Whether a `send`, `public_send`, `__send__`, or `try` whose name is
   # made at run time can reach a method. It says no only from what the
-  # project shows: the receiver's type in the calls JSON, a constant that
-  # names a class the project never opens, or a name whose every value is
-  # spelled in the source. Anything it cannot read keeps the answer yes, so
-  # the rename keeps its assumption.
+  # project shows: the receiver's type in the calls JSON or a name whose
+  # every value is spelled in the source. Anything it cannot read keeps
+  # the assumption in place.
   class RunTimeName
     @checked: Array[String]
-
-    @opened: Hash[String, bool]
 
     @hierarchy: Hierarchy
 
@@ -74,14 +71,6 @@ module Tydy
     def mutable_selector?: (String path, Source::Visit visit, Prism::Node node) -> bool
 
     private
-
-    # A constant receiver that names no class or module the project opens,
-    # extends, or evaluates in: none of the project's methods is on it.
-    # @rbs receiver: Prism::Node?
-    def foreign_constant?: (Prism::Node? receiver) -> bool
-
-    # @rbs name: String
-    def opened?: (String name) -> bool
 
     # The literal values a local can hold at a read, or nil.
     # @rbs path: String

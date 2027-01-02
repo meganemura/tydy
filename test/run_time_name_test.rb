@@ -1,8 +1,7 @@
 # frozen_string_literal: true
 
 # A send whose name is made at run time keeps the rename's assumption only
-# when it can reach the method: by its receiver's type, a constant the
-# project never opens, or a name whose every value the source spells.
+# when it can reach the method by its receiver's type and possible names.
 require "test_helper"
 
 class RunTimeNameTest < Minitest::Test
@@ -122,6 +121,39 @@ class RunTimeNameTest < Minitest::Test
       status, rows, = tydy("refs", "Shelf#title", "--calls", path)
       assert_equal 0, status, rows.inspect
       assert_equal reaches, kind(rows, "assumption").any? { _1["line"] == 12 }, [node, column].inspect
+    end
+  end
+
+  def test_a_constant_can_hold_the_target_even_with_space_before_the_dot
+    sig = <<~RBS
+      class Sale
+        def self.title: () -> String
+      end
+      Choice: singleton(Sale)
+      class Desk
+        def read: () -> String
+      end
+    RBS
+    File.write(File.join(@copy, "sig/desk.rbs"), sig)
+    [".", " .", "\n      .", "&."].each do |op|
+      source = <<~RUBY
+        class Sale
+          def self.title = "tea"
+        end
+        Choice = Sale
+        class Desk
+          def read
+            key = :heading
+            Choice#{op}public_send(key) rescue "missing"
+          end
+        end
+      RUBY
+      File.write(File.join(@copy, "lib/desk.rb"), source)
+      status, rows, = tydy("rename", "Sale.title", "heading", "--strict", "--write")
+      assert_equal 1, status, rows.inspect
+      assert_includes kind(rows, "blocker").map { _1["reason"] }, "public_send names a method at run time"
+      assert_equal source, file("lib/desk.rb")
+      assert_equal sig, file("sig/desk.rbs")
     end
   end
 

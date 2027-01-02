@@ -4,15 +4,13 @@
 module Tydy
   # Whether a `send`, `public_send`, `__send__`, or `try` whose name is
   # made at run time can reach a method. It says no only from what the
-  # project shows: the receiver's type in the calls JSON, a constant that
-  # names a class the project never opens, or a name whose every value is
-  # spelled in the source. Anything it cannot read keeps the answer yes, so
-  # the rename keeps its assumption.
+  # project shows: the receiver's type in the calls JSON or a name whose
+  # every value is spelled in the source. Anything it cannot read keeps
+  # the assumption in place.
   class RunTimeName
     # @rbs @source: Source
     # @rbs @calls: Calls
     # @rbs @hierarchy: Hierarchy
-    # @rbs @opened: Hash[String, bool]
     # @rbs @checked: Array[String]
 
     # Calls whose block takes each element of the receiver in turn.
@@ -25,7 +23,6 @@ module Tydy
       @source = source
       @calls = calls
       @hierarchy = hierarchy
-      @opened = {}
       @checked = calls.ruby_paths - calls.untyped_paths
     end
 
@@ -39,7 +36,6 @@ module Tydy
     def may_reach?(path, visit, call, spellings:, owners:, kind:, forwarders:) #: bool
       # A public send can report a private method instead of a missing one.
       return false if (patterns = values(path, visit, Array(call.arguments&.arguments).first)) && spellings.none? { |s| patterns.any? { _1.match?(s) } }
-      return false if forwarders.empty? && foreign_constant?(call.receiver)
       found = receivers(path, visit, call) or return true
       return true if found.any? { |name, singleton| receiver_related?(name, singleton, owners, kind) }
       # An instance of a relation can forward to a class method. Check
@@ -172,24 +168,6 @@ module Tydy
     end
 
     private
-
-    # A constant receiver that names no class or module the project opens,
-    # extends, or evaluates in: none of the project's methods is on it.
-    # @rbs receiver: Prism::Node?
-    def foreign_constant?(receiver) #: bool
-      return false unless receiver.is_a?(Prism::ConstantReadNode) || receiver.is_a?(Prism::ConstantPathNode)
-      name = receiver.slice.delete_prefix("::")
-      return false unless name.match?(/\A[A-Z]\w*(::[A-Z]\w*)*\z/)
-      @opened[name] = opened?(name) unless @opened.key?(name)
-      !@opened[name]
-    end
-
-    # @rbs name: String
-    def opened?(name) #: bool
-      last = name.split("::").last.to_s
-      touch = /\b#{Regexp.escape(name)}\.(?:include|extend|prepend|class_eval|class_exec|module_eval|module_exec|instance_eval|instance_exec|define_singleton_method|singleton_class|send|public_send|__send__)\b|class\s*<<\s*#{Regexp.escape(name)}\b|def\s+#{Regexp.escape(name)}\./
-      @source.opened.include?(last) || @source.ruby_paths.any? { @source.text(_1).match?(touch) }
-    end
 
     # The literal values a local can hold at a read, or nil.
     # @rbs path: String
