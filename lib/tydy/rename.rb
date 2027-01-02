@@ -484,18 +484,30 @@ module Tydy
         # changing the signature or the checker's view of the call.
         hosts = [forwarder.owner, *@hierarchy.below(forwarder.owner)]
         @forwarding_hosts.merge(hosts)
-        original = definitions[[forwarder.kind, forwarder.name]] ||= written_owners(forwarder)
-        if (writer = (hosts & original).first)
-          next refuse(relative(f.file), f.line, "#{f.decl} is marked as forwarding to #{f.source}, and the project's Ruby writes #{forwarder.name} in #{writer}",
-            "remove the mark, or rename by hand")
-        end
-        destination = Target.new(forwarder.owner, new_name, forwarder.kind)
-        written = definitions[[forwarder.kind, new_name]] ||= written_owners(destination)
         hosts.each do |owner|
+          chain = @hierarchy.lookup_chain(owner, forwarder.kind)
+          unless chain
+            next refuse("", 0, "cannot trace method lookup for #{owner}", "check the forwarding class before renaming by hand")
+          end
+          # Check both names on the actual lookup path. An extended module
+          # contributes instance methods even for a singleton forwarder.
+          chain.each do |ancestor, kind|
+            original = definitions[[kind, forwarder.name]] ||= written_owners(Target.new(ancestor, forwarder.name, kind))
+            if original.include?(ancestor)
+              refuse(relative(f.file), f.line, "#{f.decl} is marked as forwarding to #{f.source}, and the project's Ruby writes #{forwarder.name} in #{ancestor}",
+                "remove the mark, or rename by hand")
+              break
+            end
+          end
+          destination = Target.new(owner, new_name, forwarder.kind)
           if @hierarchy.answers?(owner, forwarder.kind, new_name)
-            refuse("", 0, "#{destination.in(owner)} already exists", "choose another name")
-          elsif written.include?(owner)
-            refuse("", 0, "#{destination.in(owner)} already exists in Ruby", "choose another name")
+            next refuse("", 0, "#{destination} already exists", "choose another name")
+          end
+          chain.each do |ancestor, kind|
+            written = definitions[[kind, new_name]] ||= written_owners(Target.new(ancestor, new_name, kind))
+            next unless written.include?(ancestor)
+            refuse("", 0, "#{destination} already exists in Ruby", "choose another name")
+            break
           end
         end
         @forwarders << f.decl

@@ -461,12 +461,21 @@ module Tydy
     # @rbs kind: :instance | :singleton
     def ancestors(name, kind) #: Array[String]
       @ancestors["#{kind}:#{name}"] ||= begin
-        type = RBS::TypeName.parse(name)
-        list = kind == :singleton ? @builder.ancestor_builder.singleton_ancestors(type) : @builder.ancestor_builder.instance_ancestors(type)
-        list.ancestors.map { _1.name.to_s }
-      rescue RBS::BaseError, StandardError
-        [name]
+        lookup_chain(name, kind)&.map(&:first) || [name]
       end
+    end
+
+    # A class method can also come from an extended module or Class itself.
+    # @rbs name: String
+    # @rbs kind: :instance | :singleton
+    def lookup_chain(name, kind) #: Array[[String, :instance | :singleton]]?
+      type = RBS::TypeName.parse(name)
+      list = kind == :singleton ? @builder.ancestor_builder.singleton_ancestors(type) : @builder.ancestor_builder.instance_ancestors(type)
+      list.ancestors.map do |entry|
+        [entry.name.to_s, entry.is_a?(RBS::Definition::Ancestor::Singleton) ? :singleton : :instance]
+      end
+    rescue RBS::BaseError, StandardError
+      nil
     end
 
     # Whether the RBS declares a class or a module of the name.

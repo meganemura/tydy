@@ -15,6 +15,26 @@ class ForwardsToTest < Minitest::Test
   RUBY = "lib/order.rb"
   MARK = "    %a{forwards_to: ::Order.recent}\n"
 
+  def test_an_inherited_ruby_method_can_intercept_forwarding
+    edit(SIG) { "class Parent\nend\n" + _1.sub("class Relation", "class Relation < Parent") }
+    edit(RUBY) { "class Parent\nend\n" + _1.sub("class Relation", "class Relation < Parent") }
+    script("class Parent; private; def newest(limit) = self; end")
+    assert_refused("Order.recent", "::Order::Relation#newest already exists in Ruby")
+  end
+
+  def test_an_extended_module_can_intercept_the_original_name
+    edit(SIG) { _1 + "\nmodule Hooks\nend\nclass Gateway\n  extend Hooks\n#{MARK}    def self.recent: (Integer) -> Order::Relation\nend\n" }
+    script("module Hooks; def recent(limit) = self; end; class Gateway; extend Hooks; end")
+    assert_refused("Order.recent",
+      "::Gateway.recent is marked as forwarding to ::Order.recent, and the project's Ruby writes recent in ::Hooks")
+  end
+
+  def test_a_class_can_inherit_a_private_destination_from_module
+    edit(SIG) { _1 + "\nclass Gateway\n#{MARK}    def self.recent: (Integer) -> Order::Relation\nend\n" }
+    script("class Module; private; def newest(limit) = self; end")
+    assert_refused("Order.recent", "::Gateway.newest already exists in Ruby")
+  end
+
   def test_a_computed_send_on_an_unrelated_receiver_stays_separate
     edit(RUBY) do |text|
       text.sub("relation.recent(5)", "key = :newest; 5.public_send(key) rescue nil; relation.recent(5)")
