@@ -123,6 +123,38 @@ class ImplementedByTest < Minitest::Test
     end
   RBS
 
+  # An engine that is mounted with no `as:` answers by the name that the file
+  # of its class shows, and a file that does not show it may give any.
+  def test_a_mounted_engine_answers_by_the_name_that_its_gem_shows
+    edit(SIG) { _1.sub(LIST, INCLUDERS) + "\n" + VIEW_TEST }
+    plain = file(RUBY) + "\nclass Shelf\n  include Headed\n  include ActionView::TestCase::Behavior\nend\n"
+    reason = "::Shelf may stand behind the interface ::_Titled, has no method title, and may answer it in its method_missing"
+    Dir.mktmpdir do |gem|
+      Tydy::Libraries.dirs = [gem]
+      mount = lambda do |body, route: "mount Mail::Engine => \"/x\""|
+        FileUtils.mkdir_p(File.join(gem, "lib"))
+        File.write(File.join(gem, "lib/engine.rb"), "module Mail\n  class Engine < ::Rails::Engine\n    #{body}\n  end\nend\n")
+        Tydy::Libraries.dirs = [gem]
+        File.write(File.join(@copy, RUBY), "#{plain}#{route}\n")
+      end
+      ["", "isolate_namespace Mail", "engine_name \"post\"", "engine_name :post"].each do |body|
+        mount.(body)
+        status, lines, = tydy("refs", "Article#title", fixture: FIXTURE)
+        assert_equal 0, status, [body, lines].inspect
+      end
+      ["isolate_namespace Title", "isolate_namespace(::Title)", "engine_name \"title\"", "engine_name NAME", "engine_name \"ti\" + \"tle\"", "railtie_name \"title\""].each do |body|
+        mount.(body)
+        assert_refused("Article#title", reason)
+      end
+      ["mount Other::Engine => \"/x\"", "mount Mail::App => \"/x\"", "mount app => \"/x\"", "Mail::Engine.engine_name \"title\"\nmount Mail::Engine => \"/x\""].each do |route|
+        mount.("", route: route)
+        assert_refused("Article#title", reason)
+      end
+    end
+  ensure
+    Tydy::Libraries.dirs = nil
+  end
+
   def test_a_test_of_a_helper_answers_the_names_of_routes_alone
     edit(SIG) { _1.sub(LIST, INCLUDERS) + "\n" + VIEW_TEST }
     shelf = "\nclass Shelf\n  include Headed\n  include ActionView::TestCase::Behavior\nend\n"

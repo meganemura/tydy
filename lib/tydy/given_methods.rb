@@ -1,0 +1,491 @@
+# frozen_string_literal: true
+# rbs_inline: enabled
+
+module Tydy
+  # The methods that the project's Ruby gives a class in a way that neither
+  # its RBS nor a def in its body shows: `Page.define_method(:label)`,
+  # `Page.include(Late)`, `class Page < Struct.new(:label)`, a string that
+  # runs as its body, a delegator, a body opened under another constant. The
+  # checker reads a call on such an object as if the class had its RBS alone,
+  # so the class may answer the old name or the new one and nothing would
+  # report it.
+  #
+  # A module counts by its uses. One that the project writes with such a name
+  # may be put on any object by a use that the RBS does not hold, so each use
+  # that is not known to put it on none refuses. It reads the project's text
+  # and no library's.
+  class GivenMethods
+    # @rbs @source: Source
+    # @rbs @hierarchy: Hierarchy
+    # @rbs @names: RunTimeName
+    # @rbs @evaluated: ReplacedBodies
+    # @rbs @owners: Array[String]
+    # @rbs @lacking: Array[String]
+    # @rbs @target: Target
+    # @rbs @new_name: String
+
+    # A place that gives some object a method. The names are the ones that
+    # its text shows, and `computed` holds each argument that shows none.
+    Given = Data.define(
+      :path, #: String
+      :visit, #: Source::Visit
+      :node, #: Prism::Node
+      :receiver, #: Prism::Node?
+      :singleton, #: bool
+      :names, #: Array[String]
+      :computed #: Array[Prism::Node]
+    )
+    # A place that names a module, with the call that mixes it in, if one does.
+    Use = Data.define(
+      :path, #: String
+      :visit, #: Source::Visit
+      :node, #: Prism::Node
+      :mixer #: Prism::CallNode?
+    )
+    # What the project's texts hold, whatever is renamed.
+    Sites = Data.define(
+      :given, #: Array[Given]
+      :defs, #: Hash[String, Array[[String, Source::Visit]]]
+      :uses, #: Hash[String, Array[Use]]
+      :spelled, #: Hash[String, Array[[String, Integer]]]
+      :modules, #: Hash[String, Array[String]]
+      :aliases #: Set[String]
+    )
+
+    SENDS = %i[send public_send __send__].freeze #: Array[Symbol]
+    MIXERS = ReplacedBodies::MIXERS.map(&:to_sym).freeze #: Array[Symbol]
+    EVALUATORS = ReplacedBodies::EVALUATORS.map(&:to_sym).freeze #: Array[Symbol]
+    MAKERS = %i[define_method redefine_method alias_method attr attr_reader attr_writer attr_accessor delegate instance_delegate
+      def_delegator def_instance_delegator def_delegators def_instance_delegators delegate_missing_to].freeze #: Array[Symbol]
+    # Each asks whether a value is of a module, and puts it nowhere.
+    QUESTIONS = %i[is_a? kind_of? instance_of? include? == != < <= > >= === raise rescue_from assert_kind_of assert_instance_of assert_includes
+      assert_respond_to assert_raises assert_equal].freeze #: Array[Symbol]
+    # Each gives the module, or its text, to nobody.
+    READS = %i[name to_s inspect new instance_methods public_instance_methods method_defined? instance_method_names === == != < <= > >= hash].freeze #: Array[Symbol]
+
+    # @rbs source: Source
+    def self.sites(source) #: Sites
+      found = Sites.new(given: [], defs: {}, uses: {}, spelled: {}, modules: {}, aliases: Set.new)
+      scripts = OwnScripts.new(source)
+      source.ruby_paths.each { |path| read(source, path, found) unless scripts.include?(path) }
+      found
+    end
+
+    # @rbs source: Source
+    # @rbs path: String
+    # @rbs found: Sites
+    def self.read(source, path, found) #: void
+      harmless = Set.new.compare_by_identity #: Set[Prism::Node]
+      mixed = Hash.new.compare_by_identity #: Hash[Prism::Node, Prism::CallNode]
+      source.each_visit(path) do |v|
+        case (n = v.node)
+        when Prism::DefNode
+          (found.defs[n.name.to_s] ||= []) << [path, v] if n.receiver.nil? && v.scopes.empty?
+        when Prism::ModuleNode
+          found.modules[qualified(v, n.constant_path)] ||= []
+        when Prism::AliasMethodNode
+          name = n.new_name
+          found.given << Given.new(path:, visit: v, node: n, receiver: nil, singleton: v.singleton, names: name.is_a?(Prism::SymbolNode) ? [name.unescaped] : [], computed: name.is_a?(Prism::SymbolNode) ? [] : [name])
+        when Prism::ClassNode then member_class(path, v, n.superclass, n.constant_path, found)
+        when Prism::ConstantWriteNode
+          found.aliases << n.name.to_s unless made?(n.value)
+          member_class(path, v, n.value, nil, found, name: n.name.to_s)
+        when Prism::ConstantPathWriteNode then found.aliases << n.target.name.to_s unless made?(n.value)
+        when Prism::CallNode
+          operation, args = dispatched(n)
+          found.aliases << word(args.first).to_s if operation == :const_set && word(args.first)
+          harmless.merge(args) if QUESTIONS.include?(operation)
+          args.each { mixed[_1] = n } if MIXERS.include?(operation)
+          harmless << n.receiver if n.receiver && reads?(n, source)
+          given = given(source, path, v, n, operation, args)
+          found.given << given if given
+        when Prism::WhenNode then harmless.merge(n.conditions)
+        when Prism::RescueNode then harmless.merge(n.exceptions)
+        when Prism::InNode then harmless << n.pattern
+        when Prism::ConstantPathNode, Prism::ConstantReadNode
+          # The front of a longer name hands nothing on.
+          harmless << n.parent if n.is_a?(Prism::ConstantPathNode) && n.parent
+          (found.uses[n.name.to_s] ||= []) << Use.new(path:, visit: v, node: n, mixer: mixed[n]) unless harmless.include?(n)
+        when Prism::SymbolNode, Prism::StringNode
+          last = n.unescaped.scrub[/\A(?:::)?(?:[A-Z]\w*::)*([A-Z]\w*)\z/, 1]
+          (found.spelled[last] ||= []) << [path, n.location.start_line] if last
+        end
+      end
+    end
+
+    # The operation that a call runs, and its arguments, through a send of a
+    # name written there.
+    # @rbs node: Prism::CallNode
+    def self.dispatched(node) #: [Symbol, Array[Prism::Node]]
+      operation = node.name
+      args = Array(node.arguments&.arguments)
+      while SENDS.include?(operation) && (name = word(args.first))
+        operation = name.to_sym
+        args = args.drop(1)
+      end
+      [operation, args]
+    end
+
+    # @rbs node: Prism::Node?
+    def self.word(node) #: String?
+      node.unescaped if node.is_a?(Prism::SymbolNode) || node.is_a?(Prism::StringNode)
+    end
+
+    # Whether a call on a module only asks it, or runs a method of its own.
+    # @rbs node: Prism::CallNode
+    # @rbs source: Source
+    def self.reads?(node, source) #: bool
+      return true if READS.include?(node.name)
+      operation, = dispatched(node)
+      return false if (MIXERS + EVALUATORS + MAKERS + SENDS).include?(operation)
+      !Module.method_defined?(operation) && !Module.private_method_defined?(operation) && !%i[yield_self redefine_method].include?(operation)
+    end
+
+    # Whether the value of a constant is a class or module of its own.
+    # @rbs value: Prism::Node
+    def self.made?(value) #: bool
+      return !(value.is_a?(Prism::ConstantReadNode) || value.is_a?(Prism::ConstantPathNode) || value.is_a?(Prism::SelfNode)) unless value.is_a?(Prism::CallNode)
+      %w[Class Module Struct Data].include?(value.receiver&.slice.to_s.delete_prefix("::"))
+    end
+
+    # @rbs v: Source::Visit
+    # @rbs node: Prism::Node
+    def self.qualified(v, node) #: String
+      name = node.slice
+      name.start_with?("::") || v.owner == "::Object" ? "::#{name.delete_prefix("::")}" : "#{v.owner}::#{name}"
+    end
+
+    # `class Page < Struct.new(:label)` and `Page = Struct.new(:label)`.
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs value: Prism::Node?
+    # @rbs constant: Prism::Node?
+    # @rbs found: Sites
+    # @rbs name: String?
+    def self.member_class(path, v, value, constant, found, name: nil) #: void
+      return unless value.is_a?(Prism::CallNode) && %i[new define].include?(value.name) && %w[Struct Data].include?(value.receiver&.slice.to_s.delete_prefix("::"))
+      args = Array(value.arguments&.arguments).reject { _1.is_a?(Prism::KeywordHashNode) }
+      names = args.filter_map { word(_1) }.flat_map { [_1, "#{_1}="] }
+      owner = constant ? qualified(v, constant) : "#{v.owner.delete_suffix("::Object")}::#{name}"
+      inside = v.with(owner: owner, singleton: false, scopes: [])
+      found.given << Given.new(path:, visit: inside, node: value, receiver: nil, singleton: false, names: names, computed: args.reject { word(_1) })
+    end
+
+    # @rbs source: Source
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs n: Prism::CallNode
+    # @rbs operation: Symbol
+    # @rbs args: Array[Prism::Node]
+    def self.given(source, path, v, n, operation, args) #: Given?
+      if EVALUATORS.include?(operation)
+        return if args.empty?
+        names = coded(args.fetch(0))
+        return Given.new(path:, visit: v, node: n, receiver: n.receiver, singleton: v.singleton, names: names || [], computed: names ? [] : args.take(1))
+      end
+      return unless MAKERS.include?(operation)
+      return Given.new(path:, visit: v, node: n, receiver: n.receiver, singleton: v.singleton, names: ["method_missing"], computed: []) if operation == :delegate_missing_to
+      asked, prefix = named_by(operation, args)
+      shown, rest = asked.partition { word(_1) }
+      # A loop over a list written there shows the names that it may take.
+      listed = rest.flat_map { source.dispatch_values(path, _1) }.filter_map { word(_1) }
+      names = (shown.filter_map { word(_1) } + listed).flat_map { spelled(operation, "#{prefix}#{_1}") }
+      Given.new(path:, visit: v, node: n, receiver: n.receiver, singleton: v.singleton, names: names.uniq, computed: rest)
+    end
+
+    # The arguments that name what a maker makes, and what stands in front.
+    # @rbs operation: Symbol
+    # @rbs args: Array[Prism::Node]
+    def self.named_by(operation, args) #: [Array[Prism::Node], String]
+      case operation
+      when :define_method, :redefine_method, :alias_method then [args.take(1), ""]
+      when :def_delegator, :def_instance_delegator then [[args[2] || args[1]].compact, ""]
+      when :def_delegators, :def_instance_delegators then [args.drop(1), ""]
+      when :delegate, :instance_delegate
+        names, options = args.partition { !_1.is_a?(Prism::KeywordHashNode) }
+        pairs = options.flat_map { _1.is_a?(Prism::KeywordHashNode) ? _1.elements : [] }
+        given = pairs.to_h { |pair| [pair.is_a?(Prism::AssocNode) ? word(pair.key) : nil, pair] }
+        # Forwardable writes `delegate [:size, :first] => :@list`.
+        keys = pairs.filter_map { _1.key if _1.is_a?(Prism::AssocNode) }
+        keys = keys.take(0) if given.key?("to")
+        keys.each { |key| names += key.is_a?(Prism::ArrayNode) ? key.elements : [key] }
+        prefix = given["prefix"]&.then { _1.value if _1.is_a?(Prism::AssocNode) }
+        to = given["to"]&.then { _1.value if _1.is_a?(Prism::AssocNode) }
+        lead = prefix.is_a?(Prism::TrueNode) ? word(to) : word(prefix)
+        [names, lead ? "#{lead}_" : ""]
+      else [args, ""]
+      end
+    end
+
+    # @rbs operation: Symbol
+    # @rbs name: String
+    def self.spelled(operation, name) #: Array[String]
+      case operation
+      when :attr_writer then ["#{name}="]
+      when :attr_accessor then [name, "#{name}="]
+      else [name]
+      end
+    end
+
+    # The names that a literal string of code may give a method, nil where the
+    # text is made at run time. Every word of such a string counts, since it
+    # may make a method in any way.
+    # @rbs code: Prism::Node
+    def self.coded(code) #: Array[String]?
+      text = word(code)
+      text ||= code.parts.map { word(_1) or return nil }.join if code.is_a?(Prism::InterpolatedStringNode)
+      text&.scan(/[[:alpha:]_][[:alnum:]_]*[?!=]?/)&.flat_map { [_1.to_s, _1.to_s.delete_suffix("=")] }&.uniq
+    end
+
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs names: RunTimeName
+    # @rbs evaluated: ReplacedBodies
+    # @rbs owners: Array[String]
+    # @rbs lacking: Array[String] -- the classes that raise at a call of the method
+    # @rbs target: Target
+    # @rbs new_name: String
+    def initialize(source, hierarchy, names, evaluated, owners:, lacking:, target:, new_name:) #: void
+      @source = source
+      @hierarchy = hierarchy
+      @names = names
+      @evaluated = evaluated
+      @owners = owners
+      @lacking = lacking
+      @target = target
+      @new_name = new_name
+    end
+
+    def find #: Array[[String, ObjectMethods::Found]]
+      made + opened + mixed
+    end
+
+    private
+
+    def sites = @source.given_sites #: Sites
+
+    # Each name that one of the classes must not gain, with those classes. A
+    # class with the method answers the call itself, and its method_missing
+    # is never asked.
+    def watched #: Hash[String, Array[String]]
+      names = { @target.name => @owners | @lacking, @new_name => @owners | @lacking } #: Hash[String, Array[String]]
+      names["method_missing"] = @lacking unless @lacking.empty?
+      names
+    end
+
+    def made #: Array[[String, ObjectMethods::Found]]
+      sites.given.filter_map do |given|
+        line = given.node.location.start_line
+        shown = one_line(given.node)
+        hit = watched.find { |name, classes| names_of(given).include?(name) && reaches?(given, name, classes) }
+        next [given.path, found(line, "#{shown} may give a class or an object the method #{hit.first}", "declare the method in the RBS, or rename by hand")] if hit
+        open = given.computed.any? { |arg| watched.keys.any? { |name| unknown?(given, arg, name) } }
+        next unless open && !in_body?(given) && reaches?(given, nil, @owners | @lacking)
+        [given.path, found(line, "#{shown} makes a method by a name made at run time", nil)]
+      end
+    end
+
+    # Whether ObjectMethods asks about the computed name already.
+    # @rbs given: Given
+    def in_body?(given) #: bool
+      node = given.node
+      given.receiver.nil? && given.visit.scopes.empty? && node.is_a?(Prism::CallNode) && ObjectMethods::DEFINERS.include?(node.name)
+    end
+
+    # @rbs given: Given
+    def names_of(given) #: Array[String]
+      node = given.node
+      return given.names unless given.computed.any? && node.is_a?(Prism::CallNode) && EVALUATORS.include?(node.name)
+      @evaluated.coded_defs(given.path, node) || []
+    end
+
+    # Whether an argument with no name in the text may be the name.
+    # @rbs given: Given
+    # @rbs arg: Prism::Node
+    # @rbs name: String
+    def unknown?(given, arg, name) #: bool
+      node = given.node
+      return @evaluated.coded_defs(given.path, node).nil? if node.is_a?(Prism::CallNode) && EVALUATORS.include?(node.name)
+      patterns = @names.values(given.path, given.visit, arg) or return true
+      patterns.any? { _1.match?(name) || _1.match?(name.delete_suffix("=")) }
+    end
+
+    # A body opened under a constant that holds a class of another name.
+    def opened #: Array[[String, ObjectMethods::Found]]
+      watched.keys.flat_map do |name|
+        (sites.defs[name] || []).select { |_, v| renamed?(v.owner) && v.singleton == singleton? }.map do |path, v|
+          [path, found(v.node.location.start_line, "def #{name} is written in #{v.owner}, a constant that holds a class or module of another name", "open the class by its own name")]
+        end
+      end
+    end
+
+    # Each use of a module of the project that holds one of the names.
+    def mixed #: Array[[String, ObjectMethods::Found]]
+      written = held
+      written.flat_map do |mod, names|
+        hits = names.select { |name| watched.key?(name) && !(name == @target.name && @owners.include?(mod)) }
+        next [] if hits.empty?
+        last = mod.split("::").last.to_s
+        uses = (sites.uses[last] || []).reject { |use| other?(use, mod) || placed?(use, mod, watched.slice(*hits).values.flatten.uniq) }
+        places = sites.spelled[last] || []
+        uses.each { |use| places += [[use.path, use.node.location.start_line]] }
+        places.map do |path, line|
+          [path, found(line, "#{mod} has a method #{hits.first}, and this may put it on an object that the RBS does not say has it", "include the module in the body of its class and declare that in the RBS, or rename by hand")]
+        end
+      end
+    end
+
+    # The methods that each module of the project gives an object it is put
+    # on, the ones of the modules in it included.
+    def held #: Hash[String, Array[String]]
+      own = sites.modules.transform_values { [] } #: Hash[String, Array[String]]
+      watched.each_key { |name| (sites.defs[name] || []).each { |_, v| own[v.owner]&.push(name) unless v.singleton } }
+      sites.given.each do |given|
+        receiver = given.receiver
+        mod = receiver ? constant(given.visit, receiver) : (given.visit.owner if given.visit.scopes.empty? && !given.singleton)
+        own[mod]&.concat(names_of(given) & watched.keys) if mod
+      end
+      own.to_h do |mod, names|
+        # A concern gives the class what its ClassMethods holds.
+        given = singleton? ? names + own.fetch("#{mod}::ClassMethods", []) : names
+        [mod, (given + @hierarchy.ancestors(mod, :instance).flat_map { own.fetch(_1, []) }).uniq]
+      end
+    end
+
+    # Whether the use names another module of the same last name.
+    # @rbs use: Use
+    # @rbs mod: String
+    def other?(use, mod) #: bool
+      named = constant(use.visit, use.node)
+      !named.nil? && named != mod
+    end
+
+    # Whether the RBS holds the mixin that a use writes, or its class is apart
+    # from the ones asked about.
+    # @rbs use: Use
+    # @rbs mod: String
+    # @rbs classes: Array[String]
+    def placed?(use, mod, classes) #: bool
+      mixer = use.mixer or return false
+      operation, = GivenMethods.dispatched(mixer)
+      return false unless %i[include prepend extend].include?(operation)
+      receiver = mixer.receiver
+      if receiver.nil? || receiver.is_a?(Prism::SelfNode)
+        owner = use.visit.owner
+        # `class << card` opens one object.
+        return false if owner.end_with?("(object)")
+        return hosts(owner).any? { holds?(_1, mod) } if use.visit.scopes.any?
+        on_class = operation == :extend || use.visit.singleton
+      else
+        owner = constant(use.visit, receiver)
+        return operation == :extend && apart?(use, mixer, classes) unless owner
+        on_class = operation == :extend
+      end
+      return true if holds?(owner, mod)
+      return false if renamed?(owner) || sites.modules.key?(owner)
+      # A class with no RBS that stands below one of them is refused by itself.
+      return true unless @hierarchy.known?(owner)
+      # A concern gives its class methods by an include.
+      on_class = true if singleton? && !on_class && sites.modules.key?("#{mod}::ClassMethods")
+      on_class != singleton? || !@names.related?(owner, on_class, classes, @target.kind)
+    end
+
+    # Whether the checker knows the object that a module is put on for one of
+    # another class.
+    # @rbs use: Use
+    # @rbs mixer: Prism::CallNode
+    # @rbs classes: Array[String]
+    def apart?(use, mixer, classes) #: bool
+      types = @names.receivers(use.path, use.visit, mixer)
+      !types.nil? && types.none? { |name, on_class| @names.receiver_related?(name, on_class, classes, @target.kind) }
+    end
+
+    # @rbs owner: String
+    # @rbs mod: String
+    def holds?(owner, mod) #: bool
+      @hierarchy.ancestors(owner, :instance).include?(mod) || @hierarchy.ancestors(owner, :singleton).include?(mod)
+    end
+
+    # The classes that the RBS gives a module to, or the class itself.
+    # @rbs owner: String
+    def hosts(owner) #: Array[String]
+      @hierarchy.known?(owner) ? [owner, *@hierarchy.below(owner)] : []
+    end
+
+    # Whether what a place makes may be a method of one of the classes that
+    # the RBS does not say.
+    # @rbs given: Given
+    # @rbs name: String?
+    # @rbs classes: Array[String]
+    def reaches?(given, name, classes) #: bool
+      visit = given.visit
+      receiver = given.receiver
+      if receiver.nil? || receiver.is_a?(Prism::SelfNode)
+        owner = visit.owner
+        return given.singleton == singleton? && !said?(owner, name) && (renamed?(owner) || related?(owner, classes)) if visit.scopes.empty?
+        # Self in a def or a block may be another object. Where the RBS gives
+        # a class of this body the method, this is the place that makes it.
+        return name ? hosts(owner).none? { said?(_1, name) } : related?(owner, classes)
+      end
+      owner = constant(visit, receiver)
+      if owner
+        return false if singleton? || said?(owner, name)
+        # What a module holds counts by the uses of the module.
+        return !sites.modules.key?(owner) && related?(owner, classes)
+      end
+      # The type of an object's own class says nothing of the object.
+      return !name.nil? if receiver.is_a?(Prism::CallNode) && receiver.name == :singleton_class
+      types = @names.receivers(given.path, visit, given.node) if given.node.is_a?(Prism::CallNode)
+      return types.any? { |type, _| related?(type, classes) } if types
+      # A name made at run time on an object that the text does not show is
+      # the premise of each rename already.
+      !name.nil?
+    end
+
+    # Whether the RBS of the class itself declares the method.
+    # @rbs owner: String
+    # @rbs name: String?
+    def said?(owner, name) #: bool
+      return false unless name
+      kind = @target.kind
+      @hierarchy.answers?(owner, kind, name) && @hierarchy.reached(singleton? ? "singleton(#{owner})" : owner, name) == "#{owner}#{@target.separator}#{name}"
+    end
+
+    # @rbs owner: String
+    # @rbs classes: Array[String]
+    def related?(owner, classes) = owner != "::Object" && @names.related?(owner, singleton?, classes, @target.kind) #: bool
+
+    def singleton? = @target.kind == :singleton #: bool
+
+    # Whether a body opens a constant that the text writes, and that the RBS
+    # does not know as a class of its own.
+    # @rbs owner: String
+    def renamed?(owner) #: bool
+      sites.aliases.include?(owner.split("::").last.to_s) && !@hierarchy.known?(owner)
+    end
+
+    # The class or module that a constant names in its nesting, nil for any
+    # other expression.
+    # @rbs v: Source::Visit
+    # @rbs node: Prism::Node
+    def constant(v, node) #: String?
+      return unless node.is_a?(Prism::ConstantReadNode) || node.is_a?(Prism::ConstantPathNode)
+      name = node.slice
+      nesting = name.start_with?("::") || v.owner == "::Object" ? [] : v.owner.split("::").reject(&:empty?) #: Array[String]
+      name = name.delete_prefix("::")
+      nesting.size.downto(0) do |size|
+        full = "::#{[*nesting.first(size), name].join("::")}"
+        return full if @hierarchy.known?(full) || sites.modules.key?(full)
+      end
+      nil
+    end
+
+    # @rbs node: Prism::Node
+    def one_line(node) = node.slice.lines.first.to_s.strip #: String
+
+    # @rbs line: Integer
+    # @rbs reason: String
+    # @rbs fix: String?
+    def found(line, reason, fix) = ObjectMethods::Found.new(line:, reason:, fix:) #: ObjectMethods::Found
+  end
+end

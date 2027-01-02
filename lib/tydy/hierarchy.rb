@@ -13,6 +13,7 @@ module Tydy
     # @rbs @root: String
     # @rbs @builder: RBS::DefinitionBuilder
     # @rbs @ancestors: Hash[String, Array[String]]
+    # @rbs @below: Hash[String, Array[String]]?
     # @rbs @classes: Array[String]
     # @rbs @signatures: Hash[String, [String, Array[untyped]]]
     # @rbs @implementers: Hash[String, Implementers?]
@@ -534,10 +535,16 @@ module Tydy
       ancestors(name, :instance).include?(ancestor)
     end
 
-    # Every class below `owner`, not `owner` itself.
+    # Every class below `owner`, not `owner` itself. They are read from one
+    # table, since an interface of a view asks for many of them.
     # @rbs owner: String
     def below(owner) #: Array[String]
-      classes.select { _1 != owner && under?(_1, owner) }
+      table = @below
+      unless table
+        table = @below = {} #: Hash[String, Array[String]]
+        classes.each { |name| ancestors(name, :instance).uniq.each { |above| (table[above] ||= []) << name unless above == name } }
+      end
+      table.fetch(owner, []).dup
     end
 
     # Whether `owner` resolves instance method `name` to a different defining

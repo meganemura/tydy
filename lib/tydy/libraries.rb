@@ -14,6 +14,7 @@ module Tydy
 
     # @rbs self.@dirs: Array[String]?
     # @rbs self.@texts: Hash[String, String]?
+    # @rbs self.@engines: Hash[String, Array[String]?]?
 
     # The root of each gem the process loaded, but tydy's own.
     def self.dirs #: Array[String]
@@ -24,6 +25,7 @@ module Tydy
     # @rbs dirs: Array[String]?
     def self.dirs=(dirs) #: Array[String]?
       @texts = nil
+      @engines = nil
       @dirs = dirs
     end
 
@@ -39,6 +41,31 @@ module Tydy
         text.each_line.with_index(1) { |l, i| found << [gem_of(file), file, i] if l.match?(dynamic) }
       end
       found
+    end
+
+    # The names that Rails may give a mounted engine: its class's, and the one
+    # that the file of the class writes or takes from its namespace. nil where
+    # no gem holds the class under that name, or where a name there is made at
+    # run time. Each is the name of a class in lower case with underscores.
+    # @rbs engine: String -- the class as the routes write it
+    def self.engine_names(engine) #: Array[String]?
+      known = @engines ||= {} #: Hash[String, Array[String]?]
+      known.key?(engine) ? known[engine] : known[engine] = read_engine_names(engine)
+    end
+
+    # @rbs engine: String
+    def self.read_engine_names(engine) #: Array[String]?
+      *outer, last = engine.split("::")
+      opened = /^\s*class\s+(?:\w+::)*#{last}\s*<\s*(?:::)?Rails::Engine\b/
+      files = texts.values.select { |text| text.match?(opened) && outer.all? { |name| text.match?(/\b#{name}\b/) } }
+      return if files.empty?
+      names = files.flat_map do |text|
+        text.scan(/\b(engine_name|railtie_name|isolate_namespace)\b(?:\s*\(?\s*(?:[:"']([a-z]\w*)["']?|((?:::)?[A-Z][\w:]*))\s*\)?\s*$)?/).map do |call, written, mod|
+          return if written.nil? && mod.nil? || (mod && call != "isolate_namespace")
+          written || mod
+        end
+      end
+      [engine, *names].compact.uniq.map { _1.delete_prefix("::").gsub(/(?<=[a-z\d])(?=[A-Z])/, "_").gsub("::", "_").downcase }
     end
 
     # @rbs file: String

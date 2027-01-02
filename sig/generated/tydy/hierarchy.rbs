@@ -16,6 +16,8 @@ module Tydy
 
     @classes: Array[String]
 
+    @below: Hash[String, Array[String]]?
+
     @ancestors: Hash[String, Array[String]]
 
     @builder: RBS::DefinitionBuilder
@@ -349,7 +351,8 @@ module Tydy
     # @rbs ancestor: String
     def under?: (String name, String ancestor) -> bool
 
-    # Every class below `owner`, not `owner` itself.
+    # Every class below `owner`, not `owner` itself. They are read from one
+    # table, since an interface of a view asks for many of them.
     # @rbs owner: String
     def below: (String owner) -> Array[String]
 

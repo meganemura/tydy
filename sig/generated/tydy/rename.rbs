@@ -519,9 +519,14 @@ module Tydy
 
     # Whether Rails may answer the name with the helper of a route or of a
     # mounted engine. An engine gives its own name to a mount without `as:`,
-    # and the text does not show it.
+    # which the text of its gem shows.
     # @rbs name: String
     def route_name?: (String name) -> bool
+
+    # The names that a mount with no `as:` may have, nil among them for any:
+    # the one that the engine's file gives it, else its class's.
+    # @rbs mount: Prism::CallNode
+    def engine_names: (Prism::CallNode mount) -> Array[String?]
 
     # The classes that may stand behind an interface whose method reaches the
     # family, and that have no such method. A call raises on their objects
@@ -675,6 +680,9 @@ module Tydy
     def run_time_names: () -> RunTimeName
 
     def object_methods: () -> ObjectMethods
+
+    # What gives one of the classes a method that its RBS does not say.
+    def check_given_methods: () -> void
 
     def member?: () -> bool
 

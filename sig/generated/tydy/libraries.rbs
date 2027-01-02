@@ -16,6 +16,8 @@ module Tydy
 
     self.@texts: Hash[String, String]?
 
+    self.@engines: Hash[String, Array[String]?]?
+
     # The root of each gem the process loaded, but tydy's own.
     def self.dirs: () -> Array[String]
 
@@ -28,6 +30,16 @@ module Tydy
     # @rbs name: String
     # @rbs private: bool
     def self.lookups: (String name, ?private: bool) -> Array[[ String, String, Integer ]]
+
+    # The names that Rails may give a mounted engine: its class's, and the one
+    # that the file of the class writes or takes from its namespace. nil where
+    # no gem holds the class under that name, or where a name there is made at
+    # run time. Each is the name of a class in lower case with underscores.
+    # @rbs engine: String -- the class as the routes write it
+    def self.engine_names: (String engine) -> Array[String]?
+
+    # @rbs engine: String
+    def self.read_engine_names: (String engine) -> Array[String]?
 
     # @rbs file: String
     def self.gem_of: (String file) -> String

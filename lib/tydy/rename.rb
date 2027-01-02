@@ -138,6 +138,7 @@ module Tydy
       plan_mailer_actions
       plan_calls
       plan_ruby
+      check_given_methods
       check_computed_forwarders
       plan_written_declarations
       plan_signatures
@@ -1252,7 +1253,7 @@ module Tydy
 
     # Whether Rails may answer the name with the helper of a route or of a
     # mounted engine. An engine gives its own name to a mount without `as:`,
-    # and the text does not show it.
+    # which the text of its gem shows.
     # @rbs name: String
     def route_name?(name) #: bool
       return true if name == "main_app" || name.end_with?("_path", "_url")
@@ -1266,11 +1267,25 @@ module Tydy
             one.is_a?(Prism::AssocNode) && one.key.is_a?(Prism::SymbolNode) && one.key.unescaped == "as"
           end
           value = as.value if as.is_a?(Prism::AssocNode)
-          names << (value.is_a?(Prism::SymbolNode) || value.is_a?(Prism::StringNode) ? value.unescaped : nil)
+          names.concat(as ? [value.is_a?(Prism::SymbolNode) || value.is_a?(Prism::StringNode) ? value.unescaped : nil] : engine_names(node))
         end
         names
       end
-      mounted.any? { _1.nil? || _1 == name }
+      # An inflection of the app says where the underscores of a class's name
+      # go, and a scope around the mount writes its own name in front.
+      mounted.any? { _1.nil? || name.delete("_").end_with?(_1.delete("_")) }
+    end
+
+    # The names that a mount with no `as:` may have, nil among them for any:
+    # the one that the engine's file gives it, else its class's.
+    # @rbs mount: Prism::CallNode
+    def engine_names(mount) #: Array[String?]
+      first = mount.arguments&.arguments&.first
+      pair = first.elements.first if first.is_a?(Prism::KeywordHashNode)
+      engine = pair.is_a?(Prism::AssocNode) ? pair.key : first
+      return [nil] unless engine.is_a?(Prism::ConstantPathNode) || engine.is_a?(Prism::ConstantReadNode)
+      own = @source.ruby_paths.any? { @source.text(_1).match?(/\b(?:engine_name|railtie_name)\b/) }
+      own ? [nil] : Libraries.engine_names(engine.slice.delete_prefix("::")) || [nil]
     end
 
     # The classes that may stand behind an interface whose method reaches the
@@ -1861,6 +1876,13 @@ module Tydy
 
     def object_methods #: ObjectMethods
       @object_methods ||= ObjectMethods.new(@source, @hierarchy, run_time_names, family: @family, target: target, new_name: new_name, lacking: lacking)
+    end
+
+    # What gives one of the classes a method that its RBS does not say.
+    def check_given_methods #: void
+      GivenMethods.new(@source, @hierarchy, run_time_names, evaluated, owners: @owners, lacking: lacking, target: target, new_name: new_name).find.each do |path, f|
+        f.fix ? refuse(path, f.line, f.reason, f.fix) : assume(path, f.line, f.reason)
+      end
     end
 
     def member? #: bool

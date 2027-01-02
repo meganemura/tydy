@@ -140,6 +140,42 @@ class WithinTest < Minitest::Test
     assert_refused("::Drawing may stand at the call, has no method title, and answers label", ruby: "class Drawing < Picture\n  def label = 1\nend\n", sig: "class Drawing < Picture\n  def label: () -> Integer\nend\n")
   end
 
+  # Ways to give Picture a name that neither its RBS nor a def in its body
+  # shows: the call raised on a picture before, and would answer now.
+  def test_a_name_that_code_gives_the_class_in_another_way_refuses
+    extra = "module Extra\n  def label = \"x\"\nend\n"
+    extra_sig = "module Extra\n  def label: () -> String\nend\n"
+    mixed = "::Extra has a method label, and this may put it on an object that the RBS does not say has it"
+    ["Picture.include(Extra)", "Picture.send(:include, Extra)", "Picture.new.singleton_class.include(Extra)", "[Extra].each { |one| Picture.include(one) }", "class Picture\n  include Extra\nend",
+     "class << Picture.new\n  include Extra\nend", "Picture.include(Object.const_get(:Extra))"].each do |line|
+      assert_refused(mixed, ruby: "#{extra}#{line}\n", sig: extra_sig)
+      assert_refused(mixed, ruby: "#{extra}#{line}\n")
+    end
+    assert_refused("::Outer has a method label", ruby: "#{extra}module Outer\n  include Extra\nend\nPicture.include(Outer)\n", sig: "#{extra_sig}module Outer\n  include Extra\nend\n")
+    assert_refused("::Ghost has a method method_missing", ruby: "module Ghost\n  def method_missing(name, *) = name.to_s\nend\nPicture.include(Ghost)\n")
+    ["Picture.define_method(:label) { 1 }", "%w[label].each { |n| Picture.define_method(n) { 1 } }", "Picture.send(:attr_reader, :label)", "Picture.class_eval(\"def label = 1\")",
+     "Picture.define_method(:method_missing) { |name, *| name }", "Picture.new.singleton_class.alias_method(:label, :to_s)", "def give(one) = one.define_method(:label) { 1 }"].each do |line|
+      assert_refused("may give a class or an object the method", ruby: "#{line}\n")
+    end
+    assert_refused("may give a class or an object the method label", ruby: "class Picture\n  extend Forwardable\n  def_delegator :me, :name, :label\nend\n")
+    assert_refused("def label is written in ::Alias", ruby: "Alias = Picture\nclass Alias\n  def label = 1\nend\n")
+  end
+
+  def test_a_member_of_a_struct_that_the_rbs_leaves_out_refuses
+    assert_refused("Struct.new(:label) may give", ruby: "class Plate < Struct.new(:label)\nend\n", sig: "class Plate < Struct[untyped]\nend\n", classes: %w[::Page ::Plate])
+  end
+
+  # What the RBS holds, and what reaches none of the classes.
+  def test_names_given_elsewhere_keep_the_rename
+    extra = "module Extra\n  def label = \"x\"\nend\n"
+    extra_sig = "module Extra\n  def label: () -> String\nend\n"
+    ["class Note\n  include Extra\nend\n", "Note.include(Extra)\n", "puts Extra.name\n", "def extra?(one) = one.is_a?(Extra)\n", "Note.define_method(:label) { 1 }\n", "Note.class_eval(\"def label = 1\")\n"].each do |line|
+      status, lines, = rename("--write", ruby: extra + line, sig: extra_sig + "class Note\n  include Extra\nend\n")
+      assert_equal 0, status, [line, lines].inspect
+      assert_includes file("lib/leaf.rb"), "content.label"
+    end
+  end
+
   def test_code_that_reads_the_name_in_the_exception_refuses
     assert_refused("may observe the name of title", ruby: "begin\n  Leaf.new.show(nil)\nrescue NameError => e\n  puts e.name\nend\n")
   end
