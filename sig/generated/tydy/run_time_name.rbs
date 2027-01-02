@@ -9,6 +9,8 @@ module Tydy
   class RunTimeName
     @checked: Array[String]
 
+    @alias_sources: Array[String?]?
+
     @hierarchy: Hierarchy
 
     @calls: Calls
@@ -63,12 +65,12 @@ module Tydy
     # @rbs exact: bool
     def values: (String path, Source::Visit visit, Prism::Node? node, ?exact: bool) -> Array[Regexp]?
 
-    # A literal passed through a local can be mutated through an alias.
-    # Do not trust its original contents even when the binding is stable.
+    # A caller can change a string through another reference or pass a
+    # different selector through a second name for the same method.
     # @rbs path: String
     # @rbs visit: Source::Visit
     # @rbs node: Prism::Node
-    def mutable_selector?: (String path, Source::Visit visit, Prism::Node node) -> bool
+    def indirect_selector?: (String path, Source::Visit visit, Prism::Node node) -> bool
 
     private
 
@@ -76,7 +78,7 @@ module Tydy
     # @rbs path: String
     # @rbs visit: Source::Visit
     # @rbs node: Prism::Node?
-    def local_values: (String path, Source::Visit visit, Prism::Node? node) -> (Array[String] | :mutable)?
+    def local_values: (String path, Source::Visit visit, Prism::Node? node) -> (Array[String] | :mutable | :aliased)?
 
     # A local assigned before the statement the read is in.
     # @rbs path: String
@@ -109,7 +111,11 @@ module Tydy
     # @rbs visit: Source::Visit
     # @rbs scope: Prism::DefNode
     # @rbs name: Symbol
-    def parameter_values: (String path, Source::Visit visit, Prism::DefNode scope, Symbol name) -> (Array[String] | :mutable)?
+    def parameter_values: (String path, Source::Visit visit, Prism::DefNode scope, Symbol name) -> (Array[String] | :mutable | :aliased)?
+
+    # Calls to an alias do not appear in calls.named(original). A computed
+    # source can copy any method, including an inherited one.
+    def alias_sources: () -> Array[String?]
 
     # A literal, an unchecked file, or a template that spells the method.
     # @rbs method: String

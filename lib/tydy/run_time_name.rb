@@ -11,6 +11,7 @@ module Tydy
     # @rbs @source: Source
     # @rbs @calls: Calls
     # @rbs @hierarchy: Hierarchy
+    # @rbs @alias_sources: Array[String?]?
     # @rbs @checked: Array[String]
 
     # Calls whose block takes each element of the receiver in turn.
@@ -154,15 +155,15 @@ module Tydy
       end
     end
 
-    # A literal passed through a local can be mutated through an alias.
-    # Do not trust its original contents even when the binding is stable.
+    # A caller can change a string through another reference or pass a
+    # different selector through a second name for the same method.
     # @rbs path: String
     # @rbs visit: Source::Visit
     # @rbs node: Prism::Node
-    def mutable_selector?(path, visit, node) #: bool
+    def indirect_selector?(path, visit, node) #: bool
       !node.breadth_first_search do |read|
         next false unless read.is_a?(Prism::LocalVariableReadNode)
-        local_values(path, visit, read) == :mutable ||
+        local_values(path, visit, read).is_a?(Symbol) ||
           @source.dispatch_values(path, read).any? { _1.is_a?(Prism::StringNode) && !_1.frozen? }
       end.nil?
     end
@@ -173,7 +174,7 @@ module Tydy
     # @rbs path: String
     # @rbs visit: Source::Visit
     # @rbs node: Prism::Node?
-    def local_values(path, visit, node) #: (Array[String] | :mutable)?
+    def local_values(path, visit, node) #: (Array[String] | :mutable | :aliased)?
       return unless node.is_a?(Prism::LocalVariableReadNode)
       scope = visit.scopes[-1 - node.depth] or return
       case scope
@@ -256,12 +257,13 @@ module Tydy
     # @rbs visit: Source::Visit
     # @rbs scope: Prism::DefNode
     # @rbs name: Symbol
-    def parameter_values(path, visit, scope, name) #: (Array[String] | :mutable)?
+    def parameter_values(path, visit, scope, name) #: (Array[String] | :mutable | :aliased)?
       list = scope.parameters or return
       at = list.requireds.index { _1.is_a?(Prism::RequiredParameterNode) && _1.name == name } or return
       return unless list.optionals.empty? && list.rest.nil? && list.posts.empty?
       method = scope.name.to_s
       decl = "#{visit.owner}#{scope.receiver || visit.singleton ? "." : "#"}#{method}"
+      return :aliased if alias_sources.include?(method) || alias_sources.include?(nil)
       return if named_elsewhere?(method)
       values = [] #: Array[String]
       @calls.named(method).each do |c|
@@ -286,6 +288,30 @@ module Tydy
       end
       # A method nothing in the project calls is called from elsewhere.
       values.empty? ? nil : values.uniq
+    end
+
+    # Calls to an alias do not appear in calls.named(original). A computed
+    # source can copy any method, including an inherited one.
+    def alias_sources #: Array[String?]
+      @alias_sources ||= begin
+        names = [] #: Array[String?]
+        @source.ruby_paths.each do |path|
+          @source.marks(path).each do |visit|
+            node = visit.node
+            case node
+            when Prism::AliasMethodNode
+              old = node.old_name
+            when Prism::CallNode
+              next unless node.name == :alias_method
+              old = node.arguments&.arguments&.[](1)
+            else
+              next
+            end
+            names << (old.is_a?(Prism::SymbolNode) || old.is_a?(Prism::StringNode) ? old.unescaped : nil)
+          end
+        end
+        names.uniq
+      end
     end
 
     # A literal, an unchecked file, or a template that spells the method.

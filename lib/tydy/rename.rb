@@ -1779,7 +1779,7 @@ module Tydy
             (names.include?(value.unescaped) || value.unescaped == new_name)
         end
         # may_reach? has already matched the spelling and receiver.
-        if @strict || literal || run_time_names.values(path, v, args.first, exact: true) || run_time_names.mutable_selector?(path, v, args.first)
+        if @strict || literal || run_time_names.values(path, v, args.first, exact: true) || run_time_names.indirect_selector?(path, v, args.first)
           refuse(path, loc.start_line, reason,
             "check the receiver and possible method names at column #{loc.start_character_column + 1} before renaming")
         else

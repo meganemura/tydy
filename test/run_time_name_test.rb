@@ -157,6 +157,48 @@ class RunTimeNameTest < Minitest::Test
     end
   end
 
+  def test_an_alias_can_pass_a_selector_missing_from_direct_calls
+    source = <<~RUBY
+      class Shelf
+        def title = "tea"
+        def price = "3"
+      end
+      class Desk
+        def read(item, key)
+          item.public_send(key) rescue "missing"
+        end
+        alias fetch read
+        def both(item)
+          read(item, :price)
+          fetch(item, :heading)
+        end
+      end
+    RUBY
+    sig = <<~RBS
+      class Shelf
+        def title: () -> String
+        def price: () -> String
+      end
+      class Desk
+        def read: (Shelf, Symbol) -> String
+        alias fetch read
+        def both: (Shelf) -> String
+      end
+    RBS
+    File.write(File.join(@copy, "sig/desk.rbs"), sig)
+    ["alias fetch read", "alias_method :fetch, :read"].each do |declaration|
+      ruby = source.sub("alias fetch read", declaration)
+      File.write(File.join(@copy, "lib/desk.rb"), ruby)
+      [[], ["--strict"]].each do |flags|
+        status, rows, = tydy("rename", "Shelf#title", "heading", *flags, "--write")
+        assert_equal 1, status, rows.inspect
+        assert_includes kind(rows, "blocker").map { _1["reason"] }, "public_send names a method at run time"
+        assert_equal ruby, file("lib/desk.rb")
+        assert_equal sig, file("sig/desk.rbs")
+      end
+    end
+  end
+
   def test_chained_callers_do_not_hide_a_computed_argument
     source = <<~RUBY
       class Shelf
