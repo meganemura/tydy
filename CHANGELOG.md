@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A rename refuses a call on a local that a block, a lambda, a loop, a `rescue`, or a pattern writes again with an object of another class. The type checker keeps the type of the first write there and says nothing, so the rename was written and the program broke. A call behind such a local, or on a local made from it, is refused too.
+
 - With `--templates DIR`, a rename follows the calls behind one that raises on nil, as `label` in `Desk.open.refresh.label`, where the folder's `calls.json` says what they reach (`past_nil`, docs/templates.md). It still refuses where nil answers the new name or code may read the name in the exception.
 
 - A rename accepts the last def of a `class_methods` block where the call is a statement and reaches `ActiveSupport::Concern#class_methods`, which only returns the name. Project code that may give `class_methods` or `module_eval` another body keeps the refusal. This counts a name made at run time, code in a string, a file of any name that Ruby can load, and a trace.
