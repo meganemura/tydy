@@ -949,6 +949,22 @@ module Tydy
     # interface with no list is not one method with the family.
     def plan_interfaces: () -> void
 
+    # What sigfactory writes at the top of each file that it writes again.
+    GENERATED: Regexp
+
+    # Takes the member out of an interface that sigfactory made of what the
+    # classes behind it have in common (`_Shared`), where only some of them
+    # get the new name. They share the method no more, so the next file that
+    # sigfactory writes has no such member. Only a call through the interface
+    # would miss it: none may be left, and none may be a call that the checker
+    # could not follow, which the plan refuses by itself. An interface that a
+    # person wrote says what its author asks for, and stays.
+    # @rbs interface: String
+    # @rbs full: String -- the path of the signature file
+    # @rbs member: RBS::AST::Members::MethodDefinition
+    # @rbs found: Hierarchy::Implementers
+    def drop_member: (String interface, String full, RBS::AST::Members::MethodDefinition member, Hierarchy::Implementers found) -> bool
+
     # Where rbs-inline reads an interface from (`# @rbs!`). The signature
     # file it writes would take the old name again.
     # @rbs interface: String

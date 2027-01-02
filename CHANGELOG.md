@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A record behind a call with no type, as one of `apart.within`, no longer stops a rename by the `method_missing` that Active Model gives every record. It answers only the attributes of the record, so the rename refuses where the schema, SQL, a symbol, or a string of the project writes the old name or the new one, bare or between an affix of Rails (`title_was`), and where the project or a gem changes what counts as an attribute. Else it is an assumption.
+- Where only some classes behind a `_Shared` interface of sigfactory get the new name, and no call goes through its member, the rename takes the member out of the interface. Before, it refused.
 - A module that the project's Ruby writes and no signature declares no longer counts as one that may give nil any name, where a script mixes it into every object with an `include` at the top of its file. Its methods are read from its text.
 - A rename refuses where the project's Ruby may give a class the old name or the new one in a way that its RBS does not say: `Page.define_method(:label)`, `Page.include(Late)` of a module with such a method, a struct's member, a delegator, a string run as the body of the class, or a body opened under another constant. Before, such a rename could change what a call answers.
 - A test of a view no longer stops the rename of a helper where the routes mount an engine with no `as:`, if the gem of the engine shows the name that Rails gives it.
