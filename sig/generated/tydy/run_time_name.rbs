@@ -32,7 +32,8 @@ module Tydy
     # @rbs spellings: Array[String] -- the method's names before and after the rename
     # @rbs owners: Array[String]
     # @rbs kind: :instance | :singleton
-    def may_reach?: (String path, Source::Visit visit, Prism::CallNode call, spellings: Array[String], owners: Array[String], kind: :instance | :singleton) -> bool
+    # @rbs forwarders: Array[String]
+    def may_reach?: (String path, Source::Visit visit, Prism::CallNode call, spellings: Array[String], owners: Array[String], kind: :instance | :singleton, forwarders: Array[String]) -> bool
 
     # The types the calls JSON gives the receiver, as class names with
     # whether each is a singleton, or nil when one is anything else.

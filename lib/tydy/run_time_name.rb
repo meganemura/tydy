@@ -35,12 +35,19 @@ module Tydy
     # @rbs spellings: Array[String] -- the method's names before and after the rename
     # @rbs owners: Array[String]
     # @rbs kind: :instance | :singleton
-    def may_reach?(path, visit, call, spellings:, owners:, kind:) #: bool
+    # @rbs forwarders: Array[String]
+    def may_reach?(path, visit, call, spellings:, owners:, kind:, forwarders:) #: bool
       # A public send can report a private method instead of a missing one.
       return false if (patterns = values(path, visit, Array(call.arguments&.arguments).first)) && spellings.none? { |s| patterns.any? { _1.match?(s) } }
-      return false if foreign_constant?(call.receiver)
+      return false if forwarders.empty? && foreign_constant?(call.receiver)
       found = receivers(path, visit, call) or return true
-      found.any? { |name, singleton| related?(name, singleton, owners, kind) }
+      return true if found.any? { |name, singleton| related?(name, singleton, owners, kind) }
+      # An instance of a relation can forward to a class method. Check
+      # the side of the forwarding declaration, not that of its source.
+      forwarders.any? do |decl|
+        host = Target.parse(decl)
+        found.any? { |name, singleton| related?(name, singleton, [host.owner], host.kind) }
+      end
     end
 
     # The types the calls JSON gives the receiver, as class names with

@@ -1769,7 +1769,7 @@ module Tydy
         end
       end
       if (Source::DISPATCH.include?(n.name) || n.name.to_s.start_with?("instance_variable")) && args.first && !args.first.is_a?(Prism::SymbolNode) && !args.first.is_a?(Prism::StringNode) && %i[send public_send __send__ try].include?(n.name) && !ordinary_try?(path, n) &&
-         run_time_names.may_reach?(path, v, n, spellings: names | [new_name, new_bare], owners: @owners, kind: target.kind)
+         run_time_names.may_reach?(path, v, n, spellings: names | [new_name, new_bare], owners: @owners, kind: target.kind, forwarders: @forwarders)
         # A chain can start on an earlier line. Two sends on one line
         # also need distinct locations before identical blockers are folded.
         loc = n.message_loc || n.location
