@@ -43,7 +43,11 @@ module Tydy
       Prism::StatementsNode, Prism::ParenthesesNode, Prism::ArgumentsNode, Prism::CallNode, Prism::ReturnNode,
       Prism::IfNode, Prism::UnlessNode, Prism::ElseNode, Prism::AndNode, Prism::OrNode, Prism::CaseNode, Prism::WhenNode,
       Prism::ArrayNode, Prism::HashNode, Prism::KeywordHashNode, Prism::AssocNode,
-      Prism::LocalVariableWriteNode, Prism::InstanceVariableWriteNode, Prism::MultiWriteNode,
+      Prism::LocalVariableWriteNode, Prism::InstanceVariableWriteNode, Prism::MultiWriteNode
+    ].freeze #: Array[singleton(Prism::Node)]
+    # The assignments that may not run their right side, which both checkers
+    # follow one of: scarp loses a write below a second one.
+    SKIPPED = [
       Prism::LocalVariableOrWriteNode, Prism::LocalVariableAndWriteNode, Prism::IndexOrWriteNode, Prism::IndexAndWriteNode, Prism::CallOrWriteNode, Prism::CallAndWriteNode
     ].freeze #: Array[singleton(Prism::Node)]
 
@@ -285,7 +289,9 @@ module Tydy
 
     # @rbs nodes: Array[Prism::Node]
     def followed?(nodes) #: bool
-      nodes.all? { |node| any_of?(FOLLOWED, node) || (node.is_a?(Prism::BeginNode) && node.rescue_clause.nil? && node.ensure_clause.nil?) }
+      skipped, rest = nodes.partition { any_of?(SKIPPED, _1) }
+      return false if skipped.size > 1 || skipped.any? { |node| (node.is_a?(Prism::CallOrWriteNode) || node.is_a?(Prism::CallAndWriteNode)) && node.safe_navigation? }
+      rest.all? { |node| any_of?(FOLLOWED, node) || (node.is_a?(Prism::BeginNode) && node.rescue_clause.nil? && node.ensure_clause.nil?) }
     end
 
     # @rbs one: Write

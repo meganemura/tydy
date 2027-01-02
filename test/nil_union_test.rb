@@ -479,6 +479,19 @@ class NilUnionTest < Minitest::Test
     end
   end
 
+  # A test may load one script by its path. It spells the script it runs, so
+  # every other script still runs alone.
+  def test_a_load_of_a_script_that_the_text_names
+    ["load Rails.root.join(\"script/reset\").to_s\n", "load File.join(ROOT, \"script\", \"reset\")\n", "load File.expand_path(\"../script/reset\", __dir__)\n", "load \"\#{ROOT}/script/reset\"\n"].each do |line|
+      assert_equal 0, release(RELEASE, "lib/run.rb" => line), line
+      assert_equal 1, release(RELEASE, "lib/run.rb" => line.sub("script/reset", "bin/release").sub('"script", "reset"', '"bin", "release"')), line
+    end
+    ["load Rails.root.join(\"bin\", name).to_s\n", "load \"\#{ROOT}/bin/\#{name}\"\n", "load \"bin/re\" \"lease\"\n", "load \"bin/\#{one}lease\"\n", "load File.join(\"bin/release\", \"..\", \"release/.\")\n", "load \"bin/\" + \"release\"\n",
+     "load Rails.root.join(\"script/reset\").sub(\"reset\", name).to_s\n", "load names.join(\"script/reset\")\n", "load path.expand_path(\"script/reset\")\n"].each do |line|
+      assert_equal 1, release(RELEASE, "lib/run.rb" => line), line
+    end
+  end
+
   # The script's own calls still run with what it mixes in.
   def test_a_call_in_the_script_itself_counts
     texts = { "bin/release" => RELEASE, "lib/a.rb" => "class A; end\n" }

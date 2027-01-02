@@ -1,0 +1,295 @@
+# Generated from lib/tydy/exception_readers.rb with RBS::Inline
+
+module Tydy
+  # What the project's Ruby and templates may read of the NoMethodError that
+  # a call on nil raises. Nil still raises after a rename, but the exception
+  # carries the old selector, and a caller can read it even if the callee has
+  # no rescue. Every way to hold an exception counts, but for four that are
+  # shown to read no selector:
+  # - a `rescue Klass => error` or an `error = assert_raises(Klass)` where no
+  #   NoMethodError is a Klass, and the code asks the exception only for what
+  #   holds none of another exception;
+  # - an `assert_raises` whose value nobody reads;
+  # - a computed send with no argument, where no trace event can exist;
+  # - the handler of the `bin/bundle` that Bundler wrote (BundlerBinstub).
+  # It reads the project's text and its RBS, never a library's body, as the
+  # rest of tydy does: a library that catches the error itself is not seen.
+  class ExceptionReaders
+    @opened: Array[String]?
+
+    @written_constants: Array[String]?
+
+    @apart: Hash[[ String, String ], String?]
+
+    @facts: Hash[Symbol, bool]
+
+    @assumed: String?
+
+    @test_files: Array[Prism::Node]?
+
+    @test_texts: Array[Prism::Node]?
+
+    @texts: Array[Prism::Node]?
+
+    @tags: Hash[String, Prism::Node?]
+
+    @places: Hash[String, String?]
+
+    @bodies: ReplacedBodies
+
+    @scripts: OwnScripts
+
+    @templates: Templates?
+
+    @hierarchy: Hierarchy
+
+    @source: Source
+
+    # A trace callback, a walk over every object, and exception assertions can expose the original
+    # exception without a rescue clause in the project's own code.
+    OBSERVERS: Array[String]
+
+    EXCEPTION_TEXT: Regexp
+
+    LOOKUPS: Array[Symbol]
+
+    SENDS: Array[Symbol]
+
+    DISPATCH_TEXT: Regexp
+
+    # An exception raised while another is handled keeps that one as its
+    # cause. Any of these can take the cause from an exception of a class
+    # that is no NoMethodError, or take the exception from a local unseen.
+    UNWRAPS: Array[String]
+
+    # The methods that say what an exception's message is.
+    MESSAGE: Array[String]
+
+    # Ruby's own classes above a project's error, whose message is what the
+    # code that raised it gave.
+    PLAIN: Array[String]
+
+    # What a library's exception answers with no text of another exception,
+    # as its body says: RecordInvalid takes a record and makes its message
+    # of the record's validation errors, and ruby-vips hands Vips::Error its
+    # own words or the ones of libvips. Read the body before adding a row.
+    # Another class may carry one: ActionView::Template::Error gives the
+    # message of the exception that the template raised.
+    LIBRARY: Hash[String, Array[String]]
+
+    ASSERTIONS: Array[Symbol]
+
+    # What has to have the library's or Ruby's own body for the value of an
+    # assertion to go nowhere.
+    RUNNERS: Array[Symbol]
+
+    # The calls that take a symbol of such a name and define no method by it.
+    ASKS: Array[Symbol]
+
+    # The library calls that define a method by a string too.
+    MACROS: Array[Symbol]
+
+    # What can give the name of a test that no text spells.
+    LISTS: Array[Symbol]
+
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs templates: Templates?
+    def initialize: (Source source, Hierarchy hierarchy, Templates? templates) -> void
+
+    # The first place that may read the exception of a call in the file, or
+    # nil where none can.
+    # @rbs path: String
+    def first: (String path) -> String?
+
+    # The place of a send that the last answer of none takes to run no test,
+    # or nil where that answer takes nothing for granted.
+    attr_reader assumed: String?
+
+    private
+
+    # Whether the file is the one Bundler wrote, whose handler sees only what
+    # activating Bundler raises. A `gem` or a `require` of the project's own
+    # would run there too.
+    # @rbs file: String
+    def binstub?: (String file) -> bool
+
+    # @rbs file: String
+    def place: (String file) -> String?
+
+    # The Ruby that a template was compiled to, where the folder has it and it
+    # parses, or else the Ruby of its ERB tags. A Ruby file has none.
+    # @rbs file: String
+    def compiled: (String file) -> Prism::Node?
+
+    # The first node, in the order of the text, that may hold the exception.
+    # @rbs node: Prism::Node
+    # @rbs parents: Array[Prism::Node]
+    def walk: (Prism::Node node, Array[Prism::Node] parents) -> Prism::Node?
+
+    # @rbs node: Prism::Node
+    # @rbs parents: Array[Prism::Node]
+    def reads?: (Prism::Node node, Array[Prism::Node] parents) -> bool
+
+    # A computed selector can invoke an assertion with a block, read a trace
+    # event without arguments, or fetch a Method.
+    # @rbs node: Prism::CallNode
+    def dispatches?: (Prism::CallNode node) -> bool
+
+    # Whether a node may make a TracePoint: its name in any part of a text, or
+    # a `new` with a block on a class that the text does not name.
+    # @rbs node: Prism::Node
+    def traces?: (Prism::Node node) -> bool
+
+    # @rbs node: Prism::RescueNode
+    # @rbs parents: Array[Prism::Node]
+    def harmless_rescue?: (Prism::RescueNode node, Array[Prism::Node] parents) -> bool
+
+    # Minitest and test-unit give the exception as the value of the call.
+    # Where nobody reads it, the test passes or fails the same: an exception
+    # that the assertion lets through ends the test before and after.
+    # @rbs node: Prism::CallNode
+    # @rbs parents: Array[Prism::Node]
+    def harmless_assertion?: (Prism::CallNode node, Array[Prism::Node] parents) -> bool
+
+    # Whether the project may give an assertion, `test`, or the `each` of a
+    # list a body of its own: by a name that it writes out, in any form, or
+    # by one that it makes.
+    def own_runner?: () -> bool
+
+    # @rbs node: Prism::Node
+    def names_runner?: (Prism::Node node) -> bool
+
+    # @rbs node: Prism::Node
+    def runner?: (Prism::Node node) -> bool
+
+    # Whether the value of a node goes nowhere: it is a statement before the
+    # last, or the last of a body whose value the runner drops.
+    # @rbs node: Prism::Node
+    # @rbs parents: Array[Prism::Node]
+    def dropped?: (Prism::Node node, Array[Prism::Node] parents) -> bool
+
+    # Whether code of the project may read what a test method gives: a text
+    # spells its name outside its own def, a second body of the name can take
+    # it with `super`, or a file of tests sends a name
+    # that the text does not show. Such a send outside the tests is assumed
+    # to run no test.
+    # @rbs name: String
+    def test_read?: (String name) -> bool
+
+    # Whether the texts write a test of the name twice, in any two classes or
+    # modules. A `test` whose name no text shows is such a second one where
+    # its block has a `super`.
+    # @rbs name: String
+    def written_again?: (String name) -> bool
+
+    # The method that Active Support makes of `test "a name" do`.
+    # @rbs call: Prism::CallNode
+    def test_named: (Prism::CallNode call) -> String?
+
+    # Notes the first send of a name that no text shows. It reads a test only
+    # where it gets hold of an object of the test's class, and a list of the
+    # ways to one never ended: self, a `dup`, a hook, a class of the library.
+    # So a rename says this instead of asking the code.
+    def assuming_sends: () -> bool
+
+    # @rbs node: Prism::Node
+    # @rbs name: String
+    def spells?: (Prism::Node node, String name) -> bool
+
+    # @rbs node: Prism::Node
+    def lists_tests?: (Prism::Node node) -> bool
+
+    # A send of a name that the text does not show. A test takes no argument.
+    # @rbs node: Prism::Node
+    def sends_unseen?: (Prism::Node node) -> bool
+
+    # @rbs node: Prism::Node?
+    def constant?: (Prism::Node? node) -> bool
+
+    # Every node of the files that hold tests.
+    def test_texts: () -> Array[Prism::Node]
+
+    # The files that hold tests, by their folder or their text.
+    def test_files: () -> Array[Prism::Node]
+
+    # @rbs path: String
+    def test_file?: (String path) -> bool
+
+    # The full names of the classes that a handler lists, where each is a
+    # class that no NoMethodError is one of. nil where one may be.
+    # @rbs nodes: Array[Prism::Node]
+    # @rbs parents: Array[Prism::Node]
+    def classes_of: (Array[Prism::Node] nodes, Array[Prism::Node] parents) -> Array[String]?
+
+    # A class can say with `===` of its own what a handler takes.
+    # @rbs node: Prism::Node
+    def matcher?: (Prism::Node node) -> bool
+
+    # The classes of a frozen list that one constant of the project holds.
+    # @rbs node: Prism::Node?
+    def listed: (Prism::Node? node) -> Array[String]?
+
+    # @rbs node: Prism::Node
+    # @rbs name: String
+    def writes_constant?: (Prism::Node node, String name) -> bool
+
+    # The class that a constant in the body of `owner` names, where no
+    # NoMethodError is one. Every class that the nesting may find has to be
+    # apart, and no text may write a constant of the path.
+    # @rbs node: Prism::Node
+    # @rbs owner: String
+    def apart: (Prism::Node node, String owner) -> String?
+
+    # Each name that a text writes as a constant, or may by `const_set`.
+    def written_constants: () -> Array[String]
+
+    # Whether the code asks the exception in the local only for what holds
+    # nothing of another exception. Any other read hands it on.
+    # @rbs name: Symbol
+    # @rbs parents: Array[Prism::Node]
+    # @rbs classes: Array[String]
+    def asked_safely?: (Symbol name, Array[Prism::Node] parents, Array[String] classes) -> bool
+
+    # @rbs node: Prism::Node
+    # @rbs parent: Prism::Node?
+    # @rbs name: Symbol
+    # @rbs classes: Array[String]
+    def reads_safe?: (Prism::Node node, Prism::Node? parent, Symbol name, Array[String] classes) -> bool
+
+    # Whether code that runs may give a method of the name, which a macro of
+    # the project or a string of code then writes and no class shows.
+    # @rbs method: String
+    def made?: (String method) -> bool
+
+    # Whether a method of an exception gives nothing of another exception.
+    # @rbs owner: String
+    # @rbs method: String
+    def plain?: (String owner, String method) -> bool
+
+    # The classes that the project's Ruby opens, by each way to read the name.
+    def opened: () -> Array[String]
+
+    # What writes one of the methods where an object of the class may find it:
+    # in any class or module whose last name is the one of an ancestor or of
+    # a class below it, whose objects the handler takes too, or
+    # through a receiver or a name that the text does not show.
+    # @rbs owner: String
+    # @rbs methods: Array[String]
+    def writers: (String owner, Array[String] methods) -> Array[Prism::Node]
+
+    # @rbs node: Prism::Node
+    def unwraps?: (Prism::Node node) -> bool
+
+    # The class or module around a node, as Source names an owner.
+    # @rbs parents: Array[Prism::Node]
+    def owner_in: (Array[Prism::Node] parents) -> String
+
+    # Every node of the project's Ruby and of its compiled templates.
+    def texts: () -> Array[Prism::Node]
+
+    # @rbs name: Symbol
+    # @rbs &block: () -> bool
+    def fact: (Symbol name) { () -> bool } -> bool
+  end
+end
