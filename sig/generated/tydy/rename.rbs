@@ -5,6 +5,8 @@ module Tydy
   # is an edit, a place that names another method, or a blocker with its
   # reason. It writes only when there is no blocker (docs/decisions/0001).
   class Rename
+    @interface_members: Array[String]
+
     @class_body: Hash[String, Hash[Integer, [ String, Symbol ]]]
 
     @module_functions: Hash[String, Array[Integer]]
@@ -39,8 +41,6 @@ module Tydy
 
     @hierarchy: Hierarchy
 
-    @interface_members: Array[String]
-
     @interface: String?
 
     @twins: Hash[String, Hierarchy::MailerAction]
@@ -64,6 +64,8 @@ module Tydy
     @templates: Templates?
 
     @concern_blocks: ConcernBlocks?
+
+    @exception_readers: ExceptionReaders?
 
     @nil_texts: NilTexts?
 
@@ -411,6 +413,9 @@ module Tydy
 
     # @rbs return: NilTexts
     def nil_texts: () -> NilTexts
+
+    # @rbs return: ExceptionReaders
+    def exception_readers: () -> ExceptionReaders
 
     # A call typed to an interface member. An interface is structural, so
     # any object may stand behind it, unless the interface lists the

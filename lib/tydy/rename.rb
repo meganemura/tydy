@@ -29,6 +29,7 @@ module Tydy
     # @rbs @ordinary_try_cache: Hash[String, bool]
     # @rbs @run_time_names: RunTimeName?
     # @rbs @nil_texts: NilTexts?
+    # @rbs @exception_readers: ExceptionReaders?
     # @rbs @concern_blocks: ConcernBlocks?
     # @rbs @templates: Templates?
     # @rbs @apart_calls: bool
@@ -679,7 +680,7 @@ module Tydy
         if verdict.first == :reaches && (producer = implicit_nil_source(call, source ? @calls : @templates&.calls))
           if @hierarchy.nil_answers?(call.name) || @hierarchy.nil_answers?(new_name) ||
               nil_texts.answers(call.name, call.path) || nil_texts.answers(new_name, call.path) ||
-              nil_texts.exception_reader(call.path)
+              exception_readers.first(call.path)
             if producer == :splat
               return [:refused, "an expanded argument can supply nil before #{call.name}",
                 "pass the arguments explicitly and check for implicitly-returns-nil lookups before renaming"]
@@ -696,7 +697,7 @@ module Tydy
       elsif call.kind == "no_method" && (reached = past_nil(call) { |place| nil_place = place })
         verdict = reached_verdict(reached)
         @past_nil_calls[[call.path, call.line, call.name]] = verdict.first == :reaches
-        if verdict.first == :reaches && (reader = nil_texts.exception_reader(call.path))
+        if verdict.first == :reaches && (reader = exception_readers.first(call.path))
           hint = nullable_receiver_hint(call) if source
           [:refused, "#{reader} may observe the name of #{call.name} in the exception raised on nil",
            hint || "rule out nil at the call or check how the exception is used"]
@@ -1039,6 +1040,9 @@ module Tydy
 
     # @rbs return: NilTexts
     def nil_texts = @nil_texts ||= NilTexts.new(@source, @hierarchy)
+
+    # @rbs return: ExceptionReaders
+    def exception_readers = @exception_readers ||= ExceptionReaders.new(@source, @hierarchy, @templates)
 
     # A call typed to an interface member. An interface is structural, so
     # any object may stand behind it, unless the interface lists the

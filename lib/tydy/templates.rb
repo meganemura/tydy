@@ -21,6 +21,7 @@ module Tydy
   class Templates
     # @rbs @dir: String
     # @rbs @stale: Hash[String, String]?
+    # @rbs @trees: Hash[String, Prism::Node?]
     # @rbs @view_hierarchy: Hierarchy?
     # @rbs @entries: Hash[String, Entry]
     # @rbs @locals: Hash[String, Hash[Integer, Array[Symbol]]]
@@ -111,6 +112,7 @@ module Tydy
       @calls = calls
       @forwards = forwards
       @locals = {}
+      @trees = {}
     end
 
     # Whether the folder compiled any template or routes file. A generator
@@ -181,6 +183,17 @@ module Tydy
     # @rbs path: String
     def entry(path) #: Entry?
       @entries[path]
+    end
+
+    # The tree of the Ruby that a template was compiled to, or nil where the
+    # folder has none that parses.
+    # @rbs path: String
+    def compiled_tree(path) #: Prism::Node?
+      return @trees[path] if @trees.key?(path)
+      compiled = entry(path)&.compiled
+      file = compiled && File.join(@dir, compiled)
+      result = Prism.parse(File.binread(file)) if file && File.file?(file)
+      @trees[path] = result&.success? ? result.value : nil
     end
 
     # @rbs path: String

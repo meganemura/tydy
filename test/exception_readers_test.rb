@@ -1,0 +1,192 @@
+# frozen_string_literal: true
+
+require "open3"
+require "rbconfig"
+require_relative "test_helper"
+
+# Which texts may read the selector of the NoMethodError that a nil raises.
+class ExceptionReadersTest < Minitest::Test
+  include FixtureProject
+
+  SIG = <<~RBS
+    class Refused < StandardError
+      attr_reader code: Symbol
+      attr_reader record: untyped
+    end
+    class Lost < Refused
+    end
+    module Shop
+      class Closed < StandardError
+      end
+    end
+    module Passing
+    end
+    module ActiveRecord
+      class ActiveRecordError < StandardError
+      end
+      class RecordInvalid < ActiveRecordError
+        attr_reader record: untyped
+      end
+    end
+    module ActionView
+      module Template
+        class Error < StandardError
+        end
+      end
+    end
+  RBS
+  CLASSES = "class Refused < StandardError\n  attr_reader :code\n  def initialize(code)\n    @code = code\n    super(code.to_s)\n  end\nend\n" \
+    "class Lost < Refused\nend\nmodule Shop\n  class Closed < StandardError\n  end\nend\n"
+
+  # Each handler takes no NoMethodError and asks for nothing that holds one.
+  def test_a_handler_of_another_class
+    [
+      "begin\n  run\nrescue Refused => error\n  puts error.code\nend",
+      "def call\n  run\nrescue Refused, Shop::Closed => error\n  puts error.message.inspect, error.class\nend",
+      "begin\n  run\nrescue Lost => error\n  puts error.code, error.message\nend",
+      "begin\n  run\nrescue ActiveRecord::RecordInvalid => invalid\n  puts invalid.record.errors, invalid.message\nend",
+      "begin\n  run\nrescue ActionView::Template::Error => error\n  puts error.class\nend",
+      "module Shop\n  LATE = [Closed, IOError, Refused].freeze\n  def self.call\n    run\n  rescue *LATE => error\n    puts error.class\n  end\nend"
+    ].each { |text| assert_nil first(CLASSES, text), text }
+  end
+
+  def test_a_handler_that_may_take_or_hand_on_the_exception
+    use = "puts error.code"
+    {
+      "a class above it" => "begin\n  run\nrescue StandardError => error\n  puts error.class\nend",
+      "one class of the list" => "begin\n  run\nrescue Refused, NameError => error\n  puts error.class\nend",
+      "no class" => "begin\n  run\nrescue => error\n  puts error.class\nend",
+      "a module" => "begin\n  run\nrescue Passing => error\n  puts error.class\nend",
+      "a class that no signature declares" => "begin\n  run\nrescue Unknown => error\n  puts error.class\nend",
+      "a computed class" => "begin\n  run\nrescue pick(:Refused) => error\n  puts error.class\nend",
+      "the exception goes to a method" => "begin\n  run\nrescue Refused => error\n  report(error)\nend",
+      "the exception is kept" => "begin\n  run\nrescue Refused => error\n  @error = error\nend",
+      "the exception leaves the handler" => "begin\n  run\nrescue Refused => error\n  error\nend",
+      "the exception goes into a hash" => "begin\n  run\nrescue Refused => error\n  report(error:)\nend",
+      "a reader in a block" => "begin\n  run\nrescue Refused => error\n  error.then { puts _1 }\nend",
+      "a read after the handler" => "def call\n  begin\n    run\n  rescue Refused => error\n    nil\n  end\n  error\nend",
+      "a write that gives the old value" => "def call\n  run\nrescue Refused => error\n  error ||= 1\nend",
+      "its cause" => "begin\n  run\nrescue Refused => error\n  puts error.cause\nend",
+      "its whole message" => "begin\n  run\nrescue Refused => error\n  puts error.full_message\nend",
+      "its cause by a name in another file" => "begin\n  run\nrescue Refused => error\n  #{use}\nend\nputs %i[cause]",
+      "the frame is handed on" => "begin\n  run\nrescue Refused => error\n  #{use}\n  report(binding)\nend",
+      "the message of a library that passes one on" => "begin\n  run\nrescue ActionView::Template::Error => error\n  puts error.message\nend",
+      "an instance variable" => "begin\n  run\nrescue Refused => @error\nend",
+      "another constant of the name" => "Refused = NoMethodError\nbegin\n  run\nrescue Refused => error\n  puts error.class\nend",
+      "a constant set by name" => "Object.const_set(:Refused, NoMethodError)\nbegin\n  run\nrescue Refused => error\n  puts error.class\nend",
+      "a class that says what it takes" => "class Refused\n  def self.===(other) = true\nend\nbegin\n  run\nrescue Refused => error\n  puts error.class\nend",
+      "a list that can grow" => "LATE = [Refused]\nbegin\n  run\nrescue *LATE => error\n  puts error.class\nend",
+      "a list that holds one" => "LATE = [Refused, NoMethodError].freeze\nbegin\n  run\nrescue *LATE => error\n  puts error.class\nend",
+      "a list with two writes" => "LATE = [Refused].freeze\nmodule Shop\n  LATE = [NameError].freeze\nend\nbegin\n  run\nrescue *LATE => error\n  puts error.class\nend",
+      "a list set by name" => "LATE = [Refused].freeze\nShop.const_set(:LATE, [NameError])\nbegin\n  run\nrescue *LATE => error\n  puts error.class\nend",
+      "a message of its own" => "class Refused\n  def message = \"\#{super} \#{$stdout.inspect}\"\nend\nbegin\n  run\nrescue Lost => error\n  puts error.message\nend",
+      "a message of a class below" => "class Lost\n  def message = other\nend\nbegin\n  run\nrescue Refused => error\n  puts error.message\nend",
+      "a message from a module" => "class Refused\n  include Passing\nend\nbegin\n  run\nrescue Lost => error\n  puts error.message\nend",
+      "a computed definition" => "class Refused\n  NAMES.each { |name| define_method(name) { 1 } }\nend\nbegin\n  run\nrescue Refused => error\n  puts error.message\nend",
+      "a def in place of the reader" => "class Refused\n  def code = other\nend\nbegin\n  run\nrescue Refused => error\n  #{use}\nend",
+      "a reader of a class below" => "class Lost\n  def code = other\nend\nbegin\n  run\nrescue Refused => error\n  #{use}\nend",
+      "a reader the class does not write" => "begin\n  run\nrescue Refused => error\n  puts error.record\nend"
+    }.each { |label, text| assert_match(/\Atext\.rb:\d+\z/, first(CLASSES, text).to_s, label) }
+  end
+
+  def test_an_assertion_whose_exception_nobody_reads
+    [
+      "class CallTest\n  def test_call\n    assert_raises(NameError) { run }\n    puts 1\n  end\nend",
+      "class CallTest\n  def test_call\n    assert_raises(StandardError) { run }\n  end\nend",
+      "class CallTest\n  test \"call\" do\n    %w[a b].each do |name|\n      assert_raises(Refused, name) { run(name) }\n    end\n  end\nend",
+      "class CallTest\n  test \"call\" do\n    error = assert_raises(Refused) { run }\n    puts error.code\n  end\nend"
+    ].each { |text| assert_nil first(CLASSES, text), text }
+  end
+
+  def test_an_assertion_that_hands_the_exception_on
+    {
+      "its name" => "def test_call\n  assert_raises(NameError) { run }.name\nend",
+      "a local of a class above" => "def test_call\n  error = assert_raises(NameError) { run }\n  puts error.class\nend",
+      "no class" => "def test_call\n  error = assert_raises { run }\n  puts error.class\nend",
+      "the value of a helper" => "def caught\n  assert_raises(NameError) { run }\nend",
+      "the value of a block" => "def test_call\n  error = wrap { assert_raises(NameError) { run } }\nend",
+      "the value of a list" => "def test_call\n  rows.each { assert_raises(NameError) { run } }\nend",
+      "the value of a write" => "def caught\n  error = assert_raises(Refused) { run }\nend",
+      "a condition" => "def test_call\n  puts 1 if assert_raises(NameError) { run }\n  nil\nend",
+      "an assertion of the project" => "def assert_raises(*) = yield\ndef test_call\n  assert_raises(NameError) { run }\n  nil\nend",
+      "a test of the project" => "def self.test(name) = puts(yield)\ntest(\"call\") { assert_raises(NameError) { run } }",
+      "a receiver" => "def test_call\n  helper.assert_raises(NameError) { run }\n  nil\nend",
+      "a block from elsewhere" => "def test_call(&run)\n  assert_raises(NameError, &run)\n  nil\nend"
+    }.each { |label, text| assert_match(/\Atext\.rb:\d+\z/, first(CLASSES, text).to_s, label) }
+  end
+
+  def test_a_computed_send_reads_the_exception_of_a_trace_event_alone
+    send = "def read(event, name) = event.public_send(name)"
+    assert_nil first(CLASSES, send)
+    ["TracePoint", "Object.const_get(:TracePoint)", "Object.const_get(\"Trace\" \"Point\")", "pick.new(:raise) { |event| read(event, :x) }", "pick.public_send(:new, :raise) { |event| read(event, :x) }"].each do |text|
+      assert first(CLASSES, "#{send}\n#{text}"), text
+    end
+    ["event.public_send(name) { run }", "event.send(*names)", "event.method(name)", "alias_method :other, name"].each do |text|
+      assert first(CLASSES, text), text
+    end
+  end
+
+  # The whole way, with the program run before and after.
+  def test_the_rename_keeps_what_the_program_prints
+    copy("nil_union")
+    File.write(File.join(@copy, "sig/refused.rbs"), "class Refused < StandardError\n  attr_reader code: Symbol\nend\n")
+    File.write(File.join(@copy, "lib/refused.rb"), <<~RUBY)
+      class Refused < StandardError
+        attr_reader :code
+
+        def initialize(code)
+          @code = code
+          super(code.to_s)
+        end
+      end
+    RUBY
+    script = <<~RUBY
+      class Empty < Shelf
+        def owner = nil
+      end
+      begin
+        begin
+          Window.new.show(Empty.new)
+        rescue NoMethodError
+          raise Refused.new(:gone)
+        end
+      rescue Refused => error
+        puts error.code, error.message, error.class
+      end
+    RUBY
+    File.write(File.join(@copy, "run.rb"), script)
+    before = run_program
+    status, rows, = tydy("rename", "Owner#label", "title", "--strict", "--write", fixture: "nil_union")
+    assert_equal 0, status, rows.inspect
+    assert_includes file("lib/shelf.rb"), "shelf.owner.title"
+    assert_equal "gone\ngone\nRefused\n", before
+    assert_equal before, run_program
+  end
+
+  private
+
+  def first(*texts)
+    Dir.mktmpdir("tydy") do |dir|
+      File.write(File.join(dir, "classes.rb"), texts.fetch(0))
+      File.write(File.join(dir, "text.rb"), texts.fetch(1))
+      assert Prism.parse(texts.fetch(1)).success?, texts.fetch(1)
+      Tydy::ExceptionReaders.new(Tydy::Source.new(dir, %w[classes.rb text.rb]), hierarchy, nil).first("text.rb")
+    end
+  end
+
+  def hierarchy
+    @hierarchy ||= begin
+      buffer = RBS::Buffer.new(name: Pathname("errors.rbs"), content: SIG)
+      _, directives, decls = RBS::Parser.parse_signature(buffer)
+      env = RBS::Environment.from_loader(RBS::EnvironmentLoader.new)
+      env.add_source(RBS::Source::RBS.new(buffer, directives, decls))
+      Tydy::Hierarchy.new(env.resolve_type_names, [], ".")
+    end
+  end
+
+  def run_program
+    out, status = Open3.capture2e(RbConfig.ruby, "-r", File.join(@copy, "lib/shelf.rb"), "-r", File.join(@copy, "lib/refused.rb"), File.join(@copy, "run.rb"))
+    assert status.success?, out
+    out
+  end
+end

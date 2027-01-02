@@ -1,0 +1,442 @@
+# frozen_string_literal: true
+# rbs_inline: enabled
+
+module Tydy
+  # What the project's Ruby and templates may read of the NoMethodError that
+  # a call on nil raises. Nil still raises after a rename, but the exception
+  # carries the old selector, and a caller can read it even if the callee has
+  # no rescue. Every way to hold an exception counts, but for three that are
+  # shown to read no selector:
+  # - a `rescue Klass => error` or an `error = assert_raises(Klass)` where no
+  #   NoMethodError is a Klass, and the code asks the exception only for what
+  #   holds none of another exception;
+  # - an `assert_raises` whose value nobody reads;
+  # - a computed send with no argument, where no trace event can exist.
+  # It reads the project's text and its RBS, never a library's body, as the
+  # rest of tydy does: a library that catches the error itself is not seen.
+  class ExceptionReaders
+    # @rbs @source: Source
+    # @rbs @hierarchy: Hierarchy
+    # @rbs @templates: Templates?
+    # @rbs @scripts: OwnScripts
+    # @rbs @places: Hash[String, String?]
+    # @rbs @texts: Array[Prism::Node]?
+    # @rbs @facts: Hash[Symbol, bool]
+    # @rbs @apart: Hash[[String, String], String?]
+    # @rbs @written_constants: Array[String]?
+    # @rbs @opened: Array[String]?
+
+    # A trace callback and exception assertions can expose the original
+    # exception without a rescue clause in the project's own code.
+    OBSERVERS = %w[TracePoint raised_exception assert_raise assert_raises assert_raise_with_message raise_error raise_exception].freeze #: Array[String]
+    EXCEPTION_TEXT = Regexp.union(/\brescue\b|\$(?:!|@|ERROR_)/, *OBSERVERS) #: Regexp
+
+    LOOKUPS = %i[method public_method instance_method public_instance_method].freeze #: Array[Symbol]
+    SENDS = %i[send public_send __send__ try try!].freeze #: Array[Symbol]
+    DISPATCH_TEXT = /\b(?:#{Regexp.union(*(LOOKUPS + SENDS).map(&:to_s))}|alias_method)(?![[:alnum:]_])/ #: Regexp
+
+    # An exception raised while another is handled keeps that one as its
+    # cause. Any of these can take the cause from an exception of a class
+    # that is no NoMethodError, or take the exception from a local unseen.
+    UNWRAPS = %w[cause full_message detailed_message binding local_variable_get eval].freeze #: Array[String]
+    # The methods that say what an exception's message is.
+    MESSAGE = %w[message to_s exception detailed_message full_message].freeze #: Array[String]
+    # Ruby's own classes above a project's error, whose message is what the
+    # code that raised it gave.
+    PLAIN = %w[::StandardError ::RuntimeError ::ArgumentError ::Exception].freeze #: Array[String]
+    # What a library's exception answers with no text of another exception,
+    # as its body says: RecordInvalid takes a record and makes its message
+    # of the record's validation errors, and ruby-vips hands Vips::Error its
+    # own words or the ones of libvips. Read the body before adding a row.
+    # Another class may carry one: ActionView::Template::Error gives the
+    # message of the exception that the template raised.
+    LIBRARY = { "::ActiveRecord::RecordInvalid" => %w[message record], "::Vips::Error" => %w[message] }.freeze #: Hash[String, Array[String]]
+
+    ASSERTIONS = %i[assert_raises assert_raise].freeze #: Array[Symbol]
+
+    # @rbs source: Source
+    # @rbs hierarchy: Hierarchy
+    # @rbs templates: Templates?
+    def initialize(source, hierarchy, templates) #: void
+      @source = source
+      @hierarchy = hierarchy
+      @templates = templates
+      @scripts = OwnScripts.new(source)
+      @places = {}
+      @texts = nil
+      @facts = {}
+      @apart = {}
+    end
+
+    # The first place that may read the exception of a call in the file, or
+    # nil where none can.
+    # @rbs path: String
+    def first(path) #: String?
+      # A template's text is no Ruby tree. A handler or the current exception
+      # there is enough to keep the refusal.
+      @source.template_paths.each { return _1 if @source.text(_1).match?(EXCEPTION_TEXT) }
+      @source.ruby_paths.each do |file|
+        next if file != path && @scripts.include?(file)
+        found = place(file)
+        return found if found
+      end
+      # Prefer an actual observer over an unrelated escape in markup. An
+      # escaped selector cannot be decoded in a text with no tree, and the
+      # Ruby that the template was compiled to has one.
+      @source.template_paths.find { compiled(_1) ? place(_1) : (text = @source.text(_1)).match?(DISPATCH_TEXT) || text.include?("\\") }
+    end
+
+    private
+
+    # @rbs file: String
+    def place(file) #: String?
+      return @places[file] if @places.key?(file)
+      tree = compiled(file) || @source.tree(file).value
+      text = tree.slice
+      # A quoted selector can spell an observer with escape sequences.
+      line = if text.match?(EXCEPTION_TEXT) || text.match?(DISPATCH_TEXT) || text.include?("\\")
+        walk(tree, [])&.location&.start_line
+      end
+      @places[file] = line && "#{file}:#{line}"
+    end
+
+    # The Ruby that a template was compiled to, where the folder has it and it
+    # parses. A Ruby file has none.
+    # @rbs file: String
+    def compiled(file) #: Prism::Node?
+      @templates&.compiled_tree(file)
+    end
+
+    # The first node, in the order of the text, that may hold the exception.
+    # @rbs node: Prism::Node
+    # @rbs parents: Array[Prism::Node]
+    def walk(node, parents) #: Prism::Node?
+      return node if reads?(node, parents)
+      inner = [*parents, node]
+      node.compact_child_nodes.each do |child|
+        found = walk(child, inner)
+        return found if found
+      end
+      nil
+    end
+
+    # @rbs node: Prism::Node
+    # @rbs parents: Array[Prism::Node]
+    def reads?(node, parents) #: bool
+      case node
+      when Prism::ConstantReadNode, Prism::ConstantPathNode then node.name == :TracePoint
+      when Prism::AliasMethodNode
+        old = node.old_name
+        !old.is_a?(Prism::SymbolNode) || DISPATCH_TEXT.match?(old.unescaped) || OBSERVERS.include?(old.unescaped)
+      when Prism::CallNode
+        return !(ASSERTIONS.include?(node.name) && harmless_assertion?(node, parents)) if OBSERVERS.include?(node.name.to_s)
+        dispatches?(node)
+      when Prism::SymbolNode, Prism::StringNode then OBSERVERS.include?(node.unescaped)
+      when Prism::RescueNode
+        # Even a handler in another file can pass the exception on.
+        # Its class list can include aliases, splats or expressions.
+        !node.reference.nil? && !harmless_rescue?(node, parents)
+      when Prism::GlobalVariableReadNode then %w[$! $@ $ERROR_INFO $ERROR_POSITION].include?(node.name.to_s)
+      else false
+      end
+    end
+
+    # A computed selector can invoke an assertion with a block, read a trace
+    # event without arguments, or fetch a Method.
+    # @rbs node: Prism::CallNode
+    def dispatches?(node) #: bool
+      args = Array(node.arguments&.arguments)
+      splat = args.any? { _1.is_a?(Prism::SplatNode) }
+      return false unless node.name == :alias_method || LOOKUPS.include?(node.name) ||
+        (SENDS.include?(node.name) && (node.block || args.size <= 1 || splat))
+      selector = node.name == :alias_method ? args[1] : args.first
+      if selector.is_a?(Prism::StringNode) || selector.is_a?(Prism::SymbolNode)
+        return OBSERVERS.include?(selector.unescaped) || DISPATCH_TEXT.match?(selector.unescaped)
+      end
+      return true if node.block || splat || !SENDS.include?(node.name)
+      fact(:trace) { texts.any? { traces?(_1) } }
+    end
+
+    # Whether a node may make a TracePoint: its name in any part of a text, or
+    # a `new` with a block on a class that the text does not name.
+    # @rbs node: Prism::Node
+    def traces?(node) #: bool
+      case node
+      when Prism::ConstantReadNode, Prism::ConstantPathNode then node.name == :TracePoint
+      when Prism::SymbolNode, Prism::StringNode then node.unescaped.include?("Trace")
+      when Prism::CallNode
+        args = Array(node.arguments&.arguments)
+        name = SENDS.include?(node.name) && (sent = args.first).is_a?(Prism::SymbolNode) ? sent.unescaped.to_sym : node.name
+        receiver = node.receiver
+        %i[new trace].include?(name) && !node.block.nil? && !receiver.nil? && !receiver.is_a?(Prism::SelfNode) &&
+          !receiver.is_a?(Prism::ConstantReadNode) && !receiver.is_a?(Prism::ConstantPathNode)
+      else false
+      end
+    end
+
+    # @rbs node: Prism::RescueNode
+    # @rbs parents: Array[Prism::Node]
+    def harmless_rescue?(node, parents) #: bool
+      reference = node.reference
+      return false unless reference.is_a?(Prism::LocalVariableTargetNode) && !node.exceptions.empty?
+      classes = classes_of(node.exceptions, parents) or return false
+      asked_safely?(reference.name, parents, classes)
+    end
+
+    # Minitest and test-unit give the exception as the value of the call.
+    # Where nobody reads it, the test passes or fails the same: an exception
+    # that the assertion lets through ends the test before and after.
+    # @rbs node: Prism::CallNode
+    # @rbs parents: Array[Prism::Node]
+    def harmless_assertion?(node, parents) #: bool
+      return false unless node.receiver.nil? && node.block.is_a?(Prism::BlockNode) && !fact(:own_assertion) { texts.any? { own_assertion?(_1) } }
+      return true if dropped?(node, parents)
+      write = parents.last
+      return false unless write.is_a?(Prism::LocalVariableWriteNode) && dropped?(write, parents[0...-1].to_a)
+      given = Array(node.arguments&.arguments)
+      return false if given.empty?
+      classes = classes_of(given, parents) or return false
+      asked_safely?(write.name, parents, classes)
+    end
+
+    # @rbs node: Prism::Node
+    def own_assertion?(node) #: bool
+      node.is_a?(Prism::DefNode) && [*ASSERTIONS, :test].include?(node.name)
+    end
+
+    # Whether the value of a node goes nowhere: it is a statement before the
+    # last, or the last of a body whose value the runner drops.
+    # @rbs node: Prism::Node
+    # @rbs parents: Array[Prism::Node]
+    def dropped?(node, parents) #: bool
+      parent = parents.last
+      above = parents[0...-1].to_a
+      case parent
+      when Prism::StatementsNode then !parent.body.last.equal?(node) || dropped?(parent, above)
+      when Prism::ProgramNode then true
+      when Prism::IfNode, Prism::UnlessNode then parent.predicate.equal?(node) ? false : dropped?(parent, above)
+      when Prism::ElseNode then dropped?(parent, above)
+      when Prism::DefNode then parent.name.start_with?("test_") && parent.receiver.nil?
+      when Prism::BlockNode
+        call = above.last
+        return false unless call.is_a?(Prism::CallNode)
+        # `test "..." do` of Active Support, and the `each` of a list written there.
+        (call.name == :test && call.receiver.nil?) || (call.name == :each && call.receiver.is_a?(Prism::ArrayNode))
+      else false
+      end
+    end
+
+    # The full names of the classes that a handler lists, where each is a
+    # class that no NoMethodError is one of. nil where one may be.
+    # @rbs nodes: Array[Prism::Node]
+    # @rbs parents: Array[Prism::Node]
+    def classes_of(nodes, parents) #: Array[String]?
+      owner = owner_in(parents)
+      found = nodes.flat_map do |node|
+        if node.is_a?(Prism::SplatNode)
+          listed(node.expression) or return
+        else
+          [apart(node, owner) || return]
+        end
+      end
+      found unless found.empty? || fact(:matcher) { texts.any? { matcher?(_1) } }
+    end
+
+    # A class can say with `===` of its own what a handler takes.
+    # @rbs node: Prism::Node
+    def matcher?(node) #: bool
+      case node
+      when Prism::DefNode then node.name == :===
+      when Prism::SymbolNode, Prism::StringNode then node.unescaped == "==="
+      else false
+      end
+    end
+
+    # The classes of a frozen list that one constant of the project holds.
+    # @rbs node: Prism::Node?
+    def listed(node) #: Array[String]?
+      return unless node.is_a?(Prism::ConstantReadNode)
+      name = node.name.to_s
+      return if texts.any? { (_1.is_a?(Prism::SymbolNode) || _1.is_a?(Prism::StringNode)) && _1.unescaped == name }
+      writes = @source.ruby_paths.flat_map do |path|
+        next [] unless @source.text(path).include?(name)
+        found = [] #: Array[[Prism::Node, String]]
+        @source.each_visit(path) { |v| found << [v.node, v.owner] if writes_constant?(v.node, name) }
+        found
+      end
+      return unless writes.one?
+      write, owner = writes.fetch(0)
+      return unless write.is_a?(Prism::ConstantWriteNode)
+      freeze = write.value
+      return unless freeze.is_a?(Prism::CallNode) && freeze.name == :freeze && freeze.arguments.nil?
+      list = freeze.receiver
+      return unless list.is_a?(Prism::ArrayNode) && !list.elements.empty?
+      list.elements.map { apart(_1, owner) || return }
+    end
+
+    # @rbs node: Prism::Node
+    # @rbs name: String
+    def writes_constant?(node, name) #: bool
+      case node
+      when Prism::ConstantWriteNode, Prism::ConstantOrWriteNode, Prism::ConstantAndWriteNode, Prism::ConstantOperatorWriteNode, Prism::ConstantTargetNode, Prism::ConstantPathTargetNode
+        node.name.to_s == name
+      when Prism::ConstantPathWriteNode, Prism::ConstantPathOrWriteNode, Prism::ConstantPathAndWriteNode, Prism::ConstantPathOperatorWriteNode
+        node.target.name.to_s == name
+      else false
+      end
+    end
+
+    # The class that a constant in the body of `owner` names, where no
+    # NoMethodError is one. Every class that the nesting may find has to be
+    # apart, and no text may write a constant of the path.
+    # @rbs node: Prism::Node
+    # @rbs owner: String
+    def apart(node, owner) #: String?
+      return unless node.is_a?(Prism::ConstantReadNode) || node.is_a?(Prism::ConstantPathNode)
+      path = node.slice
+      return unless path.match?(/\A(?:::)?[A-Z]\w*(?:::[A-Z]\w*)*\z/)
+      key = [path, path.start_with?("::") ? "" : owner] #: [String, String]
+      return @apart[key] if @apart.key?(key)
+      found = @hierarchy.classes_named(path.delete_prefix("::"), key.last) || []
+      fits = found.any? && found.all? { @hierarchy.under?(_1, "::StandardError") || @hierarchy.under?(_1, "::ScriptError") } &&
+        found.none? { @hierarchy.under?("::NoMethodError", _1) || @hierarchy.under?(_1, "::NoMethodError") } &&
+        (path.split("::") & written_constants).empty?
+      @apart[key] = fits ? found.first : nil
+    end
+
+    # Each name that a text writes as a constant, or may by `const_set`.
+    def written_constants #: Array[String]
+      @written_constants ||= texts.filter_map do |node|
+        case node
+        when Prism::ConstantWriteNode, Prism::ConstantOrWriteNode, Prism::ConstantAndWriteNode, Prism::ConstantOperatorWriteNode, Prism::ConstantTargetNode, Prism::ConstantPathTargetNode then node.name.to_s
+        when Prism::ConstantPathWriteNode, Prism::ConstantPathOrWriteNode, Prism::ConstantPathAndWriteNode, Prism::ConstantPathOperatorWriteNode then node.target.name.to_s
+        when Prism::SymbolNode, Prism::StringNode then node.unescaped if node.unescaped.match?(/\A[A-Z]\w*\z/)
+        end
+      end.uniq
+    end
+
+    # Whether the code asks the exception in the local only for what holds
+    # nothing of another exception. Any other read hands it on.
+    # @rbs name: Symbol
+    # @rbs parents: Array[Prism::Node]
+    # @rbs classes: Array[String]
+    def asked_safely?(name, parents, classes) #: bool
+      return false if fact(:unwraps) { texts.any? { unwraps?(_1) } }
+      scope = parents.rindex { _1.is_a?(Prism::DefNode) || _1.is_a?(Prism::ClassNode) || _1.is_a?(Prism::ModuleNode) || _1.is_a?(Prism::SingletonClassNode) || _1.is_a?(Prism::ProgramNode) }
+      body = scope && parents[scope]
+      body ? reads_safe?(body, nil, name, classes) : false
+    end
+
+    # @rbs node: Prism::Node
+    # @rbs parent: Prism::Node?
+    # @rbs name: Symbol
+    # @rbs classes: Array[String]
+    def reads_safe?(node, parent, name, classes) #: bool
+      case node
+      when Prism::LocalVariableReadNode
+        if node.name == name
+          return false unless parent.is_a?(Prism::CallNode) && parent.receiver.equal?(node) && parent.arguments.nil? && parent.block.nil?
+          return classes.all? { plain?(_1, parent.name.to_s) }
+        end
+      when Prism::LocalVariableOrWriteNode, Prism::LocalVariableAndWriteNode, Prism::LocalVariableOperatorWriteNode
+        return false if node.name == name
+      end
+      node.compact_child_nodes.all? { reads_safe?(_1, node, name, classes) }
+    end
+
+    # Whether a method of an exception gives nothing of another exception.
+    # @rbs owner: String
+    # @rbs method: String
+    def plain?(owner, method) #: bool
+      return true if method == "class"
+      return LIBRARY.fetch(owner).include?(method) && writers(owner, [method, *MESSAGE]).empty? if LIBRARY.key?(owner)
+      above = @hierarchy.ancestors(owner, :instance)
+      base = above.find { PLAIN.include?(_1) } or return false
+      own = above.take_while { _1 != base }
+      # A module or a library's class on the way may answer first.
+      return false unless own.all? { @hierarchy.classes?([_1]) && opened.include?(_1) }
+      return writers(owner, MESSAGE).empty? && @hierarchy.answered_by(owner, method) == "::Exception" if method == "message"
+      written = writers(owner, [method])
+      written.any? && written.all? { _1.is_a?(Prism::CallNode) && %i[attr_reader attr_accessor].include?(_1.name) } &&
+        own.include?(@hierarchy.answered_by(owner, method))
+    end
+
+    # The classes that the project's Ruby opens, by each way to read the name.
+    def opened #: Array[String]
+      @opened ||= @source.ruby_paths.flat_map do |path|
+        found = [] #: Array[String]
+        @source.each_visit(path) do |v|
+          node = v.node
+          found.concat(@hierarchy.classes_named(node.constant_path.slice.delete_prefix("::"), v.owner) || []) if node.is_a?(Prism::ClassNode)
+        end
+        found
+      end.uniq
+    end
+
+    # What writes one of the methods where an object of the class may find it:
+    # in any class or module whose last name is the one of an ancestor or of
+    # a class below it, whose objects the handler takes too, or
+    # through a receiver or a name that the text does not show.
+    # @rbs owner: String
+    # @rbs methods: Array[String]
+    def writers(owner, methods) #: Array[Prism::Node]
+      lasts = [owner, *@hierarchy.below(owner)].flat_map { @hierarchy.ancestors(_1, :instance) }.uniq.map { _1.split("::").last }
+      @source.ruby_paths.flat_map do |path|
+        found = [] #: Array[Prism::Node]
+        @source.each_visit(path) do |v|
+          node = v.node
+          at = lasts.include?(v.owner.split("::").last) && v.owner != "::Object"
+          case node
+          when Prism::DefNode then found << node if at && methods.include?(node.name.to_s)
+          when Prism::AliasMethodNode
+            name = node.new_name
+            found << node if at && !(name.is_a?(Prism::SymbolNode) && !methods.include?(name.unescaped))
+          when Prism::CallNode
+            args = Array(node.arguments&.arguments)
+            case node.name
+            when :attr_reader, :attr_accessor, :attr, :delegate, :define_method, :alias_method, :define_singleton_method
+              next unless at || !node.receiver.nil?
+              named = args.reject { _1.is_a?(Prism::KeywordHashNode) }
+              named = named.take(1) unless node.name.start_with?("attr") || node.name == :delegate
+              found << node unless named.all? { |one| (one.is_a?(Prism::SymbolNode) || one.is_a?(Prism::StringNode)) && !methods.include?(one.unescaped) }
+            when :include, :prepend, :extend, :class_eval, :class_exec, :module_eval, :instance_eval
+              found << node if at || (node.receiver.is_a?(Prism::ConstantReadNode) || node.receiver.is_a?(Prism::ConstantPathNode)) && lasts.include?(node.receiver.name.to_s)
+            end
+          end
+        end
+        found
+      end
+    end
+
+    # @rbs node: Prism::Node
+    def unwraps?(node) #: bool
+      case node
+      when Prism::CallNode then UNWRAPS.include?(node.name.to_s)
+      when Prism::SymbolNode, Prism::StringNode then UNWRAPS.include?(node.unescaped)
+      else false
+      end
+    end
+
+    # The class or module around a node, as Source names an owner.
+    # @rbs parents: Array[Prism::Node]
+    def owner_in(parents) #: String
+      names = parents.filter_map { _1.constant_path.slice if _1.is_a?(Prism::ClassNode) || _1.is_a?(Prism::ModuleNode) }
+      "::" + names.join("::")
+    end
+
+    # Every node of the project's Ruby and of its compiled templates.
+    def texts #: Array[Prism::Node]
+      @texts ||= begin
+        found = @source.ruby_paths.map { @source.tree(_1).value } + @source.template_paths.filter_map { compiled(_1) } #: Array[Prism::Node]
+        found.each { found.concat(_1.compact_child_nodes) }
+        found
+      end
+    end
+
+    # @rbs name: Symbol
+    # @rbs &block: () -> bool
+    def fact(name, &block) #: bool
+      @facts.fetch(name) { @facts[name] = block.call }
+    end
+  end
+end

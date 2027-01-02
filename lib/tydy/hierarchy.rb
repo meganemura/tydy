@@ -305,6 +305,30 @@ module Tydy
       names.all? { @builder.env.class_decl?(RBS::TypeName.parse(_1)) }
     end
 
+    # The full names of the classes that a constant in the body of `owner` may
+    # name: in each body around it, and in what the owner inherits. nil where
+    # one of these is a module, or an alias, whose class another text says.
+    # @rbs name: String
+    # @rbs owner: String
+    def classes_named(name, owner) #: Array[String]?
+      nesting = owner.delete_prefix("::").split("::")
+      places = nesting.size.downto(0).map { nesting.take(_1).join("::") }
+      places.concat(ancestors(owner, :instance).map { _1.delete_prefix("::") }) unless nesting.empty?
+      found = places.uniq.map { |place| RBS::TypeName.parse("::#{[place, name].reject(&:empty?).join("::")}") }
+      return if found.any? { env.module_decl?(_1) || env.class_alias_decls.key?(_1) }
+      found.select { env.class_decl?(_1) }.map(&:to_s)
+    end
+
+    # The class or module whose instance method of the name an object of
+    # `owner` answers with, or nil.
+    # @rbs owner: String
+    # @rbs name: String
+    def answered_by(owner, name) #: String?
+      @builder.build_instance(RBS::TypeName.parse(owner)).methods[name.to_sym]&.defined_in&.to_s
+    rescue RBS::BaseError, StandardError
+      nil
+    end
+
     # The public methods that a module gives a class that includes it, and
     # method_missing, or nil when no signature declares the module, or when
     # one declares a hook that may add others: one of the first hooks on the
