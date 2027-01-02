@@ -89,6 +89,37 @@ class NilUnionTest < Minitest::Test
     assert_refused("Owner#label", "title", "report.erb may observe the name of label in the exception raised on nil")
   end
 
+  def test_an_exception_observer_can_read_the_name_without_a_rescue_binding
+    [
+      "TracePoint.new(:raise) { |event| report(event) }",
+      "events.map(&:raised_exception)",
+      'send(:"\x61ssert_raises", NameError) { Window.new.show(Shelf.new) }.name',
+      "assert_raises(NoMethodError) { Window.new.show(Shelf.new) }.name",
+      "send(:assert_raise, NameError) { Window.new.show(Shelf.new) }.name",
+      "expect { Window.new.show(Shelf.new) }.to raise_error { |error| report(error) }"
+    ].each do |reader|
+      edit(RUBY) { original(RUBY, fixture: FIXTURE) + "class Check\n  def example\n    #{reader}\n  end\nend\n" }
+      before = [file(RUBY), file(SIG)]
+      status, lines, = tydy("rename", "Owner#label", "title", "--strict", "--write", fixture: FIXTURE)
+      assert_equal 1, status, lines.inspect
+      assert kind(lines, "blocker").any? { _1["reason"].include?("may observe the name of label") }, lines.inspect
+      assert_equal before, [file(RUBY), file(SIG)]
+    end
+  end
+
+  def test_a_template_can_observe_a_trace_event
+    copy(FIXTURE)
+    File.write(File.join(@copy, "report.erb"), "<%= event.raised_exception.name %>")
+    assert_refused("Owner#label", "title", "report.erb may observe the name of label in the exception raised on nil")
+  end
+
+  def test_mentioning_an_assertion_in_a_comment_does_not_read_an_exception
+    edit(RUBY) { _1 + "# TracePoint and assert_raises\n" }
+    status, rows, = tydy("rename", "Owner#label", "title", "--strict", "--write", fixture: FIXTURE)
+    assert_equal 0, status, rows.inspect
+    assert_includes file(RUBY), "shelf.owner.title"
+  end
+
   def test_a_fallback_without_the_exception_keeps_the_rename
     edit(RUBY) { _1.sub("shelf.owner.label", "shelf.owner.label\n  rescue NoMethodError\n    'none'") }
     status, rows, = tydy("rename", "Owner#label", "title", "--strict", "--write", fixture: FIXTURE)
