@@ -15,6 +15,23 @@ class ForwardsToTest < Minitest::Test
   RUBY = "lib/order.rb"
   MARK = "    %a{forwards_to: ::Order.recent}\n"
 
+  def test_inherited_writers_with_escaped_names_or_explicit_self
+    edit(SIG) { "module Hooks\nend\n" + _1.sub("class Relation\n", "class Relation\n    include Hooks\n") }
+    edit(RUBY) { "module Hooks\nend\n" + _1.sub("class Relation\n", "class Relation\n    include Hooks\n") }
+    [
+      'define_method(:"new\x65st") { |n| Order::Relation.new(99) }',
+      'def other(limit) = Order::Relation.new(99); alias :"new\x65st" other',
+      'self.define_method(:newest) { |n| Order::Relation.new(99) }',
+      'attr :newest',
+      'Hooks.define_method(:newest) { |n| Order::Relation.new(99) }',
+      'def other(limit) = self; self.alias_method("new\x65st", :other)',
+      'self.attr_reader(:"new\x65st")'
+    ].each do |body|
+      script("module Hooks; #{body}; end")
+      assert_refused("Order.recent", "::Order::Relation#newest already exists in Ruby")
+    end
+  end
+
   def test_an_inherited_ruby_method_can_intercept_forwarding
     edit(SIG) { "class Parent\nend\n" + _1.sub("class Relation", "class Relation < Parent") }
     edit(RUBY) { "class Parent\nend\n" + _1.sub("class Relation", "class Relation < Parent") }

@@ -492,7 +492,7 @@ module Tydy
           # Check both names on the actual lookup path. An extended module
           # contributes instance methods even for a singleton forwarder.
           chain.each do |ancestor, kind|
-            original = definitions[[kind, forwarder.name]] ||= written_owners(Target.new(ancestor, forwarder.name, kind))
+            original = definitions[[kind, forwarder.name]] ||= forwarding_writers(Target.new(ancestor, forwarder.name, kind))
             if original.include?(ancestor)
               refuse(relative(f.file), f.line, "#{f.decl} is marked as forwarding to #{f.source}, and the project's Ruby writes #{forwarder.name} in #{ancestor}",
                 "remove the mark, or rename by hand")
@@ -504,7 +504,7 @@ module Tydy
             next refuse("", 0, "#{destination} already exists", "choose another name")
           end
           chain.each do |ancestor, kind|
-            written = definitions[[kind, new_name]] ||= written_owners(Target.new(ancestor, new_name, kind))
+            written = definitions[[kind, new_name]] ||= forwarding_writers(Target.new(ancestor, new_name, kind))
             next unless written.include?(ancestor)
             refuse("", 0, "#{destination} already exists in Ruby", "choose another name")
             break
@@ -2717,6 +2717,62 @@ module Tydy
     def suffixes(owner) #: Array[String]
       parts = owner.delete_prefix("::").split("::")
       parts.each_index.map { "::" + parts.drop(_1).join("::") }.to_a
+    end
+
+    # Possible interceptors can only block a rename. Do not use this
+    # broader scan to prove the project owns a library declaration.
+    # @rbs method: Target
+    def forwarding_writers(method) #: Array[String]
+      owners = written_owners(method)
+      @source.ruby_paths.each do |path|
+        text = @source.text(path)
+        next unless text.include?(method.bare) || text.include?("\\")
+        @source.each_visit(path) do |v|
+          node = v.node
+          kind = v.singleton ? :singleton : :instance
+          owner = v.owner
+          case node
+          when Prism::AliasMethodNode
+            next unless node.new_name.is_a?(Prism::SymbolNode) && node.new_name.unescaped == method.name
+          when Prism::CallNode, Prism::DefNode
+            receiver = @source.ungroup(node.receiver)
+            if receiver.is_a?(Prism::ConstantReadNode) || receiver.is_a?(Prism::ConstantPathNode)
+              owner = qualify(v, receiver.slice)
+              kind = :instance
+            elsif receiver && !receiver.is_a?(Prism::SelfNode)
+              next
+            end
+            if node.is_a?(Prism::DefNode)
+              next unless node.name.to_s == method.name
+              kind = :singleton if receiver
+            else
+              kind = :singleton if node.name == :define_singleton_method
+              next unless forwarding_macro?(node, method)
+            end
+          else next
+          end
+          owners.concat(suffixes(owner)) if kind == method.kind
+        end
+      end
+      owners.uniq
+    end
+
+    # @rbs node: Prism::CallNode
+    # @rbs method: Target
+    def forwarding_macro?(node, method) #: bool
+      args = Array(node.arguments&.arguments)
+      case node.name
+      when :define_method, :define_singleton_method, :alias_method
+        args = args.take(1)
+      when :attr, :attr_reader, :attr_writer, :attr_accessor, :delegate, :delegate_missing_to
+        # Multiple names may be declared together.
+      else return false
+      end
+      args.any? do |arg|
+        name = @source.ungroup(arg)
+        (name.is_a?(Prism::SymbolNode) || name.is_a?(Prism::StringNode)) &&
+          (name.unescaped == method.bare || name.unescaped == method.name)
+      end
     end
 
     # Where the project's Ruby writes the method, whatever the class.

@@ -872,6 +872,15 @@ module Tydy
     # @rbs owner: String
     def suffixes: (String owner) -> Array[String]
 
+    # Possible interceptors can only block a rename. Do not use this
+    # broader scan to prove the project owns a library declaration.
+    # @rbs method: Target
+    def forwarding_writers: (Target method) -> Array[String]
+
+    # @rbs node: Prism::CallNode
+    # @rbs method: Target
+    def forwarding_macro?: (Prism::CallNode node, Target method) -> bool
+
     # Where the project's Ruby writes the method, whatever the class.
     # @rbs method: Target
     def writers: (Target method) -> Array[[ String, Source::Visit ]]
