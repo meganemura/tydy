@@ -1,0 +1,234 @@
+# Generated from lib/tydy/rewritten_locals.rb with RBS::Inline
+
+module Tydy
+  # Whether the receiver of a call stands on a local whose type the checker
+  # may have wrong. Steep and scarp keep the type of a local's first write
+  # past a write in a block, a lambda, a loop, or a rescue, and report
+  # nothing, so in `one = Pen.new; list.each { one = Cup.new }; one.label`
+  # the call is typed on Pen and may run on Cup.
+  #
+  # It lists the nodes through which a write is followed, and any other
+  # counts as one that hides it. A local with a hidden write is as the
+  # checker says only where each write gives one of the classes that the
+  # checker saw. It knows the calls of one file and its tree, and trusts the
+  # signatures: what a method returns or an instance variable holds is theirs
+  # to say.
+  class RewrittenLocals
+    # A write that the checker's type of a local leaves out. only_nil says
+    # that the write gives nil and no other object.
+    class Found < Data
+      attr_reader name(): String
+
+      attr_reader line(): Integer
+
+      attr_reader only_nil(): bool
+
+      def self.new: (String name, Integer line, bool only_nil) -> instance
+                  | (name: String, line: Integer, only_nil: bool) -> instance
+
+      def self.members: () -> [ :name, :line, :only_nil ]
+
+      def members: () -> [ :name, :line, :only_nil ]
+    end
+
+    # A write of a local: the value's node, nil where the text shows none,
+    # and the nodes from the scope of the local down to the write.
+    class Write < Data
+      attr_reader node(): Prism::Node
+
+      attr_reader value(): Prism::Node?
+
+      attr_reader above(): Array[Prism::Node]
+
+      def self.new: (Prism::Node node, Prism::Node? value, Array[Prism::Node] above) -> instance
+                  | (node: Prism::Node, value: Prism::Node?, above: Array[Prism::Node]) -> instance
+
+      def self.members: () -> [ :node, :value, :above ]
+
+      def members: () -> [ :node, :value, :above ]
+    end
+
+    SCOPES: Array[singleton(Prism::Node)]
+
+    CLOSURES: Array[singleton(Prism::Node)]
+
+    LOOPS: Array[singleton(Prism::Node)]
+
+    # The nodes through which both checkers follow a write. A `begin` counts
+    # where it has no clause.
+    FOLLOWED: Array[singleton(Prism::Node)]
+
+    # The class of a literal.
+    LITERALS: Hash[singleton(Prism::Node), String]
+
+    PLAIN: Hash[String, String]
+
+    @nodes: Hash[[ Integer, Integer ], Array[Prism::CallNode]]
+
+    # the parameters, with the call that gives a block its own
+    @params: Hash[[ Integer, Symbol ], Prism::CallNode?]
+
+    @reads: Hash[Integer, Array[Prism::Node]]
+
+    @writes: Hash[[ Integer, Symbol ], Array[Write]]
+
+    @hierarchy: Hierarchy
+
+    @calls: Hash[[ Integer, Integer ], Array[Calls::Call]]
+
+    @tree: Prism::Node
+
+    # @rbs tree: Prism::Node
+    # @rbs calls: Array[Calls::Call] -- the calls of the file
+    # @rbs hierarchy: Hierarchy
+    def initialize: (Prism::Node tree, Array[Calls::Call] calls, Hierarchy hierarchy) -> void
+
+    # The first write that the checker's type of the call's receiver may
+    # leave out. One that gives an object is told before one that gives nil.
+    # elements asks for what a list or a hash holds as well, for a call that
+    # sends each of them a name.
+    # @rbs call: Calls::Call
+    # @rbs elements: bool
+    def first: (Calls::Call call, ?elements: bool) -> Found?
+
+    private
+
+    # @rbs node: Prism::Node
+    # @rbs above: Array[Prism::Node]
+    def walk: (Prism::Node node, Array[Prism::Node] above) -> void
+
+    # @rbs node: Prism::Node
+    # @rbs above: Array[Prism::Node]
+    def note: (Prism::Node node, Array[Prism::Node] above) -> void
+
+    # @rbs node: Prism::LocalVariableWriteNode | Prism::LocalVariableOrWriteNode | Prism::LocalVariableAndWriteNode | Prism::LocalVariableOperatorWriteNode | Prism::LocalVariableTargetNode
+    # @rbs value: Prism::Node?
+    # @rbs above: Array[Prism::Node]
+    def write: (Prism::LocalVariableWriteNode | Prism::LocalVariableOrWriteNode | Prism::LocalVariableAndWriteNode | Prism::LocalVariableOperatorWriteNode | Prism::LocalVariableTargetNode node, Prism::Node? value, Array[Prism::Node] above) -> void
+
+    # Where the scope of a local stands among the nodes around it.
+    # @rbs above: Array[Prism::Node]
+    # @rbs depth: Integer
+    def scope_at: (Array[Prism::Node] above, Integer depth) -> Integer?
+
+    # What a place of `a, b = 1, 2` takes, where the text writes the list out.
+    # @rbs node: Prism::Node
+    # @rbs above: Array[Prism::Node]
+    def target_value: (Prism::Node node, Array[Prism::Node] above) -> Prism::Node?
+
+    # The names that a def, a block, or a lambda takes its values by.
+    # @rbs given: Prism::Node?
+    # @rbs &named: (Symbol) -> void
+    def parameters: (Prism::Node? given) { (Symbol) -> void } -> void
+
+    # @rbs call: Calls::Call
+    def node_of: (Calls::Call call) -> Prism::CallNode?
+
+    # Every read below a node, and what the local of each was made of.
+    # @rbs node: Prism::Node
+    # @rbs found: Array[Found]
+    # @rbs seen: Hash[Integer, bool]
+    def chase: (Prism::Node node, Array[Found] found, Hash[Integer, bool] seen) -> void
+
+    # The call whose block an `it` stands in.
+    # @rbs node: Prism::Node
+    def enclosing_call: (Prism::Node node) -> Prism::Node?
+
+    # @rbs node: Prism::Node
+    # @rbs around: Prism::Node
+    def within?: (Prism::Node node, Prism::Node around) -> bool
+
+    # What gave the local its value: each write, or the call whose block
+    # takes it.
+    # @rbs read: Prism::LocalVariableReadNode
+    def origins: (Prism::LocalVariableReadNode read) -> Array[Prism::Node]
+
+    # @rbs read: Prism::LocalVariableReadNode
+    def key_of: (Prism::LocalVariableReadNode read) -> [ Integer, Symbol ]?
+
+    # The writes that give the local another class than the checker saw at a
+    # read. With no type at hand, the writes have to agree among themselves.
+    # @rbs read: Prism::LocalVariableReadNode
+    # @rbs types: Array[String]?
+    # @rbs inside: bool -- whether what a list holds counts
+    def left_out: (Prism::LocalVariableReadNode read, Array[String]? types, ?inside: bool) -> Array[Found]
+
+    # Whether the checker followed what the local holds at the read: it
+    # follows every write, and the read runs once or one write is all that
+    # gives a value. A parameter holds one before any write.
+    # @rbs read: Prism::LocalVariableReadNode
+    # @rbs writes: Array[Write]
+    def followed_to?: (Prism::LocalVariableReadNode read, Array[Write] writes) -> bool
+
+    # The one write whose value the read gives, where a write stands before
+    # the read in the statements around it and no other can come between.
+    # @rbs read: Prism::LocalVariableReadNode
+    # @rbs writes: Array[Write]
+    def last_before: (Prism::LocalVariableReadNode read, Array[Write] writes) -> Write?
+
+    # @rbs nodes: Array[Prism::Node]
+    def followed?: (Array[Prism::Node] nodes) -> bool
+
+    # @rbs one: Write
+    # @rbs read: Prism::LocalVariableReadNode
+    # @rbs above: Array[Prism::Node]
+    # @rbs writes: Array[Write]
+    def last?: (Write one, Prism::LocalVariableReadNode read, Array[Prism::Node] above, Array[Write] writes) -> bool
+
+    # Whether the text below a node may run more than once: a loop, or a body
+    # that a `retry` starts again.
+    # @rbs node: Prism::Node
+    def again?: (Prism::Node node) -> bool
+
+    # @rbs classes: Array[singleton(Prism::Node)]
+    # @rbs node: Prism::Node
+    def any_of?: (Array[singleton(Prism::Node)] classes, Prism::Node node) -> bool
+
+    # @rbs node: Prism::Node
+    def ungroup: (Prism::Node node) -> Prism::Node
+
+    # The classes that the value of an expression may have, or nil where the
+    # checker does not say them all.
+    # @rbs node: Prism::Node?
+    # @rbs depth: Integer
+    def type_of: (Prism::Node? node, Integer depth) -> Array[String]?
+
+    # The type of a list or a hash written out, by the values in it. The keys
+    # of a hash are left out. Empty brackets stand for an empty one.
+    # @rbs name: String
+    # @rbs values: Array[Prism::Node]
+    # @rbs depth: Integer
+    def holding: (String name, Array[Prism::Node] values, Integer depth) -> Array[String]
+
+    # @rbs left: Array[String]?
+    # @rbs right: Array[String]?
+    def join: (Array[String]? left, Array[String]? right) -> Array[String]?
+
+    # @rbs node: Prism::Node
+    # @rbs name: String
+    def returned: (Prism::Node node, String name) -> Array[String]?
+
+    # The members of a union, as the checker prints one.
+    # @rbs text: String
+    def members: (String text) -> Array[String]
+
+    # Whether one pair of brackets holds the whole text and no intersection.
+    # @rbs text: String
+    def wrapped?: (String text) -> bool
+
+    # @rbs text: String
+    # @rbs mark: String
+    def split: (String text, ?String mark) -> Array[String]
+
+    # Whether an object of one type is among those of the other. What a list
+    # holds counts only for a call behind it, so the caller says whether.
+    # @rbs type: String
+    # @rbs held: String
+    # @rbs inside: bool
+    def covers?: (String type, String held, bool inside) -> bool
+
+    # The arguments of a generic type.
+    # @rbs type: String
+    def given_to: (String type) -> Array[String]
+  end
+end

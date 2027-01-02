@@ -5,6 +5,8 @@ module Tydy
   # is an edit, a place that names another method, or a blocker with its
   # reason. It writes only when there is no blocker (docs/decisions/0001).
   class Rename
+    @interface_members: Array[String]
+
     @class_body: Hash[String, Hash[Integer, [ String, Symbol ]]]
 
     @module_functions: Hash[String, Array[Integer]]
@@ -39,8 +41,6 @@ module Tydy
 
     @hierarchy: Hierarchy
 
-    @interface_members: Array[String]
-
     @interface: String?
 
     @twins: Hash[String, Hierarchy::MailerAction]
@@ -62,6 +62,8 @@ module Tydy
     @apart_calls: bool
 
     @templates: Templates?
+
+    @rewritten_locals: Hash[String, RewrittenLocals?]
 
     @concern_blocks: ConcernBlocks?
 
@@ -335,6 +337,18 @@ module Tydy
     # @rbs source: bool -- whether the call's file is one of the project's, where a lost type can be traced
     # @rbs decls: Array[String] -- what the call reaches, when that is not what the checker says
     def verdict: (Calls::Call call, ?source: bool, ?decls: Array[String]) -> [ Symbol, String?, String? ]
+
+    # The locals of a file, by what the checker says of the calls in it.
+    # @rbs call: Calls::Call
+    # @rbs calls: Calls?
+    # @rbs source: bool
+    def rewritten_locals: (Calls::Call call, Calls? calls, source: bool) -> RewrittenLocals?
+
+    # The verdict of the types alone.
+    # @rbs call: Calls::Call
+    # @rbs source: bool
+    # @rbs decls: Array[String]
+    def typed_verdict: (Calls::Call call, source: bool, decls: Array[String]) -> [ Symbol, String?, String? ]
 
     # What a call on a value that may be nil does with the target, where nil
     # raises and the call reaches these declarations on the other values. Nil
