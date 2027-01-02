@@ -97,13 +97,13 @@ class ForwardsToTest < Minitest::Test
 
   SENDER = <<~'RUBY'
     class Shelf
-      def self.load(relation, side, size) = [relation].public_send(side, size)
+      def self.load(relation, side, size) = [1, 2, 3].public_send(side, size)
       def ends(relation) = Shelf.load(relation, :first, 2) + Shelf.load(relation, :last, 2)
     end
   RUBY
 
   def test_a_send_by_the_symbols_that_its_callers_write_passes
-    script(SENDER)
+    shelf(SENDER)
     status, rows, = tydy("rename", "Order.recent", "newest", "--write", fixture: FIXTURE)
     assert_equal 0, status, rows.inspect
   end
@@ -117,11 +117,11 @@ class ForwardsToTest < Minitest::Test
       "a list that is spread" => SENDER + "Shelf.load(*ARGV)\n",
       "a call by the name" => SENDER + "Shelf.public_send(:load, Page, ARGV.first, :newest)\n",
       "a method object" => SENDER + "Shelf.method(:load).call(Page, ARGV.first, :newest)\n",
-      "a parameter that is written" => SENDER.sub("= [relation].public_send(side, size)", "\n    side = ARGV.first\n    [relation].public_send(side, size)\n  end"),
+      "a parameter that is written" => SENDER.sub("= [1, 2, 3].public_send(side, size)", "\n    side = ARGV.first\n    [1, 2, 3].public_send(side, size)\n  end"),
       "a writer that Ruby calls" => SENDER.sub("self.load(relation, side, size)", "self.[]=(relation, side, size)").gsub(/Shelf\.load\(relation, (:\w+), 2\)/, "(Shelf[relation, \\1] = 2)") + "Shelf[Page, :define_method] ||= :newest\n"
     }.each do |what, text|
       @copy = nil if @copy && FileUtils.rm_rf(@copy)
-      script(text)
+      shelf(text)
       status, rows, = tydy("rename", "Order.recent", "newest", "--write", fixture: FIXTURE)
       assert_equal 1, status, what
       refute_empty kind(rows, "blocker"), what
@@ -429,6 +429,13 @@ end
   end
 
   private
+
+  # A file that the checker reads, with the class Shelf in the signatures.
+  def shelf(text)
+    root = copy(FIXTURE)
+    File.write(File.join(root, "lib/shelf.rb"), text)
+    File.write(File.join(root, "sig/shelf.rbs"), "class Shelf\n  def self.load: (untyped, Symbol, Integer) -> untyped\n  def ends: (untyped) -> untyped\nend\n")
+  end
 
   def script(text)
     root = copy(FIXTURE)
