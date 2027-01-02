@@ -101,6 +101,9 @@ module Tydy
 
     EVALUATORS: Array[Symbol]
 
+    # Each runs its block as the body of its receiver.
+    OPENERS: Array[Symbol]
+
     CAPTURES: Array[Symbol]
 
     # Each runs the method object it is asked of.

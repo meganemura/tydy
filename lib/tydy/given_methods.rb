@@ -55,6 +55,8 @@ module Tydy
     SENDS = %i[send public_send __send__].freeze #: Array[Symbol]
     MIXERS = ReplacedBodies::MIXERS.map(&:to_sym).freeze #: Array[Symbol]
     EVALUATORS = ReplacedBodies::EVALUATORS.map(&:to_sym).freeze #: Array[Symbol]
+    # Each runs its block as the body of its receiver.
+    OPENERS = %i[class_eval module_eval class_exec module_exec].freeze #: Array[Symbol]
     CAPTURES = ReplacedBodies::CAPTURES.map(&:to_sym).freeze #: Array[Symbol]
     # Each runs the method object it is asked of.
     CALLS = %i[call === [] yield].freeze #: Array[Symbol]
@@ -79,11 +81,19 @@ module Tydy
     # @rbs found: Sites
     def self.read(source, path, found) #: void
       harmless = Set.new.compare_by_identity #: Set[Prism::Node]
+      blocks = Hash.new.compare_by_identity #: Hash[Prism::Node?, Prism::CallNode]
       mixed = Hash.new.compare_by_identity #: Hash[Prism::Node, Prism::CallNode]
       source.each_visit(path) do |v|
         case (n = v.node)
         when Prism::DefNode
-          (found.defs[n.name.to_s] ||= []) << [path, v] if n.receiver.nil? && v.scopes.empty?
+          if v.scopes.empty?
+            (found.defs[n.name.to_s] ||= []) << [path, v] if n.receiver.nil?
+          elsif n.receiver.nil? || n.receiver.is_a?(Prism::SelfNode)
+            # What runs the block or the def around it says which class gets
+            # the method, as `class_eval { def label = 1 }` in a macro.
+            runner = blocks[v.scopes.last] if n.receiver.nil?
+            found.given << Given.new(path:, visit: v, node: runner || n, receiver: runner&.receiver, singleton: v.singleton, names: [n.name.to_s], computed: [])
+          end
         when Prism::ModuleNode
           found.modules[qualified(v, n.constant_path)] ||= []
         when Prism::AliasMethodNode
@@ -96,6 +106,7 @@ module Tydy
         when Prism::ConstantPathWriteNode then found.aliases << n.target.name.to_s unless made?(n.value)
         when Prism::CallNode
           operation, args = dispatched(n)
+          blocks[n.block] = n if n.block && OPENERS.include?(n.name)
           found.aliases << word(args.first).to_s if operation == :const_set && word(args.first)
           harmless.merge(args) if QUESTIONS.include?(operation)
           args.each { mixed[_1] = n } if MIXERS.include?(operation)
@@ -462,7 +473,10 @@ module Tydy
         return !sites.modules.key?(owner) && related?(owner, classes)
       end
       # The type of an object's own class says nothing of the object.
-      return unshown if receiver.is_a?(Prism::CallNode) && receiver.name == :singleton_class
+      if receiver.is_a?(Prism::CallNode) && receiver.name == :singleton_class
+        outer = constant(visit, receiver.receiver) if receiver.receiver
+        return outer ? singleton? && !said?(outer, name) && related?(outer, classes) : unshown
+      end
       types = @names.receivers(given.path, visit, GivenMethods.subject(given.node)) if given.node.is_a?(Prism::CallNode)
       return unshown unless types
       # An object of the type Class may be any class, as what a hook is given.

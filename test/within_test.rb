@@ -163,6 +163,10 @@ class WithinTest < Minitest::Test
       assert_refused("may give a class or an object the method label", ruby: wrap.(body), sig: wrapped)
       assert_refused("may give a class or an object the method label", ruby: wrap.(body))
     end
+    ["class_eval { def label = 1 }", "class_exec { def label = 1 }", "self.class_eval { def label = 1 }"].each do |body|
+      assert_refused("may give a class or an object the method label", ruby: "class Picture\n  def self.mark\n    #{body}\n  end\n  mark\nend\n")
+      assert_refused("may give a class or an object the method label", ruby: "module Marked\n  def mark\n    #{body}\n  end\nend\nclass Picture\n  extend Marked\n  mark\nend\n")
+    end
     ["eval(\"class Picture; def label = 1; end\")", "eval(\"Picture.define_method(:label) { 1 }\")", "binding.eval(\"class Picture; def label = 1; end\")", "Note.class_eval(\"Picture.define_method(:label) { 1 }\")",
      "RubyVM::InstructionSequence.compile(\"class Picture; def label = 1; end\").eval", "Picture.method(:define_method).call(:label) { 1 }"].each do |line|
       assert_refused("may give a class or an object the method label", ruby: "#{line}\n")
