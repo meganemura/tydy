@@ -1731,7 +1731,12 @@ module Tydy
         # also need distinct locations before identical blockers are folded.
         loc = n.message_loc || n.location
         reason = "#{n.name} names a method at run time"
-        if @strict
+        literal = @source.dispatch_values(path, args.first).any? do |value|
+          (value.is_a?(Prism::SymbolNode) || value.is_a?(Prism::StringNode)) &&
+            (names.include?(value.unescaped) || value.unescaped == new_name)
+        end
+        # may_reach? has already matched the spelling and receiver.
+        if @strict || literal || run_time_names.values(path, v, args.first, exact: true)
           refuse(path, loc.start_line, reason,
             "check the receiver and possible method names at column #{loc.start_character_column + 1} before renaming")
         else
@@ -1748,9 +1753,7 @@ module Tydy
       unless symbol.is_a?(Prism::SymbolNode)
         # The same local can also be used as data. Rewriting its
         # assignment would change those uses as well as the dispatch.
-        values = [symbol].compact #: Array[Prism::Node]
-        @source.value_calls(path, values, chain: false)
-        values.each do |value|
+        @source.dispatch_values(path, symbol).each do |value|
           next unless value.is_a?(Prism::SymbolNode)
           next unless names.include?(value.unescaped) || value.unescaped == new_name
           return refuse(path, n.block.location.start_line, "the block argument can pass :#{value.unescaped} as a method name",

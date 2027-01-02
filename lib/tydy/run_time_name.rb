@@ -94,7 +94,8 @@ module Tydy
     # @rbs path: String
     # @rbs visit: Source::Visit
     # @rbs node: Prism::Node?
-    def values(path, visit, node) #: Array[Regexp]?
+    # @rbs exact: bool
+    def values(path, visit, node, exact: false) #: Array[Regexp]?
       case node
       when Prism::SymbolNode, Prism::StringNode
         [/\A#{Regexp.escape(node.unescaped)}\z/]
@@ -105,8 +106,11 @@ module Tydy
           when Prism::EmbeddedStatementsNode
             inner = part.statements&.body
             known = inner&.one? ? local_values(path, visit, inner.first) : nil
+            return nil if exact && !known
             known ? "(?:#{known.map { Regexp.escape(_1) }.join("|")})" : ".*"
-          else ".*"
+          else
+            return nil if exact
+            ".*"
           end
         end
         [/\A#{parts.join}\z/m]

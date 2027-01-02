@@ -16,6 +16,7 @@ module Tydy
     # @rbs @starts: Hash[String, Array[Integer]]
     # @rbs @index: Hash[String, Hash[Integer, Array[Visit]]]
     # @rbs @assigned: Hash[String, Hash[[Integer, Symbol], Array[Prism::Node]]]
+    # @rbs @dispatch_inputs: Hash[String, Hash[[Integer, Symbol], Array[Prism::Node]]]
     # @rbs @marks: Hash[String, Array[Visit]]
     # @rbs @return_sites: Hash[String, Array[[String, Prism::DefNode]]]?
     # @rbs @opened: Set[String]?
@@ -130,6 +131,7 @@ module Tydy
       @starts = {} #: Hash[String, Array[Integer]]
       @index = {} #: Hash[String, Hash[Integer, Array[Visit]]]
       @assigned = {}
+      @dispatch_inputs = {}
       @marks = {} #: Hash[String, Array[Visit]]
     end
 
@@ -378,6 +380,44 @@ module Tydy
       found
     end
 
+    # Only for finding possible dispatch names. Treat each element as a
+    # candidate, never as proof of the value or type of a particular slot.
+    # @rbs path: String
+    # @rbs expression: Prism::Node?
+    def dispatch_values(path, expression) #: Array[Prism::Node]
+      queue = [expression].compact #: Array[Prism::Node]
+      value_calls(path, queue, chain: false, dispatch: true)
+      queue
+    end
+
+    # @rbs path: String
+    def dispatch_inputs(path) #: Hash[[Integer, Symbol], Array[Prism::Node]]
+      @dispatch_inputs[path] ||= begin
+        map = {} #: Hash[[Integer, Symbol], Array[Prism::Node]]
+        each_visit(path) do |entry|
+          node = entry.node
+          case node
+          when Prism::MultiWriteNode
+            (node.lefts + node.rights).each do |slot|
+              next unless slot.is_a?(Prism::LocalVariableTargetNode)
+              key = [entry.scopes[-1 - slot.depth].object_id, slot.name] #: [Integer, Symbol]
+              (map[key] ||= []) << node.value
+            end
+          when Prism::CallNode
+            block = node.block
+            next unless block.is_a?(Prism::BlockNode) && node.receiver
+            params = block.parameters
+            next unless params.is_a?(Prism::BlockParametersNode) && params.parameters
+            params.parameters.requireds.each do |param|
+              next unless param.is_a?(Prism::RequiredParameterNode)
+              (map[[block.object_id, param.name]] ||= []) << node.receiver
+            end
+          end
+        end
+        map
+      end
+    end
+
     # A local can keep a call's result across a line or a block boundary.
     # Count writes to the same binding, including conditional writes. No
     # order of the writes is assumed, since a closure can run later.
@@ -532,7 +572,8 @@ module Tydy
     # @rbs queue: Array[Prism::Node]
     # @rbs chain: bool
     # @rbs forwarded: Hash[Integer, Array[Prism::Node]]?
-    def value_calls(path, queue, chain:, forwarded: nil) #: Array[Prism::CallNode]
+    # @rbs dispatch: bool
+    def value_calls(path, queue, chain:, forwarded: nil, dispatch: false) #: Array[Prism::CallNode]
       seen = Set.new #: Set[Integer]
       found = [] #: Array[Prism::CallNode]
       queue.each do |node|
@@ -542,7 +583,17 @@ module Tydy
           found << node
           queue.concat(forwarded[node.object_id] || []) if forwarded
           queue << node.receiver if chain && node.receiver
-        when Prism::LocalVariableReadNode then queue.concat(assigned_values(path, node))
+          if dispatch && %i[[] fetch at first last sample values keys].include?(node.name) && node.receiver
+            queue << node.receiver
+          end
+        when Prism::ArrayNode, Prism::HashNode, Prism::AssocNode, Prism::SplatNode
+          queue.concat(node.compact_child_nodes) if dispatch
+        when Prism::LocalVariableReadNode
+          queue.concat(assigned_values(path, node))
+          next unless dispatch
+          site = visits_at(path, node.location.start_offset).find { _1.node.equal?(node) } or next
+          key = [site.scopes[-1 - node.depth].object_id, node.name] #: [Integer, Symbol]
+          queue.concat(dispatch_inputs(path)[key] || [])
         when Prism::StatementsNode then queue.concat(node.body.last(1))
         when Prism::IfNode, Prism::UnlessNode then queue.concat(node.compact_child_nodes - [node.predicate])
         when Prism::CaseNode, Prism::CaseMatchNode

@@ -30,6 +30,23 @@ class RenameSymbolProcTest < Minitest::Test
     RBS
   end
 
+  def test_indirect_names_cannot_be_left_as_assumptions
+    original = file("lib/desk.rb")
+    signature = file("sig/desk.rbs")
+    ["x, y = :title, 1; items.map(&x)", "items.map(&[:title][0])",
+     "items.map(&{name: :title}.fetch(:name))",
+     "s = items.fetch(0); %i[title].map { |n| s.public_send(n) }",
+     "s = items.fetch(0); %i[heading].map { |n| s.public_send(n) }"].each do |expr|
+      source = original.sub("items.map(&:title)") { expr }
+      File.write(File.join(@copy, "lib/desk.rb"), source)
+      status, rows, = tydy("rename", "Shelf#title", "heading", "--write")
+      assert_equal 1, status, [expr, rows].inspect
+      assert kind(rows, "blocker").any? { _1["reason"].match?(/block argument can pass|names a method at run time/) }, rows.inspect
+      assert_equal source, file("lib/desk.rb")
+      assert_equal signature, file("sig/desk.rbs")
+    end
+  end
+
   def test_a_local_can_supply_either_name_as_a_block
     original = file("lib/desk.rb")
     signature = file("sig/desk.rbs")

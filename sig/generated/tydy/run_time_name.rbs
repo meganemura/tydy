@@ -55,7 +55,8 @@ module Tydy
     # @rbs path: String
     # @rbs visit: Source::Visit
     # @rbs node: Prism::Node?
-    def values: (String path, Source::Visit visit, Prism::Node? node) -> Array[Regexp]?
+    # @rbs exact: bool
+    def values: (String path, Source::Visit visit, Prism::Node? node, ?exact: bool) -> Array[Regexp]?
 
     private
 
