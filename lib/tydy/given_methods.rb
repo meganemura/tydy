@@ -462,9 +462,11 @@ module Tydy
       if receiver.nil? || receiver.is_a?(Prism::SelfNode)
         owner = visit.owner
         return given.singleton == singleton? && !said?(owner, name) && (renamed?(owner) || related?(owner, classes)) if visit.scopes.empty?
-        # Self in a def or a block may be another object. Where the RBS gives
-        # a class of this body the method, this is the place that makes it.
-        return related?(owner, classes) unless name
+        # Self in a def or a block may be another object, as in a macro that
+        # a class gets by `extend` or from Class itself.
+        return unshown unless name
+        # Where the RBS gives a class of this body the method, this is the
+        # place that makes it.
         mine = hosts(owner)
         return true if mine.none? { said?(_1, name) }
         # One of them may have the line of RBS and another lack it.

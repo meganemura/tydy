@@ -176,11 +176,17 @@ class WithinTest < Minitest::Test
       assert_refused("may give a class or an object the method label", ruby: "#{line}\n")
     end
     assert_refused("may give a class or an object the method label", ruby: "class Picture\n  extend Forwardable\n  def_delegator :me, :name, :label\nend\n")
+    assert_refused("may give a class or an object the method label", ruby: "module Macro\n  def gives(n) = class_eval(\"def \#{n} = 1\")\nend\nclass Picture\n  extend Macro\n  gives :label\nend\n")
     assert_refused("def label is written in ::Alias", ruby: "Alias = Picture\nclass Alias\n  def label = 1\nend\n")
   end
 
   def test_a_name_made_at_run_time_on_a_class_that_no_text_shows_is_an_assumption
-    ["def give(one, name) = one.define_method(name) { 1 }", "MAKE = Picture.method(:define_method)", "def run(code) = eval(code)"].each do |line|
+    macros = ["define_method(n) { 1 }", "attr_accessor(n)", "send(:define_method, n) { 1 }", "alias_method(n, :to_s)", "[n].each { |one| define_method(one) { 1 } }"].flat_map do |body|
+      ["module Macro\n  def gives(n) = #{body}\nend\nclass Picture\n  extend Macro\n  gives :label\nend", "class Class\n  def gives(n) = #{body}\nend\nclass Picture\n  gives :label\nend",
+       "class Module\n  def gives(n) = #{body}\nend\nclass Picture\n  gives :label\nend", "class Picture\n  class << self\n    def gives(n) = #{body}\n  end\n  gives :label\nend",
+       "class Picture\n  def self.gives(n) = #{body}\n  gives :label\nend"]
+    end
+    ["def give(one, name) = one.define_method(name) { 1 }", "MAKE = Picture.method(:define_method)", "def run(code) = eval(code)", *macros].each do |line|
       status, lines, = rename("--write", ruby: "#{line}\n")
       assert_equal 0, status, [line, lines].inspect
       assert reasons(lines, "assumption").any? { _1.include?("makes a method by a name made at run time") }, [line, lines].inspect
