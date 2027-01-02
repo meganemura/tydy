@@ -120,12 +120,44 @@ class BehindInterfaceTest < Minitest::Test
     end
   end
 
-  # `load` takes a file of any name.
-  def test_a_class_that_alone_fits_is_refused_beside_a_file_that_load_may_run
-    { "class Extra\n  def total = 1\nend\n" => false, "class Extra\n  define_method(gets) { 1 }\nend\n" => false, "The total: 1 (see below\n" => true, "class Extra\n  def sum = 1\nend\n" => true }.each do |text, renamed|
+  # A block around a line, or a send, may give another class the name.
+  def test_a_class_that_alone_fits_is_refused_beside_a_maker_that_runs_elsewhere
+    ["class Order\n  Shelf.class_eval { attr_accessor(\"to\" + \"tal\") }\nend\n", "class Order\n  Row = Class.new { attr_accessor(\"to\" + \"tal\") }\nend\n", "class Order\n  class << self\n    attr_accessor :total\n  end\nend\n",
+     "class Order\n  def self.total = 1\nend\n", "class Order\n  class << self\n    def total = 1\n  end\nend\n", "[:attr_accessor].each { |m| Shelf.public_send(m, \"to\" + \"tal\") }\n",
+     "[\"to\" + \"tal\"].inject(Shelf, :attr_accessor)\n"].each do |code|
       @copy = nil
       only_order
-      edit(RUBY) { _1 + "\nload File.join(__dir__, \"../script/x\") if ARGV.any?\n" }
+      edit(RUBY) { _1 + "\n" + code }
+      assert_refused("the call goes through the interface ::_Paper#total", "Order#total")
+    end
+  end
+
+  # Nothing in the text says that such a call makes a method.
+  def test_a_class_that_alone_fits_assumes_that_a_hidden_send_gives_no_method
+    { "Shelf.public_send(*gets.split)\n" => true, "[Shelf, \"to\" + \"tal\"].inject(gets.to_sym)\n" => true, "Shelf.public_send(gets, gets)\n" => true,
+      "Shelf.public_send(gets, 1)\n" => false, "%i[pred succ].each { |m| 1.public_send(m, gets) }\n" => false, "gets.to_s.chars.reduce(gets) { |a, b| a + b }\n" => false }.each do |code, assumed|
+      @copy = nil
+      only_order
+      edit(RUBY) { _1 + "\nif ARGV.any?\n" + code + "end\n" }
+      status, lines, = tydy("rename", "Order#total", "amount", fixture: FIXTURE)
+      assert_equal 0, status, [code, lines].inspect
+      assert_equal assumed, lines.any? { _1.dig("assumption", "reason").to_s.start_with?("the text shows neither") }, [code, lines].inspect
+    end
+  end
+
+  def test_a_class_that_alone_fits_is_refused_beside_its_own_class_method
+    only_order
+    edit(SIG) { _1.sub("class Order\n", "class Order\n  def self.total: () -> Integer\n") }
+    assert_refused("the call goes through the interface ::_Paper#total", "Order#total")
+  end
+
+  # `load` takes a file of any name.
+  def test_a_class_that_alone_fits_is_refused_beside_a_file_that_load_may_run
+    lines = ["load File.join(__dir__, \"../script/x\")", "send(:load, File.join(__dir__, \"../script/x\"))", "[File.join(__dir__, \"../script/x\")].each(&method(:load))"]
+    { "class Extra\n  def total = 1\nend\n" => false, "class Extra\n  define_method(gets) { 1 }\nend\n" => false, "The total: 1 (see below\n" => true, "class Extra\n  def sum = 1\nend\n" => true }.to_a.product(lines).each do |(text, renamed), line|
+      @copy = nil
+      only_order
+      edit(RUBY) { _1 + "\n#{line} if ARGV.any?\n" }
       FileUtils.mkdir_p(File.join(@copy, "script"))
       File.write(File.join(@copy, "script/x"), text)
       next assert_refused("the call goes through the interface ::_Paper#total", "Order#total") unless renamed
@@ -134,7 +166,7 @@ class BehindInterfaceTest < Minitest::Test
   end
 
   def test_a_class_that_alone_fits_is_renamed_beside_what_gives_no_object_the_method
-    ["Row = Struct.new(:sum, :size, keyword_init: true)\n", "row = Shelf.new\nrow.define_singleton_method(:sum) { 1 }\n", "test \"the total of an order\" do\nend\n", "load Gem.bin_path(\"rake\", \"rake\") if ARGV.any?\n"].each do |code|
+    ["Row = Struct.new(:sum, :size, keyword_init: true)\n", "row = Shelf.new\nrow.define_singleton_method(:sum) { 1 }\n", "test \"the total of an order\" do\nend\n", "load Gem.bin_path(\"rake\", \"rake\") if ARGV.any?\n", "puts [1, 2].inject(0) { |a, b| a + b }, [1, 2].inject(:+), 1.public_send(:+, 2), 1.public_send(%i[pred succ].sample)\n"].each do |code|
       @copy = nil
       only_order
       edit(RUBY) { _1 + "\n" + code }

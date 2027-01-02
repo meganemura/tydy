@@ -135,6 +135,9 @@ module Tydy
       if delegates && !@interface && target.kind == :instance
         @interface = sole_interface
         @by_class = !@interface.nil?
+        if @by_class
+          given_methods.hidden_sends.each { |path, line| assume(path, line, "the text shows neither the method that this runs nor what it hands it, and it is taken to give no class a method #{target.name}") }
+        end
       end
       return if seeds.empty?
       # A failed signature load can leave a def visible without its RBS
@@ -543,6 +546,8 @@ module Tydy
     def sole_interface #: String?
       others = @hierarchy.own_declarers(target.name) | written_in(target.name) | written_in("method_missing")
       return if (others - @receivers).any? { |owner| suffixes(owner).none? { @receivers.include?(_1) } }
+      # The class itself may be passed as well as an object of it.
+      return if @receivers.any? { @hierarchy.answers?(_1, :singleton, target.name) }
       named = [@calls, @templates&.calls].compact.flat_map { _1.named(target.name) }
       found = named.flat_map { |c| c.decls.map { |d| d.split("#").first.to_s } + c.receiver_type.to_s.split(/[^\w:]+/) }.uniq.sort
       sole = found.find do |name|

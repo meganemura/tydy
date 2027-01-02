@@ -571,9 +571,11 @@ module Tydy
     TELLS = %i[test it describe context specify execute_script evaluate_script].freeze #: Array[Symbol]
     # Each names a method of the class whose body it stands in.
     NAMES = %i[attr_reader attr_writer attr_accessor private public protected].freeze #: Array[Symbol]
+    # Each calls the method that its argument names on what the list holds.
+    FOLDS = %i[inject reduce].freeze #: Array[Symbol]
     # What a text has to hold before it can give an object a method by a name
     # that it does not spell.
-    GIVES = /#{(HOLDERS + STRUCTS).join("|")}|define_singleton_method|method_missing|\bload\b/n #: Regexp
+    GIVES = /#{(HOLDERS + STRUCTS).join("|")}|define_singleton_method|method_missing|\bload\b|[:"'](?:#{(MAKERS + EVALUATORS).join("|")})\b|%[wWiI]/n #: Regexp
 
     # Whether the project's text may give the name to an object of a class
     # that is none of these: by a maker, a string of code, or a name made at
@@ -581,7 +583,7 @@ module Tydy
     # @rbs classes: Array[String]
     def elsewhere?(classes) #: bool
       return true if sites.given.any? do |given|
-        next false if given.receiver.nil? && classes.include?(given.visit.owner)
+        next false if own_body?(given.receiver, given.visit, classes)
         next true if (names_of(given) & [@target.name, "method_missing"]).any?
         given.computed.any? do |arg|
           next false unless unknown?(given, arg, @target.name)
@@ -591,6 +593,17 @@ module Tydy
         end
       end
       @source.ruby_paths.any? { |path| gives?(path, classes) }
+    end
+
+    # Each call whose text shows neither the method it runs nor what it hands
+    # it. One that ran `attr_accessor` would give a class any name.
+    def hidden_sends #: Array[[String, Integer]]
+      @source.ruby_paths.flat_map do |path|
+        next [] unless @source.text(path).match?(/#{(SENDS + CAPTURES + FOLDS).join("|")}/n)
+        found = [] #: Array[[String, Integer]]
+        @source.each_visit(path) { |v| found << [path, v.node.location.start_line] if (n = v.node).is_a?(Prism::CallNode) && hidden_send?(path, v, n) }
+        found
+      end.uniq
     end
 
     private
@@ -606,25 +619,66 @@ module Tydy
       return false unless text.include?(bare.b) || text.match?(GIVES)
       told = Set.new.compare_by_identity #: Set[Prism::Node]
       made = Set.new.compare_by_identity #: Set[Prism::Node]
+      handed = Set.new.compare_by_identity #: Set[Prism::Node?]
       found = false
       @source.each_visit(path) do |v|
         case (n = v.node)
         when Prism::CallNode
-          told.merge(Array(n.arguments&.arguments)) if NAMES.include?(n.name) && n.receiver.nil? && v.scopes.empty? && classes.include?(v.owner)
+          told.merge(Array(n.arguments&.arguments)) if NAMES.include?(n.name) && own_body?(n.receiver, v, classes)
           told.merge(Array(n.arguments&.arguments).flat_map { _1.is_a?(Prism::InterpolatedStringNode) ? [_1, *_1.parts] : [_1] }) if TELLS.include?(n.name) && !written?(n.name)
           made << n.receiver if n.receiver && members_shown?(path, n)
           found ||= HOLDERS.include?(n.name.to_s) || (n.name == :load && loads?(n)) ||
             (n.name == :define_singleton_method && !shown?(path, n.arguments&.arguments&.first))
+          handed << n.arguments&.arguments&.first if (SENDS + CAPTURES).include?(n.name) && n.arguments
         when Prism::ConstantReadNode, Prism::ConstantPathNode
           found ||= HOLDERS.include?(n.name.to_s) || (STRUCTS.include?(n.name.to_s) && !made.include?(n))
         when Prism::DefNode
-          found ||= n.name == :method_missing
+          found ||= n.name == :method_missing || (n.name.to_s == @target.name && (v.singleton || v.scopes.any? || !n.receiver.nil?))
         when Prism::SymbolNode, Prism::StringNode, Prism::XStringNode
           word = n.unescaped.scrub
-          found ||= ["method_missing", "define_singleton_method", *STRUCTS, *HOLDERS].include?(word) || (!told.include?(n) && word.match?(/(?<!\w)#{Regexp.escape(bare)}(?!\w)/))
+          found ||= ["method_missing", "define_singleton_method", *STRUCTS, *HOLDERS].include?(word) || (word == "load" && unread_ruby?) ||
+            (!handed.include?(n) && (MAKERS + EVALUATORS).include?(word.to_sym)) || (!told.include?(n) && word.match?(/(?<!\w)#{Regexp.escape(bare)}(?!\w)/))
         end
       end
       found
+    end
+
+    # Whether the line stands in the body of one of the classes, and what it
+    # gives goes to the objects of that class. A block or a def around it may
+    # run on another class, and `class << self` gives the class itself.
+    # @rbs receiver: Prism::Node?
+    # @rbs visit: Source::Visit
+    # @rbs classes: Array[String]
+    def own_body?(receiver, visit, classes) #: bool
+      receiver.nil? && !visit.singleton && visit.scopes.empty? && classes.include?(visit.owner)
+    end
+
+    # Whether the call runs a method that the text does not show, with a value
+    # it does not show either: that may be a maker and the name.
+    # @rbs path: String
+    # @rbs visit: Source::Visit
+    # @rbs node: Prism::CallNode
+    def hidden_send?(path, visit, node) #: bool
+      args = Array(node.arguments&.arguments)
+      passed = node.block.is_a?(Prism::BlockArgumentNode) ? node.block.expression : nil
+      if FOLDS.include?(node.name)
+        return false if node.block.is_a?(Prism::BlockNode) && args.size < 2
+        operation = passed || args.last
+      elsif (SENDS + CAPTURES).include?(node.name)
+        operation = args.first
+        return false if SENDS.include?(node.name) && !operation.is_a?(Prism::SplatNode) && args.drop(1).all? { plain?(path, _1) }
+      end
+      return false if operation.nil? || GivenMethods.word(operation)
+      values = @names.values(path, visit, operation)
+      values.nil? || values.any? { |value| [*MAKERS, *EVALUATORS, *SENDS, *CAPTURES, :define_singleton_method, :load].any? { value.match?(_1.to_s) } }
+    end
+
+    # Whether the text shows that the value is no name, or which one it is.
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    def plain?(path, node) #: bool
+      return true if [Prism::IntegerNode, Prism::FloatNode, Prism::NilNode, Prism::TrueNode, Prism::FalseNode].any? { node.is_a?(_1) }
+      shown?(path, node)
     end
 
     # The name as a symbol, a reader, or a column spells it.
@@ -661,7 +715,7 @@ module Tydy
     # Whether the call runs a file of the project, and not a program of a gem.
     # @rbs node: Prism::CallNode
     def loads?(node) #: bool
-      return false unless node.receiver.nil? || node.receiver&.slice.to_s.match?(/\A(?:::)?Kernel\z/)
+      return false unless node.receiver.nil? || node.receiver.is_a?(Prism::SelfNode) || node.receiver&.slice.to_s.match?(/\A(?:::)?Kernel\z/)
       node.arguments&.arguments&.first&.slice.to_s.match?(/\AGem\.(?:activate_)?bin_path\b/) ? false : unread_ruby?
     end
 

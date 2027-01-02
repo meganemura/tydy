@@ -22,6 +22,8 @@ Both names then ask for the same rename, so the plan is the one of the interface
 The caller did not name the interface, so this asks for more: no other class or module of the project has a method of the name or writes a `method_missing`.
 Untyped code could pass such an object, and a body that does not reach each method of the interface would run with it.
 Nor does a symbol or a string of the project spell the name, but in the class's own `attr_reader` and the like or in the title of a test, since a struct, the key of some data, or a column of a query gives an object a method with no definition to see.
+A class method of the name refuses too, since untyped code may pass the class itself.
+A send whose text shows neither the method nor what it hands on, as `target.public_send(direction, size)`, is an assumption of its own line: it is taken to give no class a method of the name.
 Where another class fits too, the rename of the class's method refuses and names the interface's method to rename.
 It would change more classes than the one the caller named, so the caller asks for that by naming the interface.
 A change that builds on a rename, such as `private` or `move`, still refuses a call through an interface with no list.
