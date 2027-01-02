@@ -85,6 +85,14 @@ module Tydy
       end.uniq
     end
 
+    # The names that a send by a parameter can take, where each call of the
+    # method writes a symbol there. nil where a call may pass another value.
+    # @rbs path: String
+    # @rbs read: Prism::LocalVariableReadNode
+    def sent_names(path, read) #: Array[String]?
+      symbols(path, read) unless any?
+    end
+
     # The files that run with the project's code.
     def programs = trees.keys #: Array[String]
 

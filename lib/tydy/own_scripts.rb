@@ -77,7 +77,7 @@ module Tydy
     # @rbs node: Prism::Node
     def written_end(node) #: String?
       node = node.receiver while node.is_a?(Prism::CallNode) && node.name == :to_s && node.arguments.nil? && node.receiver
-      given = node.is_a?(Prism::CallNode) ? node.arguments&.arguments || [] : []
+      given = node.is_a?(Prism::CallNode) ? Array(node.arguments&.arguments) : [] #: Array[Prism::Node]
       last =
         case node
         when Prism::StringNode then node

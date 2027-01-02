@@ -902,11 +902,16 @@ module Tydy
     # target name. The checker need not see the resulting definition.
     FORWARDING_MAKERS: Array[String]
 
+    # @rbs path: String
     # @rbs node: Prism::CallNode
-    def indirect_forwarding_writer?: (Prism::CallNode node) -> bool
+    def indirect_forwarding_writer?: (String path, Prism::CallNode node) -> bool
 
+    # @rbs path: String
     # @rbs argument: Prism::Node?
-    def aliases_writer?: (Prism::Node? argument) -> bool
+    def aliases_writer?: (String path, Prism::Node? argument) -> bool
+
+    # What the project's Ruby hands to an evaluator or a send.
+    def evaluated: () -> ReplacedBodies
 
     # @rbs node: Prism::CallNode
     # @rbs method: Target

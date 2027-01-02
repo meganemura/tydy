@@ -2745,7 +2745,7 @@ module Tydy
           owner = v.owner
           case node
           when Prism::AliasMethodNode
-            if aliases_writer?(node.old_name)
+            if aliases_writer?(path, node.old_name)
               owners.concat(suffixes(owner))
               next
             end
@@ -2758,7 +2758,7 @@ module Tydy
               kind = :instance
             elsif receiver && !receiver.is_a?(Prism::SelfNode)
               if node.is_a?(Prism::CallNode) && !receiver.is_a?(Prism::IntegerNode) &&
-                  (forwarding_macro?(node, method) || indirect_forwarding_writer?(node))
+                  (forwarding_macro?(node, method) || indirect_forwarding_writer?(path, node))
                 refuse(path, node.location.start_line, "a method writer may act on a forwarding class", "check the receiver before renaming by hand")
                 owners.concat(suffixes(owner))
               end
@@ -2766,13 +2766,13 @@ module Tydy
             end
             if node.is_a?(Prism::CallNode) && v.scopes.first.is_a?(Prism::DefNode) &&
                 (!receiver || receiver.is_a?(Prism::SelfNode)) &&
-                (forwarding_macro?(node, method) || indirect_forwarding_writer?(node))
+                (forwarding_macro?(node, method) || indirect_forwarding_writer?(path, node))
               # An installer can run on a different module via extend.
               # A caller does not have to pass the installed name.
               refuse(path, node.location.start_line, "a method writer can run with a forwarding class as self",
                 "check the installer before renaming by hand")
             end
-            if node.is_a?(Prism::CallNode) && indirect_forwarding_writer?(node)
+            if node.is_a?(Prism::CallNode) && indirect_forwarding_writer?(path, node)
               # An evaluator or a captured writer can install either kind.
               owners.concat(suffixes(owner))
               next
@@ -2802,8 +2802,7 @@ module Tydy
     # @rbs method: Target
     def other_defs?(path, node, method) #: bool
       return false unless EVALUATORS.include?(node.name.to_s)
-      bodies = @evaluated ||= ReplacedBodies.new(@source, %w[class_eval module_eval])
-      names = bodies.coded_defs(path, node)
+      names = evaluated.coded_defs(path, node)
       !names.nil? && !names.include?(method.name)
     end
 
@@ -2811,11 +2810,12 @@ module Tydy
     # target name. The checker need not see the resulting definition.
     FORWARDING_MAKERS = (MAKERS + EVALUATORS + %w[class_exec module_exec instance_exec attr attr_reader attr_writer attr_accessor delegate delegate_missing_to]).freeze #: Array[String]
 
+    # @rbs path: String
     # @rbs node: Prism::CallNode
-    def indirect_forwarding_writer?(node) #: bool
+    def indirect_forwarding_writer?(path, node) #: bool
       operation = node.name.to_s
       return true if EVALUATORS.include?(operation) || %w[class_exec module_exec instance_exec].include?(operation)
-      return aliases_writer?(node.arguments&.arguments&.at(1)) if operation == "alias_method"
+      return aliases_writer?(path, node.arguments&.arguments&.at(1)) if operation == "alias_method"
       return false unless SENDS.include?(operation) || CAPTURES.include?(operation)
       args = Array(node.arguments&.arguments)
       # With the selector alone there is no name, source or block to
@@ -2824,16 +2824,22 @@ module Tydy
         first = args.first
         return false unless first.is_a?(Prism::SplatNode) || first.is_a?(Prism::ForwardingArgumentsNode)
       end
-      aliases_writer?(args.first)
+      aliases_writer?(path, args.first)
     end
 
+    # @rbs path: String
     # @rbs argument: Prism::Node?
-    def aliases_writer?(argument) #: bool
+    def aliases_writer?(path, argument) #: bool
       selector = @source.ungroup(argument)
-      return true unless selector.is_a?(Prism::SymbolNode) || selector.is_a?(Prism::StringNode)
-      name = selector.unescaped
-      FORWARDING_MAKERS.include?(name) || SENDS.include?(name) || CAPTURES.include?(name)
+      # A parameter stands for the symbols that its callers write.
+      names = evaluated.sent_names(path, selector) if selector.is_a?(Prism::LocalVariableReadNode)
+      names ||= [selector.unescaped] if selector.is_a?(Prism::SymbolNode) || selector.is_a?(Prism::StringNode)
+      return true unless names
+      names.any? { |name| [FORWARDING_MAKERS, SENDS, CAPTURES].any? { _1.include?(name) } }
     end
+
+    # What the project's Ruby hands to an evaluator or a send.
+    def evaluated = @evaluated ||= ReplacedBodies.new(@source, %w[class_eval module_eval]) #: ReplacedBodies
 
     # @rbs node: Prism::CallNode
     # @rbs method: Target

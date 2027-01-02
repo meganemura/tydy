@@ -73,6 +73,12 @@ module Tydy
     # @rbs node: Prism::CallNode
     def coded_defs: (String path, Prism::CallNode node) -> Array[String]?
 
+    # The names that a send by a parameter can take, where each call of the
+    # method writes a symbol there. nil where a call may pass another value.
+    # @rbs path: String
+    # @rbs read: Prism::LocalVariableReadNode
+    def sent_names: (String path, Prism::LocalVariableReadNode read) -> Array[String]?
+
     # The files that run with the project's code.
     def programs: () -> Array[String]
 
