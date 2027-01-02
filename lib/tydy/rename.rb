@@ -1244,6 +1244,34 @@ module Tydy
       { "::ActionView::TestCase::Behavior" => names.any? { route_name?(_1) }, "::ActiveRecord::TestFixtures" => names.any? { fixture_name?(_1) } }
     end
 
+    # What the method_missing of a library may answer, by the class or the
+    # module that has it, for each one whose body is known.
+    # @rbs names: Array[String]
+    def library_answers(names) #: Hash[String, bool]
+      known = test_answers(names).merge(RecordAttributes::OWNER => record_attributes.answers?(names))
+      known.merge(ATTACHMENT => blob_answers?(names, known))
+    end
+
+    # An attachment of Active Storage hands a name it does not have to its
+    # blob (`delegate_missing_to :blob`), and to nothing else.
+    ATTACHMENT = "::ActiveStorage::Attachment" #: String
+    BLOB = "::ActiveStorage::Blob" #: String
+    BLOB_NAMES = /ActiveStorage::(?:Blob|Record)\b|\bclass Blob\b|active_storage_(?:blob|record)\b/ #: Regexp
+
+    # Whether a blob may answer one of the names.
+    # @rbs names: Array[String]
+    # @rbs known: Hash[String, bool]
+    def blob_answers?(names, known) #: bool
+      above = @hierarchy.ancestors(BLOB, :instance)
+      # Without its signature nothing says what it answers.
+      return true unless above.include?(RecordAttributes::OWNER)
+      return true if names.any? { |name| @hierarchy.answers?(BLOB, :instance, name) || written_in(name).intersect?(above) }
+      return true if @hierarchy.caught_by([BLOB], names.first.to_s, written: written_in("method_missing"), known: known)
+      # A text can give it a method_missing by a macro or in a block.
+      texts = (@source.ruby_paths + @source.other_paths).reject { _1.end_with?(".rbs", ".md") }.map { @source.text(_1).scrub }
+      texts.any? { _1.match?(BLOB_NAMES) } && texts.any? { _1.match?(/delegate_missing_to|method_missing/) }
+    end
+
     # Whether a set of fixtures has the name, which Rails makes of the path of
     # the set's file below a folder that the text may not show.
     # @rbs name: String
@@ -1353,7 +1381,7 @@ module Tydy
           "declare the method in the RBS of #{silent}"]
       end
       inside = reached & one_method
-      if inside.any? && (caught = @hierarchy.caught_by(found.classes, name, written: written_in("method_missing"), known: test_answers([name, new_name]).merge(RecordAttributes::OWNER => record_attributes.answers?([name, new_name]))))
+      if inside.any? && (caught = @hierarchy.caught_by(found.classes, name, written: written_in("method_missing"), known: library_answers([name, new_name])))
         return [:refused, "#{caught} may stand #{at}, has no method #{name}, and may answer it in its method_missing",
           "declare the method in the RBS of #{caught}, or give the receiver a class type"]
       end

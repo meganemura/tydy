@@ -517,6 +517,24 @@ module Tydy
     # @rbs names: Array[String]
     def test_answers: (Array[String] names) -> Hash[String, bool]
 
+    # What the method_missing of a library may answer, by the class or the
+    # module that has it, for each one whose body is known.
+    # @rbs names: Array[String]
+    def library_answers: (Array[String] names) -> Hash[String, bool]
+
+    # An attachment of Active Storage hands a name it does not have to its
+    # blob (`delegate_missing_to :blob`), and to nothing else.
+    ATTACHMENT: String
+
+    BLOB: String
+
+    BLOB_NAMES: Regexp
+
+    # Whether a blob may answer one of the names.
+    # @rbs names: Array[String]
+    # @rbs known: Hash[String, bool]
+    def blob_answers?: (Array[String] names, Hash[String, bool] known) -> bool
+
     # Whether a set of fixtures has the name, which Rails makes of the path of
     # the set's file below a folder that the text may not show.
     # @rbs name: String

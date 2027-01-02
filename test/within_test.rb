@@ -179,6 +179,40 @@ class WithinTest < Minitest::Test
     assert_refused(CAUGHT, sig: RECORD, files: { "db/schema.rb" => "create_table \"pictures\" do |t|\n  t.string \"label\"\nend\n" })
   end
 
+  # An attachment of Active Storage hands each name it lacks to its blob, so
+  # what the blob may answer decides.
+  ATTACHMENT = <<~RBS
+
+    module ActiveStorage
+      class Record
+        include ActiveModel::AttributeMethods
+      end
+      class Blob < Record
+        def key: () -> String
+      end
+      class Attachment < Record
+        def method_missing: (*untyped) ?{ (untyped) -> untyped } -> untyped
+      end
+    end
+  RBS
+
+  def test_an_attachment_answers_what_its_blob_may
+    classes = %w[::Page ::Section ::ActiveStorage::Attachment]
+    status, lines, = rename("--write", classes: classes, sig: RECORD + ATTACHMENT)
+    assert_equal 0, status, lines.inspect
+    assert_includes file("lib/leaf.rb"), "content.label"
+
+    ["ActiveStorage::Blob.delegate_missing_to :owner", "ActiveSupport.on_load(:active_storage_blob) { delegate_missing_to :owner }", "class ActiveStorage::Blob\n  def label = key\nend",
+     "class ActiveStorage::Blob\n  def method_missing(name, *) = name\nend", "Picture.select(\"7 AS label\")"].each do |line|
+      status, found, = rename("--write", classes: classes, sig: RECORD + ATTACHMENT, ruby: "\n#{line}\n")
+      assert_equal 1, status, [line, found].inspect
+    end
+    status, found, = rename("--write", classes: classes, sig: RECORD + ATTACHMENT.sub("def key:", "def title:"))
+    assert_equal 1, status, found.inspect
+    status, found, = rename("--write", classes: classes, sig: RECORD + ATTACHMENT.sub("  class Blob < Record\n    def key: () -> String\n  end\n", ""))
+    assert_equal 1, status, found.inspect
+  end
+
   # Another way to say what counts as an attribute may make any name one.
   def test_a_record_whose_attributes_the_project_decides_refuses
     ["class Picture\n  attribute_method_suffix \"_size\"\nend", "class Picture\n  def attribute_missing(match, *) = match.attr_name\nend", "class Picture\n  private def attribute_method?(name) = true\nend",
