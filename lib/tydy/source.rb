@@ -407,6 +407,15 @@ module Tydy
             block = node.block
             next unless block.is_a?(Prism::BlockNode) && node.receiver
             params = block.parameters
+            if params.is_a?(Prism::NumberedParametersNode)
+              (1..params.maximum).each do |index|
+                (map[[block.object_id, :"_#{index}"]] ||= []) << node.receiver
+              end
+              next
+            elsif params.is_a?(Prism::ItParametersNode)
+              (map[[block.object_id, :it]] ||= []) << node.receiver
+              next
+            end
             next unless params.is_a?(Prism::BlockParametersNode) && params.parameters
             params.parameters.requireds.each do |param|
               next unless param.is_a?(Prism::RequiredParameterNode)
@@ -588,6 +597,10 @@ module Tydy
           end
         when Prism::ArrayNode, Prism::HashNode, Prism::AssocNode, Prism::SplatNode
           queue.concat(node.compact_child_nodes) if dispatch
+        when Prism::ItLocalVariableReadNode
+          next unless dispatch
+          site = visits_at(path, node.location.start_offset).find { _1.node.equal?(node) } or next
+          queue.concat(dispatch_inputs(path)[[site.scopes.last.object_id, :it]] || [])
         when Prism::LocalVariableReadNode
           queue.concat(assigned_values(path, node))
           next unless dispatch

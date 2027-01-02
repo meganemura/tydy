@@ -1602,7 +1602,7 @@ module Tydy
     METHOD_LISTS = %i[methods public_methods private_methods protected_methods singleton_methods
                       instance_methods public_instance_methods private_instance_methods protected_instance_methods].freeze #: Array[Symbol]
     LIST_QUERIES = %i[include? member? index rindex find_index count grep grep_v any? all? none? one?
-                      intersect? & - | intersection difference union == != eql?].freeze #: Array[Symbol]
+                      intersect? & - | intersection difference union == != === eql? equal? <=>].freeze #: Array[Symbol]
 
     # Testing membership observes both the disappearance of the old name
     # and the appearance of the new one. A local may hold either operand.
@@ -1610,13 +1610,22 @@ module Tydy
     # @rbs call: Prism::CallNode
     def method_list_query(path, call) #: void
       return unless LIST_QUERIES.include?(call.name) && call.receiver && call.arguments
-      return unless @source.value_calls(path, [call.receiver], chain: true).any? { METHOD_LISTS.include?(_1.name) }
-      call.arguments.arguments.each do |arg|
-        @source.dispatch_values(path, arg).each do |value|
-          next unless value.is_a?(Prism::SymbolNode) || value.is_a?(Prism::StringNode)
-          next unless value.unescaped == target.name || value.unescaped == new_name
-          return refuse(path, call.location.start_line, "the method list is tested for #{value.unescaped}",
-            "check which method names the list must expose before renaming")
+      return unless @source.text(path).include?("methods")
+      operands = [call.receiver, *call.arguments.arguments] #: Array[Prism::Node]
+      # A list can occur on either side of a comparison or set operation.
+      # Follow block parameters too, as in methods.any? { |m| m == :size }.
+      operands.each_with_index do |operand, i|
+        candidates = [operand] #: Array[Prism::Node]
+        calls = @source.value_calls(path, candidates, chain: true, dispatch: true)
+        next unless calls.any? { METHOD_LISTS.include?(_1.name) }
+        operands.each_with_index do |other, j|
+          next if i == j
+          @source.dispatch_values(path, other).each do |value|
+            next unless value.is_a?(Prism::SymbolNode) || value.is_a?(Prism::StringNode)
+            next unless value.unescaped == target.name || value.unescaped == new_name
+            return refuse(path, call.location.start_line, "the method list is tested for #{value.unescaped}",
+              "check which method names the list must expose before renaming")
+          end
         end
       end
     end

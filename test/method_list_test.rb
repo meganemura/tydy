@@ -24,6 +24,11 @@ class MethodListTest < Minitest::Test
   def test_membership_can_change_for_either_spelling
     ["self.methods.include?(:title)", "public_methods.member?(:heading)",
      "Shelf.instance_methods(false).include?(:title)",
+     "[:title].intersect?(methods)",
+     "methods.any? { |m| m == :title }",
+     "methods.any? { _1 == :title }",
+     "methods.any? { it == :title }",
+     "methods.none? { |m| :heading == m }",
      "list = methods; key = :title; list.include?(key)",
      "methods.map(&:to_s).include?('title')"].each do |expr|
       ruby, sig = project(expr)
