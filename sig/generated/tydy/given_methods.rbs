@@ -121,6 +121,13 @@ module Tydy
     # beside it, on another object.
     DELEGATORS: Array[Symbol]
 
+    # Each puts what it is given into a list or a hash.
+    GROWS: Array[Symbol]
+
+    # Each leaves a list as it is, and gives nobody a way to change it but
+    # the block, which gets one element.
+    LOOKS: Array[Symbol]
+
     # Each asks whether a value is of a module, and puts it nowhere.
     QUESTIONS: Array[Symbol]
 
@@ -206,6 +213,35 @@ module Tydy
     # @rbs path: String
     # @rbs argument: Prism::Node
     def self.listed: (Source source, String path, Prism::Node argument) -> [ Array[String], bool ]
+
+    # What a hash at the end of a `delegate` names: Forwardable takes the
+    # names for its keys, as in `delegate [:size, :first] => :@list`, and a
+    # hash that stands elsewhere may hold them or the options.
+    # @rbs args: Array[Prism::Node]
+    def self.keyed: (Array[Prism::Node] args) -> Array[Prism::Node]
+
+    # Whether an argument may hold what a `delegate` sends its calls to: a
+    # hash or a splat, a name that the text gives a hash, or, in the body of
+    # a class, a name that the text gives nothing.
+    # @rbs source: Source
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs n: Prism::CallNode
+    # @rbs argument: Prism::Node
+    def self.target?: (Source source, String path, Source::Visit v, Prism::CallNode n, Prism::Node argument) -> bool
+
+    # What the texts put into a list or a hash after they wrote it, and
+    # whether they show all of it. A text may hand it to code that changes it.
+    # @rbs source: Source
+    # @rbs paths: Array[String]
+    # @rbs name: String
+    # @rbs form: singleton(Prism::LocalVariableReadNode) | singleton(Prism::ConstantReadNode)
+    def self.grown: (Source source, Array[String] paths, String name, singleton(Prism::LocalVariableReadNode) | singleton(Prism::ConstantReadNode) form) -> [ Array[[ String, Prism::Node ]], bool ]
+
+    # @rbs node: Prism::Node
+    # @rbs name: String
+    # @rbs form: singleton(Prism::LocalVariableReadNode) | singleton(Prism::ConstantReadNode)
+    def self.named?: (Prism::Node node, String name, singleton(Prism::LocalVariableReadNode) | singleton(Prism::ConstantReadNode) form) -> bool
 
     # What the texts write to a constant of the name, in any class.
     # @rbs source: Source

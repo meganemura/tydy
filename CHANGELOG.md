@@ -4,9 +4,9 @@
 
 - A rename past a record's attributes also reads the queries in files that are no Ruby, as `config/queries.yml`, `db/top.SQL`, and what stands behind `__END__`.
 
-- A rename writes `{ title: }` and `show(title:)` as `{ title: label }` and `show(title: label)`. Before, it changed the key with the call.
+- A rename writes `{ title: }` and `show(title:)` as `{ title: label }` and `show(title: label)`. Before, it changed the key with the call. A template's `<%= { title: } %>` is written the same way; before, its call was left.
 
-- A rename refuses where a line of `delegate` takes the method's name from a list, as `delegate *%i[title], to: :leaf` does, or where a line of Ruby's `Forwardable` calls the name. Before, it left the line, which then raised.
+- A rename refuses where a line of `delegate` takes the method's name from a list, as `delegate *%i[title], to: :leaf` does, or where a line of Ruby's `Forwardable` calls the name, also as `delegate [:title] => :leaf`. A list that the text fills later, and a hash for the line, count too. Before, it left the line, which then raised.
 
 - A rename takes the method that Active Support's `delegate :title, to: :leaf` makes along with the one it calls, and the symbol in the line with them. The RBS says which objects `leaf` gives, or the folder of `--templates` does (docs/templates.md), which is an assumption. It refuses where one of these objects answers with another method, and where the line has a `prefix:`.
 - The names in a line of Active Support's `delegate` and the title of a `test "..." do` no longer count as attributes that a record may hold, and `require "delegate"` no longer counts as another body of `delegate`.

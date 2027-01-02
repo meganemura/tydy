@@ -148,13 +148,33 @@ class DelegationsTest < Minitest::Test
     end
     _, lines, = rename(line: "def self.hand(*names) = delegate(*names, to: :content)", sig: "class Leaf\n  def self.hand: (*Symbol) -> untyped\nend\n")
     assert reasons(lines, "assumption").any? { _1.include?("makes a method that calls a name made at run time") }, lines.inspect
+    # Another reference may put the name into the list, and another name may
+    # stand for the method that reads it.
+    ["NAMES = []\n  list = NAMES\n  list << :title\n  delegate(*NAMES, to: :content)", "NAMES = []\n  NAMES.tap { |list| list << :title }\n  delegate(*NAMES, to: :content)", "names = []\n  fill(names)\n  delegate(*names, to: :content)",
+     "class << self\n    alias_method :passes, :delegate\n  end\n  passes :title, to: :content", "class << self\n    alias passes delegate\n  end\n  passes :title, to: :content", "method(:delegate).unbind.bind(self).call(:title, to: :content)",
+     "%i[title].each { |name| [[name, { to: :content }]].each { |one, more| delegate(one, more) } }", "NAMES = %i[size] + %i[title]\n  delegate(*NAMES, to: :content)"].each do |line|
+      _, lines, = rename(line: line, sig: "class Leaf\n  NAMES: Array[Symbol]\n  def self.fill: (untyped) -> untyped\n  def self.passes: (*untyped, **untyped) -> untyped\nend\n")
+      assert (reasons(lines) + reasons(lines, "assumption")).any? { _1.match?(/calls a name made at run time|makes title/) }, [line, lines].inspect
+    end
+  end
+
+  # A method of the project's own takes no target.
+  def test_a_delegate_of_the_project
+    ruby = "class Picker\n  def self.delegate(items) = items\nend\nclass Box\n  ITEMS = %i[title].freeze\n  def open(items) = Picker.delegate(items)\n  def all = Picker.delegate(ITEMS)\nend\n"
+    _, lines, = rename(ruby: ruby, sig: "class Picker\n  def self.delegate: (untyped) -> untyped\nend\nclass Box\n  ITEMS: Array[Symbol]\n  def open: (untyped) -> untyped\n  def all: () -> untyped\nend\n")
+    refute (reasons(lines) + reasons(lines, "assumption")).any? { _1.match?(/made at run time|makes title/) }, lines.inspect
   end
 
   # Each makes the method from a list, which the rename does not follow.
   def test_refuses_a_name_that_a_list_hands_to_delegate
     ["delegate *%i[title size], to: :content", "%i[title size].each { |name| delegate name, to: :content }", "%i[title size].each { |name| delegate(name, to: :content) }",
      "NAMES = %i[title size]\n  delegate(*NAMES, to: :content)", "NAMES = %i[title size].freeze\n  NAMES.each { delegate it, to: :content }", "names = [:title, :size]\n  delegate(*names, to: :content)", "extend Forwardable\n  def_delegators :@content, *%i[title size]", "extend Forwardable\n  def_delegator :@content, :title",
-     "extend Forwardable\n  def_delegators :@content, :title, :size", "extend Forwardable\n  instance_delegate %i[title size] => :@content"].each do |line|
+     "extend Forwardable\n  def_delegators :@content, :title, :size", "extend Forwardable\n  instance_delegate %i[title size] => :@content",
+     "extend Forwardable\n  delegate [:title] => :@content", "extend Forwardable\n  delegate title: :@content", "extend Forwardable\n  delegate \"title\" => :@content", "extend Forwardable\n  delegate({ title: :@content })",
+     "extend Forwardable\n  delegate(%i[title size] => :@content)", "extend Forwardable\n  delegate %i[size] => :@content, :title => :@content", "extend Forwardable\n  MAP = { title: :@content }.freeze\n  delegate(**MAP)",
+     "extend Forwardable\n  MAP = { title: :@content }\n  delegate MAP", "extend Forwardable\n  map = { title: :@content }\n  delegate map", "extend Forwardable\n  map = {}\n  map[:title] = :@content\n  delegate map", "extend Forwardable\n  instance_delegate title: :@content",
+     "NAMES = []\n  NAMES << :title\n  delegate(*NAMES, to: :content)", "names = []\n  names.push(:size, :title)\n  delegate(*names, to: :content)", "NAMES = %i[size]\n  NAMES.concat(%i[title])\n  NAMES.each { |name| delegate name, to: :content }",
+     "names = %i[size]\n  names.insert(0, :title)\n  delegate(*names, to: :content)", "NAMES ||= %i[title]\n  delegate(*NAMES, to: :content)", "NAMES, OTHER = %i[title], 1\n  delegate(*NAMES, to: :content)"].each do |line|
       status, lines, = rename(line: line, sig: "class Leaf\n  NAMES: Array[Symbol]\nend\n")
       assert_equal 1, status, line
       assert reasons(lines).any? { _1.include?("makes title, which calls the method of that name") }, [line, reasons(lines)].inspect
