@@ -1881,6 +1881,8 @@ module Tydy
     # What gives one of the classes a method that its RBS does not say.
     def check_given_methods #: void
       GivenMethods.new(@source, @hierarchy, run_time_names, evaluated, owners: @owners, lacking: lacking, target: target, new_name: new_name).find.each do |path, f|
+        # ObjectMethods says the same of a module that one object is given.
+        next if f.reason.include?("mixes in a module that the text does not name") && @assumptions.any? { _1.path == path && _1.line == f.line && _1.reason.end_with?("a module the source does not name") }
         f.fix ? refuse(path, f.line, f.reason, f.fix) : assume(path, f.line, f.reason)
       end
     end

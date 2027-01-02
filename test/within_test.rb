@@ -201,7 +201,7 @@ class WithinTest < Minitest::Test
     lines.each do |line|
       status, found, = rename("--write", ruby: "module Extra\n  def label = \"x\"\nend\n#{line}\n")
       assert_equal 0, status, [line, found].inspect
-      assert reasons(found, "assumption").any? { _1.include?("mixes in a module that the text does not name, and ::Extra has a method label") }, [line, found].inspect
+      assert reasons(found, "assumption").any? { _1.match?(/mixes in a module that the text does not name, and ::Extra has a method label|a module the source does not name/) }, [line, found].inspect
       _, found, = rename("--write", ruby: "module Extra\n  def size = \"x\"\nend\n#{line}\n")
       assert reasons(found, "assumption").none? { _1.include?("mixes in a module") }, [line, found].inspect
     end
