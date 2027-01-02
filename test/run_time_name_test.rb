@@ -51,6 +51,31 @@ class RunTimeNameTest < Minitest::Test
     end
   end
 
+  def test_parentheses_do_not_change_which_receivers_reach_the_method
+    calls = Tydy::Calls.check(@copy, command: [ENV.fetch("TYDY_TEST_CHECKER", "steep")])
+    desk = calls.files.find { _1["path"] == "lib/desk.rb" }
+    send_call = desk.fetch("calls").find { _1["method_name"] == "send" && _1.dig("start", "line") == 12 }
+    path = File.join(@copy, "calls.json")
+    {
+      "::Robot | ::Desk" => false,
+      "(::Robot | ::Desk)" => false,
+      "(::Robot | (::Desk | ::Shelf))" => true,
+      "(::Robot | untyped)" => true,
+      "::Robot | ::Missing" => true,
+      "::Robot | Shelf" => true,
+      "::Robot?" => true,
+      "::Robot)" => true,
+      "::Array[::Robot] & ::Array[::Desk]" => true
+    }.each do |type, reaches|
+      send_call["receiver_type"] = type
+      File.write(path, JSON.generate(calls.json))
+      status, rows, = tydy("refs", "Shelf#title", "--calls", path)
+      assert_equal 0, status, rows.inspect
+      lines = kind(rows, "assumption").select { _1["reason"].end_with?("names a method at run time") }.map { _1["line"] }
+      assert_equal reaches, lines.include?(12), type
+    end
+  end
+
   def test_chained_callers_do_not_hide_a_computed_argument
     source = <<~RUBY
       class Shelf

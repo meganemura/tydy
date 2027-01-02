@@ -68,18 +68,26 @@ module Tydy
       return unless matches.one?
       found = matches.fetch(0)
       return unless found.kind == "typed" && !found.built?
-      types = split(found.receiver_type.to_s)
+      text = found.receiver_type.to_s
+      return [[visit.owner, visit.singleton]] if text == "self"
+      root = RBS::Parser.parse_type(text, require_eof: true) or return
+      pending = [root] #: Array[RBS::Types::t]
       parsed = [] #: Array[[String, bool]]
-      types.each do |type|
-        # `self` is the class the def is written in, or one that includes it.
-        if type == "self"
-          parsed << [visit.owner, visit.singleton]
-          next
+      while (type = pending.pop)
+        case type
+        when RBS::Types::Union
+          pending.concat(type.types.reverse)
+        when RBS::Types::ClassInstance, RBS::Types::ClassSingleton
+          name = type.name.to_s
+          return unless name.start_with?("::") && @hierarchy.known?(name)
+          parsed << [name, type.is_a?(RBS::Types::ClassSingleton)]
+        else
+          return nil
         end
-        md = type.match(/\A(singleton\()?(::[A-Z]\w*(?:::[A-Z]\w*)*)(?:\[.*\])?\)?\??\z/m) or return nil
-        parsed << [md[2].to_s, !md[1].nil?]
       end
       parsed.empty? ? nil : parsed
+    rescue RBS::ParsingError
+      nil
     end
 
     # A module can meet an unrelated type in a subclass. Even when the
@@ -153,23 +161,6 @@ module Tydy
     end
 
     private
-
-    # The members of a union at its top level.
-    # @rbs type: String
-    def split(type) #: Array[String]
-      depth = 0
-      parts = [+""]
-      type.each_char do |ch|
-        depth += 1 if "([{".include?(ch)
-        depth -= 1 if ")]}".include?(ch)
-        if ch == "|" && depth.zero?
-          parts << +""
-        else
-          parts.last << ch
-        end
-      end
-      parts.map(&:strip).reject(&:empty?)
-    end
 
     # A constant receiver that names no class or module the project opens,
     # extends, or evaluates in: none of the project's methods is on it.

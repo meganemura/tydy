@@ -75,10 +75,6 @@ module Tydy
 
     private
 
-    # The members of a union at its top level.
-    # @rbs type: String
-    def split: (String type) -> Array[String]
-
     # A constant receiver that names no class or module the project opens,
     # extends, or evaluates in: none of the project's methods is on it.
     # @rbs receiver: Prism::Node?
