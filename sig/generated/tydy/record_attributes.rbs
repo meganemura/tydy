@@ -14,9 +14,7 @@ module Tydy
   # on the answer says. Where the project or a gem changes what the
   # method_missing takes for an attribute, every name may be one.
   class RecordAttributes
-    @keys: Set[Prism::Node]?
-
-    @only_reads: bool?
+    @keys: Set[Prism::Node]
 
     @titles: bool?
 
@@ -55,12 +53,6 @@ module Tydy
 
     # What a browser or a person reads, where the word is of every day.
     ELSEWHERE: Regexp
-
-    # Minitest's own, and Rails' beside them, that compare a value and keep none.
-    COMPARES: Set[String]
-
-    # A name alone, which is no query.
-    BARE: Regexp
 
     # @rbs source: Source
     # @rbs templates: Templates?
@@ -109,18 +101,6 @@ module Tydy
     # its `test "..." do` makes a method of.
     # @rbs node: Prism::CallNode
     def named: (Prism::CallNode node) -> Array[Prism::Node]
-
-    # Keeps the keys that a comparison of a test reads, as in
-    # `assert_equal 6, page["word_count"]`: the value goes into the
-    # comparison, so the key names what an answer holds and gives no query a
-    # name.
-    # @rbs node: Prism::CallNode
-    def read_keys: (Prism::CallNode node) -> void
-
-    # Whether no text of the project takes the key of a read for anything
-    # else: with a `[]` or a comparison of its own, or with a block that a
-    # hash runs for a key it lacks.
-    def only_reads?: () -> bool
 
     # Whether `test` is Active Support's in every text. Its name is common as
     # data, as in `group :test`, so a literal alone says nothing.

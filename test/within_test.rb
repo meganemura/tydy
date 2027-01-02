@@ -186,24 +186,56 @@ class WithinTest < Minitest::Test
 
   # A test that compares what an answer holds under a key gives no record an
   # attribute of the key's name.
-  def test_a_key_that_a_comparison_of_a_test_reads_is_no_attribute
-    ["assert_equal 6, page[\"title\"]", "assert_nil page[:label]", "assert_equal page[\"label\"], body[\"pages\"][\"title\"][\"label\"]", "refute page[\"title\"]\nsizes = Hash.new(0)"].each do |line|
-      status, lines, = rename("--write", ruby: "#{line}\n", sig: RECORD)
-      assert_equal 0, status, [line, lines].inspect
-    end
+  # A test with lines of its own around the read of a parsed answer.
+  def answers(line, beside = "")
+    "class PagesTest < ActionDispatch::IntegrationTest\n  test \"show\" do\n    get \"/pages/1\"\n#{line.gsub(/^/, "    ")}\n  end\nend\n#{beside}\n"
   end
 
-  def test_a_key_that_code_may_use_as_more_than_a_key_refuses
-    ["page[\"label\"]", "page[\"label\"] = 6", "one = page[\"label\"]", "assert_equal 6, \"label\"", "assert_equal \"label\", page[\"size\"]", "assert_equal 6, page.fetch(\"label\")", "assert_equal 6, page[\"label\", 1]",
-     "assert_equal 6, page[\"7 AS label\"]", "assert_equal 6, page[one(\"label\")]", "assert_equal 6, one(\"label\")[:size]", "assert_equal(6, page[\"label\"]) { \"label\" }", "check.assert_equal 6, page[\"label\"]",
-     "assert_includes page[\"label\"], 6", "assert_equal 6, page[\"label\"].size", "assert_equal 6, page[\"label\"]\nPicture.select(\"7 AS label\")",
-     "assert_equal 6, page[\"label\"]\nclass Pages\n  def [](name) = Picture.select(\"7 AS \#{name}\")\nend", "assert_equal 6, page[\"label\"]\nPages.define_method(:[]) { |name| Picture.select(\"7 AS \#{name}\") }",
-     "assert_equal 6, page[\"label\"]\nclass Pages\n  alias [] query\nend", "assert_equal 6, page[\"label\"]\nclass Pages < Hash\n  def default(name = nil) = Picture.select(\"7 AS \#{name}\")\nend",
-     "assert_equal 6, page[\"label\"]\npage = Hash.new { |_, name| Picture.select(\"7 AS \#{name}\") }", "assert_equal 6, page[\"label\"]\npage = Hash.new(&query)", "assert_equal 6, page[\"label\"]\npage.default_proc = query",
-     "assert_equal 6, page[\"label\"]\npage.send(:default_proc=, query)", "assert_equal 6, page[\"label\"]\ndef assert_equal(one, two) = Picture.select(two)",
-     "assert_equal 6, page[\"label\"]\nPages.class_eval(code)", "assert_equal 6, page[\"label\"]\npages = Class.new(Hash) { define_method(name) { |key| Picture.select(\"7 AS \#{key}\") } }"].each do |line|
-      assert_refused(CAUGHT, ruby: "#{line}\n", sig: RECORD)
+  def test_a_key_of_a_parsed_answer_is_no_attribute
+    ["assert_equal 6, response.parsed_body[\"label\"]", "page = response.parsed_body[\"pages\"][0]\nassert_nil page[\"title\"]\nassert_equal 2, page[\"label\"].size\nassert page[\"label\"].start_with?(\"a\")",
+     "one, two = response.parsed_body[\"pages\"]\nassert_equal 6, one[\"label\"]\nassert_equal one[\"label\"], two[:label]\nassert_equal 200, response.status"].each do |line|
+      status, lines, = rename("--write", ruby: answers(line), sig: RECORD)
+      assert_equal 0, status, [line, lines].inspect
     end
+    other = "class OtherTest < ActionDispatch::IntegrationTest\n  def test_other\n    fill(response.parsed_body)\n  end\n  def token = response.parsed_body[\"token\"]\nend"
+    line = "assert_equal 6, response.parsed_body[\"label\"]"
+    ["", other, "class Pages\n  def keep(name, one) = instance_variable_set(\"@\#{name}\", one)\nend"].each { |beside| assert_equal 0, rename("--write", ruby: answers(line, beside), sig: RECORD).first, beside }
+    # A test that inherits the def of the other class may run it.
+    ["class LastTest < OtherTest\nend", "OtherTest.instance_method(:token)", "Object.const_get(\"OtherTest\")"].each { |beside| assert_refused(CAUGHT, ruby: answers(line, "#{other}\n#{beside}"), sig: RECORD) }
+  end
+
+  # Each could put a lambda, a hash with a default block, or an object of the
+  # project where the key is read, or reads the key from something else.
+  KEY = "page = response.parsed_body[\"page\"]\nassert_equal 6, page[\"label\"]"
+  QUERY = "Picture.select(\"7 AS \#{name}\").first"
+  CHANGED = ["page = ->(name) { #{QUERY} }\nassert_equal 6, page[\"label\"]", "page = proc { |name| #{QUERY} }\nassert_equal 6, page[:label]", "page = method(:query)\nassert_equal 6, page[\"label\"]",
+    "page = ActiveSupport::HashWithIndifferentAccess.new { |_, name| #{QUERY} }\nassert_equal 6, page[\"label\"]", "page = Hash.send(:new) { |_, name| #{QUERY} }\nassert_equal 6, page[\"label\"]",
+    "assert_equal 6, Pages.new[\"label\"]", "assert_equal 6, page[\"label\"]", "assert_equal 6, @page[\"label\"]",
+    "#{KEY}\npage[\"label\"] = 6", "page = response.parsed_body[\"page\"]\npage.default_proc = query\nassert_equal 6, page[\"label\"]", "fill(response.parsed_body)\n#{KEY}", "#{KEY}\nfill(page)", "#{KEY}\nfill { page }",
+    "fill(response)\n#{KEY}", "response.parsed_body.store(\"page\", query)\n#{KEY}", "response.parsed_body[\"page\"] = query\n#{KEY}", "response.parsed_body[\"page\"] ||= query\n#{KEY}", "response.instance_variable_set(:@parsed_body, query)\n#{KEY}",
+    "response.tap { it.parsed_body.clear }\n#{KEY}", "page = response.parsed_body[\"page\"]\npage = query if page.nil?\nassert_equal 6, page[\"label\"]", "page = response.parsed_body[\"page\"]\npage ||= query\nassert_equal 6, page[\"label\"]",
+    "page = response.parsed_body[\"page\"]\nfill { |page| assert_equal 6, page[\"label\"] }", "page = response.parsed_body[\"page\"]\nquery => page\nassert_equal 6, page[\"label\"]", "*page = response.parsed_body[\"page\"]\nassert_equal 6, page[\"label\"]",
+    "#{KEY}\neval(code)", "#{KEY}\nfill(binding)", "#{KEY}\nsend(name, 1)", "#{KEY}\nassert_equal Pages.new, page", "#{KEY}\nassert_equal query, page[\"size\"]", "#{KEY}\nassert(page[\"size\"]) { query }",
+    "assert_equal 6, response.parsed_body[\"7 AS label\"]", "assert_equal \"label\", response.parsed_body[\"size\"]", "assert_equal 6, response.parsed_body(\"label\")[\"label\"]", "assert_equal 6, other.response.parsed_body[\"label\"]",
+    "check.assert_equal 6, response.parsed_body[\"label\"]", "assert_includes response.parsed_body[\"label\"], 6", "response.parsed_body[\"label\"]", "#{KEY}\nPicture.select(\"7 AS label\")"].freeze
+  BESIDE = ["def fill = response.parsed_body.store(\"page\", query)", "class PagesTest\n  setup { @one = response.parsed_body }\nend", "def fill = send(:parsed_body)", "ActionDispatch::IntegrationTest.register_encoder(:json, response_parser: query)",
+    "class Hash\n  def [](name) = #{QUERY}\nend", "Pages.define_method(:[]) { |name| #{QUERY} }", "class Pages\n  alias [] query\nend", "class PagesTest\n  def response = Pages.new\nend", "class PagesTest\n  attr_reader :response\nend",
+    "class PagesTest\n  def assert_equal(one, two) = query(two)\nend", "class PagesTest\n  def self.test(name, &block) = Pages.new.instance_eval(&block)\nend", "ActiveSupport::JSON.define_singleton_method(:decode) { |_| query }",
+    "def fill(&block) = block.binding.local_variable_set(:page, query)", "def fill(one) = one.instance_variable_set(name, query)", "class PagesTest\n  setup { @response = Pages.new }\nend", "Pages.class_eval(code)",
+    "module Filling\n  def fill = response.parsed_body.clear\nend", "class ActionDispatch::TestResponse\n  def fill(name, one) = instance_variable_set(name, one)\nend", "class ActionDispatch::TestResponse\n  def response_parser = query\nend",
+    "class PagesTest\n  test \"other\" do\n    def fill = response.parsed_body\n  end\nend"].freeze
+
+  def test_a_key_of_an_answer_that_the_test_may_change_refuses
+    CHANGED.each { |line| assert_refused(CAUGHT, ruby: answers(line), sig: RECORD) }
+  end
+
+  def test_a_key_of_an_answer_that_other_code_may_change_refuses
+    BESIDE.each { |beside| assert_refused(CAUGHT, ruby: answers(KEY, beside), sig: RECORD) }
+    assert_refused(CAUGHT, ruby: "#{KEY}\n", sig: RECORD)
+    # The response of these may be any object that a variable of the test holds.
+    ["ActionController::TestCase", "PagesCase"].each { |above| assert_refused(CAUGHT, ruby: answers(KEY).sub("ActionDispatch::IntegrationTest", above), sig: RECORD) }
+    assert_refused(CAUGHT, ruby: answers(KEY).sub("  test", "  def fill = response.parsed_body.clear\n  test"), sig: RECORD)
+    assert_refused(CAUGHT, ruby: "def check\n  assert_equal 6, response.parsed_body[\"label\"]\nend\n", sig: RECORD)
   end
 
   # An attachment of Active Storage hands each name it lacks to its blob, so

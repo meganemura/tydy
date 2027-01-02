@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- A name that a test only reads from an answer, as in `assert_equal 6, page["title"]`, no longer counts as an attribute that a record may hold. It still counts where a text of the project writes a `[]` of its own, a comparison of that name, or a hash with a block for a missing key.
+- A name that a test only reads from a parsed answer, as in `assert_equal 6, response.parsed_body["title"]`, no longer counts as an attribute that a record may hold. The test may hold the answer or a part of it in a local, and do nothing with it but compare it with literals or ask it its size and the like. It counts in a class below `ActionDispatch::IntegrationTest`, where no code that the test could run names `parsed_body`.
 
 - With `--templates DIR`, a rename follows `json.total shelf.total` in a Jbuilder template also where `shelf` has no type and the folder says what it stands on (`apart.within`). Before, it refused a line with both names.
 

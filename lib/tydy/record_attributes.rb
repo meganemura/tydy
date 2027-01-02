@@ -21,8 +21,7 @@ module Tydy
     # @rbs @changed: bool?
     # @rbs @affixes: Array[String]?
     # @rbs @titles: bool?
-    # @rbs @only_reads: bool?
-    # @rbs @keys: Set[Prism::Node]?
+    # @rbs @keys: Set[Prism::Node]
 
     OWNER = "::ActiveModel::AttributeMethods" #: String
     PREMISE = "no query is taken to give it an attribute of either name: no literal of the project's Ruby and no file with a query writes one, and a name that the project makes at run time, or that the database or a gem adds, is not seen" #: String
@@ -44,11 +43,6 @@ module Tydy
     # What a browser or a person reads, where the word is of every day.
     ELSEWHERE = /\.(?:rbs|md|m?js|ts|s?css|html|svg|map)\z/i #: Regexp
 
-    # Minitest's own, and Rails' beside them, that compare a value and keep none.
-    COMPARES = %w[assert refute assert_equal refute_equal assert_not_equal assert_nil refute_nil assert_not_nil assert_empty refute_empty assert_not_empty].to_set.freeze #: Set[String]
-    # A name alone, which is no query.
-    BARE = /\A[[:alpha:]_]\w*\z/ #: Regexp
-
     # @rbs source: Source
     # @rbs templates: Templates?
     def initialize(source, templates) #: void
@@ -58,8 +52,7 @@ module Tydy
       @changed = nil
       @affixes = nil
       @titles = nil
-      @keys = nil
-      @only_reads = nil
+      @keys = Set.new.compare_by_identity
     end
 
     # Whether an object may answer one of the names with an attribute.
@@ -128,6 +121,10 @@ module Tydy
       end
       # What stands behind `__END__` is data of the file.
       @source.ruby_paths.each { |path| @source.tree(path).data_loc&.then { |data| add(words, data.slice) } }
+      if titles?
+        answers = AnswerKeys.new(@source)
+        trees.each { @keys.merge(answers.in_tree(_1)) }
+      end
       trees.each { walk(_1, false, words, made) }
       [words, made.uniq]
     end
@@ -144,14 +141,13 @@ module Tydy
     # @rbs made: Array[Regexp]
     def walk(node, query, words, made) #: void
       case node
-      when Prism::SymbolNode, Prism::StringNode, Prism::XStringNode then add(words, node.unescaped) unless @keys&.include?(node)
+      when Prism::SymbolNode, Prism::StringNode, Prism::XStringNode then add(words, node.unescaped) unless @keys.include?(node)
       when Prism::InterpolatedStringNode, Prism::InterpolatedSymbolNode, Prism::InterpolatedXStringNode
         text = node.parts.map { |part| part.is_a?(Prism::StringNode) ? part.unescaped.scrub : "\0" }.join
         if !text.include?("\0") then add(words, text)
         elsif query || text.match?(SQL) then made.concat(shapes(text))
         end
       when Prism::CallNode
-        read_keys(node)
         query = true if QUERIES.include?(node.name)
         left = named(node)
         unless left.empty?
@@ -176,42 +172,6 @@ module Tydy
         return names if options.is_a?(Prism::KeywordHashNode) && names.all?(Prism::SymbolNode) && !@source.replaced?("delegate")
       end
       []
-    end
-
-    # Keeps the keys that a comparison of a test reads, as in
-    # `assert_equal 6, page["word_count"]`: the value goes into the
-    # comparison, so the key names what an answer holds and gives no query a
-    # name.
-    # @rbs node: Prism::CallNode
-    def read_keys(node) #: void
-      return unless node.receiver.nil? && COMPARES.include?(node.name.to_s) && node.block.nil?
-      Array(node.arguments&.arguments).each do |value|
-        while value.is_a?(Prism::CallNode) && value.name == :[] && value.block.nil?
-          key, *others = Array(value.arguments&.arguments)
-          break unless others.empty? && (key.is_a?(Prism::StringNode) || key.is_a?(Prism::SymbolNode)) && key.unescaped.scrub.match?(BARE)
-          break unless only_reads?
-          (@keys ||= Set.new.compare_by_identity) << key
-          value = value.receiver
-        end
-      end
-    end
-
-    # Whether no text of the project takes the key of a read for anything
-    # else: with a `[]` or a comparison of its own, or with a block that a
-    # hash runs for a key it lacks.
-    def only_reads? #: bool
-      known = @only_reads
-      return known unless known.nil?
-      taken = @source.ruby_paths.any? do |path|
-        @source.marks(path).any? do |visit|
-          case node = visit.node
-          when Prism::DefNode then node.name == :[] || node.name == :default || COMPARES.include?(node.name.to_s)
-          when Prism::SymbolNode, Prism::StringNode then ["[]", "default_proc", "default_proc="].include?(node.unescaped)
-          when Prism::CallNode then node.name.start_with?("default_proc") || (node.name == :new && !node.block.nil? && node.receiver&.slice.to_s.end_with?("Hash"))
-          end
-        end
-      end
-      @only_reads = !taken && !ReplacedBodies.new(@source, ["[]", *COMPARES], literals: false).any?
     end
 
     # Whether `test` is Active Support's in every text. Its name is common as
