@@ -2725,15 +2725,14 @@ module Tydy
     def forwarding_writers(method) #: Array[String]
       owners = written_owners(method)
       @source.ruby_paths.each do |path|
-        text = @source.text(path)
-        next unless text.include?(method.bare) || text.include?("\\")
+        # A name can be split across tokens or computed at run time.
         @source.each_visit(path) do |v|
           node = v.node
           kind = v.singleton ? :singleton : :instance
           owner = v.owner
           case node
           when Prism::AliasMethodNode
-            next unless node.new_name.is_a?(Prism::SymbolNode) && node.new_name.unescaped == method.name
+            next unless possible_writer_name?(node.new_name, method)
           when Prism::CallNode, Prism::DefNode
             receiver = @source.ungroup(node.receiver)
             if receiver.is_a?(Prism::ConstantReadNode) || receiver.is_a?(Prism::ConstantPathNode)
@@ -2768,11 +2767,25 @@ module Tydy
         # Multiple names may be declared together.
       else return false
       end
-      args.any? do |arg|
-        name = @source.ungroup(arg)
-        (name.is_a?(Prism::SymbolNode) || name.is_a?(Prism::StringNode)) &&
-          (name.unescaped == method.bare || name.unescaped == method.name)
-      end
+      args.any? { |arg| possible_writer_name?(arg, method) }
+    end
+
+    # Only a known, different name can rule out an interceptor.
+    # @rbs arg: Prism::Node
+    # @rbs method: Target
+    def possible_writer_name?(arg, method) #: bool
+      name = @source.ungroup(arg)
+      spelling =
+        case name
+        when Prism::SymbolNode, Prism::StringNode then name.unescaped
+        when Prism::InterpolatedStringNode, Prism::InterpolatedSymbolNode
+          name.parts.map do |part|
+            return true unless part.is_a?(Prism::StringNode)
+            part.unescaped
+          end.join
+        else return true
+        end
+      spelling == method.bare || spelling == method.name
     end
 
     # Where the project's Ruby writes the method, whatever the class.

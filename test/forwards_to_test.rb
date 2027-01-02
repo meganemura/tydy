@@ -23,6 +23,11 @@ class ForwardsToTest < Minitest::Test
       'def other(limit) = Order::Relation.new(99); alias :"new\x65st" other',
       'self.define_method(:newest) { |n| Order::Relation.new(99) }',
       'attr :newest',
+      'Hooks.define_method("new" "est") { |n| Order::Relation.new(99) }',
+      'def other(limit) = Order::Relation.new(99); alias_method("new" "est", :other)',
+      'attr_reader("new" "est")',
+      'define_method("new" + "est") { |n| Order::Relation.new(99) }',
+      'name = "new" "est"; define_method(name) { |n| Order::Relation.new(99) }',
       'Hooks.define_method(:newest) { |n| Order::Relation.new(99) }',
       'def other(limit) = self; self.alias_method("new\x65st", :other)',
       'self.attr_reader(:"new\x65st")'
@@ -30,6 +35,15 @@ class ForwardsToTest < Minitest::Test
       script("module Hooks; #{body}; end")
       assert_refused("Order.recent", "::Order::Relation#newest already exists in Ruby")
     end
+  end
+
+  def test_unrelated_adjacent_literals_on_a_forwarding_ancestor
+    edit(SIG) { "module Hooks\nend\n" + _1.sub("class Relation\n", "class Relation\n    include Hooks\n") }
+    edit(RUBY) { "module Hooks\nend\n" + _1.sub("class Relation\n", "class Relation\n    include Hooks\n") }
+    script('module Hooks; define_method("oth" "er") { |n| self }; end')
+    status, rows, = tydy("rename", "Order.recent", "newest", "--strict", "--write", fixture: FIXTURE)
+    assert_equal 0, status, rows.inspect
+    assert_includes file(RUBY), "relation.newest(5)"
   end
 
   def test_an_inherited_ruby_method_can_intercept_forwarding

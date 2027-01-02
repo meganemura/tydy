@@ -881,6 +881,11 @@ module Tydy
     # @rbs method: Target
     def forwarding_macro?: (Prism::CallNode node, Target method) -> bool
 
+    # Only a known, different name can rule out an interceptor.
+    # @rbs arg: Prism::Node
+    # @rbs method: Target
+    def possible_writer_name?: (Prism::Node arg, Target method) -> bool
+
     # Where the project's Ruby writes the method, whatever the class.
     # @rbs method: Target
     def writers: (Target method) -> Array[[ String, Source::Visit ]]
