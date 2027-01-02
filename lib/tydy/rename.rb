@@ -486,18 +486,30 @@ module Tydy
         # changing the signature or the checker's view of the call.
         hosts = [forwarder.owner, *@hierarchy.below(forwarder.owner)]
         @forwarding_hosts.merge(hosts)
-        original = definitions[[forwarder.kind, forwarder.name]] ||= written_owners(forwarder)
-        if (writer = (hosts & original).first)
-          next refuse(relative(f.file), f.line, "#{f.decl} is marked as forwarding to #{f.source}, and the project's Ruby writes #{forwarder.name} in #{writer}",
-            "remove the mark, or rename by hand")
-        end
-        destination = Target.new(forwarder.owner, new_name, forwarder.kind)
-        written = definitions[[forwarder.kind, new_name]] ||= written_owners(destination)
         hosts.each do |owner|
+          chain = @hierarchy.lookup_chain(owner, forwarder.kind)
+          unless chain
+            next refuse("", 0, "cannot trace method lookup for #{owner}", "check the forwarding class before renaming by hand")
+          end
+          # Check both names on the actual lookup path. An extended module
+          # contributes instance methods even for a singleton forwarder.
+          chain.each do |ancestor, kind|
+            original = definitions[[kind, forwarder.name]] ||= forwarding_writers(Target.new(ancestor, forwarder.name, kind))
+            if original.include?(ancestor)
+              refuse(relative(f.file), f.line, "#{f.decl} is marked as forwarding to #{f.source}, and the project's Ruby writes #{forwarder.name} in #{ancestor}",
+                "remove the mark, or rename by hand")
+              break
+            end
+          end
+          destination = Target.new(owner, new_name, forwarder.kind)
           if @hierarchy.answers?(owner, forwarder.kind, new_name)
-            refuse("", 0, "#{destination.in(owner)} already exists", "choose another name")
-          elsif written.include?(owner)
-            refuse("", 0, "#{destination.in(owner)} already exists in Ruby", "choose another name")
+            next refuse("", 0, "#{destination} already exists", "choose another name")
+          end
+          chain.each do |ancestor, kind|
+            written = definitions[[kind, new_name]] ||= forwarding_writers(Target.new(ancestor, new_name, kind))
+            next unless written.include?(ancestor)
+            refuse("", 0, "#{destination} already exists in Ruby", "choose another name")
+            break
           end
         end
         @forwarders << f.decl
@@ -2717,6 +2729,128 @@ module Tydy
     def suffixes(owner) #: Array[String]
       parts = owner.delete_prefix("::").split("::")
       parts.each_index.map { "::" + parts.drop(_1).join("::") }.to_a
+    end
+
+    # Possible interceptors can only block a rename. Do not use this
+    # broader scan to prove the project owns a library declaration.
+    # @rbs method: Target
+    def forwarding_writers(method) #: Array[String]
+      owners = written_owners(method)
+      @source.ruby_paths.each do |path|
+        # A name can be split across tokens or computed at run time.
+        @source.each_visit(path) do |v|
+          node = v.node
+          kind = v.singleton ? :singleton : :instance
+          owner = v.owner
+          case node
+          when Prism::AliasMethodNode
+            if aliases_writer?(node.old_name)
+              owners.concat(suffixes(owner))
+              next
+            end
+            next unless possible_writer_name?(node.new_name, method)
+          when Prism::CallNode, Prism::DefNode
+            receiver = @source.ungroup(node.receiver)
+            if receiver.is_a?(Prism::ConstantReadNode) || receiver.is_a?(Prism::ConstantPathNode)
+              owner = qualify(v, receiver.slice)
+              kind = :instance
+            elsif receiver && !receiver.is_a?(Prism::SelfNode)
+              if node.is_a?(Prism::CallNode) && !receiver.is_a?(Prism::IntegerNode) &&
+                  (forwarding_macro?(node, method) || indirect_forwarding_writer?(node))
+                refuse(path, node.location.start_line, "a method writer may act on a forwarding class", "check the receiver before renaming by hand")
+                owners.concat(suffixes(owner))
+              end
+              next
+            end
+            if node.is_a?(Prism::CallNode) && v.scopes.first.is_a?(Prism::DefNode) &&
+                (!receiver || receiver.is_a?(Prism::SelfNode)) &&
+                (forwarding_macro?(node, method) || indirect_forwarding_writer?(node))
+              # An installer can run on a different module via extend.
+              # A caller does not have to pass the installed name.
+              refuse(path, node.location.start_line, "a method writer can run with a forwarding class as self",
+                "check the installer before renaming by hand")
+            end
+            if node.is_a?(Prism::CallNode) && indirect_forwarding_writer?(node)
+              # An evaluator or a captured writer can install either kind.
+              owners.concat(suffixes(owner))
+              next
+            end
+            if node.is_a?(Prism::DefNode)
+              next unless node.name.to_s == method.name
+              kind = :singleton if receiver
+            else
+              # Inside a singleton method self is the class object. At
+              # the top of class << self it is the singleton class.
+              kind = :instance if v.singleton && v.scopes.first.is_a?(Prism::DefNode)
+              kind = :singleton if node.name == :define_singleton_method
+              next unless forwarding_macro?(node, method)
+            end
+          else next
+          end
+          owners.concat(suffixes(owner)) if kind == method.kind
+        end
+      end
+      owners.uniq
+    end
+
+    # Sending or capturing a writer can separate its invocation from the
+    # target name. The checker need not see the resulting definition.
+    FORWARDING_MAKERS = (MAKERS + EVALUATORS + %w[class_exec module_exec instance_exec attr attr_reader attr_writer attr_accessor delegate delegate_missing_to]).freeze #: Array[String]
+
+    # @rbs node: Prism::CallNode
+    def indirect_forwarding_writer?(node) #: bool
+      operation = node.name.to_s
+      return true if EVALUATORS.include?(operation) || %w[class_exec module_exec instance_exec].include?(operation)
+      return aliases_writer?(node.arguments&.arguments&.at(1)) if operation == "alias_method"
+      return false unless SENDS.include?(operation) || CAPTURES.include?(operation)
+      args = Array(node.arguments&.arguments)
+      # With the selector alone there is no name, source or block to
+      # install a method. Selector dispatch itself is checked separately.
+      if SENDS.include?(operation) && args.one? && !node.block
+        first = args.first
+        return false unless first.is_a?(Prism::SplatNode) || first.is_a?(Prism::ForwardingArgumentsNode)
+      end
+      aliases_writer?(args.first)
+    end
+
+    # @rbs argument: Prism::Node?
+    def aliases_writer?(argument) #: bool
+      selector = @source.ungroup(argument)
+      return true unless selector.is_a?(Prism::SymbolNode) || selector.is_a?(Prism::StringNode)
+      name = selector.unescaped
+      FORWARDING_MAKERS.include?(name) || SENDS.include?(name) || CAPTURES.include?(name)
+    end
+
+    # @rbs node: Prism::CallNode
+    # @rbs method: Target
+    def forwarding_macro?(node, method) #: bool
+      args = Array(node.arguments&.arguments)
+      case node.name
+      when :define_method, :define_singleton_method, :alias_method
+        args = args.take(1)
+      when :attr, :attr_reader, :attr_writer, :attr_accessor, :delegate, :delegate_missing_to
+        # Multiple names may be declared together.
+      else return false
+      end
+      args.any? { |arg| possible_writer_name?(arg, method) }
+    end
+
+    # Only a known, different name can rule out an interceptor.
+    # @rbs arg: Prism::Node
+    # @rbs method: Target
+    def possible_writer_name?(arg, method) #: bool
+      name = @source.ungroup(arg)
+      spelling =
+        case name
+        when Prism::SymbolNode, Prism::StringNode then name.unescaped
+        when Prism::InterpolatedStringNode, Prism::InterpolatedSymbolNode
+          name.parts.map do |part|
+            return true unless part.is_a?(Prism::StringNode)
+            part.unescaped
+          end.join
+        else return true
+        end
+      spelling == method.bare || spelling == method.name
     end
 
     # Where the project's Ruby writes the method, whatever the class.
