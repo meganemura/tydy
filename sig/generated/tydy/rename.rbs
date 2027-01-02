@@ -233,6 +233,17 @@ module Tydy
 
     private
 
+    DEFINITION_HOOKS: Array[String]
+
+    # @rbs node: Prism::Node
+    # @rbs owner: String
+    def definition_hook: (Prism::Node node, String owner) -> String?
+
+    # Ruby passes each new name to a hook, even for an unused method.
+    # A hook can be inherited or mixed into the singleton class without
+    # appearing in the RBS. Check the project, including unchecked files.
+    def check_definition_hooks: () -> void
+
     # Resolving to the same body is insufficient when the body observes
     # its own name. Only check definitions this rename would actually edit.
     def check_name_reads: () -> void

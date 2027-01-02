@@ -125,6 +125,7 @@ module Tydy
       plan_libraries
       plan_mailer_views
       check_unknown_writers
+      check_definition_hooks
       @edits = @edits.uniq { [_1.path, _1.from] }.sort_by { [_1.path, _1.from] }
       @blockers = @blockers.uniq
       @assumptions = @assumptions.uniq if @interface
@@ -266,6 +267,52 @@ module Tydy
     end
 
     private
+
+    DEFINITION_HOOKS = %w[method_added singleton_method_added].freeze #: Array[String]
+
+    # @rbs node: Prism::Node
+    # @rbs owner: String
+    def definition_hook(node, owner) #: String?
+      case node
+      when Prism::DefNode
+        return node.name.to_s if DEFINITION_HOOKS.include?(node.name.to_s)
+      when Prism::AliasMethodNode
+        name = node.new_name
+        return name.unescaped if name.is_a?(Prism::SymbolNode) && DEFINITION_HOOKS.include?(name.unescaped)
+      when Prism::CallNode
+        return unless %i[define_method define_singleton_method alias_method attr attr_accessor attr_reader delegate send public_send __send__].include?(node.name)
+        args = node.arguments or return
+        if @owners.include?(owner) && %i[define_method define_singleton_method alias_method].include?(node.name)
+          first = @source.ungroup(args.arguments.first)
+          unless first.is_a?(Prism::SymbolNode) || first.is_a?(Prism::StringNode)
+            return "a computed method_added or singleton_method_added"
+          end
+        end
+        named = args.breadth_first_search do |part|
+          (part.is_a?(Prism::SymbolNode) || part.is_a?(Prism::StringNode)) && DEFINITION_HOOKS.include?(part.unescaped)
+        end
+        return named.unescaped if named.is_a?(Prism::SymbolNode) || named.is_a?(Prism::StringNode)
+      end
+      nil
+    end
+
+    # Ruby passes each new name to a hook, even for an unused method.
+    # A hook can be inherited or mixed into the singleton class without
+    # appearing in the RBS. Check the project, including unchecked files.
+    def check_definition_hooks #: void
+      return unless edits.any? { %w[def attr alias].include?(_1.why) }
+      if DEFINITION_HOOKS.include?(new_name)
+        refuse("", 0, "#{new_name} is a Ruby definition hook", "choose another name")
+      end
+      @source.ruby_paths.each do |path|
+        @source.marks(path).each do |visit|
+          node = visit.node
+          name = definition_hook(node, visit.owner) or next
+          refuse(path, node.location.start_line, "#{name} may observe the name of #{target} when Ruby defines it",
+            "check which names the hook sees and rename by hand")
+        end
+      end
+    end
 
     # Resolving to the same body is insufficient when the body observes
     # its own name. Only check definitions this rename would actually edit.
