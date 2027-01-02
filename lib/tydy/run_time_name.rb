@@ -12,6 +12,7 @@ module Tydy
     # @rbs @source: Source
     # @rbs @calls: Calls
     # @rbs @hierarchy: Hierarchy
+    # @rbs @hosts: Hash[String, Array[String]]
     # @rbs @opened: Hash[String, bool]
     # @rbs @checked: Array[String]
 
@@ -25,6 +26,7 @@ module Tydy
       @source = source
       @calls = calls
       @hierarchy = hierarchy
+      @hosts = {}
       @opened = {}
       @checked = calls.ruby_paths - calls.untyped_paths
     end
@@ -83,7 +85,7 @@ module Tydy
     end
 
     # An object of the receiver's type may be an object that answers the
-    # method: the receiver is below an owner, or above one.
+    # method. Two unrelated modules can also meet in one class.
     # @rbs name: String
     # @rbs singleton: bool
     # @rbs owners: Array[String]
@@ -91,6 +93,11 @@ module Tydy
     def related?(name, singleton, owners, kind) #: bool
       side = singleton ? :singleton : :instance #: :instance | :singleton
       return true if owners.any? { @hierarchy.ancestors(name, side).include?(_1) }
+      if kind == :instance && !@hierarchy.classes?(owners + [name])
+        # A subclass can include the owner, or extend it on the class side.
+        hosts = @hosts["#{side}:#{name}"] ||= @hierarchy.below(name).flat_map { @hierarchy.ancestors(_1, side) }.uniq
+        return true if owners.intersect?(hosts)
+      end
       return false if singleton != (kind == :singleton)
       owners.any? { @hierarchy.ancestors(_1, side).include?(name) }
     end

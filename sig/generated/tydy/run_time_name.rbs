@@ -12,6 +12,8 @@ module Tydy
 
     @opened: Hash[String, bool]
 
+    @hosts: Hash[String, Array[String]]
+
     @hierarchy: Hierarchy
 
     @calls: Calls
@@ -43,7 +45,7 @@ module Tydy
     def receivers: (String path, Source::Visit visit, Prism::CallNode call) -> Array[[ String, bool ]]?
 
     # An object of the receiver's type may be an object that answers the
-    # method: the receiver is below an owner, or above one.
+    # method. Two unrelated modules can also meet in one class.
     # @rbs name: String
     # @rbs singleton: bool
     # @rbs owners: Array[String]
