@@ -1048,7 +1048,7 @@ module Tydy
       end
       unless found
         return [:refused, "the call goes through the interface #{decl}, and an object of #{target.owner} may stand behind it",
-          "give the receiver a class type, or rename #{decl}, which renames the method of every class that has all the methods of #{interface}"]
+          "give the receiver a class type, or run tydy refs #{decl} to check every matching class and the assumptions before renaming the interface"]
       end
       if (problem = found.problem)
         return [:refused, problem, "correct the annotation at #{relative(found.file)}:#{found.line}"]
@@ -1082,7 +1082,7 @@ module Tydy
         [:left, nil, nil]
       elsif inside.size < reached.size
         [:refused, "the interface #{found.interface} #{found.file.empty? ? "fits" : "lists"} #{found.classes.join(", ")}, and a call through it reaches #{inside.join(", ")} and also #{(reached - inside).join(", ")}",
-         found.file.empty? ? "rename #{found.interface}##{name}, which renames the method of all of them, or give the receiver a class type" : "inspect the whole family with tydy refs #{found.interface}##{name} before renaming the interface method and its implementations together"]
+         found.file.empty? ? "give the receiver a class type, or run tydy refs #{found.interface}##{name} to check every matching class and the assumptions before renaming the interface" : "inspect the whole family with tydy refs #{found.interface}##{name} before renaming the interface method and its implementations together"]
       else
         [:reaches, nil, nil]
       end
