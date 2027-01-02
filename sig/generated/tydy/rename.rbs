@@ -233,6 +233,16 @@ module Tydy
 
     private
 
+    DEFINITION_HOOKS: Array[String]
+
+    # @rbs visit: Source::Visit
+    def definition_hook: (Source::Visit visit) -> String?
+
+    # Ruby passes each new name to a hook, even for an unused method.
+    # A hook can be inherited or mixed into the singleton class without
+    # appearing in the RBS. Check the project, including unchecked files.
+    def check_definition_hooks: () -> void
+
     # Resolving to the same body is insufficient when the body observes
     # its own name. Only check definitions this rename would actually edit.
     def check_name_reads: () -> void
@@ -322,11 +332,34 @@ module Tydy
     # @rbs decls: Array[String] -- what the call reaches, when that is not what the checker says
     def verdict: (Calls::Call call, ?source: bool, ?decls: Array[String]) -> [ Symbol, String?, String? ]
 
+    # @rbs call: Calls::Call
+    # @rbs calls: Calls
+    def receiver_inputs: (Calls::Call call, Calls calls) -> Array[Calls::Call]
+
+    # @rbs inputs: Array[Calls::Call]
+    # @rbs calls: Calls
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    def add_input: (Array[Calls::Call] inputs, Calls calls, String path, Prism::CallNode node) -> void
+
+    # @rbs call: Calls::Call
+    # @rbs calls: Calls?
+    def implicit_nil_source: (Calls::Call call, Calls? calls) -> (String | :splat)?
+
+    # @rbs inputs: Array[Calls::Call]
+    # @rbs forwarded: Hash[Integer, Array[Prism::Node]]
+    def trace_nil_inputs: (Array[Calls::Call] inputs, Hash[Integer, Array[Prism::Node]] forwarded) -> (String | :splat)?
+
     # A call that appears to reach another family can in fact reach this
     # one, so check the receiver before leaving the spelling alone too.
     # @rbs call: Calls::Call
     # @rbs calls: Calls?
     def uncertain_result: (Calls::Call call, Calls? calls) -> String?
+
+    # Name only the receiver of this particular send. Another call in
+    # the chain can share its start and even its selector.
+    # @rbs call: Calls::Call
+    def nullable_receiver_hint: (Calls::Call call) -> String?
 
     # Look at the selector and argument starts only. An error elsewhere on
     # the line may be about a different call, even on the same receiver.
@@ -477,11 +510,23 @@ module Tydy
     # @rbs prefix: String
     def named_views: (String prefix) -> void
 
+    # Source treats a class_methods block as the ClassMethods module.
+    # Its last expression still goes to the caller of the block.
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    def discarded_declaration?: (String path, Prism::Node node) -> bool
+
+    # Declarations return names. Allow a direct declaration or a
+    # visibility modifier used as a statement, e.g. private def foo.
+    # @rbs path: String
+    # @rbs definition: Prism::DefNode | Prism::CallNode
+    def standalone_definition?: (String path, Prism::DefNode | Prism::CallNode definition) -> bool
+
     # A def in a branch may never run, even if the branch surrounds the
     # whole class. Follow only statements directly in the enclosing bodies.
     # @rbs node: Prism::Node?
-    # @rbs definition: Prism::DefNode
-    def direct_definition?: (Prism::Node? node, Prism::DefNode definition) -> bool
+    # @rbs definition: Prism::Node
+    def direct_statement?: (Prism::Node? node, Prism::Node definition) -> bool
 
     # @rbs path: String
     # @rbs v: Source::Visit
@@ -614,6 +659,9 @@ module Tydy
     # @rbs name: Symbol
     def original_dispatch?: (Calls::Call call, Symbol name) -> bool
 
+    # @rbs name: Symbol
+    def dispatch_unchanged?: (Symbol name) -> bool
+
     # Calls of a class body that change who may call the methods they name.
     VISIBILITY: Array[Symbol]
 
@@ -641,6 +689,14 @@ module Tydy
 
     # The call that makes `C.any_instance` stand for every instance of C.
     MOCHA_ANY_INSTANCE: String
+
+    # Mocha returns the names it removed. A nonfinal statement discards
+    # that array, unlike a return, assignment or last expression.
+    # @rbs path: String
+    # @rbs call: Prism::CallNode
+    # @rbs receiver: Prism::CallNode
+    # @rbs type: String
+    def discarded_unstub?: (String path, Prism::CallNode call, Prism::CallNode receiver, String type) -> bool
 
     # Why a Mocha double names the target, or nil. `obj.stubs(:name)` and
     # `obj.expects(:name)` replace the method obj answers for the name, and

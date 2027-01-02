@@ -104,6 +104,13 @@ The checker did not read such a file, often a test, so a spelling there refuses 
 
 ## When a test double names the method
 
+For Mocha cleanup, the rename follows a single literal in a direct
+`C.any_instance.unstub(:name)` statement only when a later statement discards
+its result. A saved proxy, a possible class alias, or a return value in use
+blocks the rename. Mocha returns the list of removed method names.
+
+A project definition of `any_instance` can return a proxy for a different class even if the checker reports Mocha. Check the proxy and the implementations of `stubs` and `expects` before changing any selector.
+
 Mocha's `obj.stubs(:name)`, `obj.expects(:name)`, and `C.any_instance.stubs(:name)` are renamed when the checker says the call reaches Mocha's own declaration (`Mocha::ObjectMethods#stubs` or `#expects`, and `Mocha::ClassMethods#any_instance`) and the subject is of one class, or one class with interfaces that do not declare the name, whose method of that name is in the family. In the doubles fixture:
 
 ```sh
@@ -146,7 +153,13 @@ tydy rename 'Shelf#total' amount --templates /tmp/vp-compiled --write --compile 
 {"result":{"method":"::Shelf#total","to":"amount","family":["::Shelf#total"],"edits":9,"elsewhere":0,"blockers":0,"assumptions":0,"verdict":"written","proof":"proven","input":"4dbe3fb1b1ed1c7be0ce8aea4ab5303cfe77c5851ef7708f8eb913e03717c050","command":"tydy rename ::Shelf#total amount"}}
 ```
 
-A template line whose calls reach the method and another method, or whose Ruby spells the name more often than the compiled line calls it, still blocks: rename it by hand.
+If one line mixes calls to different methods or the compiler cannot account for each spelling, separate the expressions and recompile before retrying.
+
+A compiler can supply a local for one render while another render omits it. Check each render before changing a bare name. In the views fixture, a partial with a blank line followed by `<%= summary %>` gives this blocker when renaming `Counter#summary` to `caption` with the compiled templates.
+
+```jsonl
+{"blocker":{"path":"views/shelves/_optional.html.erb","line":2,"reason":"tydy and the compiled template do not agree which spellings of summary on this line are locals","fix":"check whether every render supplies summary as a local. If omitted, the name may call a helper"}}
+```
 
 ## When only a generator's note resolves the call
 

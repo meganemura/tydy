@@ -94,7 +94,9 @@ class TemplatesTest < Minitest::Test
     status, rows, = tydy("rename", "Counter#summary", "caption", "--templates", @compiled, "--write", "--compile", compile_command, fixture: "views")
 
     assert_equal 1, status, rows.inspect
-    assert_includes kind(rows, "blocker").map { [_1["path"], _1["line"]] }, [path, 2]
+    blocker = kind(rows, "blocker").find { _1["path"] == path && _1["line"] == 2 }
+    assert_equal "check whether every render supplies summary as a local. If omitted, the name may call a helper", blocker.fetch("fix")
+    assert_equal "\n<%= summary %>\n", file(path)
     assert_equal original("lib/shelf.rb", fixture: "views"), file("lib/shelf.rb")
   end
 

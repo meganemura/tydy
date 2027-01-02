@@ -30,6 +30,27 @@ class RenameSymbolProcTest < Minitest::Test
     RBS
   end
 
+  def test_a_local_can_supply_either_name_as_a_block
+    original = file("lib/desk.rb")
+    signature = file("sig/desk.rbs")
+    ["x = :title", "x = :heading", "y = :title; x = y", "x = items.empty? ? :size : :title"].each do |assignment|
+      source = original.sub("items.map(&:title)") { "#{assignment}; items.map(&x)" }
+      File.write(File.join(@copy, "lib/desk.rb"), source)
+      status, rows, = tydy("rename", "Shelf#title", "heading", "--write")
+      assert_equal 1, status, rows.inspect
+      assert kind(rows, "blocker").any? { _1["reason"].include?("the block argument can pass") }, rows.inspect
+      assert_equal source, file("lib/desk.rb")
+      assert_equal signature, file("sig/desk.rbs")
+    end
+  end
+
+  def test_a_shadowed_local_does_not_supply_the_symbol
+    source = file("lib/desk.rb").sub("items.map(&:title)") { "x = :to_s; items.each { |x| x = :title }; items.map(&x)" }
+    File.write(File.join(@copy, "lib/desk.rb"), source)
+    status, rows, = tydy("rename", "Shelf#title", "heading", "--write")
+    assert_equal 0, status, rows.inspect
+  end
+
   def test_multiline_symbol_on_an_untyped_receiver_needs_a_type_first
     source = file("lib/desk.rb").sub("items.map(&:title)", "items.map(\n      &:title\n    )")
     File.write(File.join(@copy, "lib/desk.rb"), source)

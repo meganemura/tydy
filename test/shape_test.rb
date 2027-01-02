@@ -493,7 +493,24 @@ class ShapeTest < Minitest::Test
     assert_equal ["const_get(:REDUCED) names REDUCED by a literal"], kind(lines, "blocker").map { _1["reason"] }
   end
 
+  def test_class_methods_can_retain_the_last_declaration_name
+    copy
+    ruby = file("lib/kiosk.rb").sub("const_set(:ClassMethods, Module.new(&block))", <<~CODE.strip)
+      mod = const_set(:ClassMethods, Module.new)
+      const_set(:RESULT, mod.module_eval(&block))
+      mod
+    CODE
+    File.write(File.join(@copy, "lib/kiosk.rb"), ruby)
+    status, rows, = tydy("rename", "Opening::ClassMethods#open_to", "admit", "--write")
+    assert_equal 1, status, rows.inspect
+    assert kind(rows, "blocker").any? { _1["reason"].include?("returns its name") }, rows.inspect
+    assert_equal ruby, file("lib/kiosk.rb")
+  end
+
   def test_renames_a_def_in_the_block_of_class_methods_as_a_method_of_class_methods
+    copy
+    ruby = file("lib/kiosk.rb").sub(/    def open_to.*$/) { |line| "#{line}\n    nil" }
+    File.write(File.join(@copy, "lib/kiosk.rb"), ruby)
     status, lines, = tydy("rename", "Opening::ClassMethods#open_to", "admit", "--write")
 
     assert_equal 0, status, lines.inspect

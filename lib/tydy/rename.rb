@@ -125,6 +125,7 @@ module Tydy
       plan_libraries
       plan_mailer_views
       check_unknown_writers
+      check_definition_hooks
       @edits = @edits.uniq { [_1.path, _1.from] }.sort_by { [_1.path, _1.from] }
       @blockers = @blockers.uniq
       @assumptions = @assumptions.uniq if @interface
@@ -266,6 +267,60 @@ module Tydy
     end
 
     private
+
+    DEFINITION_HOOKS = %w[method_added singleton_method_added].freeze #: Array[String]
+
+    # @rbs visit: Source::Visit
+    def definition_hook(visit) #: String?
+      node = visit.node
+      owner = visit.owner
+      case node
+      when Prism::DefNode
+        return node.name.to_s if DEFINITION_HOOKS.include?(node.name.to_s)
+      when Prism::AliasMethodNode
+        name = node.new_name
+        return name.unescaped if name.is_a?(Prism::SymbolNode) && DEFINITION_HOOKS.include?(name.unescaped)
+      when Prism::CallNode
+        return unless %i[define_method define_singleton_method alias_method attr attr_accessor attr_reader delegate send public_send __send__].include?(node.name)
+        args = node.arguments or return
+        if @owners.include?(owner) && %i[define_method define_singleton_method alias_method].include?(node.name)
+          # A bare define_method in an ordinary class body changes instances,
+          # not the class object that receives method_added. ObjectMethods
+          # still checks whether the generated name collides with the rename.
+          if node.name == :define_method && !node.receiver && !visit.singleton && visit.scopes.empty? &&
+              @hierarchy.classes?([owner]) && !@hierarchy.under?("::Class", owner)
+            return nil
+          end
+          first = @source.ungroup(args.arguments.first)
+          unless first.is_a?(Prism::SymbolNode) || first.is_a?(Prism::StringNode)
+            return "a computed method_added or singleton_method_added"
+          end
+        end
+        named = args.breadth_first_search do |part|
+          (part.is_a?(Prism::SymbolNode) || part.is_a?(Prism::StringNode)) && DEFINITION_HOOKS.include?(part.unescaped)
+        end
+        return named.unescaped if named.is_a?(Prism::SymbolNode) || named.is_a?(Prism::StringNode)
+      end
+      nil
+    end
+
+    # Ruby passes each new name to a hook, even for an unused method.
+    # A hook can be inherited or mixed into the singleton class without
+    # appearing in the RBS. Check the project, including unchecked files.
+    def check_definition_hooks #: void
+      return unless edits.any? { %w[def attr alias].include?(_1.why) }
+      if DEFINITION_HOOKS.include?(new_name)
+        refuse("", 0, "#{new_name} is a Ruby definition hook", "choose another name")
+      end
+      @source.ruby_paths.each do |path|
+        @source.marks(path).each do |visit|
+          node = visit.node
+          name = definition_hook(visit) or next
+          refuse(path, node.location.start_line, "#{name} may observe the name of #{target} when Ruby defines it",
+            "check which names the hook sees and rename by hand")
+        end
+      end
+    end
 
     # Resolving to the same body is insufficient when the body observes
     # its own name. Only check definitions this rename would actually edit.
@@ -601,7 +656,20 @@ module Tydy
           "give the argument a type that selects one overload"]
       end
       if call.kind == "typed" && decls.any?
-        reached_verdict(decls)
+        verdict = reached_verdict(decls)
+        if verdict.first == :reaches && (producer = implicit_nil_source(call, source ? @calls : @templates&.calls))
+          if @hierarchy.nil_answers?(call.name) || @hierarchy.nil_answers?(new_name) ||
+              nil_texts.answers(call.name, call.path) || nil_texts.answers(new_name, call.path) ||
+              nil_texts.exception_reader(call.path)
+            if producer == :splat
+              return [:refused, "an expanded argument can supply nil before #{call.name}",
+                "pass the arguments explicitly and check for implicitly-returns-nil lookups before renaming"]
+            end
+            return [:refused, "#{producer} can return nil before #{call.name} despite its return type",
+              "check the implicitly-returns-nil annotation and rule out nil at this call"]
+          end
+        end
+        verdict
       elsif call.kind == "typed"
         [:left, nil, nil]
       elsif apart?(call)
@@ -609,7 +677,11 @@ module Tydy
       elsif call.kind == "no_method" && (reached = past_nil(call) { |place| nil_place = place })
         verdict = reached_verdict(reached)
         @past_nil_calls[[call.path, call.line, call.name]] = verdict.first == :reaches
-        if verdict.first == :reaches && @hierarchy.nil_answers?(new_name)
+        if verdict.first == :reaches && (reader = nil_texts.exception_reader(call.path))
+          hint = nullable_receiver_hint(call) if source
+          [:refused, "#{reader} may observe the name of #{call.name} in the exception raised on nil",
+           hint || "rule out nil at the call or check how the exception is used"]
+        elsif verdict.first == :reaches && @hierarchy.nil_answers?(new_name)
           [:refused, "the call runs on #{call.receiver_type}, and nil answers #{new_name}, so after the rename a nil receiver would not raise",
            "choose a name nil does not answer"]
         elsif verdict.first == :reaches && (place = nil_texts.answers(new_name, call.path))
@@ -641,26 +713,155 @@ module Tydy
       end
     end
 
+    # @rbs call: Calls::Call
+    # @rbs calls: Calls
+    def receiver_inputs(call, calls) #: Array[Calls::Call]
+      inputs = calls.prefix_calls(call)
+      if calls.equal?(@calls)
+        offset = @source.offset(call.path, call.line, call.column)
+        @source.receiver_calls(call.path, offset, call.name).each do |node|
+          add_input(inputs, calls, call.path, node)
+        end
+      end
+      inputs
+    end
+
+    # @rbs inputs: Array[Calls::Call]
+    # @rbs calls: Calls
+    # @rbs path: String
+    # @rbs node: Prism::CallNode
+    def add_input(inputs, calls, path, node) #: void
+      loc = node.location
+      calls.starting_at(path, loc.start_line, loc.start_character_column).each do |entry|
+        next unless entry.name == node.name.to_s
+        finish = entry.data["end"]
+        next if finish && (finish["line"] != loc.end_line || finish["column"] != loc.end_character_column)
+        inputs << entry unless inputs.include?(entry)
+      end
+    end
+
+    # @rbs call: Calls::Call
+    # @rbs calls: Calls?
+    def implicit_nil_source(call, calls) #: (String | :splat)?
+      return unless calls
+      return if call.node == "csend"
+      inputs = receiver_inputs(call, calls)
+      # A callee can return an argument of its caller. Revisit the callers
+      # when a new argument reaches a result. There are only finitely many
+      # call sites and argument nodes, including in recursive definitions.
+      forwarded = {} #: Hash[Integer, Array[Prism::Node]]
+      loop do
+        before = forwarded.values.sum(&:size)
+        result = trace_nil_inputs(inputs, forwarded)
+        return result if result || forwarded.values.sum(&:size) == before
+      end
+    end
+
+    # @rbs inputs: Array[Calls::Call]
+    # @rbs forwarded: Hash[Integer, Array[Prism::Node]]
+    def trace_nil_inputs(inputs, forwarded) #: (String | :splat)?
+      inputs.each do |input|
+        # A failed splat can lose the selected declaration even though
+        # the outer receiver still has a type. Any element may be returned.
+        if input.kind == "error" && @source.ruby_paths.include?(input.path)
+          failed_offset = @source.offset(input.path, input.line, input.column)
+          @source.visits_at(input.path, failed_offset).each do |entry|
+            node = entry.node
+            next unless node.is_a?(Prism::CallNode) && node.name.to_s == input.name
+            node.arguments&.arguments&.each do |arg|
+              if arg.is_a?(Prism::SplatNode)
+                expanded = @source.splat_values(arg) or return :splat
+              elsif arg.is_a?(Prism::KeywordHashNode) && arg.elements.any?(Prism::AssocSplatNode)
+                pairs = @source.expanded_keywords(arg) or return :splat
+                expanded = pairs.values.flatten
+              else
+                next
+              end
+              @source.value_calls(input.path, expanded, chain: false).each do |producer|
+                add_input(inputs, @calls, input.path, producer)
+              end
+            end
+          end
+        end
+        next unless input.kind == "typed"
+        count = nil #: Integer?
+        if (input.data["keywords"] || {}).empty? && Array(input.data["keyword_splats"]).empty? &&
+            input.arguments.none? { %w[splat kwargs block_pass].include?(_1["node"]) }
+          count = input.arguments.size
+        end
+        source = input.decls.find { @hierarchy.implicit_nil?(_1, count) }
+        return source if source
+        input.decls.each do |declaration|
+          next if @source.return_sites(declaration).empty?
+          sites = [] #: Array[Prism::CallNode]
+          if @source.ruby_paths.include?(input.path)
+            offset = @source.offset(input.path, input.line, input.column)
+            @source.visits_at(input.path, offset).each do |entry|
+              node = entry.node
+              sites << node if node.is_a?(Prism::CallNode) && node.name.to_s == input.name
+            end
+          end
+          if sites.empty?
+            @source.returned_calls(declaration, Set.new, 0, Set.new, forwarded).each do |path, node|
+              add_input(inputs, @calls, path, node)
+            end
+          end
+          sites.each do |node|
+            arguments = [] #: Array[Prism::Node]
+            unknown_keywords = false
+            keywords = {} #: Hash[String, Array[Prism::Node]]
+            (node.arguments&.arguments || []).each do |arg|
+              if arg.is_a?(Prism::KeywordHashNode)
+                if (known = @source.expanded_keywords(arg))
+                  keywords = known
+                else
+                  unknown_keywords = true
+                end
+              elsif arg.is_a?(Prism::SplatNode) && (elements = @source.splat_values(arg))
+                arguments.concat(elements)
+              else
+                arguments << arg
+              end
+            end
+            positions = Set.new #: Set[Integer | String]
+            supplied = arguments.count { !_1.is_a?(Prism::SplatNode) }
+            @source.returned_calls(declaration, positions, supplied, keywords.keys.to_set, forwarded).each do |path, call_node|
+              add_input(inputs, @calls, path, call_node)
+            end
+            values = [] #: Array[Prism::Node]
+            return :splat if unknown_keywords && positions.any?(String)
+            # A nonliteral splat can change every following position.
+            if (start = arguments.index { _1.is_a?(Prism::SplatNode) })
+              return :splat if positions.any? { _1.is_a?(Integer) && _1 >= start }
+            end
+            positions.each do |key|
+              if key.is_a?(Integer)
+                argument = arguments[key]
+                values << argument if argument && !argument.is_a?(Prism::SplatNode)
+              else
+                values.concat(keywords[key] || [])
+              end
+            end
+            unless values.empty?
+              previous = forwarded[node.object_id] ||= []
+              values.each { |value| previous << value unless previous.include?(value) }
+            end
+            @source.value_calls(input.path, values, chain: false, forwarded: forwarded).each do |arg_call|
+              add_input(inputs, @calls, input.path, arg_call)
+            end
+          end
+        end
+      end
+      nil
+    end
+
     # A call that appears to reach another family can in fact reach this
     # one, so check the receiver before leaving the spelling alone too.
     # @rbs call: Calls::Call
     # @rbs calls: Calls?
     def uncertain_result(call, calls) #: String?
       return unless calls
-      inputs = calls.prefix_calls(call)
-      if calls.equal?(@calls)
-        offset = @source.offset(call.path, call.line, call.column)
-        @source.receiver_calls(call.path, offset, call.name).each do |node|
-          loc = node.location
-          calls.starting_at(call.path, loc.start_line, loc.start_character_column).each do |entry|
-            next unless entry.name == node.name.to_s
-            finish = entry.data["end"]
-            next if finish && (finish["line"] != loc.end_line || finish["column"] != loc.end_character_column)
-            inputs << entry unless inputs.include?(entry)
-          end
-        end
-      end
-      inputs.each do |earlier|
+      receiver_inputs(call, calls).each do |earlier|
         next unless earlier.kind == "typed" && earlier.unknown_input?
         args = earlier.arguments
         count = args.size unless args.any? { %w[splat hash kwargs block_pass].include?(_1["node"]) } ||
@@ -670,6 +871,29 @@ module Tydy
         return choice if choice
       end
       nil
+    end
+
+    # Name only the receiver of this particular send. Another call in
+    # the chain can share its start and even its selector.
+    # @rbs call: Calls::Call
+    def nullable_receiver_hint(call) #: String?
+      finish = call.data["end"] or return
+      return unless call.line.positive? && call.column >= 0 && @source.ruby_paths.include?(call.path)
+      start = @source.offset(call.path, call.line, call.column)
+      nodes = @source.visits_at(call.path, start).map(&:node).grep(Prism::CallNode).select do |node|
+        node.name.to_s == call.name && node.location.end_line == finish["line"] &&
+          node.location.end_character_column == finish["column"]
+      end
+      return unless nodes.one?
+      receiver = nodes.fetch(0).receiver
+      case receiver
+      when Prism::LocalVariableReadNode, Prism::InstanceVariableReadNode
+        "check whether #{receiver.name} can be nil before calling #{call.name} (receiver type #{call.receiver_type})"
+      when Prism::CallNode
+        input = recorded(call.path, receiver) or return
+        return unless input.data["end"] && input.data["return_type"] == call.receiver_type && input.decls.one?
+        "check why #{input.decls.fetch(0)} can return nil before calling #{call.name}"
+      end
     end
 
     # Look at the selector and argument starts only. An error elsewhere on
@@ -847,7 +1071,7 @@ module Tydy
         [:left, nil, nil]
       elsif inside.size < reached.size
         [:refused, "the interface #{found.interface} #{found.file.empty? ? "fits" : "lists"} #{found.classes.join(", ")}, and a call through it reaches #{inside.join(", ")} and also #{(reached - inside).join(", ")}",
-         found.file.empty? ? "rename #{found.interface}##{name}, which renames the method of all of them, or give the receiver a class type" : "rename the method in every class the annotation lists, or give the receiver a class type"]
+         found.file.empty? ? "rename #{found.interface}##{name}, which renames the method of all of them, or give the receiver a class type" : "inspect the whole family with tydy refs #{found.interface}##{name} before renaming the interface method and its implementations together"]
       else
         [:reaches, nil, nil]
       end
@@ -1158,15 +1382,48 @@ module Tydy
       end
     end
 
+    # Source treats a class_methods block as the ClassMethods module.
+    # Its last expression still goes to the caller of the block.
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    def discarded_declaration?(path, node) #: bool
+      root = @source.tree(path).value
+      return true if direct_statement?(root, node)
+
+      @source.marks(path).any? do |visit|
+        call = visit.node
+        next false unless call.is_a?(Prism::CallNode) && call.name == :class_methods && call.receiver.nil?
+        block = call.block
+        next false unless block.is_a?(Prism::BlockNode)
+        body = block.body
+        body.is_a?(Prism::StatementsNode) && body.body[0...-1].to_a.include?(node)
+      end
+    end
+
+    # Declarations return names. Allow a direct declaration or a
+    # visibility modifier used as a statement, e.g. private def foo.
+    # @rbs path: String
+    # @rbs definition: Prism::DefNode | Prism::CallNode
+    def standalone_definition?(path, definition) #: bool
+      return true if discarded_declaration?(path, definition)
+
+      @source.marks(path).any? do |visit|
+        call = visit.node
+        call.is_a?(Prism::CallNode) && call.receiver.nil? && VISIBILITY.include?(call.name) &&
+          (definition.is_a?(Prism::DefNode) || call.location.start_line == definition.location.start_line) &&
+          call.arguments&.arguments == [definition] && discarded_declaration?(path, call)
+      end
+    end
+
     # A def in a branch may never run, even if the branch surrounds the
     # whole class. Follow only statements directly in the enclosing bodies.
     # @rbs node: Prism::Node?
-    # @rbs definition: Prism::DefNode
-    def direct_definition?(node, definition) #: bool
+    # @rbs definition: Prism::Node
+    def direct_statement?(node, definition) #: bool
       case node
-      when Prism::ProgramNode then direct_definition?(node.statements, definition)
-      when Prism::StatementsNode then node.body.any? { direct_definition?(_1, definition) }
-      when Prism::ClassNode, Prism::ModuleNode, Prism::SingletonClassNode then direct_definition?(node.body, definition)
+      when Prism::ProgramNode then direct_statement?(node.statements, definition)
+      when Prism::StatementsNode then node.body.any? { direct_statement?(_1, definition) }
+      when Prism::ClassNode, Prism::ModuleNode, Prism::SingletonClassNode then direct_statement?(node.body, definition)
       else node.equal?(definition)
       end
     end
@@ -1211,12 +1468,15 @@ module Tydy
         end
         return unless kind == target.kind
         if @owners.include?(v.owner)
+          unless standalone_definition?(path, n)
+            return refuse(path, line, "def #{target.name} returns its name, which the enclosing expression may use", "write the definition as a separate statement")
+          end
           edit(path, n.name_loc, new_name, "def")
         elsif !checked && unread.helper?(path, v)
           assume(path, line, "def #{target.name} of #{v.owner}, in a file the type checker did not read, is a method the class calls on itself")
         elsif !checked
           refuse(path, line, "def #{target.name} in a file the type checker did not read", "add the file to the Steepfile's check")
-        elsif @receivers.include?(v.owner) && !direct_definition?(@source.tree(path).value, n)
+        elsif @receivers.include?(v.owner) && !direct_statement?(@source.tree(path).value, n)
           refuse(path, line, "the override of #{target} in #{v.owner} may not run, leaving calls to the old name", "define the override unconditionally or rename by hand")
         elsif @receivers.include?(v.owner) && n.breadth_first_search { _1.is_a?(Prism::SuperNode) || _1.is_a?(Prism::ForwardingSuperNode) }
           # The RBS shows this def only as an interface's member or not at
@@ -1445,7 +1705,19 @@ module Tydy
         body = symbol.body
         symbol = body.is_a?(Prism::StatementsNode) ? body.body.last : nil
       end
-      return unless symbol.is_a?(Prism::SymbolNode)
+      unless symbol.is_a?(Prism::SymbolNode)
+        # The same local can also be used as data. Rewriting its
+        # assignment would change those uses as well as the dispatch.
+        values = [symbol].compact #: Array[Prism::Node]
+        @source.value_calls(path, values, chain: false)
+        values.each do |value|
+          next unless value.is_a?(Prism::SymbolNode)
+          next unless names.include?(value.unescaped) || value.unescaped == new_name
+          return refuse(path, n.block.location.start_line, "the block argument can pass :#{value.unescaped} as a method name",
+            "check where the symbol is used as data and write the method call in an explicit block")
+        end
+        return
+      end
       # A missing method can start answering even when the checker has
       # no element type and its report stays the same.
       if symbol.unescaped == new_name
@@ -1568,6 +1840,11 @@ module Tydy
       unless lead.match?(/\A\s*(?:(?:private|protected|public) )?\z/) && tail.match?(/\A\s*(?:#.*)?\z/)
         return refuse(path, n.location.start_line, "#{n.name} :#{target.bare} is part of a longer line, and the #{writer ? "writer" : "reader"} becomes a def that #{writer ? "sets" : "reads"} @#{target.bare}", "put the #{n.name} on a line of its own")
       end
+      # The preceding line may assign the array returned by attr_reader,
+      # even when the attribute occupies its own line. A def returns a symbol.
+      unless standalone_definition?(path, n)
+        return refuse(path, n.location.start_line, "#{n.name} returns names that the enclosing expression may use", "write the attribute as a separate statement")
+      end
       type = tail[/\A\s*#:\s*(.+?)\s*\z/, 1]
       modified = !lead.strip.empty?
       # Steep reads the comment after `private def x = @y` as a claim about
@@ -1687,7 +1964,12 @@ module Tydy
         loc = n.is_a?(Prism::SymbolNode) ? n.value_loc : n.content_loc
         edit(path, loc, text, why) if loc
       elsif parent
-        refuse(path, line, "#{parent}(:#{n.unescaped}) names the method by a literal", "rename by hand, or call the method directly")
+        fix = if parent == :unstub
+          "check the proxy and whether the returned list of names is used before renaming"
+        else
+          "rename by hand, or call the method directly"
+        end
+        refuse(path, line, "#{parent}(:#{n.unescaped}) names the method by a literal", fix)
       elsif !checked && !private? && !unread.key?(path, n)
         refuse(path, line, "#{n.is_a?(Prism::SymbolNode) ? "the symbol :#{n.unescaped}" : "the string #{n.unescaped.inspect}"} in a file the type checker did not read", "add the file to the Steepfile's check")
       else
@@ -1724,7 +2006,22 @@ module Tydy
       end
       return test_double(path, call, n, parent) if MOCHA_DOUBLES.key?(parent)
       return unless NAMED_CALLS.include?(parent) && call.arguments&.arguments&.first.equal?(n)
+      # A retained Method exposes the old selector through name,
+      # original_name and inspect, even if the method body is unchanged.
+      if parent == :method
+        invoked = @source.visits_at(path, call.location.start_offset).any? do |entry|
+          outer = entry.node
+          next false unless outer.is_a?(Prism::CallNode) && outer.receiver.equal?(call) && outer.name == :call
+          invocation = recorded(path, outer)
+          invocation && original_dispatch?(invocation, :call)
+        end
+        return unless invoked
+      end
       typed = recorded(path, call) or return
+      # Kernel can receive the selector on nil even if RBS gives the
+      # lookup a non-null result. In particular method(:name) can capture
+      # a different method, and send(:name) can stop raising altogether.
+      return if implicit_nil_source(typed, @calls)
       return unless original_dispatch?(typed, parent)
       reached = @hierarchy.answered(typed.receiver_type.to_s, target.name, written: written_in(target.name))
       "named call" if reached && one_method.include?(reached)
@@ -1736,9 +2033,18 @@ module Tydy
     # @rbs call: Calls::Call
     # @rbs name: Symbol
     def original_dispatch?(call, name) #: bool
-      owner = name == :__send__ ? "::BasicObject" : "::Kernel"
+      owner = case name
+      when :__send__ then "::BasicObject"
+      when :call then "::Method"
+      else "::Kernel"
+      end
       return false unless call.decls == ["#{owner}##{name}"]
 
+      dispatch_unchanged?(name)
+    end
+
+    # @rbs name: Symbol
+    def dispatch_unchanged?(name) #: bool
       # A literal can also name the installer, as in method(:define_method)
       # or __send__(:alias_method, computed_name, :other). Its arguments
       # need not be at the same site, so the new method can be hidden.
@@ -1774,7 +2080,11 @@ module Tydy
       return :unknown unless node && v.scopes.empty? && (node.receiver.nil? || node.receiver.is_a?(Prism::SelfNode))
       of_class = node.name.end_with?("_class_method")
       return :unknown if of_class && v.singleton
-      sent_to([of_class || v.singleton ? "singleton(#{v.owner})" : v.owner], n.unescaped)
+      sent = sent_to([of_class || v.singleton ? "singleton(#{v.owner})" : v.owner], n.unescaped)
+      # public, protected and private return their argument names. Even
+      # a final call can escape as the value of a nested class expression.
+      return :unknown if sent == :target && !of_class && !discarded_declaration?(path, node)
+      sent
     end
 
     # Active Support's `try`, which sends the name when the object answers
@@ -1796,10 +2106,49 @@ module Tydy
     # Mocha's calls that replace a method of their receiver, named by the
     # literal they take, with the declaration each must reach. A call that
     # only shares the name, such as a stubs of the app's own, names nothing.
-    MOCHA_DOUBLES = { stubs: "::Mocha::ObjectMethods#stubs", expects: "::Mocha::ObjectMethods#expects" }.freeze #: Hash[Symbol, String]
+    MOCHA_DOUBLES = { stubs: "::Mocha::ObjectMethods#stubs", expects: "::Mocha::ObjectMethods#expects", unstub: "::Mocha::ObjectMethods#unstub" }.freeze #: Hash[Symbol, String]
 
     # The call that makes `C.any_instance` stand for every instance of C.
     MOCHA_ANY_INSTANCE = "::Mocha::ClassMethods#any_instance" #: String
+
+    # Mocha returns the names it removed. A nonfinal statement discards
+    # that array, unlike a return, assignment or last expression.
+    # @rbs path: String
+    # @rbs call: Prism::CallNode
+    # @rbs receiver: Prism::CallNode
+    # @rbs type: String
+    def discarded_unstub?(path, call, receiver, type) #: bool
+      constant = receiver.receiver
+      return false unless constant.is_a?(Prism::ConstantReadNode) || constant.is_a?(Prism::ConstantPathNode)
+      owner = "::" + constant.slice.delete_prefix("::")
+      return false unless type == "singleton(#{owner})"
+      return false if possible_forwarding_alias?(owner) || @assigned_constants&.include?(nil)
+      # A class of the same short name can be resolved differently by
+      # Ruby. Require a matching declaration and reject hidden installers.
+      declared = false
+      @source.ruby_paths.each do |file|
+        @source.each_visit(file) do |entry|
+          case node = entry.node
+          when Prism::ClassNode
+            declared = true if entry.owner == "::Object" && node.constant_path.slice.delete_prefix("::") == owner.delete_prefix("::")
+          when Prism::DefNode
+            return false if node.name == :const_missing
+          when Prism::CallNode
+            return false if %i[autoload eval instance_eval class_eval module_eval].include?(node.name)
+            if %i[attr attr_reader attr_accessor].include?(node.name)
+              return false if node.arguments&.arguments&.any? { !_1.is_a?(Prism::SymbolNode) && !_1.is_a?(Prism::StringNode) }
+            end
+          end
+        end
+      end
+      return false unless declared
+      @source.each_visit(path) do |visit|
+        statements = visit.node
+        next unless statements.is_a?(Prism::StatementsNode)
+        return true if statements.body[0...-1].to_a.include?(call)
+      end
+      false
+    end
 
     # Why a Mocha double names the target, or nil. `obj.stubs(:name)` and
     # `obj.expects(:name)` replace the method obj answers for the name, and
@@ -1814,14 +2163,21 @@ module Tydy
     # @rbs n: Prism::SymbolNode | Prism::StringNode
     # @rbs parent: Symbol
     def test_double(path, call, n, parent) #: String?
-      return unless call.arguments&.arguments&.size == 1 && call.block.nil?
+      return unless call.arguments&.arguments == [n] && call.block.nil?
       double = reaching(path, call, MOCHA_DOUBLES.fetch(parent)) or return
+      # A project method can redirect the double without changing the
+      # declarations loaded by the checker.
+      return unless double.decls == [MOCHA_DOUBLES.fetch(parent)] && dispatch_unchanged?(parent)
+      return if implicit_nil_source(double, @calls)
       receiver = call.receiver
       subject =
         if receiver.is_a?(Prism::CallNode) && receiver.name == :any_instance && receiver.arguments.nil? && receiver.block.nil?
           any = reaching(path, receiver, MOCHA_ANY_INSTANCE) or return
+          return unless any.decls == [MOCHA_ANY_INSTANCE] && dispatch_unchanged?(:any_instance)
+          return if parent == :unstub && !discarded_unstub?(path, call, receiver, any.receiver_type.to_s)
           any.receiver_type.to_s[/\Asingleton\((::[\w:]+)\)\z/, 1]
         else
+          return if parent == :unstub
           double.receiver_type
         end
       return unless subject
@@ -2452,7 +2808,7 @@ module Tydy
       # it, a bare name can call a helper even with no compiled call.
       elsif locals > spellings.size - calls.size || (reaching.positive? && locals != spellings.size - calls.size)
         refuse(path, line, "tydy and the compiled template do not agree which spellings of #{target.bare} on this line are locals",
-          "rename it in the template by hand")
+          "check whether every render supplies #{target.bare} as a local. If omitted, the name may call a helper")
       elsif reaching.positive?
         if reaching != calls.size
           field = verdicts.index(:left)

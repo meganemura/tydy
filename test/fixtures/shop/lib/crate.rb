@@ -21,7 +21,7 @@ end
 
 class Dock
   def load(crate)
-    [crate.send(:weight), crate.public_send(:weight), crate.__send__(:weight), crate.method(:weight)]
+    [crate.send(:weight), crate.public_send(:weight), crate.__send__(:weight), crate.method(:weight).call]
   end
 
   def stray(either, loose)

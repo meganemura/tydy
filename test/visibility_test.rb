@@ -6,7 +6,7 @@ require "test_helper"
 class VisibilityTest < Minitest::Test
   include FixtureProject
 
-  def plan(first, second, *args)
+  def plan(first, second, *args, definition: "def total = 2")
     FileUtils.rm_rf(@copy) if @copy
     @copy = Dir.mktmpdir("visibility")
     %w[lib sig].each { Dir.mkdir(File.join(@copy, _1)) }
@@ -15,7 +15,7 @@ class VisibilityTest < Minitest::Test
       class Item
         def self.total = 1
         def self.sum = total
-        def total = 2
+        #{definition}
         def raw = total
         #{first}
       end
@@ -57,6 +57,36 @@ class VisibilityTest < Minitest::Test
       assert_equal before, run_project, line
       assert_equal 1, file("lib/item.rb").scan(line).size + (rows.any? { _1.dig("edit", "kind") == "visibility" } ? 0 : -1), line
     end
+  end
+
+  def test_visibility_results_can_expose_the_old_name
+    ["VALUE = public :total", "keep(protected 'total')", "VALUE = private %i[total raw]",
+     "VALUE = class << self; public :total; end"].each do |line|
+      target = line.include?("class <<") ? "Item.total" : "Item#total"
+      status, rows, = plan(line, "", "rename", target, "amount", "--strict", "--write")
+      assert_equal 1, status, rows.inspect
+      assert kind(rows, "blocker").any? { _1["reason"].match?(/(private|protected|public)\(:total\)/) }, rows.inspect
+      assert_includes file("lib/item.rb"), line
+      refute_includes file("sig/item.rbs"), "amount"
+    end
+  end
+
+  def test_a_definition_also_returns_its_name
+    ["VALUE = def total = 3", "VALUE = private def total = 3",
+     "VALUE = class ::Item; def total = 3; end"].each do |line|
+      status, rows, = plan(line, "", "rename", "Item#total", "amount", "--strict", "--write", definition: "")
+      assert_equal 1, status, rows.inspect
+      assert kind(rows, "blocker").any? { _1["reason"].include?("returns its name") }, rows.inspect
+      assert_includes file("lib/item.rb"), line
+    end
+  end
+
+  def test_a_standalone_private_definition_still_renames
+    status, rows, = plan("private def total = 3", "", "rename", "Item#total", "amount", "--strict", "--write", definition: "")
+    assert_equal 0, status, rows.inspect
+    assert_includes file("lib/item.rb"), "private def amount = 3"
+    assert_equal "[[1, 3], [5, 6]]", Open3.capture2(RbConfig.ruby, "-r./lib/item.rb", "-e",
+      "print [Item, Bill].map { |c| [c.sum, c.new.raw] }", chdir: @copy).first
   end
 
   def test_a_name_in_a_block_refuses

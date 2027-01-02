@@ -50,6 +50,36 @@ module Tydy
       end.uniq
     end
 
+    # Nil still raises after a rename, but the exception carries the old
+    # selector. A caller can read it even if the callee has no rescue.
+    # @rbs path: String
+    def exception_reader(path) #: String?
+      # The template text is not a Ruby syntax tree. A handler or the
+      # current exception there is enough to keep the refusal.
+      @source.template_paths.each do |file|
+        return file if @source.text(file).match?(/\brescue\b|\$(?:!|@|ERROR_)/)
+      end
+      @source.ruby_paths.each do |file|
+        next unless @source.text(file).match?(/rescue|\$(?:!|@|ERROR_)/)
+        next if file != path && @scripts.include?(file)
+        @source.each_visit(file) do |visit|
+          node = visit.node
+          case node
+          when Prism::RescueNode
+            # Even a handler in another file can pass the exception on.
+            # Its class list can include aliases, splats or expressions.
+            next unless node.reference
+          when Prism::GlobalVariableReadNode
+            next unless %w[$! $@ $ERROR_INFO $ERROR_POSITION].include?(node.name.to_s)
+          else
+            next
+          end
+          return "#{file}:#{node.location.start_line}"
+        end
+      end
+      nil
+    end
+
     private
 
     # Each method that a text gives nil, with its file and place. The name is nil

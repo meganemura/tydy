@@ -2,11 +2,29 @@
 
 ## [Unreleased]
 
+- Rename can follow a single Mocha `any_instance.unstub` selector when the class and dispatch are known and the statement discards the returned names.
+
+- Rename refuses a Mocha selector when project code can redirect the double or its any_instance proxy.
+
+- A rename follows implicitly missing elements through arguments returned by a chain of project methods.
+
+- A rename checks nested literal splats and stops when a mutable array or keyword hash can supply nil to a call whose behavior on nil can change.
+
+- A rename checks earlier arguments used as defaults and array literals expanded into a call for implicitly missing elements.
+
+- When a method returns an optional parameter, a rename now checks for implicitly missing elements in its default if the caller omits the argument.
+
+- Rename reads overloads on RBS interfaces when checking nullable receivers, avoiding a class lookup error.
+
+- A rename refuses when a local can pass the old or new method name as a symbol block argument.
+
 - A rename now refuses when an included RBS interface hides the Ruby method a symbol proc may call.
 
 - When a symbol proc blocks a rename, the diagnostic points to the block argument and flags an untyped or failing call before suggesting block expansion.
 
 - A method rename now checks for project changes to `Symbol#to_proc` before rewriting `&:name`. Block expansion shares that check. A symbol proc naming the destination also blocks the rename.
+
+- A rename now refuses to rewrite a captured Method unless the code calls it immediately with `.call`. A retained Method can reveal its original name.
 
 - Renames now check computed method predicates with an implicit receiver, including checks inherited from a parent class.
 
@@ -20,7 +38,7 @@
 
 - In a Jbuilder line such as `json.total shelf.total`, rename can change the typed argument call while preserving the field name when the source and compiled calls agree.
 
-- A rename now stops when a compiler adds a local that can hide a helper call on a later template line.
+- A rename now stops when a compiler adds a local that can hide a helper call on a later template line. The refusal explains how to check each render for the missing local.
 
 - A rename can now keep a call on a known receiver beside a same-named call on a receiver that may be nil when checking the edited file.
 
@@ -43,6 +61,20 @@
 - Rename can leave a local read in the first line of ERB or Jbuilder when the compiler binds the local from `local_assigns` and preserves the exact expression, and the target belongs to separate classes outside the view ancestry.
 
 - When Rails draws both PATCH and PUT for the same resource update, rename now reports the conventional action name as fixed.
+
+- A rename checks leading required arguments and explicit keywords returned by a project method for lookups that can silently return nil.
+
+- A rename now refuses a literal selector passed to `send`, `__send__`, `public_send` or `method` when a lookup can silently supply nil.
+
+- A rename now follows an implicitly nullable lookup returned by a project method, including direct delegation and explicit returns.
+
+- A rename now checks which lookup supplies a receiver through case, begin and rescue expressions.
+
+- A rename now checks RBS overloads marked `implicitly-returns-nil` when nil can answer a selector or an exception may reveal its name.
+
+- A refusal involving an exception on nil now points to the nullable variable or the call producing the receiver when the checker identifies it.
+
+- A rename now refuses a call on a nullable receiver when an exception handler may read the method name.
 
 - With Steep, a rename now accounts for assignments to other locals skipped by `||=` or `&&=`.
 

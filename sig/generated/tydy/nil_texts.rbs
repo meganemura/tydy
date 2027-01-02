@@ -42,6 +42,11 @@ module Tydy
     # @rbs path: String
     def places: (String name, String path) -> Array[String]
 
+    # Nil still raises after a rename, but the exception carries the old
+    # selector. A caller can read it even if the callee has no rescue.
+    # @rbs path: String
+    def exception_reader: (String path) -> String?
+
     private
 
     # Each method that a text gives nil, with its file and place. The name is nil
