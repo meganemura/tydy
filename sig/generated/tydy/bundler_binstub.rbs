@@ -1,0 +1,27 @@
+# Generated from lib/tydy/bundler_binstub.rb with RBS::Inline
+
+module Tydy
+  # The `bin/bundle` that Bundler wrote into the project. It hands on any
+  # exception that its own blocks raise, and a person has read them: they only
+  # activate Bundler and load its version, before any code of the project runs.
+  # So no exception of a call of the project's comes through it. A file that
+  # differs from what Bundler wrote in more than its comments is read as any
+  # other Ruby is.
+  module BundlerBinstub
+    # What each form of the file gives, as Bundler 2.0 to 2.6 wrote it. Later
+    # ones write none. Read the template `Executable.bundler` of a Bundler
+    # before you add a row.
+    DIGESTS: Array[String]
+
+    # What Bundler fills in: the path of the Gemfile, and the command to load.
+    GEMFILE: Regexp
+
+    COMMAND: Regexp
+
+    # @rbs text: String
+    def self.written?: (String text) -> bool
+
+    # @rbs text: String
+    def self.digest: (String text) -> String
+  end
+end

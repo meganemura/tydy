@@ -22,6 +22,7 @@ module Tydy
     # @rbs @literals: Array[[Integer, Integer, String]]
     # @rbs @calls: Hash[Integer, Symbol]
     # @rbs @parsed: Array[[Integer, Integer]]
+    # @rbs @program: String?
 
     # `literal` is the whole value of the literal a :literal spelling is
     # in, and nil for any other kind.
@@ -42,6 +43,7 @@ module Tydy
       @literals = []
       @calls = {}
       @parsed = []
+      @program = nil
       case File.extname(path).delete_prefix(".")
       when "erb" then read_erb
       when "jbuilder", "builder" then read_ruby
@@ -122,6 +124,21 @@ module Tydy
       [code, at]
     end
 
+    # The tree of an ERB template's tags, for a template that nothing compiled.
+    # nil where the tags do not parse together, or where a comment in one may
+    # hide the Ruby of a later tag on its line.
+    # @rbs path: String
+    # @rbs text: String
+    def self.tree(path, text) #: Prism::Node?
+      return unless path.end_with?(".erb")
+      program = new(path, text).program or return
+      result = Prism.parse(program.dup.force_encoding(Encoding::UTF_8), partial_script: true)
+      result.value if result.errors.empty? && result.comments.empty?
+    end
+
+    # The tags of an ERB template joined, where each tag is closed.
+    attr_reader :program #: String?
+
     # Every local and parameter a tree names, at the place of its name.
     # @rbs node: Prism::Node
     # @rbs found: Array[[Prism::Location, Symbol]]
@@ -186,6 +203,7 @@ module Tydy
         program.bytesplice(open, 1, ";")
         program.bytesplice(close, 1, ";")
       end
+      @program = program
       find_locals(program)
     end
 

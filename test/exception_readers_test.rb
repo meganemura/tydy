@@ -167,8 +167,6 @@ class ExceptionReadersTest < Minitest::Test
     assert_equal before, run_program
   end
 
-  private
-
   # `load` runs a file of any name, and a text may hold any bytes.
   def test_a_handler_in_a_file_with_no_ruby_name
     Dir.mktmpdir("tydy") do |dir|
@@ -176,7 +174,47 @@ class ExceptionReadersTest < Minitest::Test
       source = -> { Tydy::ExceptionReaders.new(Tydy::Source.new(dir, %w[text.rb]), hierarchy, nil).first("text.rb") }
       assert_nil source.call
       File.write(File.join(dir, "keep"), "begin\n  run\nrescue => error\n  puts error.name\nend\n")
-      assert_equal "keep:1", source.call
+      assert_equal "keep:3", source.call
+    end
+  end
+
+  # Bundler's own handler sees only what activating Bundler raises.
+  def test_the_binstub_that_bundler_wrote
+    stub = File.read(File.expand_path("fixtures/binstub/bundle", __dir__))
+    assert_nil beside("bin/bundle" => stub)
+    assert_nil beside("bin/bundle" => stub.sub("../Gemfile", "../../gems.rb").sub("# this file is here", "# This one is here"))
+    assert_equal "bin/bundle:100", beside("bin/bundle" => stub.sub("gem \"bundler\", bundler_requirement", "load \"text.rb\""))
+    assert_equal "bin/bundle:100", beside("bin/bundle" => stub.sub("../Gemfile\"", "../\#{load \"text.rb\"}\""))
+    assert_equal "bin/bundle:100", beside("bin/bundle" => stub, "lib/own.rb" => "module Kernel\n  def require(name) = run\nend\n")
+    assert_equal "bin/bundle:100", beside("bin/bundle" => stub, "lib/own.rb" => "Kernel.define_method(ARGV.first) { run }\n")
+  end
+
+  # A template that nothing compiled is read by its tags, where they parse.
+  def test_a_template_that_nothing_compiled
+    page = "app/views/shops/_page.html.erb"
+    assert_nil beside(page => "<%= button_to path, method: :delete do %>\n  send \\ it\n<% end %>\n")
+    assert_nil beside(page => "<%# send(:method, name) %><%= title %>\n")
+    {
+      "a send of a computed name with a block" => "<%= send(name) { 1 } %>\n",
+      "a selector with an escape" => "<%= send(\"assert\\x5fraises\") { run } %>\n",
+      "a handler" => "<% begin %><%= run %><% rescue => error %><%= error.name %><% end %>\n",
+      "a comment ahead of a tag on its line" => "<% # a note %><%= send(name) { 1 } %>\n",
+      "tags that do not parse" => "<%= method( %>\n",
+      "a tag that nothing closes" => "<%= method(:run)\n"
+    }.each { |what, text| assert_match(/\A#{Regexp.escape(page)}/, beside(page => text).to_s, what) }
+    assert_equal "app/views/shops/page.html.slim", beside("app/views/shops/page.html.slim" => "a href=path data-method=\"x\" method\n")
+  end
+
+  private
+
+  # The first reader in a project of these files and one that only calls.
+  def beside(files)
+    Dir.mktmpdir("tydy") do |dir|
+      files.merge("text.rb" => "run\n").each do |path, text|
+        FileUtils.mkdir_p(File.dirname(File.join(dir, path)))
+        File.write(File.join(dir, path), text)
+      end
+      Tydy::ExceptionReaders.new(Tydy::Source.new(dir, %w[text.rb]), hierarchy, nil).first("text.rb")
     end
   end
 

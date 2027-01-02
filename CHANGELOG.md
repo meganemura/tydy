@@ -4,6 +4,8 @@
 
 - A rename through a receiver that may be nil no longer stops at a `rescue` or an `assert_raises` that cannot read the old name: one that takes no NoMethodError and asks the exception only for plain facts, or an assertion whose exception nobody reads. Compiled templates are read as Ruby instead of as text.
 
+- The `bin/bundle` that Bundler wrote no longer counts as a reader of the exception that a call on nil raises, and an ERB template that nothing compiled is read by its tags
+
 - A rename accepts the last def of a `class_methods` block where the call is a statement and reaches `ActiveSupport::Concern#class_methods`, which only returns the name. Project code that may give `class_methods` or `module_eval` another body keeps the refusal. This counts a name made at run time, code in a string, a file of any name that Ruby can load, and a trace.
 
 - Rename can follow a single Mocha `any_instance.unstub` selector when the class and dispatch are known and the statement discards the returned names.

@@ -5,13 +5,14 @@ module Tydy
   # What the project's Ruby and templates may read of the NoMethodError that
   # a call on nil raises. Nil still raises after a rename, but the exception
   # carries the old selector, and a caller can read it even if the callee has
-  # no rescue. Every way to hold an exception counts, but for three that are
+  # no rescue. Every way to hold an exception counts, but for four that are
   # shown to read no selector:
   # - a `rescue Klass => error` or an `error = assert_raises(Klass)` where no
   #   NoMethodError is a Klass, and the code asks the exception only for what
   #   holds none of another exception;
   # - an `assert_raises` whose value nobody reads;
-  # - a computed send with no argument, where no trace event can exist.
+  # - a computed send with no argument, where no trace event can exist;
+  # - the handler of the `bin/bundle` that Bundler wrote (BundlerBinstub).
   # It reads the project's text and its RBS, never a library's body, as the
   # rest of tydy does: a library that catches the error itself is not seen.
   class ExceptionReaders
@@ -21,6 +22,7 @@ module Tydy
     # @rbs @scripts: OwnScripts
     # @rbs @bodies: ReplacedBodies
     # @rbs @places: Hash[String, String?]
+    # @rbs @tags: Hash[String, Prism::Node?]
     # @rbs @texts: Array[Prism::Node]?
     # @rbs @facts: Hash[Symbol, bool]
     # @rbs @apart: Hash[[String, String], String?]
@@ -65,6 +67,7 @@ module Tydy
       @scripts = OwnScripts.new(source)
       @bodies = ReplacedBodies.new(source, MESSAGE + %w[class === test], literals: false)
       @places = {}
+      @tags = {}
       @texts = nil
       @facts = {}
       @apart = {}
@@ -78,7 +81,7 @@ module Tydy
       # there is enough to keep the refusal.
       @source.template_paths.each { return _1 if @source.text(_1).match?(EXCEPTION_TEXT) }
       (@source.ruby_paths | @bodies.programs).each do |file|
-        next if file != path && @scripts.include?(file)
+        next if (file != path && @scripts.include?(file)) || binstub?(file)
         found = place(file)
         return found if found
       end
@@ -89,6 +92,15 @@ module Tydy
     end
 
     private
+
+    # Whether the file is the one Bundler wrote, whose handler sees only what
+    # activating Bundler raises. A `gem` or a `require` of the project's own
+    # would run there too.
+    # @rbs file: String
+    def binstub?(file) #: bool
+      BundlerBinstub.written?(@source.text(file)) &&
+        !fact(:activation) { texts.any? { _1.is_a?(Prism::DefNode) && %i[gem require].include?(_1.name) } || @bodies.any? || made?("gem") || made?("require") }
+    end
 
     # @rbs file: String
     def place(file) #: String?
@@ -103,10 +115,11 @@ module Tydy
     end
 
     # The Ruby that a template was compiled to, where the folder has it and it
-    # parses. A Ruby file has none.
+    # parses, or else the Ruby of its ERB tags. A Ruby file has none.
     # @rbs file: String
     def compiled(file) #: Prism::Node?
-      @templates&.compiled_tree(file)
+      return unless @source.template_paths.include?(file)
+      @templates&.compiled_tree(file) || @tags.fetch(file) { @tags[file] = TemplateText.tree(file, @source.text(file)) }
     end
 
     # The first node, in the order of the text, that may hold the exception.

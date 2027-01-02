@@ -4,13 +4,14 @@ module Tydy
   # What the project's Ruby and templates may read of the NoMethodError that
   # a call on nil raises. Nil still raises after a rename, but the exception
   # carries the old selector, and a caller can read it even if the callee has
-  # no rescue. Every way to hold an exception counts, but for three that are
+  # no rescue. Every way to hold an exception counts, but for four that are
   # shown to read no selector:
   # - a `rescue Klass => error` or an `error = assert_raises(Klass)` where no
   #   NoMethodError is a Klass, and the code asks the exception only for what
   #   holds none of another exception;
   # - an `assert_raises` whose value nobody reads;
-  # - a computed send with no argument, where no trace event can exist.
+  # - a computed send with no argument, where no trace event can exist;
+  # - the handler of the `bin/bundle` that Bundler wrote (BundlerBinstub).
   # It reads the project's text and its RBS, never a library's body, as the
   # rest of tydy does: a library that catches the error itself is not seen.
   class ExceptionReaders
@@ -23,6 +24,8 @@ module Tydy
     @facts: Hash[Symbol, bool]
 
     @texts: Array[Prism::Node]?
+
+    @tags: Hash[String, Prism::Node?]
 
     @places: Hash[String, String?]
 
@@ -82,11 +85,17 @@ module Tydy
 
     private
 
+    # Whether the file is the one Bundler wrote, whose handler sees only what
+    # activating Bundler raises. A `gem` or a `require` of the project's own
+    # would run there too.
+    # @rbs file: String
+    def binstub?: (String file) -> bool
+
     # @rbs file: String
     def place: (String file) -> String?
 
     # The Ruby that a template was compiled to, where the folder has it and it
-    # parses. A Ruby file has none.
+    # parses, or else the Ruby of its ERB tags. A Ruby file has none.
     # @rbs file: String
     def compiled: (String file) -> Prism::Node?
 
