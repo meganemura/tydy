@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.8.0]
 
 - A rename through a method marked `forwards_to` also refuses where a method that runs with the forwarding class as self mixes in a module, or runs in a loop or a block of an installer, that may give the class the old or the new name. Code whose every name is written and is another one passes.
 
