@@ -569,6 +569,16 @@ module Tydy
 
     LOOKUPS: Array[String]
 
+    METHOD_LISTS: Array[Symbol]
+
+    LIST_QUERIES: Array[Symbol]
+
+    # Testing membership observes both the disappearance of the old name
+    # and the appearance of the new one. A local may hold either operand.
+    # @rbs path: String
+    # @rbs call: Prism::CallNode
+    def method_list_query: (String path, Prism::CallNode call) -> void
+
     # A typed file may still have whole subtrees with no calls, for
     # example a pattern arm skipped by Steep. A call elsewhere on the
     # line, or a shorter call in the same chain, does not cover this one.

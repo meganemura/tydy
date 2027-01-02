@@ -1599,6 +1599,28 @@ module Tydy
     PROBES = %w[respond_to? method_defined? public_method_defined? protected_method_defined? private_method_defined?].freeze #: Array[String]
     LOOKUPS = (SENDS + CAPTURES + PROBES).freeze #: Array[String]
 
+    METHOD_LISTS = %i[methods public_methods private_methods protected_methods singleton_methods
+                      instance_methods public_instance_methods private_instance_methods protected_instance_methods].freeze #: Array[Symbol]
+    LIST_QUERIES = %i[include? member? index rindex find_index count grep grep_v any? all? none? one?
+                      intersect? & - | intersection difference union == != eql?].freeze #: Array[Symbol]
+
+    # Testing membership observes both the disappearance of the old name
+    # and the appearance of the new one. A local may hold either operand.
+    # @rbs path: String
+    # @rbs call: Prism::CallNode
+    def method_list_query(path, call) #: void
+      return unless LIST_QUERIES.include?(call.name) && call.receiver && call.arguments
+      return unless @source.value_calls(path, [call.receiver], chain: true).any? { METHOD_LISTS.include?(_1.name) }
+      call.arguments.arguments.each do |arg|
+        @source.dispatch_values(path, arg).each do |value|
+          next unless value.is_a?(Prism::SymbolNode) || value.is_a?(Prism::StringNode)
+          next unless value.unescaped == target.name || value.unescaped == new_name
+          return refuse(path, call.location.start_line, "the method list is tested for #{value.unescaped}",
+            "check which method names the list must expose before renaming")
+        end
+      end
+    end
+
     # A typed file may still have whole subtrees with no calls, for
     # example a pattern arm skipped by Steep. A call elsewhere on the
     # line, or a shorter call in the same chain, does not cover this one.
@@ -1630,6 +1652,7 @@ module Tydy
         refuse(path, n.location.start_line, "the checker did not report the call to #{n.name}, which may reach #{target}",
           "rewrite the expression so the checker sees the call, or rename by hand")
       end
+      method_list_query(path, n)
       # A scope defines a class method and relation methods together. The
       # literal is a definition, even when the checker only sees the calls.
       if n.name == :scope && (first = n.arguments&.arguments&.first) &&
