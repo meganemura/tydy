@@ -216,7 +216,57 @@ class RunTimeNameTest < Minitest::Test
     end
   end
 
+  def test_unresolved_capture_preserves_known_hits_and_prevents_strict_proof
+    source = file("lib/desk.rb") + <<~RUBY
+      def capture(object, operation, key)
+        object.public_send(operation, key)
+      end
+    RUBY
+    File.write(File.join(@copy, "lib/desk.rb"), source)
+    assert_includes run_time_lines("Shelf#title", "heading"), 49
+    [["title", "heading", "--strict"], ["price", "cost"]].each do |name, target, *flags|
+      status, rows, = tydy("rename", "Shelf#" + name, target, *flags, "--write")
+      assert_equal 1, status, rows.inspect
+      assert kind(rows, "blocker").any? { _1["line"] == 49 }, rows.inspect
+      assert_equal source, file("lib/desk.rb")
+    end
+  end
+
+  def test_evaluated_definitions_can_only_leave_an_assumption
+    ruby = file("lib/desk.rb") + <<~'SOURCE'
+      class Helpers
+        def self.install(name)
+          class_eval("def #{name}; 1; end")
+        end
+        install(:other)
+      end
+    SOURCE
+    File.write(File.join(@copy, "lib/desk.rb"), ruby)
+    File.open(File.join(@copy, "sig/desk.rbs"), "a") do |sig|
+      sig.puts "class Helpers", "  def self.install: (Symbol) -> untyped", "end"
+    end
+    assert_includes run_time_lines("Shelf#title", "heading"), 49
+    status, rows, = tydy("rename", "Shelf#title", "heading", "--strict", "--write")
+    assert_equal 1, status
+    assert kind(rows, "blocker").any? { _1["line"] == 49 }, rows.inspect
+    assert_equal ruby, file("lib/desk.rb")
+  end
+
+  def test_forwarding_a_block_does_not_create_a_symbol_proc
+    source = file("lib/desk.rb") + <<~RUBY
+      def forward(&block)
+        [1].each(&block)
+      end
+      def anonymous(&)
+        [1].each(&)
+      end
+    RUBY
+    File.write(File.join(@copy, "lib/desk.rb"), source)
+    assert_equal [20], run_time_lines("Shelf#title", "heading")
+  end
+
   def test_indirect_callers_can_hide_a_second_selector
+
     [
       'send(:"\x62y_parameter", shelf, :heading)',
       'public_send("by_" "parameter", shelf, :heading)',
@@ -227,7 +277,8 @@ class RunTimeNameTest < Minitest::Test
       ':"\x62y_parameter".send(:to_proc).call(self, shelf, :heading)',
       'proc { |&fn| fn.call(self, shelf, :heading) }.call(&:"\x62y_parameter")',
       'proc { |&fn| fn.call(self, :"\x62y_parameter", shelf, :heading) }.call(&:send)',
-      'op = :method; send(op, :"\x62y_parameter").call(shelf, :heading)'
+      'op = :method; send(op, :"\x62y_parameter").call(shelf, :heading)',
+      'op = :method; key = :"\x62y_parameter"; send(op, key).call(shelf, :heading)'
     ].each do |extra|
       original = file("lib/desk.rb")
       source = original.sub("by_parameter(shelf, :price)", "by_parameter(shelf, :price)\n    #{extra}")
@@ -272,6 +323,9 @@ class RunTimeNameTest < Minitest::Test
     [
       "alias fetch read",
       "alias_method :fetch, :read",
+      'class_eval("alias fetch read")',
+      'module_eval("alias " + "fetch read")',
+      'send(:class_eval, "alias fetch read")',
       'send(:alias_method, :fetch, :"\x72ead")',
       'send(:__send__, :alias_method, :fetch, "re" "ad")',
       'method(:alias_method).call(:fetch, :"\x72ead")'

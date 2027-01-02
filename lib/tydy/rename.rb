@@ -1785,8 +1785,11 @@ module Tydy
           (value.is_a?(Prism::SymbolNode) || value.is_a?(Prism::StringNode)) &&
             (names.include?(value.unescaped) || value.unescaped == new_name)
         end
-        # may_reach? has already matched the spelling and receiver.
-        if @strict || literal || run_time_names.values(path, v, args.first, exact: true) || run_time_names.indirect_selector?(path, v, args.first)
+        # Direct callers may supply known names without exhausting all
+        # possible selectors. Only a matching known name proves a hit.
+        known = run_time_names.values(path, v, args.first, exact: true)
+        hit = known && (names | [new_name, new_bare]).any? { |s| known.any? { _1.match?(s) } }
+        if @strict || literal || hit || run_time_names.indirect_selector?(path, v, args.first)
           refuse(path, loc.start_line, reason,
             "check the receiver and possible method names at column #{loc.start_character_column + 1} before renaming")
         else
