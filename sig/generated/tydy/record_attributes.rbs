@@ -14,6 +14,8 @@ module Tydy
   # on the answer says. Where the project or a gem changes what the
   # method_missing takes for an attribute, every name may be one.
   class RecordAttributes
+    @keys: Set[Prism::Node]
+
     @titles: bool?
 
     @affixes: Array[String]?

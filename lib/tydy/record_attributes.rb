@@ -21,6 +21,7 @@ module Tydy
     # @rbs @changed: bool?
     # @rbs @affixes: Array[String]?
     # @rbs @titles: bool?
+    # @rbs @keys: Set[Prism::Node]
 
     OWNER = "::ActiveModel::AttributeMethods" #: String
     PREMISE = "no query is taken to give it an attribute of either name: no literal of the project's Ruby and no file with a query writes one, and a name that the project makes at run time, or that the database or a gem adds, is not seen" #: String
@@ -51,6 +52,7 @@ module Tydy
       @changed = nil
       @affixes = nil
       @titles = nil
+      @keys = Set.new.compare_by_identity
     end
 
     # Whether an object may answer one of the names with an attribute.
@@ -119,6 +121,10 @@ module Tydy
       end
       # What stands behind `__END__` is data of the file.
       @source.ruby_paths.each { |path| @source.tree(path).data_loc&.then { |data| add(words, data.slice) } }
+      if titles?
+        answers = AnswerKeys.new(@source)
+        trees.each { @keys.merge(answers.in_tree(_1)) }
+      end
       trees.each { walk(_1, false, words, made) }
       [words, made.uniq]
     end
@@ -135,7 +141,7 @@ module Tydy
     # @rbs made: Array[Regexp]
     def walk(node, query, words, made) #: void
       case node
-      when Prism::SymbolNode, Prism::StringNode, Prism::XStringNode then add(words, node.unescaped)
+      when Prism::SymbolNode, Prism::StringNode, Prism::XStringNode then add(words, node.unescaped) unless @keys.include?(node)
       when Prism::InterpolatedStringNode, Prism::InterpolatedSymbolNode, Prism::InterpolatedXStringNode
         text = node.parts.map { |part| part.is_a?(Prism::StringNode) ? part.unescaped.scrub : "\0" }.join
         if !text.include?("\0") then add(words, text)

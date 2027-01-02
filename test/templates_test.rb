@@ -210,6 +210,52 @@ class TemplatesTest < Minitest::Test
     assert_equal "# payload\n  @crate.total @shelf.amount\nnil;\n", text
   end
 
+  # The folder says what a value with no type stands on, and the place of the
+  # value in both trees says which of the two it is.
+  def rename_untyped_value(text, listed: true)
+    FileUtils.rm_rf(@copy) if @copy
+    @copy = nil
+    path = "views/shelves/summary.json.jbuilder"
+    File.write(File.join(copy("views"), path), text)
+    File.write(File.join(@copy, "sig/field.rbs"), "class Crate\n  def total: (Integer) -> String\nend\n")
+    script = File.join(@compiled, "..", "#{File.basename(@compiled)}-place.rb")
+    File.write(script, <<~'RUBY')
+      require "digest"
+      require "json"
+      *compiler, folder, path, listed = ARGV
+      system(*compiler, folder, exception: true)
+      calls = %w[total amount].to_h do |name|
+        places = File.readlines(File.join(folder, "#{path}.rb")).each_with_index.filter_map { |line, i| [i + 1, line.index("loose.#{name}")] if line.include?("loose.#{name}") }
+        [name, { "#{path}.rb" => places }]
+      end
+      within = listed == "true" ? [{ classes: ["::Shelf"], assumes: "the folder says so", calls: calls }] : []
+      read = Dir.glob("**/*.rb").to_h { [_1, Digest::SHA256.file(_1).hexdigest] }
+      manifest = File.join(folder, "templates.json")
+      File.write(manifest, JSON.generate(JSON.parse(File.read(manifest)).merge("apart" => { read: read, rows: [], within: within })))
+    RUBY
+    command = [RbConfig.ruby, script, RbConfig.ruby, "-I", LIB, COMPILER, ".", @compiled, path, listed.to_s]
+    system(*command, chdir: @copy, exception: true)
+    status, rows, err = tydy("rename", "Shelf#total", "amount", "--templates", @compiled, "--write", "--compile", command.join(" "), fixture: "views")
+    [status, file(path), [rows, err].inspect]
+  ensure
+    FileUtils.rm_f(script) if script
+  end
+
+  def test_a_jbuilder_field_takes_a_value_that_the_folder_places
+    source = "loose = params\n@crate.total loose.total\nnil;\n"
+    status, text, said = rename_untyped_value(source)
+    assert_equal 0, status, said
+    assert_equal source.sub("loose.total", "loose.amount"), text
+    status, text, said = rename_untyped_value(source, listed: false)
+    assert_equal 1, status, said
+    assert_equal source, text
+    apart = "loose = params\n@crate.total(1); loose.total\nnil;\n"
+    status, text, said = rename_untyped_value(apart)
+    assert_equal 1, status, said
+    assert_includes said, "does not say which is which"
+    assert_equal apart, text
+  end
+
   def test_separate_calls_on_one_jbuilder_line_are_still_ambiguous
     source = "# payload\n@crate.total(1); @shelf.total\nnil;\n"
     status, rows, text = rename_nested_field(source)

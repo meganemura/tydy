@@ -346,7 +346,10 @@ module Tydy
     def field_argument?(entry, source, field, value, at) #: bool
       return false unless entry.handler == "jbuilder" && entry.path.end_with?(".jbuilder")
       return false unless field.name == value.name && field.line == value.line && field.line.positive?
-      return false unless [field, value].all? { _1.kind == "typed" && _1.node == "send" && _1.decls.any? }
+      return false unless field.kind == "typed" && field.decls.any? && [field, value].all? { _1.node == "send" }
+      # The caller knows what the value reaches, also where it has no type and
+      # the folder says what it stands on.
+      return false unless value.kind == "untyped" || (value.kind == "typed" && value.decls.any?)
       path = File.join(@dir, entry.compiled.to_s)
       return false unless File.file?(path)
 
