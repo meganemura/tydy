@@ -184,6 +184,28 @@ class WithinTest < Minitest::Test
     assert_refused(CAUGHT, sig: RECORD, files: { "db/schema.rb" => "create_table \"pictures\" do |t|\n  t.string \"label\"\nend\n" })
   end
 
+  # A test that compares what an answer holds under a key gives no record an
+  # attribute of the key's name.
+  def test_a_key_that_a_comparison_of_a_test_reads_is_no_attribute
+    ["assert_equal 6, page[\"title\"]", "assert_nil page[:label]", "assert_equal page[\"label\"], body[\"pages\"][\"title\"][\"label\"]", "refute page[\"title\"]\nsizes = Hash.new(0)"].each do |line|
+      status, lines, = rename("--write", ruby: "#{line}\n", sig: RECORD)
+      assert_equal 0, status, [line, lines].inspect
+    end
+  end
+
+  def test_a_key_that_code_may_use_as_more_than_a_key_refuses
+    ["page[\"label\"]", "page[\"label\"] = 6", "one = page[\"label\"]", "assert_equal 6, \"label\"", "assert_equal \"label\", page[\"size\"]", "assert_equal 6, page.fetch(\"label\")", "assert_equal 6, page[\"label\", 1]",
+     "assert_equal 6, page[\"7 AS label\"]", "assert_equal 6, page[one(\"label\")]", "assert_equal 6, one(\"label\")[:size]", "assert_equal(6, page[\"label\"]) { \"label\" }", "check.assert_equal 6, page[\"label\"]",
+     "assert_includes page[\"label\"], 6", "assert_equal 6, page[\"label\"].size", "assert_equal 6, page[\"label\"]\nPicture.select(\"7 AS label\")",
+     "assert_equal 6, page[\"label\"]\nclass Pages\n  def [](name) = Picture.select(\"7 AS \#{name}\")\nend", "assert_equal 6, page[\"label\"]\nPages.define_method(:[]) { |name| Picture.select(\"7 AS \#{name}\") }",
+     "assert_equal 6, page[\"label\"]\nclass Pages\n  alias [] query\nend", "assert_equal 6, page[\"label\"]\nclass Pages < Hash\n  def default(name = nil) = Picture.select(\"7 AS \#{name}\")\nend",
+     "assert_equal 6, page[\"label\"]\npage = Hash.new { |_, name| Picture.select(\"7 AS \#{name}\") }", "assert_equal 6, page[\"label\"]\npage = Hash.new(&query)", "assert_equal 6, page[\"label\"]\npage.default_proc = query",
+     "assert_equal 6, page[\"label\"]\npage.send(:default_proc=, query)", "assert_equal 6, page[\"label\"]\ndef assert_equal(one, two) = Picture.select(two)",
+     "assert_equal 6, page[\"label\"]\nPages.class_eval(code)", "assert_equal 6, page[\"label\"]\npages = Class.new(Hash) { define_method(name) { |key| Picture.select(\"7 AS \#{key}\") } }"].each do |line|
+      assert_refused(CAUGHT, ruby: "#{line}\n", sig: RECORD)
+    end
+  end
+
   # An attachment of Active Storage hands each name it lacks to its blob, so
   # what the blob may answer decides.
   ATTACHMENT = <<~RBS

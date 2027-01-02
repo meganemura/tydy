@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- A name that a test only reads from an answer, as in `assert_equal 6, page["title"]`, no longer counts as an attribute that a record may hold. It still counts where a text of the project writes a `[]` of its own, a comparison of that name, or a hash with a block for a missing key.
+
+- With `--templates DIR`, a rename follows `json.total shelf.total` in a Jbuilder template also where `shelf` has no type and the folder says what it stands on (`apart.within`). Before, it refused a line with both names.
+
 - A rename of an interface's method, as `tydy rename '_Paper#total' amount`, also takes a class that has the method by an interface it includes, as a generator writes a record. Before, it left such a class with the old name.
 
 - `tydy rename 'Order#total' amount` goes on past a call through an interface with no list where `Order` alone has all the interface's methods in the RBS. It renames the interface's method too and says the same assumption as `tydy rename '_Paper#total' amount`, which was needed before. Where more classes fit, another class of the project has a method of the name, or a text of the project has a `method_missing` or spells the name as a symbol or in a string, it refuses as before. A send that shows neither its method nor its arguments is listed as an assumption. A class of the project that has another method of any such interface in its Ruby only now refuses, and not for the first interface alone.
