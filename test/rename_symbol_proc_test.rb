@@ -30,6 +30,25 @@ class RenameSymbolProcTest < Minitest::Test
     RBS
   end
 
+  def test_dynamic_public_send_can_distinguish_a_private_method_from_a_missing_one
+    original = file("lib/desk.rb").sub("def title", "private def title")
+    signature = file("sig/desk.rbs").sub("def title:", "private def title:")
+    File.write(File.join(@copy, "sig/desk.rbs"), signature)
+    %w[title heading].each do |name|
+      source = original.sub("items.map(&:title)") do
+        "x = :#{name}; items.map { |s| s.public_send(x) rescue $!.message.include?('private').to_s }"
+      end
+      File.write(File.join(@copy, "lib/desk.rb"), source)
+      [[], ["--strict"]].each do |flags|
+        status, rows, = tydy("rename", "Shelf#title", "heading", "--write", *flags)
+        assert_equal 1, status, rows.inspect
+        assert kind(rows, "blocker").any? { _1["reason"] == "public_send names a method at run time" }, rows.inspect
+        assert_equal source, file("lib/desk.rb")
+        assert_equal signature, file("sig/desk.rbs")
+      end
+    end
+  end
+
   def test_dispatch_after_a_write_to_a_captured_or_local_name
     original = file("lib/desk.rb")
     signature = file("sig/desk.rbs")

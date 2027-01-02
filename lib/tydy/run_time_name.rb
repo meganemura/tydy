@@ -35,9 +35,8 @@ module Tydy
     # @rbs spellings: Array[String] -- the method's names before and after the rename
     # @rbs owners: Array[String]
     # @rbs kind: :instance | :singleton
-    # @rbs private: bool
-    def may_reach?(path, visit, call, spellings:, owners:, kind:, private:) #: bool
-      return false if call.name == :public_send && private
+    def may_reach?(path, visit, call, spellings:, owners:, kind:) #: bool
+      # A public send can report a private method instead of a missing one.
       return false if (patterns = values(path, visit, Array(call.arguments&.arguments).first)) && spellings.none? { |s| patterns.any? { _1.match?(s) } }
       return false if foreign_constant?(call.receiver)
       found = receivers(path, visit, call) or return true
