@@ -255,6 +255,8 @@ module Tydy
     # @rbs args: Array[Prism::Node]
     def self.delegator(source, path, v, n, operation, args) #: Given?
       return unless DELEGATORS.include?(operation)
+      # A method of the project may have the name, and takes no target so.
+      return if %i[delegate instance_delegate single_delegate].include?(operation) && args.none? { _1.is_a?(Prism::KeywordHashNode) || _1.is_a?(Prism::HashNode) || _1.is_a?(Prism::SplatNode) }
       called = case operation
       when :def_delegator, :def_instance_delegator, :def_single_delegator then args.drop(1).take(1)
       when :def_delegators, :def_instance_delegators, :def_single_delegators then args.drop(1)
@@ -303,10 +305,15 @@ module Tydy
     # @rbs source: Source
     # @rbs name: String
     def self.constant_values(source, name) #: Array[[String, Prism::Node]]
-      source.ruby_paths.flat_map do |path|
-        next [] unless source.text(path).include?(name)
-        source.marks(path).filter_map { |v| [path, v.node.value] if v.node.is_a?(Prism::ConstantWriteNode) && v.node.name.to_s == name }
+      found = [] #: Array[[String, Prism::Node]]
+      source.ruby_paths.each do |path|
+        next unless source.text(path).include?(name)
+        source.marks(path).each do |v|
+          node = v.node
+          found << [path, node.value] if node.is_a?(Prism::ConstantWriteNode) && node.name.to_s == name
+        end
       end
+      found
     end
     # The arguments that name what a maker makes, and what stands in front.
     # @rbs operation: Symbol
