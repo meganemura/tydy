@@ -14,6 +14,8 @@ module Tydy
   # method_added. Which of them it runs on any object is a question for a
   # reader of C, so every name that the sources of Ruby 3.4, 4.0, and 4.1
   # hold as an ID counts, which costs the renames of a few that it never runs.
+  # `load` is left out: its one ID there is the level of an error of Prism
+  # (ID2SYM(rb_intern("load")) in prism/extension.c), which calls nothing.
   module RubyCalls
     NAMES = %w[
       _ _1 _2 _3 _4 _5 _6 _7 _8 _9 __activated_refinements__ __autoload__ __box_entry__ __builtin __classpath__ __defined_at__

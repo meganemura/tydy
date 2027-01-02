@@ -71,14 +71,38 @@ module Tydy
       nodes(path).filter_map { _1.unescaped.b if _1.is_a?(Prism::StringNode) || _1.is_a?(Prism::SymbolNode) || _1.is_a?(Prism::XStringNode) }.uniq
     end
 
+    # The last part of a path that the text writes out to its end, as
+    # `Rails.root.join("script/reset").to_s` does, whatever folder stands in
+    # front. The name of the file stands in it whole.
+    # @rbs node: Prism::Node
+    def written_end(node) #: String?
+      node = node.receiver while node.is_a?(Prism::CallNode) && node.name == :to_s && node.arguments.nil? && node.receiver
+      given = node.is_a?(Prism::CallNode) ? Array(node.arguments&.arguments) : [] #: Array[Prism::Node]
+      last =
+        case node
+        when Prism::StringNode then node
+        when Prism::InterpolatedStringNode then node.parts.last
+        when Prism::CallNode
+          # The argument of Array#join stands between the parts, so the receiver counts.
+          if node.name == :join && %w[File ::File Rails.root].include?(node.receiver&.slice) then given.last
+          elsif node.name == :expand_path && %w[File ::File].include?(node.receiver&.slice) then given.first
+          end
+        end
+      return unless last.is_a?(Prism::StringNode)
+      text = last.unescaped.b
+      text if text.match?(%r{[\w-]\z}n) && (!node.is_a?(Prism::InterpolatedStringNode) || text.include?("/"))
+    end
+
     # `load` takes a file of any name. One that ends in a literal with an
-    # ending, as `load Rails.root.join("db/seeds.rb")`, takes no script.
+    # ending, as `load Rails.root.join("db/seeds.rb")`, takes no script, and one
+    # that the text writes to its end takes the script it spells (spelled_elsewhere?).
     # @rbs path: String
     def loads_computed?(path) #: bool
       return false unless @source.text(path).b.match?(/\bload\b/n)
       nodes(path).any? do |node|
         next false unless node.is_a?(Prism::CallNode) && node.name == :load && (node.receiver.nil? || node.receiver&.slice == "Kernel")
         given = node.arguments&.arguments&.first or next false
+        next false if written_end(given)
         last = given
         while last.is_a?(Prism::CallNode) || last.is_a?(Prism::InterpolatedStringNode)
           last = last.is_a?(Prism::CallNode) ? last.arguments&.arguments&.first : last.parts.last

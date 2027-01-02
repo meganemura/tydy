@@ -56,6 +56,8 @@ class RewrittenLocalsTest < Minitest::Test
     "a symbol on a list" => "one = [Pen.new]\nlist.each { one = [Cup.new] }\none.map(&:label)",
     "what a hash holds" => "one = { a: Pen.new }\nlist.each { one = { a: Cup.new } }\none.fetch(:a).label",
     "an assignment that may not run" => "one = Pen.new\nlist[0] ||= (one = Cup.new)\none.label",
+    "two that may not run" => "one = Pen.new\na = b = nil\na ||= (b ||= (one = Cup.new))\none.label",
+    "an assignment behind a safe call" => "one = Pen.new\nlist&.default ||= (one = Cup.new)\none.label",
     "the first write on the other class" => "one = Cup.new\nlist.each { one = Pen.new }\none.label"
   }.freeze
 

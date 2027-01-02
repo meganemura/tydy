@@ -58,6 +58,10 @@ module Tydy
     # where it has no clause.
     FOLLOWED: Array[singleton(Prism::Node)]
 
+    # The assignments that may not run their right side, which both checkers
+    # follow one of: scarp loses a write below a second one.
+    SKIPPED: Array[singleton(Prism::Node)]
+
     # The class of a literal.
     LITERALS: Hash[singleton(Prism::Node), String]
 
