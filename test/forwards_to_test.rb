@@ -43,6 +43,14 @@ class ForwardsToTest < Minitest::Test
     end
   end
 
+  def test_the_hint_locates_the_first_possible_computed_writer
+    script("op = :method\nwriter = Object.\n  public_send(op, :const_set)\nwriter.call(:Shortcut, Order::Relation)\nclass Shortcut; def newest(limit) = self; end")
+    status, rows, = tydy("rename", "Order.recent", "newest", fixture: FIXTURE)
+    assert_equal 1, status, rows.inspect
+    blocker = kind(rows, "blocker").find { _1["reason"] == "::Shortcut#newest may be defined on a forwarding class" }
+    assert_includes blocker.fetch("fix"), "public_send at script/setup.rb:3"
+  end
+
   def test_a_computed_send_can_save_the_constant_writer
     script("op = :method; writer = Object.send(op, :const_set); writer.call(:Shortcut, Order::Relation); class Shortcut; def newest(limit) = self; end")
     assert_refused("Order.recent", "::Shortcut#newest may be defined on a forwarding class")

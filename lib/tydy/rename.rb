@@ -33,6 +33,7 @@ module Tydy
     # @rbs @apart_calls: bool
     # @rbs @compiles: bool
     # @rbs @written_in: Hash[String, Array[String]]
+    # @rbs @computed_writer: String?
     # @rbs @assigned_constants: Set[String?]?
     # @rbs @forwarding_hosts: Set[String]
     # @rbs @forwarders: Array[String]
@@ -515,9 +516,16 @@ module Tydy
             case node
             when Prism::CallNode
               assigned_by_call(node, names)
+              if names.include?(nil)
+                loc = node.message_loc || node.location
+                @computed_writer ||= "#{node.name} at #{path}:#{loc.start_line}"
+              end
             when Prism::AliasMethodNode
               old = node.old_name
-              names << nil unless old.is_a?(Prism::SymbolNode) && !CONSTANT_WRITERS.include?(old.unescaped.to_sym)
+              unless old.is_a?(Prism::SymbolNode) && !CONSTANT_WRITERS.include?(old.unescaped.to_sym)
+                names << nil
+                @computed_writer ||= "alias at #{path}:#{node.location.start_line}"
+              end
             when Prism::ConstantWriteNode, Prism::ConstantOrWriteNode, Prism::ConstantAndWriteNode, Prism::ConstantOperatorWriteNode, Prism::ConstantTargetNode
               names << node.name.to_s
             when Prism::ConstantPathWriteNode, Prism::ConstantPathOrWriteNode, Prism::ConstantPathAndWriteNode, Prism::ConstantPathOperatorWriteNode
@@ -536,6 +544,10 @@ module Tydy
     # definition except the exact source def already being renamed.
     def check_computed_forwarders #: void
       return if @forwarders.empty? || !@assigned_constants&.include?(nil)
+      fix = "check the constant assignment before renaming by hand"
+      if (writer = @computed_writer)
+        fix = "check whether #{writer} can set a constant or capture a constant writer before renaming by hand"
+      end
       @forwarders.map { Target.parse(_1).kind }.uniq.each do |kind|
         [target.name, new_name].each do |name|
           method = Target.new("::Object", name, kind)
@@ -546,8 +558,7 @@ module Tydy
               loc = node.name_loc
               next if @edits.any? { _1.path == path && _1.from == loc.start_offset && _1.to == loc.end_offset && _1.text == new_name && _1.why == "def" }
             end
-            refuse(path, node.location.start_line, "#{method.in(visit.owner)} may be defined on a forwarding class",
-              "check the constant assignment before renaming by hand")
+            refuse(path, node.location.start_line, "#{method.in(visit.owner)} may be defined on a forwarding class", fix)
           end
         end
       end
