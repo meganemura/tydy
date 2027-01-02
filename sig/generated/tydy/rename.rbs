@@ -872,6 +872,30 @@ module Tydy
     # @rbs owner: String
     def suffixes: (String owner) -> Array[String]
 
+    # Possible interceptors can only block a rename. Do not use this
+    # broader scan to prove the project owns a library declaration.
+    # @rbs method: Target
+    def forwarding_writers: (Target method) -> Array[String]
+
+    # Sending or capturing a writer can separate its invocation from the
+    # target name. The checker need not see the resulting definition.
+    FORWARDING_MAKERS: Array[String]
+
+    # @rbs node: Prism::CallNode
+    def indirect_forwarding_writer?: (Prism::CallNode node) -> bool
+
+    # @rbs argument: Prism::Node?
+    def aliases_writer?: (Prism::Node? argument) -> bool
+
+    # @rbs node: Prism::CallNode
+    # @rbs method: Target
+    def forwarding_macro?: (Prism::CallNode node, Target method) -> bool
+
+    # Only a known, different name can rule out an interceptor.
+    # @rbs arg: Prism::Node
+    # @rbs method: Target
+    def possible_writer_name?: (Prism::Node arg, Target method) -> bool
+
     # Where the project's Ruby writes the method, whatever the class.
     # @rbs method: Target
     def writers: (Target method) -> Array[[ String, Source::Visit ]]

@@ -313,6 +313,11 @@ module Tydy
     # @rbs kind: :instance | :singleton
     def ancestors: (String name, :instance | :singleton kind) -> Array[String]
 
+    # A class method can also come from an extended module or Class itself.
+    # @rbs name: String
+    # @rbs kind: :instance | :singleton
+    def lookup_chain: (String name, :instance | :singleton kind) -> Array[[ String, :instance | :singleton ]]?
+
     # Whether the RBS declares a class or a module of the name.
     # @rbs name: String
     def known?: (String name) -> bool

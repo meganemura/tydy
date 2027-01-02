@@ -15,6 +15,95 @@ class ForwardsToTest < Minitest::Test
   RUBY = "lib/order.rb"
   MARK = "    %a{forwards_to: ::Order.recent}\n"
 
+  def test_inherited_writers_with_escaped_names_or_explicit_self
+    edit(SIG) { "module Hooks\nend\n" + _1.sub("class Relation\n", "class Relation\n    include Hooks\n") }
+    edit(RUBY) { "module Hooks\nend\n" + _1.sub("class Relation\n", "class Relation\n    include Hooks\n") }
+    [
+      'define_method(:"new\x65st") { |n| Order::Relation.new(99) }',
+      'def other(limit) = Order::Relation.new(99); alias :"new\x65st" other',
+      'self.define_method(:newest) { |n| Order::Relation.new(99) }',
+      'attr :newest',
+      'args = [:attr_reader, :newest]; Hooks.send(*args)',
+      'key = :module_eval; Hooks.send(key) { attr_reader :newest }',
+      'key = :attr_reader; Hooks.send(key, :newest)',
+      'class << self; def install; define_method(:newest) { |n| Order::Relation.new(99) }; end; end; install',
+      'class << self; def install; attr_reader :newest; end; end; install',
+      'class << self; alias make define_method; end; make(:newest) { |n| Order::Relation.new(99) }',
+      'singleton_class.alias_method :make, :define_method; make(:newest) { |n| Order::Relation.new(99) }',
+      'h = Hooks; h.define_method(:newest) { |n| Order::Relation.new(99) }',
+      'send(:define_method, :newest) { |n| Order::Relation.new(99) }',
+      'method(:define_method).call(:newest) { |n| Order::Relation.new(99) }',
+      'module_eval("def newest(limit) = Order::Relation.new(99)")',
+      'Hooks.public_send(:attr_reader, :newest)',
+      'Hooks.__send__(:send, :define_method, :newest) { |n| Order::Relation.new(99) }',
+      'Hooks.define_method("new" "est") { |n| Order::Relation.new(99) }',
+      'def other(limit) = Order::Relation.new(99); alias_method("new" "est", :other)',
+      'attr_reader("new" "est")',
+      'define_method("new" + "est") { |n| Order::Relation.new(99) }',
+      'name = "new" "est"; define_method(name) { |n| Order::Relation.new(99) }',
+      'Hooks.define_method(:newest) { |n| Order::Relation.new(99) }',
+      'def other(limit) = self; self.alias_method("new\x65st", :other)',
+      'self.attr_reader(:"new\x65st")'
+    ].each do |body|
+      script("module Hooks; #{body}; end")
+      assert_refused("Order.recent", "::Order::Relation#newest already exists in Ruby")
+    end
+  end
+
+  def test_unrelated_adjacent_literals_on_a_forwarding_ancestor
+    edit(SIG) { "module Hooks\nend\n" + _1.sub("class Relation\n", "class Relation\n    include Hooks\n") }
+    edit(RUBY) { "module Hooks\nend\n" + _1.sub("class Relation\n", "class Relation\n    include Hooks\n") }
+    script('module Hooks; define_method("oth" "er") { |n| self }; class << self; attr_reader :newest; end; end')
+    status, rows, = tydy("rename", "Order.recent", "newest", "--strict", "--write", fixture: FIXTURE)
+    assert_equal 0, status, rows.inspect
+    assert_includes file(RUBY), "relation.newest(5)"
+  end
+
+  def test_a_no_argument_installer_can_write_on_an_extended_module
+    edit(SIG) { "module Hooks\nend\n" + _1.sub("class Relation\n", "class Relation\n    include Hooks\n") }
+    edit(RUBY) { "module Hooks\nend\n" + _1.sub("class Relation\n", "class Relation\n    include Hooks\n") }
+    script(<<~RUBY)
+      module Factory
+        def install
+          define_method(:newest) { |n| Order::Relation.new(99) }
+        end
+      end
+      Hooks.extend Factory
+      key = :install
+      Hooks.send(key)
+    RUBY
+    assert_refused("Order.recent", "a method writer can run with a forwarding class as self")
+  end
+
+  def test_a_selector_alone_supplies_no_name_to_a_method_writer
+    edit(RUBY) do |text|
+      text.sub("relation.recent(5)", "key = :size; 5.to_s.send(key); relation.recent(5)")
+    end
+    status, rows, = tydy("rename", "Order.recent", "newest", "--strict", "--write", fixture: FIXTURE)
+    assert_equal 0, status, rows.inspect
+    assert_includes file(RUBY), "relation.newest(5)"
+  end
+
+  def test_an_inherited_ruby_method_can_intercept_forwarding
+    edit(SIG) { "class Parent\nend\n" + _1.sub("class Relation", "class Relation < Parent") }
+    edit(RUBY) { "class Parent\nend\n" + _1.sub("class Relation", "class Relation < Parent") }
+    script("class Parent; private; def newest(limit) = self; end")
+    assert_refused("Order.recent", "::Order::Relation#newest already exists in Ruby")
+  end
+
+  def test_an_extended_module_can_intercept_the_original_name
+    edit(SIG) { _1 + "\nmodule Hooks\nend\nclass Gateway\n  extend Hooks\n#{MARK}    def self.recent: (Integer) -> Order::Relation\nend\n" }
+    script("module Hooks; def recent(limit) = self; end; class Gateway; extend Hooks; end")
+    assert_refused("Order.recent",
+      "::Gateway.recent is marked as forwarding to ::Order.recent, and the project's Ruby writes recent in ::Hooks")
+  end
+
+  def test_a_class_can_inherit_a_private_destination_from_module
+    edit(SIG) { _1 + "\nclass Gateway\n#{MARK}    def self.recent: (Integer) -> Order::Relation\nend\n" }
+    script("class Module; private; def newest(limit) = self; end")
+    assert_refused("Order.recent", "::Gateway.newest already exists in Ruby")
+  end
+
   def test_a_computed_send_on_an_unrelated_receiver_stays_separate
     edit(RUBY) do |text|
       text.sub("relation.recent(5)", "key = :newest; 5.public_send(key) rescue nil; relation.recent(5)")
