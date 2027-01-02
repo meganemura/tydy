@@ -97,7 +97,9 @@ module Tydy
       return [nil, text.place] if text.place
       itself ||= text.extends_itself
       return [nil, text.on_itself] if text.on_itself && itself
-      names = @hierarchy.module_names(name, hooks - text.empty, EVERY) or return [nil, nil]
+      names = @hierarchy.module_names(name, hooks - text.empty, EVERY)
+      names ||= [] if only_written?(name) #: Array[String]?
+      return [nil, nil] unless names
       names += text.names.reject { @hierarchy.instance_member?(name, _1) }
       more, place = mixed(text, seen + [name], itself)
       return [nil, place] unless more
@@ -106,6 +108,15 @@ module Tydy
         return [nil, place] unless known
       end
       [(names + more).uniq, nil]
+    end
+
+    # Whether the project's Ruby alone makes the module, so that its text shows
+    # all that the module gives. No signature may declare it, as with one in
+    # a folder that the type checker does not read, and no library or file of
+    # Ruby's own may write a module of that last name, which could be the same.
+    # @rbs name: String
+    def only_written?(name) #: bool
+      @source.given_sites.modules.key?("::#{name}") && !@hierarchy.module_builder(name) && !Libraries.names?(name.split("::").last.to_s)
     end
 
     # The names that the modules mixed into one in its body give, or nil and

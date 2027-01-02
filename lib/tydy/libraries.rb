@@ -15,6 +15,7 @@ module Tydy
     # @rbs self.@dirs: Array[String]?
     # @rbs self.@texts: Hash[String, String]?
     # @rbs self.@engines: Hash[String, Array[String]?]?
+    # @rbs self.@names: Hash[String, bool]?
 
     # The root of each gem the process loaded, but tydy's own.
     def self.dirs #: Array[String]
@@ -26,6 +27,7 @@ module Tydy
     def self.dirs=(dirs) #: Array[String]?
       @texts = nil
       @engines = nil
+      @names = nil
       @dirs = dirs
     end
 
@@ -66,6 +68,18 @@ module Tydy
         end
       end
       [engine, *names].compact.uniq.map { _1.delete_prefix("::").gsub(/(?<=[a-z\d])(?=[A-Z])/, "_").gsub("::", "_").downcase }
+    end
+
+    # Whether a gem or a file of Ruby's own library writes the constant, as a
+    # class, a module, or a value.
+    # @rbs constant: String -- the last part of its name
+    def self.names?(constant) #: bool
+      known = @names ||= {} #: Hash[String, bool]
+      return known.fetch(constant) if known.key?(constant)
+      written = /\b(?:class|module)\s+(?:::)?(?:\w+::)*#{constant}\b|\b#{constant}\s*=(?!=)|:#{constant}\b|["']#{constant}["']/
+      own = RbConfig::CONFIG.fetch("rubylibdir")
+      known[constant] = texts.each_value.any? { _1.match?(written) } ||
+        Dir.glob("**/*.rb", base: own).any? { |path| File.binread(File.join(own, path)).match?(/#{written.source}/n) }
     end
 
     # @rbs file: String

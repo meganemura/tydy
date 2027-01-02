@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- A module that the project's Ruby writes and no signature declares no longer counts as one that may give nil any name, where a script mixes it into every object with an `include` at the top of its file. Its methods are read from its text.
 - A rename refuses where the project's Ruby may give a class the old name or the new one in a way that its RBS does not say: `Page.define_method(:label)`, `Page.include(Late)` of a module with such a method, a struct's member, a delegator, a string run as the body of the class, or a body opened under another constant. Before, such a rename could change what a call answers.
 - A test of a view no longer stops the rename of a helper where the routes mount an engine with no `as:`, if the gem of the engine shows the name that Rails gives it.
 - With `--templates DIR`, a rename follows a call with no type where the folder's list names the classes of every object the call can stand on, as the reader of a polymorphic association (`apart.within`, docs/templates.md). Each such call is an assumption, and `--strict` refuses it.
