@@ -23,7 +23,7 @@ module Tydy
     # @rbs @titles: bool?
 
     OWNER = "::ActiveModel::AttributeMethods" #: String
-    PREMISE = "no query is taken to give it an attribute of either name: no text of the project writes one, and a name that the project makes at run time, or that the database or a gem adds, is not seen" #: String
+    PREMISE = "no query is taken to give it an attribute of either name: no literal of the project's Ruby and no file with a query writes one, and a name that the project makes at run time, or that the database or a gem adds, is not seen" #: String
 
     # What Active Record 8.1 puts before and after the name of an attribute.
     AFFIXES = %w[restore_ clear_ saved_change_to_ will_save_change_to_ ! = ? _change _changed? _previously_changed? _will_change! _was _previous_change
@@ -37,6 +37,10 @@ module Tydy
     # The calls whose text names what a query gives.
     QUERIES = %i[select reselect select_all select_one exec_query find_by_sql from with with_recursive as attribute sql add_column column rename_column].freeze #: Array[Symbol]
     SQL = /\b(?:select|as)\b/i #: Regexp
+    # A file with a query in it, whatever it is otherwise.
+    QUERY = /\bselect\b/i #: Regexp
+    # What a browser or a person reads, where the word is of every day.
+    ELSEWHERE = /\.(?:rbs|md|m?js|ts|s?css|html|svg|map)\z/i #: Regexp
 
     # @rbs source: Source
     # @rbs templates: Templates?
@@ -109,7 +113,12 @@ module Tydy
         tree ? trees << tree : add(words, @source.text(path))
       end
       # The schema of a database as SQL, and a script of its own.
-      @source.other_paths.each { add(words, @source.text(_1)) if _1.end_with?(".sql") }
+      (@source.other_paths + @source.template_paths).each do |path|
+        text = @source.text(path)
+        add(words, text) if path.match?(/\.sql(?:\.erb)?\z/i) || (!path.match?(ELSEWHERE) && @source.other_paths.include?(path) && text.scrub.match?(QUERY))
+      end
+      # What stands behind `__END__` is data of the file.
+      @source.ruby_paths.each { |path| @source.tree(path).data_loc&.then { |data| add(words, data.slice) } }
       trees.each { walk(_1, false, words, made) }
       [words, made.uniq]
     end

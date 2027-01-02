@@ -21,16 +21,21 @@ module Tydy
     # @rbs @locals: Hash[Integer, Symbol]
     # @rbs @literals: Array[[Integer, Integer, String]]
     # @rbs @calls: Hash[Integer, Symbol]
+    # @rbs @shorthands: Set[Integer]
     # @rbs @parsed: Array[[Integer, Integer]]
     # @rbs @program: String?
 
     # `literal` is the whole value of the literal a :literal spelling is
-    # in, and nil for any other kind.
-    Spelling = Data.define(:from, :to, :line, :kind, :literal)
+    # in, and nil for any other kind. `shorthand` says that the spelling is
+    # a key and a call in one word, as in `{ title: }`.
+    Spelling = Data.define(:from, :to, :line, :kind, :literal, :shorthand)
 
     # A name a method can have that is not an identifier, such as `/` or
     # `[]`, also spells an operator or a literal (`a / b`, `[]`).
     IDENTIFIER = /\A[A-Za-z_][A-Za-z0-9_]*[?!=]?\z/
+
+    # What may follow a key that has no value.
+    ENDS = %i[COMMA BRACE_RIGHT PARENTHESIS_RIGHT BRACKET_RIGHT NEWLINE SEMICOLON KEYWORD_DO EOF].freeze #: Array[Symbol]
 
     # @rbs path: String
     # @rbs text: String
@@ -42,6 +47,7 @@ module Tydy
       @locals = {}
       @literals = []
       @calls = {}
+      @shorthands = Set.new
       @parsed = []
       @program = nil
       case File.extname(path).delete_prefix(".")
@@ -68,7 +74,7 @@ module Tydy
         md = Regexp.last_match or next
         from = md.begin(0).to_i
         kind, literal = kind_at(from, bare)
-        found << Spelling.new(from: from, to: from + bare.bytesize, line: line_at(from), kind: kind, literal: literal)
+        found << Spelling.new(from: from, to: from + bare.bytesize, line: line_at(from), kind: kind, literal: literal, shorthand: @shorthands.include?(from))
       end
       found
     end
@@ -83,10 +89,10 @@ module Tydy
       name = bare.to_sym
       found = @calls.filter_map do |at, called|
         next unless called == name
-        Spelling.new(from: at, to: at + bare.bytesize, line: line_at(at), kind: :code, literal: nil)
+        Spelling.new(from: at, to: at + bare.bytesize, line: line_at(at), kind: :code, literal: nil, shorthand: false)
       end
       @literals.each do |from, _, value|
-        found << Spelling.new(from: from, to: from + bare.bytesize, line: line_at(from), kind: :literal, literal: value) if value == bare
+        found << Spelling.new(from: from, to: from + bare.bytesize, line: line_at(from), kind: :literal, literal: value, shorthand: false) if value == bare
       end
       probe = bare.byteslice(0, 1).to_s
       pos = 0
@@ -97,7 +103,7 @@ module Tydy
         kind = if @code.any? { |from, to| at >= from && at < to } then :code
                elsif @unknown.any? { |from, to| at >= from && at < to } then :unknown
                end
-        found << Spelling.new(from: at, to: at + probe.bytesize, line: line_at(at), kind: kind, literal: nil) if kind
+        found << Spelling.new(from: at, to: at + probe.bytesize, line: line_at(at), kind: kind, literal: nil, shorthand: false) if kind
       end
       found.sort_by(&:from)
     end
@@ -287,6 +293,12 @@ module Tydy
       when Prism::CallNode
         loc = node.message_loc
         @calls[loc.start_offset + shift] = node.name if loc
+      when Prism::AssocNode
+        # The key has no value of its own, so the word is the call.
+        if node.value.is_a?(Prism::ImplicitNode)
+          @shorthands << node.location.start_offset + shift
+          return parsed(node.value, shift)
+        end
       end
       node.compact_child_nodes.each { parsed(_1, shift) }
     end
@@ -296,11 +308,19 @@ module Tydy
     # @rbs code: String
     # @rbs shift: Integer
     def lexed(code, shift) #: void
-      Prism.lex(code.dup.force_encoding(Encoding::UTF_8)).value.each do |token, _|
+      tokens = Prism.lex(code.dup.force_encoding(Encoding::UTF_8)).value.map(&:first)
+      tokens.each_with_index do |token, i|
         next unless %i[STRING_CONTENT LABEL].include?(token.type)
         loc = token.location
         value = token.value.to_s
-        value = value.delete_suffix(":") if token.type == :LABEL
+        if token.type == :LABEL
+          value = value.delete_suffix(":")
+          # With no value behind it, the word is a call too.
+          if ENDS.include?(tokens[i + 1]&.type)
+            @shorthands << loc.start_offset + shift
+            next
+          end
+        end
         @literals << [loc.start_offset + shift, loc.end_offset + shift, value]
       end
     end

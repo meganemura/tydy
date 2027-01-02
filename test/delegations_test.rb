@@ -131,6 +131,64 @@ class DelegationsTest < Minitest::Test
     assert_equal "section\nSHEET\n", output("puts Leaf.new(Section.new).shown, Cover.new(Page.new).label")
   end
 
+  def test_a_key_with_no_value_keeps_its_name
+    ruby = "class Leaf\n  def card = { title:, one: 1 }\n  def shared = card.merge(title:)\nend\n"
+    status, lines, = rename("--write", ruby: ruby, sig: "class Leaf\n  def card: () -> Hash[Symbol, untyped]\n  def shared: () -> Hash[Symbol, untyped]\nend\n")
+    assert_equal 0, status, lines.inspect
+    assert_includes file("lib/leaf.rb"), "def card = { title: label, one: 1 }\n  def shared = card.merge(title: label)"
+    assert_equal "section\n", output("puts Leaf.new(Section.new).shared.fetch(:title)")
+  end
+
+  # A list with no name of the two says nothing, and one that the text does
+  # not show is said.
+  def test_a_list_of_other_names
+    ["delegate *%i[size], to: :content", "extend Forwardable\n  def_delegator :@content, :size, :title_size", "NAMES = %i[size].freeze\n  NAMES.each { |name| delegate name, to: :content }"].each do |line|
+      _, lines, = rename(line: line, sig: "class Leaf\n  NAMES: Array[Symbol]\nend\n")
+      refute (reasons(lines) + reasons(lines, "assumption")).any? { _1.match?(/made at run time|makes title/) }, [line, lines].inspect
+    end
+    _, lines, = rename(line: "def self.hand(*names) = delegate(*names, to: :content)", sig: "class Leaf\n  def self.hand: (*Symbol) -> untyped\nend\n")
+    assert reasons(lines, "assumption").any? { _1.include?("makes a method that calls a name made at run time") }, lines.inspect
+    # Another reference may put the name into the list, and another name may
+    # stand for the method that reads it.
+    ["NAMES = []\n  list = NAMES\n  list << :title\n  delegate(*NAMES, to: :content)", "NAMES = []\n  NAMES.tap { |list| list << :title }\n  delegate(*NAMES, to: :content)", "names = []\n  fill(names)\n  delegate(*names, to: :content)",
+     "class << self\n    alias_method :passes, :delegate\n  end\n  passes :title, to: :content", "class << self\n    alias passes delegate\n  end\n  passes :title, to: :content", "method(:delegate).unbind.bind(self).call(:title, to: :content)",
+     "NAMES = []\n  list = NAMES << :size\n  list << :title\n  delegate(*NAMES, to: :content)", "NAMES = []\n  fill(NAMES << :size)\n  delegate(*NAMES, to: :content)", "NAMES = []\n  def self.keep = NAMES << :size\n  keep << :title\n  delegate(*NAMES, to: :content)",
+     "NAMES = []\n  [1].map { NAMES << :size }.first << :title\n  delegate(*NAMES, to: :content)", "NAMES = []\n  (NAMES.empty? ? NAMES : []) << :title\n  delegate(*NAMES, to: :content)", "NAMES = []\n  list = (NAMES << :size if NAMES)\n  list << :title\n  delegate(*NAMES, to: :content)",
+     "NAMES = %i[size]\n  NAMES.fill(:title)\n  delegate(*NAMES, to: :content)", "NAMES = %i[size]\n  NAMES[0], _ = :title, 1\n  delegate(*NAMES, to: :content)", "NAMES = %i[size]\n  NAMES[0] ||= :title\n  delegate(*NAMES, to: :content)",
+     "NAMES = {}\n  NAMES.merge!({ size: 1 }, { size: 1 }) { :title }\n  delegate(*NAMES.values, to: :content)", "names = [:size]\n  names, _ = %i[a], 1\n  names += tail\n  delegate(*names, to: :content)",
+     "name = \"ti\"\n  name << \"tle\"\n  delegate(name, to: :content)", "name = \"ti\"\n  name += \"tle\"\n  delegate(name, to: :content)", "NAME = \"ti\"\n  NAME << \"tle\"\n  delegate(NAME, to: :content)", "name = :a\n  name = \"\#{name}title\"\n  delegate(name, to: :content)",
+     "%i[title].each { |name| [[name, { to: :content }]].each { |one, more| delegate(one, more) } }", "NAMES = %i[size] + %i[title]\n  delegate(*NAMES, to: :content)"].each do |line|
+      _, lines, = rename(line: line, sig: "class Leaf\n  NAMES: Array[Symbol]\n  def self.fill: (untyped) -> untyped\n  def self.keep: () -> untyped\n  def self.tail: () -> untyped\n  def self.passes: (*untyped, **untyped) -> untyped\nend\n")
+      assert (reasons(lines) + reasons(lines, "assumption")).any? { _1.match?(/calls a name made at run time|makes title/) }, [line, lines].inspect
+    end
+  end
+
+  # A method of the project's own takes no target.
+  def test_a_delegate_of_the_project
+    ruby = "class Picker\n  def self.delegate(items) = items\nend\nclass Box\n  ITEMS = %i[title].freeze\n  def open(items) = Picker.delegate(items)\n  def all = Picker.delegate(ITEMS)\nend\n"
+    _, lines, = rename(ruby: ruby, sig: "class Picker\n  def self.delegate: (untyped) -> untyped\nend\nclass Box\n  ITEMS: Array[Symbol]\n  def open: (untyped) -> untyped\n  def all: () -> untyped\nend\n")
+    refute (reasons(lines) + reasons(lines, "assumption")).any? { _1.match?(/made at run time|makes title/) }, lines.inspect
+  end
+
+  # Each makes the method from a list, which the rename does not follow.
+  def test_refuses_a_name_that_a_list_hands_to_delegate
+    ["delegate *%i[title size], to: :content", "%i[title size].each { |name| delegate name, to: :content }", "%i[title size].each { |name| delegate(name, to: :content) }",
+     "NAMES = %i[title size]\n  delegate(*NAMES, to: :content)", "NAMES = %i[title size].freeze\n  NAMES.each { delegate it, to: :content }", "names = [:title, :size]\n  delegate(*names, to: :content)", "extend Forwardable\n  def_delegators :@content, *%i[title size]", "extend Forwardable\n  def_delegator :@content, :title",
+     "extend Forwardable\n  def_delegators :@content, :title, :size", "extend Forwardable\n  instance_delegate %i[title size] => :@content",
+     "extend Forwardable\n  delegate [:title] => :@content", "extend Forwardable\n  delegate title: :@content", "extend Forwardable\n  delegate \"title\" => :@content", "extend Forwardable\n  delegate({ title: :@content })",
+     "extend Forwardable\n  delegate(%i[title size] => :@content)", "extend Forwardable\n  delegate %i[size] => :@content, :title => :@content", "extend Forwardable\n  MAP = { title: :@content }.freeze\n  delegate(**MAP)",
+     "extend Forwardable\n  MAP = { title: :@content }\n  delegate MAP", "extend Forwardable\n  map = { title: :@content }\n  delegate map", "extend Forwardable\n  map = {}\n  map[:title] = :@content\n  delegate map", "extend Forwardable\n  instance_delegate title: :@content",
+     "NAMES = []\n  NAMES << :title\n  delegate(*NAMES, to: :content)", "names = []\n  names.push(:size, :title)\n  delegate(*names, to: :content)", "NAMES = %i[size]\n  NAMES.concat(%i[title])\n  NAMES.each { |name| delegate name, to: :content }",
+     "NAMES = []\n  NAMES << :size << :title\n  delegate(*NAMES, to: :content)", "NAMES = []\n  NAMES.push(:size).push(:title)\n  delegate(*NAMES, to: :content)", "NAMES = []\n  (NAMES << :size).concat([:title])\n  delegate(*NAMES, to: :content)",
+     "names = []\n  names << :size << :a << :title\n  delegate(*names, to: :content)", "names = []\n  names += [:title]\n  delegate(*names, to: :content)", "names = nil\n  names ||= [:title]\n  delegate(*names, to: :content)", "names = [:size]\n  names &&= [:title]\n  delegate(*names, to: :content)",
+     "names = [:size]\n  names |= %i[title]\n  delegate(*names, to: :content)", "names = [:size]\n  names.freeze\n  names += %i[a]\n  names += %i[title]\n  names.each { delegate it, to: :content }", "NAMES = []\n  NAMES.each(&:to_s).push(:title)\n  delegate(*NAMES, to: :content)",
+     "names = %i[size]\n  names.insert(0, :title)\n  delegate(*names, to: :content)", "NAMES ||= %i[title]\n  delegate(*NAMES, to: :content)", "NAMES, OTHER = %i[title], 1\n  delegate(*NAMES, to: :content)"].each do |line|
+      status, lines, = rename(line: line, sig: "class Leaf\n  NAMES: Array[Symbol]\nend\n")
+      assert_equal 1, status, line
+      assert reasons(lines).any? { _1.include?("makes title, which calls the method of that name") }, [line, reasons(lines)].inspect
+    end
+  end
+
   def test_a_class_whose_interface_declares_the_method
     shared = "%a{implemented_by: ::Leaf}\ninterface _Leaf\n  def title: () -> String\nend\nclass Leaf\n  include _Leaf\nend\n"
     status, lines, = rename("--write", target: "Sheet#title", sig: shared, declared: false)

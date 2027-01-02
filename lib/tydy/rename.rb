@@ -402,7 +402,24 @@ module Tydy
     # @rbs text: String
     # @rbs why: String
     def edit(path, loc, text, why) #: void
-      @edits << Edit.new(path: path, from: loc.start_offset, to: loc.end_offset, text: text, why: why)
+      to = loc.end_offset
+      # `{ title: }` is a key and a call in one word, and only the call has
+      # the new name.
+      text, to = "#{loc.slice}: #{text}", to + 1 if why == "call" && shorthands(path).include?(loc.start_offset)
+      @edits << Edit.new(path: path, from: loc.start_offset, to: to, text: text, why: why)
+    end
+
+    # Where the calls stand that a key with no value makes.
+    # @rbs path: String
+    def shorthands(path) #: Set[Integer]
+      @shorthands ||= {} #: Hash[String, Set[Integer]]
+      @shorthands[path] ||= begin
+        found = Set.new #: Set[Integer]
+        if @source.ruby_paths.include?(path)
+          @source.each_visit(path) { |v| found << v.node.location.start_offset if v.node.is_a?(Prism::ImplicitNode) && v.node.value.is_a?(Prism::CallNode) }
+        end
+        found
+      end
     end
 
     def names #: Array[String]
@@ -3596,7 +3613,10 @@ module Tydy
           @left += 1
         end
         return refuse(path, line, "the write changes a template, and no command compiles the templates after it", "pass --compile with the command that writes the templates folder") unless @compiles
-        calls.each { @edits << Edit.new(path: path, from: _1.from, to: _1.to, text: new_bare, why: "template call") }
+        calls.each do |call|
+          key = "#{target.bare}: " if call.shorthand
+          @edits << Edit.new(path: path, from: call.from, to: key ? call.to + 1 : call.to, text: "#{key}#{new_bare}", why: "template call")
+        end
       else
         @left += verdicts.size
       end

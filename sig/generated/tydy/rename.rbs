@@ -301,6 +301,10 @@ module Tydy
     # @rbs why: String
     def edit: (String path, Prism::Location loc, String text, String why) -> void
 
+    # Where the calls stand that a key with no value makes.
+    # @rbs path: String
+    def shorthands: (String path) -> Set[Integer]
+
     def names: () -> Array[String]
 
     def check_name: () -> void

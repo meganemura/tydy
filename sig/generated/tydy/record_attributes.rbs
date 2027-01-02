@@ -46,6 +46,12 @@ module Tydy
 
     SQL: Regexp
 
+    # A file with a query in it, whatever it is otherwise.
+    QUERY: Regexp
+
+    # What a browser or a person reads, where the word is of every day.
+    ELSEWHERE: Regexp
+
     # @rbs source: Source
     # @rbs templates: Templates?
     def initialize: (Source source, Templates? templates) -> void

@@ -46,6 +46,7 @@ module Tydy
     # What the project's texts hold, whatever is renamed.
     Sites = Data.define(
       :given, #: Array[Given]
+      :delegators, #: Array[Given]
       :defs, #: Hash[String, Array[[String, Source::Visit]]]
       :uses, #: Hash[String, Array[Use]]
       :spelled, #: Hash[String, Array[[String, Integer]]]
@@ -64,6 +65,18 @@ module Tydy
     CALLS = %i[call === [] yield].freeze #: Array[Symbol]
     MAKERS = %i[define_method redefine_method alias_method attr attr_reader attr_writer attr_accessor delegate instance_delegate
       def_delegator def_instance_delegator def_delegators def_instance_delegators delegate_missing_to].freeze #: Array[Symbol]
+    # Each makes a method that calls one of the same name, or of a name given
+    # beside it, on another object.
+    DELEGATORS = %i[delegate instance_delegate single_delegate def_delegator def_instance_delegator def_single_delegator
+      def_delegators def_instance_delegators def_single_delegators].freeze #: Array[Symbol]
+    # Each puts what it is given into a list or a hash.
+    GROWS = %i[<< push append unshift prepend insert concat replace []= store merge! update].freeze #: Array[Symbol]
+    # Each gives back the list or the hash that it ran on.
+    GIVES_ITSELF = %i[<< push append unshift prepend insert concat replace merge! update each each_with_index each_key each_pair freeze tap itself].freeze #: Array[Symbol]
+    # Each leaves a list as it is, and gives nobody a way to change it but
+    # the block, which gets one element.
+    LOOKS = %i[each each_with_index each_key each_pair map flat_map filter_map select reject include? any? all? none? size length count empty? first last
+      fetch [] join inspect to_s to_set sort sum dup index == hash].freeze #: Array[Symbol]
     # Each asks whether a value is of a module, and puts it nowhere.
     QUESTIONS = %i[is_a? kind_of? instance_of? include? == != < <= > >= === raise rescue_from assert_kind_of assert_instance_of assert_includes
       assert_respond_to assert_raises assert_equal].freeze #: Array[Symbol]
@@ -74,7 +87,7 @@ module Tydy
 
     # @rbs source: Source
     def self.sites(source) #: Sites
-      found = Sites.new(given: [], defs: {}, uses: {}, spelled: {}, modules: {}, aliases: Set.new, unnamed: [])
+      found = Sites.new(given: [], delegators: [], defs: {}, uses: {}, spelled: {}, modules: {}, aliases: Set.new, unnamed: [])
       scripts = OwnScripts.new(source)
       source.ruby_paths.each { |path| read(source, path, found) unless scripts.include?(path) }
       found
@@ -103,6 +116,8 @@ module Tydy
         when Prism::AliasMethodNode
           name = n.new_name
           found.given << Given.new(path:, visit: v, node: n, receiver: nil, singleton: v.singleton, names: name.is_a?(Prism::SymbolNode) ? [name.unescaped] : [], computed: name.is_a?(Prism::SymbolNode) ? [] : [name])
+          # A line by the other name makes methods that no text shows.
+          found.delegators << Given.new(path:, visit: v, node: n, receiver: nil, singleton: false, names: [], computed: [n]) if DELEGATORS.include?(word(n.old_name).to_s.to_sym)
         when Prism::ClassNode then member_class(path, v, n.superclass, n.constant_path, found)
         when Prism::ConstantWriteNode
           found.aliases << n.name.to_s unless made?(n.value)
@@ -119,6 +134,8 @@ module Tydy
           harmless << n.receiver if n.receiver && reads?(n, source)
           given = given(source, path, v, n, operation, args)
           found.given << given if given
+          delegator = delegator(source, path, v, n, operation, args)
+          found.delegators << delegator if delegator
         when Prism::WhenNode then harmless.merge(n.conditions)
         when Prism::RescueNode then harmless.merge(n.exceptions)
         when Prism::InNode then harmless << n.pattern
@@ -237,6 +254,230 @@ module Tydy
       Given.new(path:, visit: v, node: n, receiver:, singleton: v.singleton, names: names.uniq, computed: rest)
     end
 
+    # A line that makes methods which call others by their names, with the
+    # names that it calls. A symbol that stands in a `delegate` itself is left
+    # out, since a rename reads it where it stands.
+    # @rbs source: Source
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs n: Prism::CallNode
+    # @rbs operation: Symbol
+    # @rbs args: Array[Prism::Node]
+    def self.delegator(source, path, v, n, operation, args) #: Given?
+      # Another name for one, or a method object of one, makes the methods
+      # where no text shows it.
+      handed = operation == :alias_method ? args[1] : (args.first if CAPTURES.include?(operation) && !CALLS.include?(n.name))
+      return Given.new(path:, visit: v, node: n, receiver: nil, singleton: false, names: [], computed: [n]) if DELEGATORS.include?(word(handed).to_s.to_sym)
+      return unless DELEGATORS.include?(operation)
+      mapped = %i[delegate instance_delegate single_delegate].include?(operation)
+      # A method of the project may have the name, and takes no target so.
+      return if mapped && args.none? { target?(source, path, v, n, _1) }
+      called = case operation
+      when :def_delegator, :def_instance_delegator, :def_single_delegator then args.drop(1).take(1)
+      when :def_delegators, :def_instance_delegators, :def_single_delegators then args.drop(1)
+      else args.grep_v(Prism::KeywordHashNode)
+      end
+      keyed = mapped ? keyed(args) : [] #: Array[Prism::Node]
+      shown, rest = called.partition { word(_1) }
+      rest += keyed
+      lists = rest.map { |arg| [arg, listed(source, path, arg)] } #: Array[[Prism::Node, [Array[String], bool]]]
+      listed = lists.flat_map { |_, (names, _)| names }
+      listed += shown.filter_map { word(_1) } unless n.name == :delegate
+      Given.new(path:, visit: v, node: n, receiver: nil, singleton: false, names: listed.uniq, computed: lists.filter_map { |arg, (_, whole)| arg unless whole })
+    end
+
+    # The names in the lists that an argument may come from, through a loop, a
+    # local, or a constant, and whether the text shows all of them.
+    # @rbs source: Source
+    # @rbs path: String
+    # @rbs argument: Prism::Node
+    def self.listed(source, path, argument) #: [Array[String], bool]
+      names = [] #: Array[String]
+      whole = true
+      seen = Set.new.compare_by_identity #: Set[Prism::Node]
+      queue = [[path, argument]] #: Array[[String, Prism::Node]]
+      queue.each do |file, node|
+        values = source.dispatch_values(file, node)
+        values.each do |value|
+          next unless seen.add?(value)
+          case value
+          when Prism::SymbolNode, Prism::StringNode then names << value.unescaped
+          when Prism::ArrayNode, Prism::SplatNode, Prism::HashNode, Prism::AssocNode then next
+          when Prism::AssocSplatNode then value.value&.then { queue << [file, _1] }
+          when Prism::LocalVariableReadNode, Prism::ItLocalVariableReadNode
+            whole = false if source.dispatch_values(file, value).one?
+            next unless value.is_a?(Prism::LocalVariableReadNode) && (written = source.assigned_values(file, value)).any?
+            added, still = grown(source, [file], value.name.to_s, Prism::LocalVariableReadNode)
+            queue.concat(added)
+            whole &&= written.all? { word(_1) } ? added.empty? : still
+          when Prism::ConstantReadNode, Prism::ConstantPathNode
+            name = value.name.to_s
+            writes = constant_values(source, name)
+            whole = false if writes.empty?
+            queue.concat(writes)
+            next if writes.all? { |_, list| list.is_a?(Prism::SymbolNode) || (list.is_a?(Prism::CallNode) && list.name == :freeze) }
+            added, still = grown(source, source.ruby_paths, name, Prism::ConstantReadNode)
+            queue.concat(added)
+            whole &&= writes.all? { |_, list| word(list) } ? added.empty? : still
+          when Prism::CallNode
+            frozen = value.name == :freeze && value.arguments.nil? ? value.receiver : nil
+            frozen ? queue << [file, frozen] : whole = false
+          else whole = false
+          end
+        end
+      end
+      [names, whole]
+    end
+
+    # What a hash at the end of a `delegate` names: Forwardable takes the
+    # names for its keys, as in `delegate [:size, :first] => :@list`, and a
+    # hash that stands elsewhere may hold them or the options.
+    # @rbs args: Array[Prism::Node]
+    def self.keyed(args) #: Array[Prism::Node]
+      pairs = args.flat_map { _1.is_a?(Prism::KeywordHashNode) ? _1.elements : [] }
+      keys = pairs.filter_map { _1.key if _1.is_a?(Prism::AssocNode) }
+      return [] if keys.any? { word(_1) == "to" }
+      keys + pairs.filter_map { _1.value if _1.is_a?(Prism::AssocSplatNode) }
+    end
+
+    # Whether an argument may hold what a `delegate` sends its calls to: a
+    # hash or a splat, a name that the text gives a hash, or, in the body of
+    # a class, a name that the text gives nothing.
+    # @rbs source: Source
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs n: Prism::CallNode
+    # @rbs argument: Prism::Node
+    def self.target?(source, path, v, n, argument) #: bool
+      return true if [Prism::KeywordHashNode, Prism::HashNode, Prism::SplatNode].any? { argument.is_a?(_1) }
+      return false if word(argument)
+      values = source.dispatch_values(path, argument)
+      values += values.flat_map { constant?(_1) ? constant_values(source, _1.slice.split("::").last.to_s).map(&:last) : [] }
+      return true if values.any? { |value| value.breadth_first_search { _1.is_a?(Prism::HashNode) } }
+      own = v.scopes.empty? && (n.receiver.nil? || n.receiver.is_a?(Prism::SelfNode))
+      own && values.none? { _1.is_a?(Prism::ArrayNode) }
+    end
+
+    # What the texts put into a list or a hash after they wrote it, and
+    # whether they show all of it. A text may hand it to code that changes it.
+    # @rbs source: Source
+    # @rbs paths: Array[String]
+    # @rbs name: String
+    # @rbs form: singleton(Prism::LocalVariableReadNode) | singleton(Prism::ConstantReadNode)
+    def self.grown(source, paths, name, form) #: [Array[[String, Prism::Node]], bool]
+      added = [] #: Array[[String, Prism::Node]]
+      whole = true
+      paths.each do |path|
+        next unless source.text(path).include?(name)
+        still = dropped(source.tree(path).value)
+        source.each_visit(path) do |visit|
+          node = visit.node
+          case node
+          when Prism::CallNode
+            list = node.receiver
+            if list && list?(list, name, form)
+              if GROWS.include?(node.name)
+                still << list
+                given = Array(node.arguments&.arguments)
+                given = given.drop(1) if node.name == :insert
+                added.concat(given.map { [path, _1] })
+                # A block can give a hash or a list its new values.
+                whole = false if node.block
+              elsif LOOKS.include?(node.name) || (node.name == :freeze && node.arguments.nil?)
+                still << list
+              end
+            end
+          when Prism::ParenthesesNode then only(node)&.then { still << _1 } if list?(node, name, form) && still.include?(node)
+          when Prism::SplatNode then node.expression&.then { still << _1 }
+          when Prism::AssocSplatNode then node.value&.then { still << _1 }
+          when Prism::ConstantPathNode then node.parent&.then { still << _1 }
+          when Prism::LocalVariableOperatorWriteNode, Prism::LocalVariableOrWriteNode, Prism::LocalVariableAndWriteNode
+            added << [path, node.value] if form == Prism::LocalVariableReadNode && node.name.to_s == name
+          end
+          whole = false if list?(node, name, form) && !still.include?(node)
+        end
+      end
+      [added, whole]
+    end
+
+    # Whether the value is the list of the name: a read of it, or a call that
+    # gives back the list it ran on, as `ALL << :size` does.
+    # @rbs node: Prism::Node
+    # @rbs name: String
+    # @rbs form: singleton(Prism::LocalVariableReadNode) | singleton(Prism::ConstantReadNode)
+    def self.list?(node, name, form) #: bool
+      loop do
+        return true if named?(node, name, form)
+        below = case node
+        when Prism::ParenthesesNode then only(node)
+        when Prism::CallNode then node.receiver if GIVES_ITSELF.include?(node.name)
+        end
+        node = below || (return false)
+      end
+    end
+
+    # The one expression in parentheses.
+    # @rbs node: Prism::ParenthesesNode
+    def self.only(node) #: Prism::Node?
+      body = node.body
+      body.body.first if body.is_a?(Prism::StatementsNode) && body.body.one?
+    end
+
+    # The nodes whose value goes nowhere: each statement of a file or of the
+    # body of a class, and each but the last one elsewhere, where the last one
+    # may be what a method or a block gives.
+    # @rbs tree: Prism::Node
+    def self.dropped(tree) #: Set[Prism::Node]
+      found = Set.new.compare_by_identity #: Set[Prism::Node]
+      queue = [[tree, true]] #: Array[[Prism::Node, bool]]
+      queue.each do |node, nowhere|
+        found << node if nowhere
+        case node
+        when Prism::StatementsNode
+          node.body.each { queue << [_1, nowhere || !_1.equal?(node.body.last)] }
+        when Prism::ProgramNode, Prism::ClassNode, Prism::ModuleNode, Prism::SingletonClassNode
+          node.compact_child_nodes.each { queue << [_1, _1.is_a?(Prism::StatementsNode)] }
+        when Prism::IfNode, Prism::UnlessNode, Prism::ElseNode, Prism::BeginNode
+          node.compact_child_nodes.each { |below| queue << [below, nowhere && [Prism::StatementsNode, Prism::IfNode, Prism::ElseNode].any? { below.is_a?(_1) }] }
+        else node.compact_child_nodes.each { queue << [_1, false] }
+        end
+      end
+      found
+    end
+
+    # @rbs node: Prism::Node
+    # @rbs name: String
+    # @rbs form: singleton(Prism::LocalVariableReadNode) | singleton(Prism::ConstantReadNode)
+    def self.named?(node, name, form) #: bool
+      case node
+      when Prism::ConstantPathNode then form == Prism::ConstantReadNode && node.name.to_s == name
+      when Prism::ConstantReadNode, Prism::LocalVariableReadNode then node.is_a?(form) && node.name.to_s == name
+      else false
+      end
+    end
+
+    # What the texts write to a constant of the name, in any class.
+    # @rbs source: Source
+    # @rbs name: String
+    def self.constant_values(source, name) #: Array[[String, Prism::Node]]
+      found = [] #: Array[[String, Prism::Node]]
+      source.ruby_paths.each do |path|
+        next unless source.text(path).include?(name)
+        source.each_visit(path) do |v|
+          case (node = v.node)
+          when Prism::ConstantWriteNode, Prism::ConstantOrWriteNode, Prism::ConstantAndWriteNode, Prism::ConstantOperatorWriteNode
+            found << [path, node.value] if node.name.to_s == name
+          when Prism::ConstantPathWriteNode, Prism::ConstantPathOrWriteNode, Prism::ConstantPathAndWriteNode, Prism::ConstantPathOperatorWriteNode
+            found << [path, node.value] if node.target.name.to_s == name
+          # It may be any of the values.
+          when Prism::MultiWriteNode
+            found << [path, node.value] if (node.lefts + node.rights).any? { (_1.is_a?(Prism::ConstantTargetNode) || _1.is_a?(Prism::ConstantPathTargetNode)) && _1.name.to_s == name }
+          end
+        end
+      end
+      found
+    end
+
     # The arguments that name what a maker makes, and what stands in front.
     # @rbs operation: Symbol
     # @rbs args: Array[Prism::Node]
@@ -248,6 +489,7 @@ module Tydy
       when :delegate, :instance_delegate
         names, options = args.partition { !_1.is_a?(Prism::KeywordHashNode) }
         pairs = options.flat_map { _1.is_a?(Prism::KeywordHashNode) ? _1.elements : [] }
+        names += pairs.filter_map { _1.value if _1.is_a?(Prism::AssocSplatNode) } if names.empty?
         given = pairs.to_h { |pair| [pair.is_a?(Prism::AssocNode) ? word(pair.key) : nil, pair] }
         # Forwardable writes `delegate [:size, :first] => :@list`.
         keys = pairs.filter_map { _1.key if _1.is_a?(Prism::AssocNode) }
@@ -303,7 +545,7 @@ module Tydy
     end
 
     def find #: Array[[String, ObjectMethods::Found]]
-      made + opened + mixed + unnamed
+      made + delegated + opened + mixed + unnamed
     end
 
     private
@@ -328,6 +570,19 @@ module Tydy
         open = given.computed.any? { |arg| watched.keys.any? { |name| unknown?(given, arg, name) } }
         next unless open && !in_body?(given) && reaches?(given, nil, @owners | @lacking)
         [given.path, found(line, "#{shown} makes a method by a name made at run time", nil)]
+      end
+    end
+
+    # A method that calls the old name on an object that no text here names.
+    # The checker sees no call in such a line.
+    def delegated #: Array[[String, ObjectMethods::Found]]
+      sites.delegators.filter_map do |given|
+        line = given.node.location.start_line
+        if given.names.include?(@target.name)
+          next [given.path, found(line, "#{one_line(given.node)} makes #{@target.name}, which calls the method of that name on another object", "write the method as a def, or rename by hand")]
+        end
+        next unless given.computed.any? { unknown?(given, _1, @target.name) }
+        [given.path, found(line, "#{one_line(given.node)} makes a method that calls a name made at run time", nil)]
       end
     end
 

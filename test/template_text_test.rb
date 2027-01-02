@@ -34,6 +34,16 @@ class TemplateTextTest < Minitest::Test
     Tydy::TemplateText.new(path, text).spellings(bare).map { [_1.line, _1.kind, _1.literal] }
   end
 
+  # A key with no value calls the method of its name.
+  def test_a_key_with_no_value_is_a_call
+    [["a.html.erb", "<%= row(deliver:) %><%= { deliver: } %><%= row(deliver: 1) %>\n"], ["a.html.erb", "<% row(deliver:, { deliver: }) do %><%= row deliver: 1 %>\n"],
+     ["a.json.jbuilder", "json.merge!({ deliver: }, deliver:, one: 1)\nrow deliver: 1\n"]].each do |path, text|
+      found = Tydy::TemplateText.new(path, text).spellings("deliver")
+      assert_equal [[:code, true], [:code, true], [:literal, false]], found.map { [_1.kind, _1.shorthand] }, text
+    end
+    assert_equal [[1, :local], [1, :local]], kinds("a.html.erb", "<% deliver = 1 %><%= { deliver: } %>\n", "deliver")
+  end
+
   def test_a_spelling_in_a_string_or_a_symbol_of_the_ruby_is_a_literal
     text = "<% if action_name == \"deliver\" %>x<% end %>\n<%= link_to \"x\", deliver: 1 %>\n<%= \"deliver now\" %><%= @order.deliver %>\n"
     assert_equal [[1, :literal, "deliver"], [2, :literal, "deliver"], [3, :literal, "deliver now"], [3, :code, nil]],
