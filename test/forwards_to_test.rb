@@ -75,6 +75,49 @@ class ForwardsToTest < Minitest::Test
     assert_refused("Order.recent", "a method writer can run with a forwarding class as self")
   end
 
+  # What runs with another self gives the method to a class that the text
+  # around it does not name.
+  def test_an_installer_that_is_no_def_or_that_mixes_a_module_in
+    edit(SIG) { "module Hooks\nend\n" + _1.sub("class Relation\n", "class Relation\n    include Hooks\n") }
+    edit(RUBY) { "module Hooks\nend\n" + _1.sub("class Relation\n", "class Relation\n    include Hooks\n") }
+    block = "{ |n| Order::Relation.new(99) }"
+    extra = "module Extra\n  def newest(n) = Order::Relation.new(99)\nend\n"
+    factory = ->(body) { "module Factory\n  #{body}\nend\nHooks.extend Factory\n" }
+    calls = ["Hooks.install", "key = :install\nHooks.send(key)"]
+    ["define_method(:install) { define_method(:newest) #{block} }", "define_method(:install) { 1.times { define_method(:newest) #{block} } }", "INSTALL = -> { define_method(:newest) #{block} }\n  define_method(:install, &INSTALL)",
+     "def install = include(Extra)", "def install = self.include(Extra)", "def install = send(:include, Extra)", "def install(mod = Extra) = include(mod)", "def install = [Extra].each { include(_1) }",
+     "def install = prepend(Extra)", "define_method(:install) { include Extra }", "def install = Extra.send(:append_features, self)", "def install = include(Comparable, Extra)",
+     "def install = (m = self; m.include(Extra))"].product(calls).each do |body, call|
+      script(extra + factory.(body) + call)
+      status, rows, = tydy("rename", "Order.recent", "newest", fixture: FIXTURE)
+      assert_equal 1, status, [body, call, kind(rows, "result")].inspect
+    end
+  end
+
+  # A block at an evaluator gives a module what it holds.
+  def test_a_module_that_an_evaluator_fills_is_mixed_in
+    edit(SIG) { "module Hooks\nend\n" + _1.sub("class Relation\n", "class Relation\n    include Hooks\n") }
+    edit(RUBY) { "module Hooks\nend\n" + _1.sub("class Relation\n", "class Relation\n    include Hooks\n") }
+    ["Extra.module_eval { def newest(n) = Order::Relation.new(99) }", "Extra.class_exec(:newest) { |name| define_method(name) { |n| Order::Relation.new(99) } }",
+     "Extra.class_eval { alias_method ARGV.first, :to_s }", "FILL = proc { def newest(n) = Order::Relation.new(99) }\nExtra.module_eval(&FILL)", "Extra.module_eval(ARGV.first)"].each do |fill|
+      script("module Extra\nend\n#{fill}\nmodule Factory\n  def install = include(Extra)\nend\nHooks.extend Factory\nHooks.install\n")
+      status, rows, = tydy("rename", "Order.recent", "newest", fixture: FIXTURE)
+      assert_equal 1, status, [fill, kind(rows, "result")].inspect
+    end
+  end
+
+  # A module that holds neither name, and a loop over a list in the body of
+  # a class, give the forwarding class nothing.
+  def test_a_mixin_or_a_loop_that_gives_neither_name_passes
+    ["module Extra\n  def other = 1\nend\nmodule Factory\n  def install = include(Extra, Comparable)\nend\nArray.class_eval do\n  def shelf_size = size\nend\n",
+     "class Shelf\n  %i[open full].each { |name| define_method(name) { 1 } }\n  [1].each { attr_reader :other }\nend\n"].each do |text|
+      @copy = nil if @copy && FileUtils.rm_rf(@copy)
+      script(text)
+      status, rows, = tydy("rename", "Order.recent", "newest", "--write", fixture: FIXTURE)
+      assert_equal 0, status, [text, kind(rows, "blocker")].inspect
+    end
+  end
+
   # A macro whose string only writes defs, each under a symbol that a caller writes.
   MACRO = <<~'RUBY'
     module Macros

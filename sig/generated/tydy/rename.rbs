@@ -5,6 +5,8 @@ module Tydy
   # is an edit, a place that names another method, or a blocker with its
   # reason. It writes only when there is no blocker (docs/decisions/0001).
   class Rename
+    @ordinary_try_cache: Hash[String, bool]
+
     @private: bool?
 
     @class_body: Hash[String, Hash[Integer, [ String, Symbol ]]]
@@ -67,6 +69,10 @@ module Tydy
 
     @concern_blocks: ConcernBlocks?
 
+    @ruby_modules: Set[String]?
+
+    @loops: Hash[String, Set[Prism::Node]]
+
     @evaluated: ReplacedBodies?
 
     @exception_readers: ExceptionReaders?
@@ -74,8 +80,6 @@ module Tydy
     @nil_texts: NilTexts?
 
     @run_time_names: RunTimeName?
-
-    @ordinary_try_cache: Hash[String, bool]
 
     class Edit < Data
       attr_reader path(): untyped
@@ -616,6 +620,8 @@ module Tydy
 
     EVALUATORS: Array[String]
 
+    EXECUTORS: Array[String]
+
     INDIRECT_MAKERS: Array[String]
 
     # A handle or alias can install a replacement later, without spelling
@@ -890,6 +896,44 @@ module Tydy
     # broader scan to prove the project owns a library declaration.
     # @rbs method: Target
     def forwarding_writers: (Target method) -> Array[String]
+
+    # Whether code may run with a self that the text around it does not name:
+    # in a def, a lambda, or a block that its call may hand to another object.
+    # The block of a loop over a list written there runs where it stands.
+    # @rbs path: String
+    # @rbs visit: Source::Visit
+    def another_self?: (String path, Source::Visit visit) -> bool
+
+    # @rbs path: String
+    def loops: (String path) -> Set[Prism::Node]
+
+    MIXERS: untyped
+
+    # A module that writes one of the names answers ahead of a forwarder once
+    # code mixes it into the forwarding class, which no signature says. Only a
+    # module can be mixed in, so where none writes a name nothing is asked.
+    # @rbs names: Array[String]
+    # @rbs chain: Set[String] -- the classes and modules a forwarder is looked up in
+    def check_mixers: (Array[String] names, Set[String] chain) -> void
+
+    # Whether a module, or code that may run as the body of one, writes the
+    # method. The methods being renamed keep one name wherever they are mixed in.
+    # @rbs method: Target
+    def module_writes?: (Target method) -> bool
+
+    # @rbs path: String
+    # @rbs node: Prism::Node
+    # @rbs method: Target
+    def writes?: (String path, Prism::Node node, Target method) -> bool
+
+    def ruby_modules: () -> Set[String]
+
+    # @rbs path: String
+    # @rbs visit: Source::Visit
+    # @rbs chain: Set[String]
+    def mixes_into_forwarder?: (String path, Source::Visit visit, Set[String] chain) -> bool
+
+    LITERALS: Array[Class]
 
     # Whether a string that runs as a class body only writes methods of other
     # names, as a macro does that every caller hands a symbol.
