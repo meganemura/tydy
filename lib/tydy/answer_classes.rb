@@ -22,6 +22,9 @@ module Tydy
     CLASSES = %w[JSON Hash HashWithIndifferentAccess RequestEncoder TestResponse Integration IntegrationTest String Symbol].to_set.freeze #: Set[String]
     # What a call on one of them may be.
     CALLS = %i[new parse generate pretty_generate ===].to_set.freeze #: Set[Symbol]
+    # The constants below JSON that parse nothing: JSON.parse asks its parser, so
+    # every other one may hold what gives the answer.
+    ERRORS = %i[JSONError ParserError NestingError GeneratorError].to_set.freeze #: Set[Symbol]
     ASKS = %i[is_a? kind_of? instance_of? assert_kind_of assert_instance_of all? any? none? grep].to_set.freeze #: Set[Symbol]
     # What the tests, or an object they answer for, must not have of their own.
     METHODS = %w[integration_session create_session method_missing default convert_key parse].freeze #: Array[String]
@@ -91,7 +94,7 @@ module Tydy
     def used?(node, above) #: bool
       case around = above.last
       when Prism::CallNode then around.receiver.equal?(node) && CALLS.include?(around.name)
-      when Prism::ConstantPathNode then node.is_a?(Prism::ConstantReadNode) ? around.name != :Session : around.name != :Session && around.name != :Runner
+      when Prism::ConstantPathNode then node.slice.delete_prefix("::") == "JSON" && ERRORS.include?(around.name)
       when Prism::ClassNode then around.superclass.equal?(node)
       when Prism::WhenNode then around.conditions.any? { _1.equal?(node) }
       when Prism::ArgumentsNode

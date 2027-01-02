@@ -19,6 +19,10 @@ module Tydy
     # What a call on one of them may be.
     CALLS: Set[Symbol]
 
+    # The constants below JSON that parse nothing: JSON.parse asks its parser, so
+    # every other one may hold what gives the answer.
+    ERRORS: Set[Symbol]
+
     ASKS: Set[Symbol]
 
     # What the tests, or an object they answer for, must not have of their own.
