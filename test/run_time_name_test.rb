@@ -76,6 +76,37 @@ class RunTimeNameTest < Minitest::Test
     end
   end
 
+  def test_a_class_object_can_receive_the_renamed_singleton_method
+    source = <<~RUBY
+      class Sale
+        def self.title = "tea"
+      end
+      class Desk
+        def read(item)
+          key = :heading
+          item.public_send(key) rescue "missing"
+        end
+      end
+    RUBY
+    File.write(File.join(@copy, "lib/desk.rb"), source)
+    %w[Class Module Object].each do |type|
+      sig = <<~RBS
+        class Sale
+          def self.title: () -> String
+        end
+        class Desk
+          def read: (#{type}) -> String
+        end
+      RBS
+      File.write(File.join(@copy, "sig/desk.rbs"), sig)
+      status, rows, = tydy("rename", "Sale.title", "heading", "--strict", "--write")
+      assert_equal 1, status, rows.inspect
+      assert_includes kind(rows, "blocker").map { _1["reason"] }, "public_send names a method at run time"
+      assert_equal source, file("lib/desk.rb")
+      assert_equal sig, file("sig/desk.rbs")
+    end
+  end
+
   def test_chained_callers_do_not_hide_a_computed_argument
     source = <<~RUBY
       class Shelf

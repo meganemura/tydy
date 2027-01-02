@@ -97,7 +97,12 @@ module Tydy
     # @rbs owners: Array[String]
     # @rbs kind: :instance | :singleton
     def receiver_related?(name, singleton, owners, kind) #: bool
-      return true if kind == :instance && !@hierarchy.classes?(singleton ? owners : owners + [name])
+      return true if kind == :instance && !@hierarchy.classes?(owners)
+      unless singleton
+        return true unless @hierarchy.classes?([name])
+        # A class object can be passed as Class, Module or Object.
+        return true if kind == :singleton && @hierarchy.under?("::Class", name)
+      end
       related?(name, singleton, owners, kind)
     end
 
