@@ -1,0 +1,12 @@
+class Desk
+  OPEN: Array[Desk]
+
+  def self.open: () -> Desk?
+  def ready?: () -> bool
+  def refresh: () -> Desk
+  def label: () -> String
+end
+
+class Sign
+  def text: () -> String
+end

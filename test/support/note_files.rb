@@ -4,9 +4,11 @@
 # reads (docs/templates.md), as a generator of a project's RBS would: each
 # file named in the fixture's notes.json gets its notes at the ends of the
 # lines named, with every line and column kept, and Steep writes the calls
-# over the noted texts.
+# over the noted texts. With --past-nil, each call that only has a type once
+# nil is taken to raise on every method the project's RBS declares gets that
+# reading as its `past_nil`.
 #
-#   ruby -I lib test/support/note_files.rb PROJECT FOLDER
+#   ruby -I lib test/support/note_files.rb PROJECT FOLDER [--past-nil]
 
 require "digest"
 require "fileutils"
@@ -30,4 +32,23 @@ noted = notes.map do |path, by_line|
   { path: path, text: text, original: Digest::SHA256.hexdigest(original), digest: Digest::SHA256.hexdigest(lines.join) }
 end
 File.write(File.join(dir, "templates.json"), JSON.pretty_generate({ version: 1, templates: [], forwards: {}, noted: noted }))
-File.write(File.join(dir, "calls.json"), JSON.generate(Tydy::SteepCalls.check(dir).json))
+json = Tydy::SteepCalls.check(dir).json
+if ARGV.include?("--past-nil")
+  names = Dir.glob(File.join(dir, "sig/*.rbs")).flat_map { File.read(_1).scan(/^ *def (\w+\??):/).flatten }.uniq
+  File.write(File.join(dir, "sig/_nil.rbs"), "class NilClass\n#{names.map { "  def #{_1}: (*untyped) -> bot\n" }.join}end\n")
+  place = ->(call) { call.values_at("start", "end", "method_name") }
+  told = Tydy::SteepCalls.check(dir).json.fetch("files").to_h { |f| [f["path"], (f["calls"] || []).to_h { |c| [place.(c), c] }] }
+  json.fetch("files").each do |file|
+    (file["calls"] || []).each do |call|
+      other = told.fetch(file["path"])[place.(call)]
+      next if call["kind"] == "typed" || other.nil? || other["kind"] != "typed"
+      nil_line = "::NilClass##{call["method_name"]}"
+      if names.include?(call["method_name"]) && other["method_decls"].include?(nil_line)
+        other = other.merge("method_decls" => other["method_decls"] - [nil_line], "raises_on_nil" => true)
+      end
+      call["past_nil"] = other
+    end
+  end
+  FileUtils.rm(File.join(dir, "sig/_nil.rbs"))
+end
+File.write(File.join(dir, "calls.json"), JSON.generate(json))
