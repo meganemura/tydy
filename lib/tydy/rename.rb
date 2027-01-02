@@ -110,6 +110,13 @@ module Tydy
       @twins = {}
       @moves = []
       return if seeds.empty?
+      # A failed signature load can leave a def visible without its RBS
+      # declaration. Even a method with no callers would then be half renamed.
+      if @calls.untyped_paths.any? && (problem = @calls.signature_diagnostics.first)
+        path, diagnostic = problem
+        refuse(path, diagnostic.dig("start", "line").to_i, "the checker reported a signature problem and left Ruby files unchecked", "fix the signature problem and check the project again")
+        return
+      end
       check_name
       check_forwarders
       plan_mailer_actions
