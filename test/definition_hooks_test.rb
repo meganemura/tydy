@@ -64,6 +64,19 @@ class DefinitionHooksTest < Minitest::Test
     CODE
   end
 
+  def test_a_computed_definition_in_the_singleton_class_still_observes_the_name
+    check_hook(<<~CODE, "a computed method_added or singleton_method_added")
+      class Sticker
+        SEEN = []
+        class << self
+          key = [:method, :added].join("_")
+          define_method(key) { |name| SEEN << name }
+        end
+        def text = "sale"
+      end
+    CODE
+  end
+
   def test_an_alias_can_install_a_hook
     check_hook(<<~CODE, "method_added")
       class Sticker
