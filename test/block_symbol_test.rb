@@ -77,6 +77,58 @@ class BlockSymbolTest < Minitest::Test
     out
   end
 
+  def test_a_subclass_can_yield_an_unrelated_object_even_without_a_signature
+    ["tap", "then", "yield_self"].each do |iterator|
+      body = "one.#{iterator}(&:total).raw"
+      plan(body, "refs", "Item#total")
+      source = file("lib/desk.rb").sub("class Gift < Item", <<~RUBY.chomp)
+        class Gift < Item
+          def #{iterator}
+            yield Bill.new
+            self
+          end
+      RUBY
+      File.write(File.join(@copy, "lib/desk.rb"), source)
+      [SIG, SIG.sub("class Gift < Item", "class Gift < Item\n  def #{iterator}: () { (Bill) -> void } -> self")].each do |sig|
+        File.write(File.join(@copy, "sig/desk.rbs"), sig)
+        before = result(body)
+        status, rows, = tydy("rename", "Item#total", "amount", "--strict", "--write")
+        assert_equal 1, status, rows.inspect
+        assert_equal source, file("lib/desk.rb")
+        assert_equal sig, file("sig/desk.rbs")
+        assert_equal before, result(body)
+      end
+    end
+  end
+
+  def test_a_library_subclass_can_declare_a_different_yield
+    plan("one.tap(&:total).raw", "refs", "Item#total")
+    sig = SIG + "class Special < Item\n  def tap: () { (Bill) -> void } -> self\nend\n"
+    File.write(File.join(@copy, "sig/desk.rbs"), sig)
+    source = file("lib/desk.rb")
+    status, rows, = tydy("rename", "Item#total", "amount", "--strict", "--write")
+    assert_equal 1, status, rows.inspect
+    assert_equal source, file("lib/desk.rb")
+    assert_equal sig, file("sig/desk.rbs")
+  end
+
+  def test_a_dynamic_override_can_change_the_object_yielded_by_tap
+    ["define_method(:tap)", "send(:define_method, :tap)", 'send("define_" "method", :tap)'].each do |maker|
+      body = "one.tap(&:total).raw"
+      plan(body, "refs", "Item#total")
+      source = file("lib/desk.rb").sub("class Gift < Item", <<~RUBY.chomp)
+        class Gift < Item
+          #{maker} { |&block| block.call(Bill.new); self }
+      RUBY
+      File.write(File.join(@copy, "lib/desk.rb"), source)
+      before = result(body)
+      status, rows, = tydy("rename", "Item#total", "amount", "--strict", "--write")
+      assert_equal 1, status, rows.inspect
+      assert_equal source, file("lib/desk.rb")
+      assert_equal before, result(body)
+    end
+  end
+
   def test_a_project_implementation_can_probe_the_name_on_any_object
     plan("one.try(:total)", "refs", "Item#total")
     source = LIBRARY + file("lib/desk.rb")

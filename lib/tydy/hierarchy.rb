@@ -625,6 +625,10 @@ module Tydy
     # @rbs name: String
     def yielded(type, name) #: Array[String]?
       receiver = RBS::Parser.parse_type(type) or return
+      if receiver.is_a?(RBS::Types::ClassInstance) && %w[tap then yield_self].include?(name)
+        owner = receiver.name.to_s
+        return if below(owner).any? { overrides?(_1, name.to_sym, owner) }
+      end
       definition =
         case receiver
         when RBS::Types::ClassInstance then @builder.build_instance(receiver.name)

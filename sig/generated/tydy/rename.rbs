@@ -598,6 +598,11 @@ module Tydy
     # @rbs node: Prism::Node?
     def dispatch_argument: (Prism::Node? node) -> Prism::Node?
 
+    # A subclass can replace Kernel#tap and yield a different object.
+    # An override can be absent from RBS or live on a single object.
+    # @rbs name: String
+    def replaces_yielder?: (String name) -> bool
+
     # Follows `items.map(&:total)`, whose proc sends the name to each value
     # the method yields, and says whether it could. The checker records the
     # call of `map` alone, so the RBS of `map` on the receiver's type says

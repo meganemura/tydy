@@ -1857,6 +1857,45 @@ module Tydy
       node
     end
 
+    # A subclass can replace Kernel#tap and yield a different object.
+    # An override can be absent from RBS or live on a single object.
+    # @rbs name: String
+    def replaces_yielder?(name) #: bool
+      @source.ruby_paths.any? do |file|
+        @source.marks(file).any? do |visit|
+          node = visit.node
+          case node
+          when Prism::DefNode
+            node.name.to_s == name
+          when Prism::AliasMethodNode
+            aliased = node.new_name
+            !aliased.is_a?(Prism::SymbolNode) || aliased.unescaped == name
+          when Prism::CallNode
+            args = Array(node.arguments&.arguments)
+            makers = %i[define_method define_singleton_method alias_method]
+            if makers.include?(node.name)
+              key = args.first
+            elsif %i[send __send__ public_send].include?(node.name)
+              selector = args.first
+              if selector.is_a?(Prism::StringNode) || selector.is_a?(Prism::SymbolNode)
+                next false unless makers.include?(selector.unescaped.to_sym)
+              else
+                next true if args.any? { _1.is_a?(Prism::SplatNode) }
+                next false if args.size < 2
+              end
+              key = args[1]
+            else
+              next false
+            end
+            next true unless key.is_a?(Prism::StringNode) || key.is_a?(Prism::SymbolNode)
+            key.unescaped == name
+          else
+            false
+          end
+        end
+      end
+    end
+
     # Follows `items.map(&:total)`, whose proc sends the name to each value
     # the method yields, and says whether it could. The checker records the
     # call of `map` alone, so the RBS of `map` on the receiver's type says
@@ -1870,6 +1909,10 @@ module Tydy
       # `&.` calls nothing on nil.
       type = (alternatives_of(type) - ["nil"]).then { _1.size == 1 ? _1.fetch(0) : type } if node.safe_navigation?
       return false unless call.decls == [@hierarchy.reached(type, call.name)]
+      if %w[tap then yield_self].include?(call.name)
+        return false unless call.decls == ["::Kernel##{call.name}"]
+        return false if replaces_yielder?(call.name)
+      end
       classes = @hierarchy.yielded(type, call.name) or return false
       sent = sent_to(classes, symbol.unescaped)
       return false if sent == :unknown || (sent == :target && private?)
