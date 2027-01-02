@@ -192,13 +192,14 @@ module Tydy
         when Prism::CallNode then call?(path, node)
         else false
         end
-      found || parts(node).any? { replaces?(path, _1) }
+      found || parts(node, path).any? { replaces?(path, _1) }
     end
 
     # Any use of a module but the named `extend` may open it or hand it on.
     # @rbs node: Prism::Node
-    def parts(node) #: Array[Prism::Node]
-      return [node.receiver, node.block].compact if @alone && node.is_a?(Prism::CallNode) && click?(node)
+    # @rbs path: String
+    def parts(node, path) #: Array[Prism::Node]
+      return [node.receiver, node.block].compact if @alone && node.is_a?(Prism::CallNode) && (click?(node) || loads?(node, path))
       return node.compact_child_nodes unless node.is_a?(Prism::CallNode) && node.name == :extend
       extended = Array(node.arguments&.arguments).reject { _1.slice.delete_prefix("::") == @extended }
       [node.receiver, *extended, node.block].compact
@@ -211,6 +212,16 @@ module Tydy
       return false unless CLICKS.include?(node.name)
       args = Array(node.arguments&.arguments)
       args.one? && args.first.is_a?(Prism::StringNode) && index.fetch(node.name.to_s, []).all?(Prism::CallNode)
+    end
+
+    # Whether a call names libraries alone, as `require "delegate"` does and
+    # `library "delegate"` in a Steepfile, which the project never runs.
+    # @rbs node: Prism::CallNode
+    # @rbs path: String
+    def loads?(node, path) #: bool
+      return false unless node.receiver.nil? && Array(node.arguments&.arguments).all?(Prism::StringNode)
+      return File.basename(path) == "Steepfile" if node.name == :library
+      node.name == :require && index.fetch("require", []).all?(Prism::CallNode)
     end
 
     # @rbs text: String

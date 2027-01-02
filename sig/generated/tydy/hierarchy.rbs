@@ -252,6 +252,14 @@ module Tydy
     # @rbs owner: String
     def classes_named: (String name, String owner) -> Array[String]?
 
+    # The classes of what the instance method gives, and whether that can be
+    # nil. nil where the RBS does not name one class for each value: a type
+    # variable, an interface alone, untyped, a module, or a signature that
+    # the overloads do not agree on.
+    # @rbs owner: String
+    # @rbs name: String
+    def objects_of: (String owner, String name) -> [ Array[String], bool ]?
+
     # The class or module whose instance method of the name an object of
     # `owner` answers with, or nil.
     # @rbs owner: String

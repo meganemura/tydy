@@ -14,6 +14,8 @@ module Tydy
   # on the answer says. Where the project or a gem changes what the
   # method_missing takes for an attribute, every name may be one.
   class RecordAttributes
+    @titles: bool?
+
     @affixes: Array[String]?
 
     @changed: bool?
@@ -85,6 +87,16 @@ module Tydy
     # @rbs words: Set[String]
     # @rbs made: Array[Regexp]
     def walk: (Prism::Node node, bool query, Set[String] words, Array[Regexp] made) -> void
+
+    # The arguments of a call that name methods and reach no query: the
+    # symbols of a line of Active Support's `delegate`, and the title that
+    # its `test "..." do` makes a method of.
+    # @rbs node: Prism::CallNode
+    def named: (Prism::CallNode node) -> Array[Prism::Node]
+
+    # Whether `test` is Active Support's in every text. Its name is common as
+    # data, as in `group :test`, so a literal alone says nothing.
+    def titles?: () -> bool
 
     # The words of a text that hold a value, each as a pattern. A word that is
     # all value says nothing, which the premise covers.

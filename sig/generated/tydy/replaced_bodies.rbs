@@ -126,12 +126,19 @@ module Tydy
 
     # Any use of a module but the named `extend` may open it or hand it on.
     # @rbs node: Prism::Node
-    def parts: (Prism::Node node) -> Array[Prism::Node]
+    # @rbs path: String
+    def parts: (Prism::Node node, String path) -> Array[Prism::Node]
 
     # Whether a call is Capybara's click on a text, where no text of the
     # project writes the action again, as a def or under its name.
     # @rbs node: Prism::CallNode
     def click?: (Prism::CallNode node) -> bool
+
+    # Whether a call names libraries alone, as `require "delegate"` does and
+    # `library "delegate"` in a Steepfile, which the project never runs.
+    # @rbs node: Prism::CallNode
+    # @rbs path: String
+    def loads?: (Prism::CallNode node, String path) -> bool
 
     # @rbs text: String
     # @rbs path: String -- empty for code that the project makes

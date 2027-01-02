@@ -20,6 +20,7 @@ module Tydy
     # @rbs @read: [Set[String], Array[Regexp]]?
     # @rbs @changed: bool?
     # @rbs @affixes: Array[String]?
+    # @rbs @titles: bool?
 
     OWNER = "::ActiveModel::AttributeMethods" #: String
     PREMISE = "no query is taken to give it an attribute of either name: no text of the project writes one, and a name that the project makes at run time, or that the database or a gem adds, is not seen" #: String
@@ -45,6 +46,7 @@ module Tydy
       @read = nil
       @changed = nil
       @affixes = nil
+      @titles = nil
     end
 
     # Whether an object may answer one of the names with an attribute.
@@ -132,8 +134,48 @@ module Tydy
         end
       when Prism::CallNode
         query = true if QUERIES.include?(node.name)
+        left = named(node)
+        unless left.empty?
+          [*(Array(node.arguments&.arguments) - left), node.block].compact.each { walk(_1, query, words, made) }
+          return
+        end
       end
       node.compact_child_nodes.each { walk(_1, query, words, made) }
+    end
+
+    # The arguments of a call that name methods and reach no query: the
+    # symbols of a line of Active Support's `delegate`, and the title that
+    # its `test "..." do` makes a method of.
+    # @rbs node: Prism::CallNode
+    def named(node) #: Array[Prism::Node]
+      return [] unless node.receiver.nil? && %i[delegate test].include?(node.name)
+      args = Array(node.arguments&.arguments)
+      if node.name == :test
+        return args if node.block.is_a?(Prism::BlockNode) && args.one? && args.all?(Prism::StringNode) && titles?
+      else
+        *names, options = args
+        return names if options.is_a?(Prism::KeywordHashNode) && names.all?(Prism::SymbolNode) && !@source.replaced?("delegate")
+      end
+      []
+    end
+
+    # Whether `test` is Active Support's in every text. Its name is common as
+    # data, as in `group :test`, so a literal alone says nothing.
+    def titles? #: bool
+      known = @titles
+      return known unless known.nil?
+      written = @source.ruby_paths.any? do |path|
+        @source.marks(path).any? do |visit|
+          case node = visit.node
+          when Prism::DefNode then node.name == :test
+          when Prism::AliasMethodNode then node.new_name.slice == "test" || node.new_name.slice == ":test"
+          when Prism::CallNode
+            ReplacedBodies::DEFINERS.include?(node.name.to_s) &&
+              Array(node.arguments&.arguments).any? { (_1.is_a?(Prism::SymbolNode) || _1.is_a?(Prism::StringNode)) && _1.unescaped == "test" }
+          end
+        end
+      end
+      @titles = !written && !ReplacedBodies.new(@source, ["test"], literals: false).any?
     end
 
     # The words of a text that hold a value, each as a pattern. A word that is

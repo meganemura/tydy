@@ -188,6 +188,10 @@ An object of a class that lacks the method raises at the call, and so does nil.
 So tydy also refuses where such an object, or nil, may answer the old name or the new one, or where code may read the name in the exception.
 It does not read the row where two calls of the name start at one place, as in `content.title.title`.
 Each call that stands on a row is an assumption, renamed or left.
+
+The place may also be the symbol in a line of Active Support's `delegate`, as `:title` in `delegate :title, to: :content` of `class Leaf`.
+It says which objects the line calls the name on, for a target whose type the RBS does not give.
+
 An older tydy does not read `within`, and refuses these calls.
 
 ## Calls past a nil

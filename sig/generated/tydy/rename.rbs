@@ -5,7 +5,7 @@ module Tydy
   # is an edit, a place that names another method, or a blocker with its
   # reason. It writes only when there is no blocker (docs/decisions/0001).
   class Rename
-    @interface_members: Array[String]
+    @exception_readers: ExceptionReaders?
 
     @assumed_sends: bool?
 
@@ -51,11 +51,15 @@ module Tydy
 
     @hierarchy: Hierarchy
 
+    @interface_members: Array[String]
+
     @interface: String?
 
     @twins: Hash[String, Hierarchy::MailerAction]
 
     @mailer_actions: bool
+
+    @delegates: Array[Delegations::Line]
 
     @forwarders: Array[String]
 
@@ -92,8 +96,6 @@ module Tydy
     @evaluated: ReplacedBodies?
 
     @record_attributes: RecordAttributes?
-
-    @exception_readers: ExceptionReaders?
 
     class Edit < Data
       attr_reader path(): untyped
@@ -187,7 +189,8 @@ module Tydy
     # @rbs templates: Templates?
     # @rbs compiles: bool -- whether templates are compiled again after a write
     # @rbs mailer_actions: bool -- whether a mailer action's class-level twin and views are renamed with it
-    def initialize: (Target target, String new_name, calls: Calls, hierarchy: Hierarchy, source: Source, ?strict: bool, ?members: bool, ?templates: Templates?, ?compiles: bool, ?mailer_actions: bool) -> void
+    # @rbs delegates: bool -- whether a method that `delegate` makes of the target is renamed with it
+    def initialize: (Target target, String new_name, calls: Calls, hierarchy: Hierarchy, source: Source, ?strict: bool, ?members: bool, ?templates: Templates?, ?compiles: bool, ?mailer_actions: bool, ?delegates: bool) -> void
 
     # The line of the renamed file that a line of the file before is on. A
     # reader that becomes a def can take a line more.
@@ -301,6 +304,20 @@ module Tydy
     def names: () -> Array[String]
 
     def check_name: () -> void
+
+    # A method that `delegate` makes runs the method of the same name on its
+    # target. Where that may be one of the family's, the two are one method,
+    # with what overrides the delegated one, and so on for a line that
+    # delegates to that one.
+    def join_delegates: () -> void
+
+    # @rbs line: Delegations::Line
+    def behind_delegate: (Delegations::Line line) -> Hierarchy::Implementers
+
+    # Each object that a delegated method runs on must answer with the
+    # family's method, as each object of a call must. Nil raises there by
+    # the name, before the rename and after it.
+    def check_delegates: () -> void
 
     # A method of an interface is one method with that of every class that
     # may stand behind the interface: the ones it lists, or else the classes
@@ -512,7 +529,8 @@ module Tydy
     # @rbs name: String
     def reached_through: (Hierarchy::Implementers found, String name) -> Array[String]
 
-    # The owners the project's Ruby writes an instance method of the name in.
+    # The owners the project's Ruby writes an instance method of the name in,
+    # with those of the `delegate` lines that the rename follows.
     # @rbs name: String
     def written_in: (String name) -> Array[String]
 

@@ -342,6 +342,34 @@ module Tydy
       found.select { env.class_decl?(_1) }.map(&:to_s)
     end
 
+    # The classes of what the instance method gives, and whether that can be
+    # nil. nil where the RBS does not name one class for each value: a type
+    # variable, an interface alone, untyped, a module, or a signature that
+    # the overloads do not agree on.
+    # @rbs owner: String
+    # @rbs name: String
+    def objects_of(owner, name) #: [Array[String], bool]?
+      # A class below may give the method another type.
+      types = [owner, *below(owner)].flat_map do |each|
+        method = @builder.build_instance(RBS::TypeName.parse(each)).methods[name.to_sym] or return
+        method.method_types.map { _1.type.return_type }
+      end.uniq
+      return unless types.one?
+      type = types.fetch(0)
+      type = type.type if (nullable = type.is_a?(RBS::Types::Optional))
+      parts = type.is_a?(RBS::Types::Union) ? type.types : [type]
+      nullable ||= parts.any?(RBS::Types::Bases::Nil)
+      classes = parts.grep_v(RBS::Types::Bases::Nil).map do |part|
+        # An object that is also an interface's is of the class beside it.
+        part = part.types.grep_v(RBS::Types::Interface).then { |left| left.one? ? left.fetch(0) : part } if part.is_a?(RBS::Types::Intersection)
+        return unless part.is_a?(RBS::Types::ClassInstance)
+        part.name.to_s
+      end
+      [classes, nullable] if classes.any? && classes?(classes)
+    rescue RBS::BaseError, StandardError
+      nil
+    end
+
     # The class or module whose instance method of the name an object of
     # `owner` answers with, or nil.
     # @rbs owner: String

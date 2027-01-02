@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A rename takes the method that Active Support's `delegate :title, to: :leaf` makes along with the one it calls, and the symbol in the line with them. The RBS says which objects `leaf` gives, or the folder of `--templates` does (docs/templates.md), which is an assumption. It refuses where one of these objects answers with another method, and where the line has a `prefix:`.
+- The names in a line of Active Support's `delegate` and the title of a `test "..." do` no longer count as attributes that a record may hold, and `require "delegate"` no longer counts as another body of `delegate`.
 - With `--templates DIR`, a row of `apart.rows` may name `singleton(::Order)`, so a class method is renamed past the calls that reach no class of its family.
 - A rename no longer stops at a send by a parameter where every caller writes a symbol for it and none of them defines a constant or runs code: it took such a send for one that may assign a constant.
 - A rename follows `shelves.map(&:title)` where `shelves` is one of several classes that include `Enumerable`, or the objects answer the method through an interface that its classes include.

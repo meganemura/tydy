@@ -49,6 +49,7 @@ module Tydy
     # @rbs @assigned_constants: Set[String?]?
     # @rbs @forwarding_hosts: Set[String]
     # @rbs @forwarders: Array[String]
+    # @rbs @delegates: Array[Delegations::Line]
     # @rbs @mailer_actions: bool
     # @rbs @twins: Hash[String, Hierarchy::MailerAction]
     # @rbs @interface: String?
@@ -91,7 +92,8 @@ module Tydy
     # @rbs templates: Templates?
     # @rbs compiles: bool -- whether templates are compiled again after a write
     # @rbs mailer_actions: bool -- whether a mailer action's class-level twin and views are renamed with it
-    def initialize(target, new_name, calls:, hierarchy:, source:, strict: false, members: false, templates: nil, compiles: false, mailer_actions: false) #: void
+    # @rbs delegates: bool -- whether a method that `delegate` makes of the target is renamed with it
+    def initialize(target, new_name, calls:, hierarchy:, source:, strict: false, members: false, templates: nil, compiles: false, mailer_actions: false, delegates: false) #: void
       @mailer_actions = mailer_actions
       @members = members
       @templates = templates
@@ -107,8 +109,10 @@ module Tydy
       @strict = strict
       @blockers = []
       @written_in = {} #: Hash[String, Array[String]]
+      @delegates = [] #: Array[Delegations::Line]
       seeds = hierarchy.interface?(target.owner) ? behind_interface : [target]
       @family = seeds.flat_map { hierarchy.family(_1) }.uniq
+      join_delegates if delegates && !@interface && target.kind == :instance
       @owners = @family.map { _1.delete_suffix(target.separator + target.name) }
       @receivers = @owners | @owners.flat_map { @hierarchy.below(_1) }.sort
       @edits = []
@@ -135,6 +139,7 @@ module Tydy
         return
       end
       check_name
+      check_delegates
       check_forwarders
       plan_mailer_actions
       plan_calls
@@ -428,6 +433,49 @@ module Tydy
         next unless @hierarchy.answers?(owner, target.kind, new_name)
         next unless @owners.include?(owner) || @hierarchy.answers?(owner, target.kind, target.name)
         refuse("", 0, "#{target.in(owner).delete_suffix(target.name)}#{new_name} already exists", "choose another name")
+      end
+    end
+
+    # A method that `delegate` makes runs the method of the same name on its
+    # target. Where that may be one of the family's, the two are one method,
+    # with what overrides the delegated one, and so on for a line that
+    # delegates to that one.
+    def join_delegates #: void
+      lines = Delegations.new(@source, @hierarchy, @templates&.apart).of(target.name)
+      loop do
+        found, lines = lines.partition { |line| reached_through(behind_delegate(line), target.name).intersect?(@family) }
+        break if found.empty?
+        @delegates.concat(found)
+        @family |= found.flat_map { @hierarchy.family(target.class.new(_1.owner, target.name, :instance)) }
+      end
+    end
+
+    # @rbs line: Delegations::Line
+    def behind_delegate(line) #: Hierarchy::Implementers
+      classes = line.classes.flat_map { [_1, *@hierarchy.below(_1)] }.uniq.sort
+      Hierarchy::Implementers.new(interface: "", classes: classes, file: "", line: 0, problem: nil)
+    end
+
+    # Each object that a delegated method runs on must answer with the
+    # family's method, as each object of a call must. Nil raises there by
+    # the name, before the rename and after it.
+    def check_delegates #: void
+      @delegates.each do |line|
+        verdict, reason, fix = implementers_verdict(behind_delegate(line), target.name)
+        next refuse(line.path, line.line, reason || "#{line.to} gives an object whose #{target.name} is another method", fix || "rename by hand") unless verdict == :reaches
+        if line.nullable
+          names = [target.name, new_name]
+          if (name = names.find { @hierarchy.nil_answers?(_1) || nil_texts.answers(_1, line.path) })
+            next refuse(line.path, line.line, "#{line.to} may be nil, and nil may answer #{name}", "choose a name nil does not answer")
+          elsif (reader = exception_reader(line.path))
+            next refuse(line.path, line.line, "#{reader} may observe the name of #{target.name} in the exception raised on nil", "check how the exception is used")
+          end
+        end
+        next unless (assumes = line.assumes)
+        reason = "#{assumes}, so the line delegates to the family's #{target.name}"
+        next refuse(line.path, line.line, reason, "give #{line.to} a type, or leave out --strict") if @strict
+        @apart_calls = true
+        assume(line.path, line.line, reason)
       end
     end
 
@@ -1240,10 +1288,12 @@ module Tydy
       @hierarchy.reached_through(found, name, written: written_in(name))
     end
 
-    # The owners the project's Ruby writes an instance method of the name in.
+    # The owners the project's Ruby writes an instance method of the name in,
+    # with those of the `delegate` lines that the rename follows.
     # @rbs name: String
     def written_in(name) #: Array[String]
-      @written_in[name] ||= writers(Target.new("::Object", name, :instance)).map { |_, visit| visit.owner }.uniq
+      written = @written_in[name] ||= writers(Target.new("::Object", name, :instance)).map { |_, visit| visit.owner }.uniq
+      name == target.name ? written | @delegates.map(&:owner) : written
     end
 
     # What the method_missing of Rails' own tests may answer, as their bodies
@@ -1934,7 +1984,7 @@ module Tydy
 
     # What gives one of the classes a method that its RBS does not say.
     def check_given_methods #: void
-      GivenMethods.new(@source, @hierarchy, run_time_names, evaluated, owners: @owners, lacking: lacking, target: target, new_name: new_name).find.each do |path, f|
+      GivenMethods.new(@source, @hierarchy, run_time_names, evaluated, owners: @owners, lacking: lacking, target: target, new_name: new_name, delegates: @delegates).find.each do |path, f|
         # ObjectMethods says the same of a module that one object is given.
         next if f.reason.include?("mixes in a module that the text does not name") && @assumptions.any? { _1.path == path && _1.line == f.line && _1.reason.end_with?("a module the source does not name") }
         f.fix ? refuse(path, f.line, f.reason, f.fix) : assume(path, f.line, f.reason)
@@ -2405,6 +2455,9 @@ module Tydy
       elsif parent && VISIBILITY.include?(parent) && (sent = shown(path, v, n)) != :unknown
         loc = n.is_a?(Prism::SymbolNode) ? n.value_loc : n.content_loc
         edit(path, loc, new_name, "visibility") if sent == :target && loc
+      elsif parent == :delegate && n.is_a?(Prism::SymbolNode) && @delegates.any? { _1.path == path && _1.offset == n.location.start_offset }
+        loc = n.value_loc
+        edit(path, loc, new_bare, "delegate") if loc
       elsif parent && %i[try try!].include?(parent) && (sent = tried(path, n)) != :unknown
         loc = n.is_a?(Prism::SymbolNode) ? n.value_loc : n.content_loc
         edit(path, loc, new_name, "named call") if sent == :target && loc

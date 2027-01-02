@@ -69,6 +69,14 @@ module Tydy
     # @rbs call: Calls::Call
     def within: (Calls::Call call) -> Within?
 
+    # The row that names the classes of the objects that a `delegate` line
+    # calls the name on, where the symbol of the name starts at the place.
+    # @rbs name: String
+    # @rbs path: String
+    # @rbs line: Integer
+    # @rbs column: Integer
+    def within_symbol: (String name, String path, Integer line, Integer column) -> Within?
+
     # The rows that list a call of the name.
     # @rbs name: String
     def listing: (String name) -> Array[Within]
