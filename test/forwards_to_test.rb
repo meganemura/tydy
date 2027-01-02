@@ -23,6 +23,9 @@ class ForwardsToTest < Minitest::Test
       'def other(limit) = Order::Relation.new(99); alias :"new\x65st" other',
       'self.define_method(:newest) { |n| Order::Relation.new(99) }',
       'attr :newest',
+      'args = [:attr_reader, :newest]; Hooks.send(*args)',
+      'key = :module_eval; Hooks.send(key) { attr_reader :newest }',
+      'key = :attr_reader; Hooks.send(key, :newest)',
       'class << self; def install; define_method(:newest) { |n| Order::Relation.new(99) }; end; end; install',
       'class << self; def install; attr_reader :newest; end; end; install',
       'class << self; alias make define_method; end; make(:newest) { |n| Order::Relation.new(99) }',
@@ -51,6 +54,31 @@ class ForwardsToTest < Minitest::Test
     edit(SIG) { "module Hooks\nend\n" + _1.sub("class Relation\n", "class Relation\n    include Hooks\n") }
     edit(RUBY) { "module Hooks\nend\n" + _1.sub("class Relation\n", "class Relation\n    include Hooks\n") }
     script('module Hooks; define_method("oth" "er") { |n| self }; class << self; attr_reader :newest; end; end')
+    status, rows, = tydy("rename", "Order.recent", "newest", "--strict", "--write", fixture: FIXTURE)
+    assert_equal 0, status, rows.inspect
+    assert_includes file(RUBY), "relation.newest(5)"
+  end
+
+  def test_a_no_argument_installer_can_write_on_an_extended_module
+    edit(SIG) { "module Hooks\nend\n" + _1.sub("class Relation\n", "class Relation\n    include Hooks\n") }
+    edit(RUBY) { "module Hooks\nend\n" + _1.sub("class Relation\n", "class Relation\n    include Hooks\n") }
+    script(<<~RUBY)
+      module Factory
+        def install
+          define_method(:newest) { |n| Order::Relation.new(99) }
+        end
+      end
+      Hooks.extend Factory
+      key = :install
+      Hooks.send(key)
+    RUBY
+    assert_refused("Order.recent", "a method writer can run with a forwarding class as self")
+  end
+
+  def test_a_selector_alone_supplies_no_name_to_a_method_writer
+    edit(RUBY) do |text|
+      text.sub("relation.recent(5)", "key = :size; 5.to_s.send(key); relation.recent(5)")
+    end
     status, rows, = tydy("rename", "Order.recent", "newest", "--strict", "--write", fixture: FIXTURE)
     assert_equal 0, status, rows.inspect
     assert_includes file(RUBY), "relation.newest(5)"

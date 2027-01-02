@@ -2750,6 +2750,14 @@ module Tydy
               end
               next
             end
+            if node.is_a?(Prism::CallNode) && v.scopes.first.is_a?(Prism::DefNode) &&
+                (!receiver || receiver.is_a?(Prism::SelfNode)) &&
+                (forwarding_macro?(node, method) || indirect_forwarding_writer?(node))
+              # An installer can run on a different module via extend.
+              # A caller does not have to pass the installed name.
+              refuse(path, node.location.start_line, "a method writer can run with a forwarding class as self",
+                "check the installer before renaming by hand")
+            end
             if node.is_a?(Prism::CallNode) && indirect_forwarding_writer?(node)
               # An evaluator or a captured writer can install either kind.
               owners.concat(suffixes(owner))
@@ -2783,7 +2791,14 @@ module Tydy
       return true if EVALUATORS.include?(operation) || %w[class_exec module_exec instance_exec].include?(operation)
       return aliases_writer?(node.arguments&.arguments&.at(1)) if operation == "alias_method"
       return false unless SENDS.include?(operation) || CAPTURES.include?(operation)
-      aliases_writer?(node.arguments&.arguments&.first)
+      args = Array(node.arguments&.arguments)
+      # With the selector alone there is no name, source or block to
+      # install a method. Selector dispatch itself is checked separately.
+      if SENDS.include?(operation) && args.one? && !node.block
+        first = args.first
+        return false unless first.is_a?(Prism::SplatNode) || first.is_a?(Prism::ForwardingArgumentsNode)
+      end
+      aliases_writer?(args.first)
     end
 
     # @rbs argument: Prism::Node?
