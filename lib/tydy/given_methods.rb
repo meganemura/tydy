@@ -71,6 +71,8 @@ module Tydy
       def_delegators def_instance_delegators def_single_delegators].freeze #: Array[Symbol]
     # Each puts what it is given into a list or a hash.
     GROWS = %i[<< push append unshift prepend insert concat replace []= store merge! update].freeze #: Array[Symbol]
+    # Each gives back the list or the hash that it ran on.
+    GIVES_ITSELF = %i[<< push append unshift prepend insert concat replace merge! update each each_with_index each_key each_pair freeze tap itself].freeze #: Array[Symbol]
     # Each leaves a list as it is, and gives nobody a way to change it but
     # the block, which gets one element.
     LOOKS = %i[each each_with_index each_key each_pair map flat_map filter_map select reject include? any? all? none? size length count empty? first last
@@ -304,19 +306,19 @@ module Tydy
           when Prism::AssocSplatNode then value.value&.then { queue << [file, _1] }
           when Prism::LocalVariableReadNode, Prism::ItLocalVariableReadNode
             whole = false if source.dispatch_values(file, value).one?
-            next unless value.is_a?(Prism::LocalVariableReadNode) && source.assigned_values(file, value).any? { !word(_1) }
+            next unless value.is_a?(Prism::LocalVariableReadNode) && (written = source.assigned_values(file, value)).any?
             added, still = grown(source, [file], value.name.to_s, Prism::LocalVariableReadNode)
             queue.concat(added)
-            whole &&= still
+            whole &&= written.all? { word(_1) } ? added.empty? : still
           when Prism::ConstantReadNode, Prism::ConstantPathNode
             name = value.name.to_s
             writes = constant_values(source, name)
             whole = false if writes.empty?
             queue.concat(writes)
-            next if writes.all? { |_, list| word(list) || (list.is_a?(Prism::CallNode) && list.name == :freeze) }
+            next if writes.all? { |_, list| list.is_a?(Prism::SymbolNode) || (list.is_a?(Prism::CallNode) && list.name == :freeze) }
             added, still = grown(source, source.ruby_paths, name, Prism::ConstantReadNode)
             queue.concat(added)
-            whole &&= still
+            whole &&= writes.all? { |_, list| word(list) } ? added.empty? : still
           when Prism::CallNode
             frozen = value.name == :freeze && value.arguments.nil? ? value.receiver : nil
             frozen ? queue << [file, frozen] : whole = false
@@ -367,30 +369,80 @@ module Tydy
       whole = true
       paths.each do |path|
         next unless source.text(path).include?(name)
-        still = Set.new.compare_by_identity #: Set[Prism::Node]
+        still = dropped(source.tree(path).value)
         source.each_visit(path) do |visit|
           node = visit.node
           case node
           when Prism::CallNode
-            list = node.receiver or next
-            next unless named?(list, name, form)
-            if GROWS.include?(node.name)
-              still << list
-              given = Array(node.arguments&.arguments)
-              given = given.drop(1) if node.name == :insert
-              added.concat(given.map { [path, _1] })
-            elsif LOOKS.include?(node.name) || (node.name == :freeze && node.arguments.nil?)
-              still << list
+            list = node.receiver
+            if list && list?(list, name, form)
+              if GROWS.include?(node.name)
+                still << list
+                given = Array(node.arguments&.arguments)
+                given = given.drop(1) if node.name == :insert
+                added.concat(given.map { [path, _1] })
+                # A block can give a hash or a list its new values.
+                whole = false if node.block
+              elsif LOOKS.include?(node.name) || (node.name == :freeze && node.arguments.nil?)
+                still << list
+              end
             end
+          when Prism::ParenthesesNode then only(node)&.then { still << _1 } if list?(node, name, form) && still.include?(node)
           when Prism::SplatNode then node.expression&.then { still << _1 }
           when Prism::AssocSplatNode then node.value&.then { still << _1 }
           when Prism::ConstantPathNode then node.parent&.then { still << _1 }
-          else whole = false if named?(node, name, form) && !still.include?(node)
+          when Prism::LocalVariableOperatorWriteNode, Prism::LocalVariableOrWriteNode, Prism::LocalVariableAndWriteNode
+            added << [path, node.value] if form == Prism::LocalVariableReadNode && node.name.to_s == name
           end
-          whole = false if node.is_a?(Prism::ConstantPathNode) && named?(node, name, form) && !still.include?(node)
+          whole = false if list?(node, name, form) && !still.include?(node)
         end
       end
       [added, whole]
+    end
+
+    # Whether the value is the list of the name: a read of it, or a call that
+    # gives back the list it ran on, as `ALL << :size` does.
+    # @rbs node: Prism::Node
+    # @rbs name: String
+    # @rbs form: singleton(Prism::LocalVariableReadNode) | singleton(Prism::ConstantReadNode)
+    def self.list?(node, name, form) #: bool
+      loop do
+        return true if named?(node, name, form)
+        below = case node
+        when Prism::ParenthesesNode then only(node)
+        when Prism::CallNode then node.receiver if GIVES_ITSELF.include?(node.name)
+        end
+        node = below || (return false)
+      end
+    end
+
+    # The one expression in parentheses.
+    # @rbs node: Prism::ParenthesesNode
+    def self.only(node) #: Prism::Node?
+      body = node.body
+      body.body.first if body.is_a?(Prism::StatementsNode) && body.body.one?
+    end
+
+    # The nodes whose value goes nowhere: each statement of a file or of the
+    # body of a class, and each but the last one elsewhere, where the last one
+    # may be what a method or a block gives.
+    # @rbs tree: Prism::Node
+    def self.dropped(tree) #: Set[Prism::Node]
+      found = Set.new.compare_by_identity #: Set[Prism::Node]
+      queue = [[tree, true]] #: Array[[Prism::Node, bool]]
+      queue.each do |node, nowhere|
+        found << node if nowhere
+        case node
+        when Prism::StatementsNode
+          node.body.each { queue << [_1, nowhere || !_1.equal?(node.body.last)] }
+        when Prism::ProgramNode, Prism::ClassNode, Prism::ModuleNode, Prism::SingletonClassNode
+          node.compact_child_nodes.each { queue << [_1, _1.is_a?(Prism::StatementsNode)] }
+        when Prism::IfNode, Prism::UnlessNode, Prism::ElseNode, Prism::BeginNode
+          node.compact_child_nodes.each { |below| queue << [below, nowhere && [Prism::StatementsNode, Prism::IfNode, Prism::ElseNode].any? { below.is_a?(_1) }] }
+        else node.compact_child_nodes.each { queue << [_1, false] }
+        end
+      end
+      found
     end
 
     # @rbs node: Prism::Node

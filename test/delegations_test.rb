@@ -152,8 +152,13 @@ class DelegationsTest < Minitest::Test
     # stand for the method that reads it.
     ["NAMES = []\n  list = NAMES\n  list << :title\n  delegate(*NAMES, to: :content)", "NAMES = []\n  NAMES.tap { |list| list << :title }\n  delegate(*NAMES, to: :content)", "names = []\n  fill(names)\n  delegate(*names, to: :content)",
      "class << self\n    alias_method :passes, :delegate\n  end\n  passes :title, to: :content", "class << self\n    alias passes delegate\n  end\n  passes :title, to: :content", "method(:delegate).unbind.bind(self).call(:title, to: :content)",
+     "NAMES = []\n  list = NAMES << :size\n  list << :title\n  delegate(*NAMES, to: :content)", "NAMES = []\n  fill(NAMES << :size)\n  delegate(*NAMES, to: :content)", "NAMES = []\n  def self.keep = NAMES << :size\n  keep << :title\n  delegate(*NAMES, to: :content)",
+     "NAMES = []\n  [1].map { NAMES << :size }.first << :title\n  delegate(*NAMES, to: :content)", "NAMES = []\n  (NAMES.empty? ? NAMES : []) << :title\n  delegate(*NAMES, to: :content)", "NAMES = []\n  list = (NAMES << :size if NAMES)\n  list << :title\n  delegate(*NAMES, to: :content)",
+     "NAMES = %i[size]\n  NAMES.fill(:title)\n  delegate(*NAMES, to: :content)", "NAMES = %i[size]\n  NAMES[0], _ = :title, 1\n  delegate(*NAMES, to: :content)", "NAMES = %i[size]\n  NAMES[0] ||= :title\n  delegate(*NAMES, to: :content)",
+     "NAMES = {}\n  NAMES.merge!({ size: 1 }, { size: 1 }) { :title }\n  delegate(*NAMES.values, to: :content)", "names = [:size]\n  names, _ = %i[a], 1\n  names += tail\n  delegate(*names, to: :content)",
+     "name = \"ti\"\n  name << \"tle\"\n  delegate(name, to: :content)", "name = \"ti\"\n  name += \"tle\"\n  delegate(name, to: :content)", "NAME = \"ti\"\n  NAME << \"tle\"\n  delegate(NAME, to: :content)", "name = :a\n  name = \"\#{name}title\"\n  delegate(name, to: :content)",
      "%i[title].each { |name| [[name, { to: :content }]].each { |one, more| delegate(one, more) } }", "NAMES = %i[size] + %i[title]\n  delegate(*NAMES, to: :content)"].each do |line|
-      _, lines, = rename(line: line, sig: "class Leaf\n  NAMES: Array[Symbol]\n  def self.fill: (untyped) -> untyped\n  def self.passes: (*untyped, **untyped) -> untyped\nend\n")
+      _, lines, = rename(line: line, sig: "class Leaf\n  NAMES: Array[Symbol]\n  def self.fill: (untyped) -> untyped\n  def self.keep: () -> untyped\n  def self.tail: () -> untyped\n  def self.passes: (*untyped, **untyped) -> untyped\nend\n")
       assert (reasons(lines) + reasons(lines, "assumption")).any? { _1.match?(/calls a name made at run time|makes title/) }, [line, lines].inspect
     end
   end
@@ -174,6 +179,9 @@ class DelegationsTest < Minitest::Test
      "extend Forwardable\n  delegate(%i[title size] => :@content)", "extend Forwardable\n  delegate %i[size] => :@content, :title => :@content", "extend Forwardable\n  MAP = { title: :@content }.freeze\n  delegate(**MAP)",
      "extend Forwardable\n  MAP = { title: :@content }\n  delegate MAP", "extend Forwardable\n  map = { title: :@content }\n  delegate map", "extend Forwardable\n  map = {}\n  map[:title] = :@content\n  delegate map", "extend Forwardable\n  instance_delegate title: :@content",
      "NAMES = []\n  NAMES << :title\n  delegate(*NAMES, to: :content)", "names = []\n  names.push(:size, :title)\n  delegate(*names, to: :content)", "NAMES = %i[size]\n  NAMES.concat(%i[title])\n  NAMES.each { |name| delegate name, to: :content }",
+     "NAMES = []\n  NAMES << :size << :title\n  delegate(*NAMES, to: :content)", "NAMES = []\n  NAMES.push(:size).push(:title)\n  delegate(*NAMES, to: :content)", "NAMES = []\n  (NAMES << :size).concat([:title])\n  delegate(*NAMES, to: :content)",
+     "names = []\n  names << :size << :a << :title\n  delegate(*names, to: :content)", "names = []\n  names += [:title]\n  delegate(*names, to: :content)", "names = nil\n  names ||= [:title]\n  delegate(*names, to: :content)", "names = [:size]\n  names &&= [:title]\n  delegate(*names, to: :content)",
+     "names = [:size]\n  names |= %i[title]\n  delegate(*names, to: :content)", "names = [:size]\n  names.freeze\n  names += %i[a]\n  names += %i[title]\n  names.each { delegate it, to: :content }", "NAMES = []\n  NAMES.each(&:to_s).push(:title)\n  delegate(*NAMES, to: :content)",
      "names = %i[size]\n  names.insert(0, :title)\n  delegate(*names, to: :content)", "NAMES ||= %i[title]\n  delegate(*NAMES, to: :content)", "NAMES, OTHER = %i[title], 1\n  delegate(*NAMES, to: :content)"].each do |line|
       status, lines, = rename(line: line, sig: "class Leaf\n  NAMES: Array[Symbol]\nend\n")
       assert_equal 1, status, line

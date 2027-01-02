@@ -124,6 +124,9 @@ module Tydy
     # Each puts what it is given into a list or a hash.
     GROWS: Array[Symbol]
 
+    # Each gives back the list or the hash that it ran on.
+    GIVES_ITSELF: Array[Symbol]
+
     # Each leaves a list as it is, and gives nobody a way to change it but
     # the block, which gets one element.
     LOOKS: Array[Symbol]
@@ -237,6 +240,23 @@ module Tydy
     # @rbs name: String
     # @rbs form: singleton(Prism::LocalVariableReadNode) | singleton(Prism::ConstantReadNode)
     def self.grown: (Source source, Array[String] paths, String name, singleton(Prism::LocalVariableReadNode) | singleton(Prism::ConstantReadNode) form) -> [ Array[[ String, Prism::Node ]], bool ]
+
+    # Whether the value is the list of the name: a read of it, or a call that
+    # gives back the list it ran on, as `ALL << :size` does.
+    # @rbs node: Prism::Node
+    # @rbs name: String
+    # @rbs form: singleton(Prism::LocalVariableReadNode) | singleton(Prism::ConstantReadNode)
+    def self.list?: (Prism::Node node, String name, singleton(Prism::LocalVariableReadNode) | singleton(Prism::ConstantReadNode) form) -> bool
+
+    # The one expression in parentheses.
+    # @rbs node: Prism::ParenthesesNode
+    def self.only: (Prism::ParenthesesNode node) -> Prism::Node?
+
+    # The nodes whose value goes nowhere: each statement of a file or of the
+    # body of a class, and each but the last one elsewhere, where the last one
+    # may be what a method or a block gives.
+    # @rbs tree: Prism::Node
+    def self.dropped: (Prism::Node tree) -> Set[Prism::Node]
 
     # @rbs node: Prism::Node
     # @rbs name: String
