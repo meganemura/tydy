@@ -15,6 +15,8 @@ module Tydy
 
     @parsed: Array[[ Integer, Integer ]]
 
+    @shorthands: Set[Integer]
+
     @calls: Hash[Integer, Symbol]
 
     @literals: Array[[ Integer, Integer, String ]]
@@ -30,7 +32,8 @@ module Tydy
     @path: String
 
     # `literal` is the whole value of the literal a :literal spelling is
-    # in, and nil for any other kind.
+    # in, and nil for any other kind. `shorthand` says that the spelling is
+    # a key and a call in one word, as in `{ title: }`.
     class Spelling < Data
       attr_reader from(): untyped
 
@@ -42,17 +45,22 @@ module Tydy
 
       attr_reader literal(): untyped
 
-      def self.new: (untyped from, untyped to, untyped line, untyped kind, untyped literal) -> instance
-                  | (from: untyped, to: untyped, line: untyped, kind: untyped, literal: untyped) -> instance
+      attr_reader shorthand(): untyped
 
-      def self.members: () -> [ :from, :to, :line, :kind, :literal ]
+      def self.new: (untyped from, untyped to, untyped line, untyped kind, untyped literal, untyped shorthand) -> instance
+                  | (from: untyped, to: untyped, line: untyped, kind: untyped, literal: untyped, shorthand: untyped) -> instance
 
-      def members: () -> [ :from, :to, :line, :kind, :literal ]
+      def self.members: () -> [ :from, :to, :line, :kind, :literal, :shorthand ]
+
+      def members: () -> [ :from, :to, :line, :kind, :literal, :shorthand ]
     end
 
     # A name a method can have that is not an identifier, such as `/` or
     # `[]`, also spells an operator or a literal (`a / b`, `[]`).
     IDENTIFIER: ::Regexp
+
+    # What may follow a key that has no value.
+    ENDS: Array[Symbol]
 
     # @rbs path: String
     # @rbs text: String

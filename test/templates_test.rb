@@ -53,6 +53,18 @@ class TemplatesTest < Minitest::Test
     assert_equal "<em><%= shelf.amount %></em>\n", file("views/shelves/_badge.html.erb")
   end
 
+  # A key with no value calls the method, and the reader of the hash asks for
+  # the key as it was.
+  def test_a_key_with_no_value_in_a_template_keeps_its_name
+    page = File.join(copy("views"), "views/shelves/show.html.erb")
+    File.write(page, "#{File.read(page)}<p><%= { summary: }.fetch(:summary) %></p>\n<p><%= format(\"%<summary>s\", summary:) %></p>\n")
+    compile
+    status, lines, = tydy("rename", "Counter#summary", "caption", "--templates", @compiled, "--write", "--compile", compile_command, fixture: "views")
+
+    assert_equal 0, status, lines.inspect
+    assert file("views/shelves/show.html.erb").end_with?("<p><%= caption %></p>\n<p><%= { summary: caption }.fetch(:summary) %></p>\n<p><%= format(\"%<summary>s\", summary: caption) %></p>\n"), file("views/shelves/show.html.erb")
+  end
+
   def test_a_write_to_a_template_needs_a_command_that_compiles_it_again
     compile
     status, lines, = tydy("rename", "Shelf#total", "amount", "--templates", @compiled, "--write", fixture: "views")

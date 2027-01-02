@@ -3613,7 +3613,10 @@ module Tydy
           @left += 1
         end
         return refuse(path, line, "the write changes a template, and no command compiles the templates after it", "pass --compile with the command that writes the templates folder") unless @compiles
-        calls.each { @edits << Edit.new(path: path, from: _1.from, to: _1.to, text: new_bare, why: "template call") }
+        calls.each do |call|
+          key = "#{target.bare}: " if call.shorthand
+          @edits << Edit.new(path: path, from: call.from, to: key ? call.to + 1 : call.to, text: "#{key}#{new_bare}", why: "template call")
+        end
       else
         @left += verdicts.size
       end
