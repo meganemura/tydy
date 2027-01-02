@@ -157,8 +157,26 @@ class WithinTest < Minitest::Test
      "Picture.define_method(:method_missing) { |name, *| name }", "Picture.new.singleton_class.alias_method(:label, :to_s)", "def give(one) = one.define_method(:label) { 1 }"].each do |line|
       assert_refused("may give a class or an object the method", ruby: "#{line}\n")
     end
+    wrap = ->(body) { "module Wrap\n  def self.included(base) = base.#{body}\nend\nclass Picture\n  include Wrap\nend\n" }
+    wrapped = "module Wrap\n  def self.included: (Class base) -> untyped\nend\nclass Picture\n  include Wrap\nend\n"
+    ["define_method(:label) { 1 }", "send(:attr_accessor, :label)", "attr_reader(:label)", "class_eval(\"def label = 1\")"].each do |body|
+      assert_refused("may give a class or an object the method label", ruby: wrap.(body), sig: wrapped)
+      assert_refused("may give a class or an object the method label", ruby: wrap.(body))
+    end
+    ["eval(\"class Picture; def label = 1; end\")", "eval(\"Picture.define_method(:label) { 1 }\")", "binding.eval(\"class Picture; def label = 1; end\")", "Note.class_eval(\"Picture.define_method(:label) { 1 }\")",
+     "RubyVM::InstructionSequence.compile(\"class Picture; def label = 1; end\").eval", "Picture.method(:define_method).call(:label) { 1 }"].each do |line|
+      assert_refused("may give a class or an object the method label", ruby: "#{line}\n")
+    end
     assert_refused("may give a class or an object the method label", ruby: "class Picture\n  extend Forwardable\n  def_delegator :me, :name, :label\nend\n")
     assert_refused("def label is written in ::Alias", ruby: "Alias = Picture\nclass Alias\n  def label = 1\nend\n")
+  end
+
+  def test_a_name_made_at_run_time_on_a_class_that_no_text_shows_is_an_assumption
+    ["def give(one, name) = one.define_method(name) { 1 }", "MAKE = Picture.method(:define_method)"].each do |line|
+      status, lines, = rename("--write", ruby: "#{line}\n")
+      assert_equal 0, status, [line, lines].inspect
+      assert reasons(lines, "assumption").any? { _1.include?("makes a method by a name made at run time") }, [line, lines].inspect
+    end
   end
 
   def test_a_member_of_a_struct_that_the_rbs_leaves_out_refuses

@@ -101,6 +101,11 @@ module Tydy
 
     EVALUATORS: Array[Symbol]
 
+    CAPTURES: Array[Symbol]
+
+    # Each runs the method object it is asked of.
+    CALLS: Array[Symbol]
+
     MAKERS: Array[Symbol]
 
     # Each asks whether a value is of a module, and puts it nowhere.
@@ -118,9 +123,19 @@ module Tydy
     def self.read: (Source source, String path, Sites found) -> void
 
     # The operation that a call runs, and its arguments, through a send of a
-    # name written there.
+    # name written there, or a method object made on the spot.
     # @rbs node: Prism::CallNode
     def self.dispatched: (Prism::CallNode node) -> [ Symbol, Array[Prism::Node] ]
+
+    # The call whose receiver gets the method: the one that makes the method
+    # object in `Page.method(:define_method).call(:label)`, else the call.
+    # @rbs node: Prism::CallNode
+    def self.subject: (Prism::CallNode node) -> Prism::CallNode
+
+    # Whether the call reads a string as code that may open any class.
+    # @rbs node: Prism::CallNode
+    # @rbs operation: Symbol
+    def self.sequence?: (Prism::CallNode node, Symbol operation) -> bool
 
     # @rbs node: Prism::Node?
     def self.word: (Prism::Node? node) -> String?
@@ -249,6 +264,11 @@ module Tydy
     # @rbs name: String?
     # @rbs classes: Array[String]
     def reaches?: (Given given, String? name, Array[String] classes) -> bool
+
+    # Whether a string of code may open any class: one with no class around
+    # it, or one that names a constant.
+    # @rbs given: Given
+    def opens_any?: (Given given) -> bool
 
     # Whether the RBS of the class itself declares the method.
     # @rbs owner: String

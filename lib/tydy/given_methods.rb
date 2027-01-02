@@ -55,6 +55,9 @@ module Tydy
     SENDS = %i[send public_send __send__].freeze #: Array[Symbol]
     MIXERS = ReplacedBodies::MIXERS.map(&:to_sym).freeze #: Array[Symbol]
     EVALUATORS = ReplacedBodies::EVALUATORS.map(&:to_sym).freeze #: Array[Symbol]
+    CAPTURES = ReplacedBodies::CAPTURES.map(&:to_sym).freeze #: Array[Symbol]
+    # Each runs the method object it is asked of.
+    CALLS = %i[call === [] yield].freeze #: Array[Symbol]
     MAKERS = %i[define_method redefine_method alias_method attr attr_reader attr_writer attr_accessor delegate instance_delegate
       def_delegator def_instance_delegator def_delegators def_instance_delegators delegate_missing_to].freeze #: Array[Symbol]
     # Each asks whether a value is of a module, and puts it nowhere.
@@ -114,16 +117,33 @@ module Tydy
     end
 
     # The operation that a call runs, and its arguments, through a send of a
-    # name written there.
+    # name written there, or a method object made on the spot.
     # @rbs node: Prism::CallNode
     def self.dispatched(node) #: [Symbol, Array[Prism::Node]]
-      operation = node.name
+      inner = subject(node)
+      operation = inner.equal?(node) ? node.name : word(inner.arguments&.arguments&.first).to_s.to_sym
       args = Array(node.arguments&.arguments)
       while SENDS.include?(operation) && (name = word(args.first))
         operation = name.to_sym
         args = args.drop(1)
       end
       [operation, args]
+    end
+
+    # The call whose receiver gets the method: the one that makes the method
+    # object in `Page.method(:define_method).call(:label)`, else the call.
+    # @rbs node: Prism::CallNode
+    def self.subject(node) #: Prism::CallNode
+      made = node.receiver
+      return node unless CALLS.include?(node.name) && made.is_a?(Prism::CallNode)
+      CAPTURES.include?(made.name) && word(made.arguments&.arguments&.first) ? made : node
+    end
+
+    # Whether the call reads a string as code that may open any class.
+    # @rbs node: Prism::CallNode
+    # @rbs operation: Symbol
+    def self.sequence?(node, operation) #: bool
+      operation.match?(/\A(?:new|compile)/) && node.receiver&.slice.to_s.end_with?("InstructionSequence")
     end
 
     # @rbs node: Prism::Node?
@@ -178,19 +198,23 @@ module Tydy
     # @rbs operation: Symbol
     # @rbs args: Array[Prism::Node]
     def self.given(source, path, v, n, operation, args) #: Given?
-      if EVALUATORS.include?(operation)
+      receiver = subject(n).receiver
+      if EVALUATORS.include?(operation) || sequence?(n, operation)
         return if args.empty?
         names = coded(args.fetch(0))
-        return Given.new(path:, visit: v, node: n, receiver: n.receiver, singleton: v.singleton, names: names || [], computed: names ? [] : args.take(1))
+        return Given.new(path:, visit: v, node: n, receiver:, singleton: v.singleton, names: names || [], computed: names ? [] : args.take(1))
       end
+      # A method object kept for later takes names that no text shows here.
+      kept = CAPTURES.include?(operation) && (MAKERS + EVALUATORS).include?(word(args.first).to_s.to_sym)
+      return Given.new(path:, visit: v, node: n, receiver:, singleton: v.singleton, names: [], computed: [n]) if kept
       return unless MAKERS.include?(operation)
-      return Given.new(path:, visit: v, node: n, receiver: n.receiver, singleton: v.singleton, names: ["method_missing"], computed: []) if operation == :delegate_missing_to
+      return Given.new(path:, visit: v, node: n, receiver:, singleton: v.singleton, names: ["method_missing"], computed: []) if operation == :delegate_missing_to
       asked, prefix = named_by(operation, args)
       shown, rest = asked.partition { word(_1) }
       # A loop over a list written there shows the names that it may take.
       listed = rest.flat_map { source.dispatch_values(path, _1) }.filter_map { word(_1) }
       names = (shown.filter_map { word(_1) } + listed).flat_map { spelled(operation, "#{prefix}#{_1}") }
-      Given.new(path:, visit: v, node: n, receiver: n.receiver, singleton: v.singleton, names: names.uniq, computed: rest)
+      Given.new(path:, visit: v, node: n, receiver:, singleton: v.singleton, names: names.uniq, computed: rest)
     end
 
     # The arguments that name what a maker makes, and what stands in front.
@@ -321,18 +345,17 @@ module Tydy
 
     # Each use of a module of the project that holds one of the names.
     def mixed #: Array[[String, ObjectMethods::Found]]
-      written = held
-      written.flat_map do |mod, names|
+      rows = [] #: Array[[String, ObjectMethods::Found]]
+      held.each do |mod, names|
         hits = names.select { |name| watched.key?(name) && !(name == @target.name && @owners.include?(mod)) }
-        next [] if hits.empty?
+        next if hits.empty?
         last = mod.split("::").last.to_s
         uses = (sites.uses[last] || []).reject { |use| other?(use, mod) || placed?(use, mod, watched.slice(*hits).values.flatten.uniq) }
         places = sites.spelled[last] || []
         uses.each { |use| places += [[use.path, use.node.location.start_line]] }
-        places.map do |path, line|
-          [path, found(line, "#{mod} has a method #{hits.first}, and this may put it on an object that the RBS does not say has it", "include the module in the body of its class and declare that in the RBS, or rename by hand")]
-        end
+        places.each { |path, line| rows << [path, found(line, "#{mod} has a method #{hits.first}, and this may put it on an object that the RBS does not say has it", "include the module in the body of its class and declare that in the RBS, or rename by hand")] }
       end
+      rows
     end
 
     # The methods that each module of the project gives an object it is put
@@ -420,6 +443,11 @@ module Tydy
     def reaches?(given, name, classes) #: bool
       visit = given.visit
       receiver = given.receiver
+      # A name made at run time on an object that the text does not show is
+      # the premise of each rename. Where a class without the method may stand
+      # at a call, it is said there, since that class must not gain it.
+      unshown = !name.nil? || @lacking.any?
+      return !name.nil? if opens_any?(given)
       if receiver.nil? || receiver.is_a?(Prism::SelfNode)
         owner = visit.owner
         return given.singleton == singleton? && !said?(owner, name) && (renamed?(owner) || related?(owner, classes)) if visit.scopes.empty?
@@ -434,12 +462,23 @@ module Tydy
         return !sites.modules.key?(owner) && related?(owner, classes)
       end
       # The type of an object's own class says nothing of the object.
-      return !name.nil? if receiver.is_a?(Prism::CallNode) && receiver.name == :singleton_class
-      types = @names.receivers(given.path, visit, given.node) if given.node.is_a?(Prism::CallNode)
-      return types.any? { |type, _| related?(type, classes) } if types
-      # A name made at run time on an object that the text does not show is
-      # the premise of each rename already.
-      !name.nil?
+      return unshown if receiver.is_a?(Prism::CallNode) && receiver.name == :singleton_class
+      types = @names.receivers(given.path, visit, GivenMethods.subject(given.node)) if given.node.is_a?(Prism::CallNode)
+      return unshown unless types
+      # An object of the type Class may be any class, as what a hook is given.
+      return unshown if types.any? { |type, on_class| !on_class && %w[::Class ::Module].include?(type) }
+      types.any? { |type, _| related?(type, classes) }
+    end
+
+    # Whether a string of code may open any class: one with no class around
+    # it, or one that names a constant.
+    # @rbs given: Given
+    def opens_any?(given) #: bool
+      node = given.node
+      return false unless node.is_a?(Prism::CallNode)
+      operation, args = GivenMethods.dispatched(node)
+      return true if operation == :eval || GivenMethods.sequence?(node, operation)
+      EVALUATORS.include?(operation) && !args.empty? && args.fetch(0).slice.match?(/\b[A-Z]/)
     end
 
     # Whether the RBS of the class itself declares the method.
