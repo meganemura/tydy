@@ -339,16 +339,26 @@ module Tydy
       false
     end
 
+    # Ruby joins literals that stand side by side (`"te" "st_call"`), so they
+    # are read as one, also where they stand in a string of code.
     # @rbs node: Prism::Node
     # @rbs name: String
     def spells?(node, name) #: bool
       case node
       when Prism::CallNode then node.name.to_s == name
-      when Prism::SymbolNode, Prism::StringNode
-        text = node.unescaped.scrub
-        text.include?(name) || (text.start_with?("test_") && name.start_with?(text))
+      when Prism::SymbolNode, Prism::StringNode then spelled?(node.unescaped.scrub, name)
+      when Prism::InterpolatedStringNode, Prism::InterpolatedSymbolNode
+        spelled?(node.parts.map { _1.is_a?(Prism::StringNode) ? _1.unescaped.scrub : "\0" }.join, name)
       else false
       end
+    end
+
+    # @rbs text: String
+    # @rbs name: String
+    def spelled?(text, name) #: bool
+      return true if text.include?(name) || text.gsub(/(["'])(?:\s|\\\n)*["']/, "").include?(name)
+      start = text[/\A[^\0]*/].to_s
+      start.start_with?("test_") && name.start_with?(start)
     end
 
     # @rbs node: Prism::Node

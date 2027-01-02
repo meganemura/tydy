@@ -193,9 +193,15 @@ module Tydy
     # So a rename says this instead of asking the code.
     def assuming_sends: () -> bool
 
+    # Ruby joins literals that stand side by side (`"te" "st_call"`), so they
+    # are read as one, also where they stand in a string of code.
     # @rbs node: Prism::Node
     # @rbs name: String
     def spells?: (Prism::Node node, String name) -> bool
+
+    # @rbs text: String
+    # @rbs name: String
+    def spelled?: (String text, String name) -> bool
 
     # @rbs node: Prism::Node
     def lists_tests?: (Prism::Node node) -> bool

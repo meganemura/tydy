@@ -196,7 +196,8 @@ class ExceptionReadersTest < Minitest::Test
 
   def test_a_test_method_whose_value_the_project_reads
     test = "class CallTest\n  def test_call\n    assert_raises(NameError) { run }\n  end\nend"
-    ["CallTest.new.test_call.name", "class CallTest\n  def again = test_call.name\nend", "class CallTest\n  alias again test_call\nend", "CallTest.new.send(:\"test_#{"\#{kind}"}\").name"].each do |text|
+    joined = ["CallTest.new.send(\"te\" \"st_call\").name", "CallTest.class_eval 'define_method(\"te\" \"st_call\") { super().name }'", "CallTest.new.send(\"te\" \"st_#{"\#{kind}"}\").name"]
+    ["CallTest.new.test_call.name", "class CallTest\n  def again = test_call.name\nend", "class CallTest\n  alias again test_call\nend", "CallTest.new.send(:\"test_#{"\#{kind}"}\").name", *joined].each do |text|
       assert_match(/\Atext\.rb:\d+\z/, first(CLASSES, "#{test}\n#{text}").to_s, text)
     end
   end
