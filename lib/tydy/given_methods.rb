@@ -46,6 +46,7 @@ module Tydy
     # What the project's texts hold, whatever is renamed.
     Sites = Data.define(
       :given, #: Array[Given]
+      :delegators, #: Array[Given]
       :defs, #: Hash[String, Array[[String, Source::Visit]]]
       :uses, #: Hash[String, Array[Use]]
       :spelled, #: Hash[String, Array[[String, Integer]]]
@@ -64,6 +65,10 @@ module Tydy
     CALLS = %i[call === [] yield].freeze #: Array[Symbol]
     MAKERS = %i[define_method redefine_method alias_method attr attr_reader attr_writer attr_accessor delegate instance_delegate
       def_delegator def_instance_delegator def_delegators def_instance_delegators delegate_missing_to].freeze #: Array[Symbol]
+    # Each makes a method that calls one of the same name, or of a name given
+    # beside it, on another object.
+    DELEGATORS = %i[delegate instance_delegate single_delegate def_delegator def_instance_delegator def_single_delegator
+      def_delegators def_instance_delegators def_single_delegators].freeze #: Array[Symbol]
     # Each asks whether a value is of a module, and puts it nowhere.
     QUESTIONS = %i[is_a? kind_of? instance_of? include? == != < <= > >= === raise rescue_from assert_kind_of assert_instance_of assert_includes
       assert_respond_to assert_raises assert_equal].freeze #: Array[Symbol]
@@ -74,7 +79,7 @@ module Tydy
 
     # @rbs source: Source
     def self.sites(source) #: Sites
-      found = Sites.new(given: [], defs: {}, uses: {}, spelled: {}, modules: {}, aliases: Set.new, unnamed: [])
+      found = Sites.new(given: [], delegators: [], defs: {}, uses: {}, spelled: {}, modules: {}, aliases: Set.new, unnamed: [])
       scripts = OwnScripts.new(source)
       source.ruby_paths.each { |path| read(source, path, found) unless scripts.include?(path) }
       found
@@ -119,6 +124,8 @@ module Tydy
           harmless << n.receiver if n.receiver && reads?(n, source)
           given = given(source, path, v, n, operation, args)
           found.given << given if given
+          delegator = delegator(source, path, v, n, operation, args)
+          found.delegators << delegator if delegator
         when Prism::WhenNode then harmless.merge(n.conditions)
         when Prism::RescueNode then harmless.merge(n.exceptions)
         when Prism::InNode then harmless << n.pattern
@@ -237,6 +244,70 @@ module Tydy
       Given.new(path:, visit: v, node: n, receiver:, singleton: v.singleton, names: names.uniq, computed: rest)
     end
 
+    # A line that makes methods which call others by their names, with the
+    # names that it calls. A symbol that stands in a `delegate` itself is left
+    # out, since a rename reads it where it stands.
+    # @rbs source: Source
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs n: Prism::CallNode
+    # @rbs operation: Symbol
+    # @rbs args: Array[Prism::Node]
+    def self.delegator(source, path, v, n, operation, args) #: Given?
+      return unless DELEGATORS.include?(operation)
+      called = case operation
+      when :def_delegator, :def_instance_delegator, :def_single_delegator then args.drop(1).take(1)
+      when :def_delegators, :def_instance_delegators, :def_single_delegators then args.drop(1)
+      else named_by(:delegate, args).first
+      end
+      shown, rest = called.partition { word(_1) }
+      lists = rest.map { |arg| [arg, listed(source, path, arg)] } #: Array[[Prism::Node, [Array[String], bool]]]
+      listed = lists.flat_map { |_, (names, _)| names }
+      listed += shown.filter_map { word(_1) } unless n.name == :delegate
+      Given.new(path:, visit: v, node: n, receiver: nil, singleton: false, names: listed.uniq, computed: lists.filter_map { |arg, (_, whole)| arg unless whole })
+    end
+
+    # The names in the lists that an argument may come from, through a loop, a
+    # local, or a constant, and whether the text shows all of them.
+    # @rbs source: Source
+    # @rbs path: String
+    # @rbs argument: Prism::Node
+    def self.listed(source, path, argument) #: [Array[String], bool]
+      names = [] #: Array[String]
+      whole = true
+      seen = Set.new.compare_by_identity #: Set[Prism::Node]
+      queue = [[path, argument]] #: Array[[String, Prism::Node]]
+      queue.each do |file, node|
+        values = source.dispatch_values(file, node)
+        values.each do |value|
+          next unless seen.add?(value)
+          case value
+          when Prism::SymbolNode, Prism::StringNode then names << value.unescaped
+          when Prism::ArrayNode, Prism::SplatNode then next
+          when Prism::LocalVariableReadNode, Prism::ItLocalVariableReadNode then whole = false if source.dispatch_values(file, value).one?
+          when Prism::ConstantReadNode, Prism::ConstantPathNode
+            writes = constant_values(source, value.name.to_s)
+            whole = false if writes.empty?
+            queue.concat(writes)
+          when Prism::CallNode
+            frozen = value.name == :freeze && value.arguments.nil? ? value.receiver : nil
+            frozen ? queue << [file, frozen] : whole = false
+          else whole = false
+          end
+        end
+      end
+      [names, whole]
+    end
+
+    # What the texts write to a constant of the name, in any class.
+    # @rbs source: Source
+    # @rbs name: String
+    def self.constant_values(source, name) #: Array[[String, Prism::Node]]
+      source.ruby_paths.flat_map do |path|
+        next [] unless source.text(path).include?(name)
+        source.marks(path).filter_map { |v| [path, v.node.value] if v.node.is_a?(Prism::ConstantWriteNode) && v.node.name.to_s == name }
+      end
+    end
     # The arguments that name what a maker makes, and what stands in front.
     # @rbs operation: Symbol
     # @rbs args: Array[Prism::Node]
@@ -303,7 +374,7 @@ module Tydy
     end
 
     def find #: Array[[String, ObjectMethods::Found]]
-      made + opened + mixed + unnamed
+      made + delegated + opened + mixed + unnamed
     end
 
     private
@@ -328,6 +399,19 @@ module Tydy
         open = given.computed.any? { |arg| watched.keys.any? { |name| unknown?(given, arg, name) } }
         next unless open && !in_body?(given) && reaches?(given, nil, @owners | @lacking)
         [given.path, found(line, "#{shown} makes a method by a name made at run time", nil)]
+      end
+    end
+
+    # A method that calls the old name on an object that no text here names.
+    # The checker sees no call in such a line.
+    def delegated #: Array[[String, ObjectMethods::Found]]
+      sites.delegators.filter_map do |given|
+        line = given.node.location.start_line
+        if given.names.include?(@target.name)
+          next [given.path, found(line, "#{one_line(given.node)} makes #{@target.name}, which calls the method of that name on another object", "write the method as a def, or rename by hand")]
+        end
+        next unless given.computed.any? { unknown?(given, _1, @target.name) }
+        [given.path, found(line, "#{one_line(given.node)} makes a method that calls a name made at run time", nil)]
       end
     end
 

@@ -79,6 +79,8 @@ module Tydy
     class Sites < Data
       attr_reader given(): Array[Given]
 
+      attr_reader delegators(): Array[Given]
+
       attr_reader defs(): Hash[String, Array[[ String, Source::Visit ]]]
 
       attr_reader uses(): Hash[String, Array[Use]]
@@ -91,12 +93,12 @@ module Tydy
 
       attr_reader unnamed(): Array[Use]
 
-      def self.new: (Array[Given] given, Hash[String, Array[[ String, Source::Visit ]]] defs, Hash[String, Array[Use]] uses, Hash[String, Array[[ String, Integer ]]] spelled, Hash[String, Array[String]] modules, Set[String] aliases, Array[Use] unnamed) -> instance
-                  | (given: Array[Given], defs: Hash[String, Array[[ String, Source::Visit ]]], uses: Hash[String, Array[Use]], spelled: Hash[String, Array[[ String, Integer ]]], modules: Hash[String, Array[String]], aliases: Set[String], unnamed: Array[Use]) -> instance
+      def self.new: (Array[Given] given, Array[Given] delegators, Hash[String, Array[[ String, Source::Visit ]]] defs, Hash[String, Array[Use]] uses, Hash[String, Array[[ String, Integer ]]] spelled, Hash[String, Array[String]] modules, Set[String] aliases, Array[Use] unnamed) -> instance
+                  | (given: Array[Given], delegators: Array[Given], defs: Hash[String, Array[[ String, Source::Visit ]]], uses: Hash[String, Array[Use]], spelled: Hash[String, Array[[ String, Integer ]]], modules: Hash[String, Array[String]], aliases: Set[String], unnamed: Array[Use]) -> instance
 
-      def self.members: () -> [ :given, :defs, :uses, :spelled, :modules, :aliases, :unnamed ]
+      def self.members: () -> [ :given, :delegators, :defs, :uses, :spelled, :modules, :aliases, :unnamed ]
 
-      def members: () -> [ :given, :defs, :uses, :spelled, :modules, :aliases, :unnamed ]
+      def members: () -> [ :given, :delegators, :defs, :uses, :spelled, :modules, :aliases, :unnamed ]
     end
 
     SENDS: Array[Symbol]
@@ -114,6 +116,10 @@ module Tydy
     CALLS: Array[Symbol]
 
     MAKERS: Array[Symbol]
+
+    # Each makes a method that calls one of the same name, or of a name given
+    # beside it, on another object.
+    DELEGATORS: Array[Symbol]
 
     # Each asks whether a value is of a module, and puts it nowhere.
     QUESTIONS: Array[Symbol]
@@ -183,6 +189,29 @@ module Tydy
     # @rbs args: Array[Prism::Node]
     def self.given: (Source source, String path, Source::Visit v, Prism::CallNode n, Symbol operation, Array[Prism::Node] args) -> Given?
 
+    # A line that makes methods which call others by their names, with the
+    # names that it calls. A symbol that stands in a `delegate` itself is left
+    # out, since a rename reads it where it stands.
+    # @rbs source: Source
+    # @rbs path: String
+    # @rbs v: Source::Visit
+    # @rbs n: Prism::CallNode
+    # @rbs operation: Symbol
+    # @rbs args: Array[Prism::Node]
+    def self.delegator: (Source source, String path, Source::Visit v, Prism::CallNode n, Symbol operation, Array[Prism::Node] args) -> Given?
+
+    # The names in the lists that an argument may come from, through a loop, a
+    # local, or a constant, and whether the text shows all of them.
+    # @rbs source: Source
+    # @rbs path: String
+    # @rbs argument: Prism::Node
+    def self.listed: (Source source, String path, Prism::Node argument) -> [ Array[String], bool ]
+
+    # What the texts write to a constant of the name, in any class.
+    # @rbs source: Source
+    # @rbs name: String
+    def self.constant_values: (Source source, String name) -> Array[[ String, Prism::Node ]]
+
     # The arguments that name what a maker makes, and what stands in front.
     # @rbs operation: Symbol
     # @rbs args: Array[Prism::Node]
@@ -221,6 +250,10 @@ module Tydy
     def watched: () -> Hash[String, Array[String]]
 
     def made: () -> Array[[ String, ObjectMethods::Found ]]
+
+    # A method that calls the old name on an object that no text here names.
+    # The checker sees no call in such a line.
+    def delegated: () -> Array[[ String, ObjectMethods::Found ]]
 
     # Whether the rename takes the method that the line makes along.
     # @rbs given: Given

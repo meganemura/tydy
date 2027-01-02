@@ -131,6 +131,36 @@ class DelegationsTest < Minitest::Test
     assert_equal "section\nSHEET\n", output("puts Leaf.new(Section.new).shown, Cover.new(Page.new).label")
   end
 
+  def test_a_key_with_no_value_keeps_its_name
+    ruby = "class Leaf\n  def card = { title:, one: 1 }\n  def shared = card.merge(title:)\nend\n"
+    status, lines, = rename("--write", ruby: ruby, sig: "class Leaf\n  def card: () -> Hash[Symbol, untyped]\n  def shared: () -> Hash[Symbol, untyped]\nend\n")
+    assert_equal 0, status, lines.inspect
+    assert_includes file("lib/leaf.rb"), "def card = { title: label, one: 1 }\n  def shared = card.merge(title: label)"
+    assert_equal "section\n", output("puts Leaf.new(Section.new).shared.fetch(:title)")
+  end
+
+  # A list with no name of the two says nothing, and one that the text does
+  # not show is said.
+  def test_a_list_of_other_names
+    ["delegate *%i[size], to: :content", "extend Forwardable\n  def_delegator :@content, :size, :title_size", "NAMES = %i[size].freeze\n  NAMES.each { |name| delegate name, to: :content }"].each do |line|
+      _, lines, = rename(line: line, sig: "class Leaf\n  NAMES: Array[Symbol]\nend\n")
+      refute (reasons(lines) + reasons(lines, "assumption")).any? { _1.match?(/made at run time|makes title/) }, [line, lines].inspect
+    end
+    _, lines, = rename(line: "def self.hand(*names) = delegate(*names, to: :content)", sig: "class Leaf\n  def self.hand: (*Symbol) -> untyped\nend\n")
+    assert reasons(lines, "assumption").any? { _1.include?("makes a method that calls a name made at run time") }, lines.inspect
+  end
+
+  # Each makes the method from a list, which the rename does not follow.
+  def test_refuses_a_name_that_a_list_hands_to_delegate
+    ["delegate *%i[title size], to: :content", "%i[title size].each { |name| delegate name, to: :content }", "%i[title size].each { |name| delegate(name, to: :content) }",
+     "NAMES = %i[title size]\n  delegate(*NAMES, to: :content)", "NAMES = %i[title size].freeze\n  NAMES.each { delegate it, to: :content }", "names = [:title, :size]\n  delegate(*names, to: :content)", "extend Forwardable\n  def_delegators :@content, *%i[title size]", "extend Forwardable\n  def_delegator :@content, :title",
+     "extend Forwardable\n  def_delegators :@content, :title, :size", "extend Forwardable\n  instance_delegate %i[title size] => :@content"].each do |line|
+      status, lines, = rename(line: line, sig: "class Leaf\n  NAMES: Array[Symbol]\nend\n")
+      assert_equal 1, status, line
+      assert reasons(lines).any? { _1.include?("makes title, which calls the method of that name") }, [line, reasons(lines)].inspect
+    end
+  end
+
   def test_a_class_whose_interface_declares_the_method
     shared = "%a{implemented_by: ::Leaf}\ninterface _Leaf\n  def title: () -> String\nend\nclass Leaf\n  include _Leaf\nend\n"
     status, lines, = rename("--write", target: "Sheet#title", sig: shared, declared: false)
