@@ -14,6 +14,7 @@ module Tydy
     # @rbs @raising: Hash[String, Array[String]]
     # @rbs @by_name: Hash[String, Array[Call]]
     # @rbs @by_start: Hash[[String, Integer, Integer], Array[Call]]
+    # @rbs @by_path: Hash[String, Array[Call]]?
     # @rbs @by_position: Hash[[String, Integer, Integer], Array[[String, Hash[String, untyped]]]]
 
     # One call of a Ruby file.
@@ -256,6 +257,11 @@ module Tydy
     # @rbs name: String
     def named(name) #: Array[Call]
       (@by_name ||= each_call.group_by(&:name))[name] || []
+    end
+
+    # @rbs path: String
+    def in_file(path) #: Array[Call]
+      (@by_path ||= each_call.group_by(&:path))[path] || []
     end
 
     # @rbs path: String

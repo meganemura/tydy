@@ -23,6 +23,10 @@ module Tydy
 
     @facts: Hash[Symbol, bool]
 
+    @outside_modules: Hash[String, Array[Prism::Node]]?
+
+    @outside_files: Array[Prism::Node]?
+
     @test_files: Array[Prism::Node]?
 
     @test_texts: Array[Prism::Node]?
@@ -89,6 +93,16 @@ module Tydy
 
     # The calls on self that give or yield self, or what makes another.
     ITSELF: Array[Symbol]
+
+    MIXES: Array[Symbol]
+
+    # What a library's class of tests has in its name.
+    TEST_NAMES: Regexp
+
+    LIBRARY_TESTS: Regexp
+
+    # What gives a class or a module the ones that take it, or self another name.
+    HOOKS: Array[Symbol]
 
     # What can give the name of a test that no text spells.
     LISTS: Array[Symbol]
@@ -184,8 +198,11 @@ module Tydy
     # @rbs node: Prism::Node
     def sends_unseen?: (Prism::Node node) -> bool
 
-    # Whether an object of a test class may reach code outside the tests: a
-    # test hands itself on, or a text names the class.
+    # Whether an object of a test class may reach code outside the tests. It
+    # can as an argument, where a test hands itself on or a text names the
+    # class, as the self of a class or a module that a test takes from there,
+    # through a library's class of tests that a text there names, and through
+    # the binding of a block.
     # @rbs parents: Array[Prism::Node]
     def hands_tests?: (Array[Prism::Node] parents) -> bool
 
@@ -204,6 +221,39 @@ module Tydy
     # @rbs node: Prism::Node
     def gives_self?: (Prism::Node node) -> bool
 
+    # Whether a file of tests takes a class or a module that the project
+    # opens outside the tests and whose body may hand self on, or one that
+    # the text does not show.
+    # @rbs node: Prism::Node
+    def takes_outside?: (Prism::Node node) -> bool
+
+    # @rbs node: Prism::Node
+    def record?: (Prism::Node node) -> bool
+
+    # Whether a text outside the tests can find a test with none handed to
+    # it: it names a library's class of tests, asks a block for its binding,
+    # or gives every object a method that reads self.
+    # @rbs node: Prism::Node
+    # @rbs top: bool -- whether a def here is one of every object
+    def reaches_tests?: (Prism::Node node, bool top) -> bool
+
+    # Whether a class or a module of the name, outside the tests, may hand on
+    # what takes it: its self, or what a hook or a list of classes gives. One
+    # that it takes itself counts as its own.
+    # @rbs name: String
+    # @rbs seen: Array[String]
+    def gives_taker?: (String name, Array[String] seen) -> bool
+
+    # @rbs node: Prism::Node
+    def hooks?: (Prism::Node node) -> bool
+
+    # The classes and modules written outside the tests by their last names,
+    # with each write of a constant that may hold one.
+    def outside_modules: () -> Hash[String, Array[Prism::Node]]
+
+    # @rbs return: Array[Prism::Node]
+    def outside_files: () -> Array[Prism::Node]
+
     # @rbs node: Prism::Node?
     def constant?: (Prism::Node? node) -> bool
 
@@ -212,6 +262,9 @@ module Tydy
 
     # The files that hold tests, by their folder or their text.
     def test_files: () -> Array[Prism::Node]
+
+    # @rbs path: String
+    def test_file?: (String path) -> bool
 
     # The full names of the classes that a handler lists, where each is a
     # class that no NoMethodError is one of. nil where one may be.

@@ -1,0 +1,20 @@
+class Pen
+  def label: () -> String
+  def cap: () -> Cap
+end
+
+class Quill < Pen
+end
+
+class Cap
+  def label: () -> String
+end
+
+class Cup
+  def label: () -> String
+  def cap: () -> Cup
+end
+
+class Desk
+  def pick: (untyped) -> untyped
+end

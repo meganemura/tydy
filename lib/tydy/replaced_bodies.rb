@@ -12,7 +12,8 @@ module Tydy
   #
   # A file of any name may be loaded, so each that Ruby can parse is read,
   # and one that it cannot parse is no program. It takes for granted that no
-  # library replaces the method: it reads no library's body.
+  # library replaces the method, or calls a method of the project by a name
+  # that the project hands it and no text spells: it reads no library's body.
   class ReplacedBodies
     # @rbs @source: Source
     # @rbs @names: Array[String]

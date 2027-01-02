@@ -167,6 +167,11 @@ module Tydy
     # @rbs path: String
     def source_of: (String path) -> String?
 
+    # The Ruby that a template or a routes file was compiled to, by the path
+    # that the calls name.
+    # @rbs path: String
+    def ruby: (String path) -> Prism::Node?
+
     # @rbs path: String
     def entry: (String path) -> Entry?
 

@@ -34,6 +34,7 @@ module Tydy
     # @rbs @loops: Hash[String, Set[Prism::Node]]
     # @rbs @ruby_modules: Set[String]?
     # @rbs @concern_blocks: ConcernBlocks?
+    # @rbs @rewritten_locals: Hash[String, RewrittenLocals?]
     # @rbs @templates: Templates?
     # @rbs @apart_calls: bool
     # @rbs @compiles: bool
@@ -107,6 +108,7 @@ module Tydy
       @spelled = []
       @left = 0
       @past_nil_calls = {}
+      @rewritten_locals = {}
       @member_symbols = {} #: Hash[String, Array[Integer]]
       @reader_lines = {} #: Hash[String, Hash[Integer, Integer]]
       @singleton_defs = [] #: Array[String]
@@ -688,6 +690,33 @@ module Tydy
     # @rbs source: bool -- whether the call's file is one of the project's, where a lost type can be traced
     # @rbs decls: Array[String] -- what the call reaches, when that is not what the checker says
     def verdict(call, source: true, decls: call.decls) #: [Symbol, String?, String?]
+      verdict = typed_verdict(call, source: source, decls: decls)
+      return verdict if verdict.first == :refused || !%w[typed no_method].include?(call.kind)
+      found = rewritten_locals(call, source ? @calls : @templates&.calls, source: source)&.first(call) or return verdict
+      # Nil raises before and after the rename, unless it answers the new name.
+      return verdict if found.only_nil && !@hierarchy.nil_answers?(call.name) && !@hierarchy.nil_answers?(new_name) &&
+        !nil_texts.answers(call.name, call.path) && !nil_texts.answers(new_name, call.path) && !exception_readers.first(call.path)
+      [:refused, "the type checker may not follow the write of #{found.name} at line #{found.line}, so the call may run on an object of another class than #{call.receiver_type}",
+       "give the later value a local of its own, or the same type"]
+    end
+
+    # The locals of a file, by what the checker says of the calls in it.
+    # @rbs call: Calls::Call
+    # @rbs calls: Calls?
+    # @rbs source: bool
+    def rewritten_locals(call, calls, source:) #: RewrittenLocals?
+      path = call.path
+      @rewritten_locals.fetch(path) do
+        tree = source ? @source.tree(path).value : @templates&.ruby(path)
+        @rewritten_locals[path] = tree && calls && RewrittenLocals.new(tree, calls.in_file(path), @hierarchy)
+      end
+    end
+
+    # The verdict of the types alone.
+    # @rbs call: Calls::Call
+    # @rbs source: bool
+    # @rbs decls: Array[String]
+    def typed_verdict(call, source:, decls:) #: [Symbol, String?, String?]
       nil_place = nil #: String?
       if %w[typed no_method].include?(call.kind) && (choice = uncertain_result(call, source ? @calls : @templates&.calls))
         return [:refused, "an untyped argument may select another result of #{choice} before #{call.name}",

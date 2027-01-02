@@ -167,6 +167,28 @@ class ExceptionReadersTest < Minitest::Test
     }.each { |label, text| assert_match(/\Atext\.rb:\d+\z/, first(sender, "#{dropped}\n#{text}").to_s, label) }
   end
 
+  # The code outside gets the test with no `self` in the file of tests. Each
+  # pair is a text outside and one beside the test.
+  def test_a_test_that_code_outside_finds_by_itself
+    dropped = "class CallTest\n  def test_call\n    assert_raises(NameError) { run }\n  end\nend"
+    {
+      "a module that the test includes" => ["module Keeper\n  def keep = value(self, pick)\nend", "class CallTest\n  include Keeper\nend"],
+      "a class above" => ["class Base\n  def initialize = value(self, pick)\nend", "class CallTest < Base\nend"],
+      "a class made by a call" => ["Base = Class.new { def setup = value(self, pick) }", "class CallTest < Base\nend"],
+      "the hook of a module" => ["module Ext\n  def self.extended(one) = value(one, pick)\nend", "CallTest.new.extend(Ext)"],
+      "the binding of a block" => ["def go(&block) = value(block.binding.receiver, pick)", "go { 1 }"],
+      "a class of the library" => ["Minitest::Runnable.runnables.each { |one| value(one.new(pick), pick) }", ""],
+      "every object" => ["class Object\n  def keep = value(self, pick)\nend", "class CallTest\n  def setup = keep\nend"],
+      "a def at the top" => ["def keep = public_send(pick).name", "class CallTest\n  def setup = keep\nend"],
+      "a class opened again" => ["", "class Checks\n  def setup = value(self, pick)\nend\nChecks = Class.new(Runs)"],
+      "a block in a plain class" => ["", "class Hook\n  def self.inherited(one) = one.define_method(:setup) { value(self, pick) }\nend"]
+    }.each do |label, (outside, beside)|
+      assert_match(/\Atext\.rb:\d+\z/, first("#{CLASSES}\n#{SENDER}\n#{outside}", "#{dropped}\n#{beside}").to_s, label)
+    end
+    assert_nil first("#{CLASSES}\n#{SENDER}\nmodule Other\n  def keep = value(self, pick)\nend", "#{dropped}\nclass CallTest\n  include Helpers\nend")
+    assert_nil first("#{CLASSES}\n#{SENDER}\nmodule Words\n  def shout(text) = text.upcase\nend", "#{dropped}\nclass CallTest\n  include Words\nend")
+  end
+
   def test_an_assertion_in_an_each_that_the_project_may_write
     dropped = "class CallTest\n  def test_call\n    [1].each { assert_raises(NameError) { run } }\n  end\nend"
     assert_nil first(CLASSES, dropped)

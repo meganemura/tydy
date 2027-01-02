@@ -26,6 +26,8 @@ module Tydy
     # @rbs @texts: Array[Prism::Node]?
     # @rbs @test_texts: Array[Prism::Node]?
     # @rbs @test_files: Array[Prism::Node]?
+    # @rbs @outside_files: Array[Prism::Node]?
+    # @rbs @outside_modules: Hash[String, Array[Prism::Node]]?
     # @rbs @facts: Hash[Symbol, bool]
     # @rbs @apart: Hash[[String, String], String?]
     # @rbs @written_constants: Array[String]?
@@ -67,6 +69,13 @@ module Tydy
     MACROS = [*ReplacedBodies::DEFINERS.map(&:to_sym), :attr, :attr_reader, :attr_accessor, :let, :let!, :subject, :scope, :new, :define].freeze #: Array[Symbol]
     # The calls on self that give or yield self, or what makes another.
     ITSELF = %i[class itself tap then yield_self instance_eval instance_exec binding method public_method singleton_class].freeze #: Array[Symbol]
+    MIXES = %i[include prepend extend include_context].freeze #: Array[Symbol]
+    # What a library's class of tests has in its name.
+    TEST_NAMES = /Test|Spec|Case|Runnable/ #: Regexp
+    LIBRARY_TESTS = /(?:Test|Spec|Case|Runnable|Example|ExampleGroup)\z|Minitest|MiniTest|RSpec/ #: Regexp
+    # What gives a class or a module the ones that take it, or self another name.
+    HOOKS = %i[included extended prepended inherited append_features extend_object prepend_features method_added singleton_method_added
+      const_missing subclasses descendants direct_descendants attached_object class_attribute binding receiver].freeze #: Array[Symbol]
     # What can give the name of a test that no text spells.
     LISTS = %i[instance_methods public_instance_methods private_instance_methods methods public_methods private_methods singleton_methods
       runnable_methods method_added singleton_method_added run_one_method test_methods].freeze #: Array[Symbol]
@@ -85,6 +94,8 @@ module Tydy
       @texts = nil
       @test_texts = nil
       @test_files = nil
+      @outside_files = nil
+      @outside_modules = nil
       @facts = {}
       @apart = {}
     end
@@ -323,11 +334,14 @@ module Tydy
       !args.first.is_a?(Prism::SymbolNode) && !args.first.is_a?(Prism::StringNode)
     end
 
-    # Whether an object of a test class may reach code outside the tests: a
-    # test hands itself on, or a text names the class.
+    # Whether an object of a test class may reach code outside the tests. It
+    # can as an argument, where a test hands itself on or a text names the
+    # class, as the self of a class or a module that a test takes from there,
+    # through a library's class of tests that a text there names, and through
+    # the binding of a block.
     # @rbs parents: Array[Prism::Node]
     def hands_tests?(parents) #: bool
-      return true if fact(:hands_self) { test_files.any? { hands_self?(_1, false) } }
+      return true if fact(:hands_self) { test_files.any? { hands_self?(_1, false) } || test_texts.any? { takes_outside?(_1) } || outside_files.any? { reaches_tests?(_1, true) } }
       names = parents.filter_map { _1.constant_path if _1.is_a?(Prism::ClassNode) }
       return true if names.empty?
       last = names.last.slice.split("::").last
@@ -349,7 +363,8 @@ module Tydy
     # @rbs plain: bool -- whether self is an object of such a class
     def hands_self?(node, plain) #: bool
       plain = no_test?(node) if node.is_a?(Prism::ClassNode)
-      plain = false if node.is_a?(Prism::ModuleNode)
+      # A block can run on another object than the class's.
+      plain = false if node.is_a?(Prism::ModuleNode) || node.is_a?(Prism::BlockNode) || node.is_a?(Prism::LambdaNode)
       return true if !plain && gives_self?(node)
       node.compact_child_nodes.any? { hands_self?(_1, plain) }
     end
@@ -360,7 +375,7 @@ module Tydy
     # @rbs node: Prism::ClassNode
     def no_test?(node) #: bool
       name = node.constant_path.slice.split("::").last
-      node.superclass.nil? && !name.match?(/Test|Spec|Case|Runnable/) &&
+      node.superclass.nil? && !name.match?(TEST_NAMES) && !written_constants.include?(name) &&
         texts.one? { _1.is_a?(Prism::ClassNode) && _1.constant_path.slice.split("::").last == name }
     end
 
@@ -369,6 +384,103 @@ module Tydy
       return ITSELF.include?(node.name) && (node.receiver.nil? || node.receiver.is_a?(Prism::SelfNode)) if node.is_a?(Prism::CallNode)
       return false if node.is_a?(Prism::DefNode) || node.is_a?(Prism::SingletonClassNode)
       node.compact_child_nodes.any? { _1.is_a?(Prism::SelfNode) }
+    end
+
+    # Whether a file of tests takes a class or a module that the project
+    # opens outside the tests and whose body may hand self on, or one that
+    # the text does not show.
+    # @rbs node: Prism::Node
+    def takes_outside?(node) #: bool
+      taken = case node
+      when Prism::ClassNode then [node.superclass].compact
+      when Prism::CallNode
+        return false unless MIXES.include?(node.name)
+        Array(node.arguments&.arguments)
+      else return false
+      end
+      taken.any? do |one|
+        next true if one.is_a?(Prism::SplatNode)
+        # A record of plain values, and an RSpec matcher, are no such thing.
+        next !one.is_a?(Prism::ClassNode) && node.is_a?(Prism::ClassNode) && !record?(one) unless constant?(one)
+        gives_taker?(one.slice.split("::").last.to_s, [])
+      end
+    end
+
+    # @rbs node: Prism::Node
+    def record?(node) = node.is_a?(Prism::CallNode) && %w[Struct Data].include?(node.receiver&.slice&.delete_prefix("::")) #: bool
+
+    # Whether a text outside the tests can find a test with none handed to
+    # it: it names a library's class of tests, asks a block for its binding,
+    # or gives every object a method that reads self.
+    # @rbs node: Prism::Node
+    # @rbs top: bool -- whether a def here is one of every object
+    def reaches_tests?(node, top) #: bool
+      case node
+      when Prism::ConstantReadNode, Prism::ConstantPathNode then return true if node.name.to_s.match?(LIBRARY_TESTS) && !outside_modules.key?(node.name.to_s)
+      when Prism::SymbolNode, Prism::StringNode then return true if node.unescaped.scrub.match?(/\A(?:binding|receiver)\z|test_case|TestCase|Minitest/)
+      when Prism::CallNode
+        return true if %i[binding receiver].include?(node.name)
+        return true if top && (gives_self?(node) || (sends_unseen?(node) && (node.receiver.nil? || node.receiver.is_a?(Prism::SelfNode))))
+      when Prism::ClassNode, Prism::ModuleNode
+        name = node.constant_path.slice.delete_prefix("::")
+        return node.compact_child_nodes.any? { reaches_tests?(_1, %w[Object Kernel BasicObject].include?(name)) }
+      else return true if top && gives_self?(node)
+      end
+      node.compact_child_nodes.any? { reaches_tests?(_1, top) }
+    end
+
+    # Whether a class or a module of the name, outside the tests, may hand on
+    # what takes it: its self, or what a hook or a list of classes gives. One
+    # that it takes itself counts as its own.
+    # @rbs name: String
+    # @rbs seen: Array[String]
+    def gives_taker?(name, seen) #: bool
+      return false if seen.include?(name)
+      (outside_modules[name] || []).any? do |body|
+        next true unless body.is_a?(Prism::ClassNode) || body.is_a?(Prism::ModuleNode)
+        above = body.is_a?(Prism::ClassNode) ? [body.superclass].compact : [] #: Array[Prism::Node]
+        next true if above.any? { !constant?(_1) }
+        nodes = [body] #: Array[Prism::Node]
+        nodes.each { nodes.concat(_1.compact_child_nodes) }
+        next true if nodes.any? { gives_self?(_1) || hooks?(_1) }
+        nodes.each { |node| above.concat(Array(node.arguments&.arguments)) if node.is_a?(Prism::CallNode) && MIXES.include?(node.name) }
+        above.any? { |one| !constant?(one) || gives_taker?(one.slice.split("::").last.to_s, [*seen, name]) }
+      end
+    end
+
+    # @rbs node: Prism::Node
+    def hooks?(node) #: bool
+      case node
+      when Prism::DefNode then HOOKS.include?(node.name)
+      when Prism::CallNode
+        HOOKS.include?(node.name) || (sends_unseen?(node) && (node.receiver.nil? || node.receiver.is_a?(Prism::SelfNode)))
+      when Prism::SymbolNode, Prism::StringNode then HOOKS.any? { |one| one.to_s == node.unescaped }
+      else false
+      end
+    end
+
+    # The classes and modules written outside the tests by their last names,
+    # with each write of a constant that may hold one.
+    def outside_modules #: Hash[String, Array[Prism::Node]]
+      @outside_modules ||= begin
+        nodes = outside_files.dup
+        nodes.each { nodes.concat(_1.compact_child_nodes) }
+        found = {} #: Hash[String, Array[Prism::Node]]
+        nodes.each do |node|
+          name = case node
+          when Prism::ClassNode, Prism::ModuleNode then node.constant_path.slice.split("::").last
+          when Prism::ConstantWriteNode, Prism::ConstantTargetNode then node.name.to_s
+          when Prism::ConstantPathWriteNode then node.target.name.to_s
+          end
+          (found[name] ||= []) << node if name
+        end
+        found
+      end
+    end
+
+    # @rbs return: Array[Prism::Node]
+    def outside_files
+      @outside_files ||= (@source.ruby_paths | @bodies.programs).reject { test_file?(_1) }.map { @source.tree(_1).value } + @source.template_paths.filter_map { compiled(_1) }
     end
 
     # @rbs node: Prism::Node?
@@ -385,9 +497,12 @@ module Tydy
 
     # The files that hold tests, by their folder or their text.
     def test_files #: Array[Prism::Node]
-      @test_files ||= @source.ruby_paths.select { |path|
-        path.match?(%r{(?:\A|/)(?:test|spec)/}) || @source.text(path).scrub.match?(/\btest_|\btest[ (]["']/)
-      }.map { @source.tree(_1).value }
+      @test_files ||= @source.ruby_paths.select { test_file?(_1) }.map { @source.tree(_1).value }
+    end
+
+    # @rbs path: String
+    def test_file?(path) #: bool
+      path.match?(%r{(?:\A|/)(?:test|spec)/}) || @source.text(path).scrub.match?(/\btest_|\btest[ (]["']/)
     end
 
     # The full names of the classes that a handler lists, where each is a

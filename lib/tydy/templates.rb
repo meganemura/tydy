@@ -180,6 +180,14 @@ module Tydy
       (@entries.values.find { _1.compiled == path } || routes.find { _1.compiled == path })&.path
     end
 
+    # The Ruby that a template or a routes file was compiled to, by the path
+    # that the calls name.
+    # @rbs path: String
+    def ruby(path) #: Prism::Node?
+      file = File.join(@dir, path)
+      Prism.parse_file(file).value if File.file?(file)
+    end
+
     # @rbs path: String
     def entry(path) #: Entry?
       @entries[path]
