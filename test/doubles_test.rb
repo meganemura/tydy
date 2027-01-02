@@ -108,6 +108,14 @@ class DoublesTest < Minitest::Test
     assert_equal source, file("lib/extension.rb")
   end
 
+  def test_a_method_of_an_extended_module_is_followed_by_name
+    %w[stubs send].each do |dispatch|
+      status, rows, source = extension_double("Tools#paint", dispatch: dispatch)
+      assert_equal 0, status, rows.inspect
+      assert_equal source.sub("def paint", "def tint").sub("(:paint)", "(:tint)"), file("lib/extension.rb")
+    end
+  end
+
   def assert_shadow_refused(extra, target, replacement, only: nil)
     path = File.join(copy("doubles"), "lib/lamp.rb")
     original = File.read(path).sub(/  def strays.*\z/m, "end\n") + extra + "\n"

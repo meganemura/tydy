@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A rename follows a name written in `send(:title)`, `stubs(:title)`, and their kin in more projects: a class that extends a module, an unsaved record, and a project that spells `method:` or `"send"` where nothing can define a method. It also refuses where a template, a script, or a string of code may give `send` or `stubs` another body, which it did not read before.
+- With `--templates DIR`, a name that is a local of the compiled template on any line no longer stops a rename where the view and the method's classes have nothing to do with each other.
 - A record behind a call with no type, as one of `apart.within`, no longer stops a rename by the `method_missing` that Active Model gives every record. It answers only the attributes of the record, so the rename refuses where the schema, SQL, a symbol, or a string of the project writes the old name or the new one, bare or between an affix of Rails (`title_was`), and where the project or a gem changes what counts as an attribute. Else it is an assumption. An attachment of Active Storage hands a name on to its blob, so there the blob is asked the same.
 - Where only some classes behind a `_Shared` interface of sigfactory get the new name, and no call goes through its member, the rename takes the member out of the interface. Before, it refused.
 - A module that the project's Ruby writes and no signature declares no longer counts as one that may give nil any name, where a script mixes it into every object with an `include` at the top of its file. Its methods are read from its text.

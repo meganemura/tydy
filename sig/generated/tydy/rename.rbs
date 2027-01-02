@@ -758,15 +758,8 @@ module Tydy
 
     EXECUTORS: Array[String]
 
-    INDIRECT_MAKERS: Array[String]
-
-    # A handle or alias can install a replacement later, without spelling
-    # the maker at the call site. Follow nested sends before checking it.
-    # @rbs node: Prism::CallNode
-    # @rbs name: String
-    def installs_method?: (Prism::CallNode node, String name) -> bool
-
-    # An override can be absent from RBS or live on a single object.
+    # An override can be absent from RBS or live on a single object, or in a
+    # template or a script.
     # @rbs name: String
     def may_replace_method?: (String name) -> bool
 
@@ -1180,16 +1173,16 @@ module Tydy
     # A line is a place only when every spelling of the name in its Ruby
     # is a call, a local, or a parameter of the compiled text, the template and the compiled text agree on which are locals, and the calls
     # either all reach the target or none does, unless both Ruby trees
-    # @rbs templates: Templates
-    # @rbs entry: Templates::Entry
-    def local_apart?: (Templates templates, Templates::Entry entry) -> bool
-
     # identify the argument of a Jbuilder field at the same position.
     # @rbs path: String
     # @rbs entry: Templates::Entry
     # @rbs line: Integer
     # @rbs spellings: Array[TemplateText::Spelling]
     def plan_template_line: (String path, Templates::Entry entry, Integer line, Array[TemplateText::Spelling] spellings) -> void
+
+    # @rbs templates: Templates
+    # @rbs entry: Templates::Entry
+    def local_apart?: (Templates templates, Templates::Entry entry) -> bool
 
     # The actions `resources` and `resource` reach by their conventional
     # names, without spelling them.

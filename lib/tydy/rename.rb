@@ -2187,64 +2187,11 @@ module Tydy
     MAKERS = %w[define_method define_singleton_method alias_method].freeze #: Array[String]
     EVALUATORS = %w[eval class_eval module_eval instance_eval].freeze #: Array[String]
     EXECUTORS = %w[class_exec module_exec instance_exec].freeze #: Array[String]
-    INDIRECT_MAKERS = (MAKERS + SENDS + CAPTURES + EVALUATORS).freeze #: Array[String]
 
-    # A handle or alias can install a replacement later, without spelling
-    # the maker at the call site. Follow nested sends before checking it.
-    # @rbs node: Prism::CallNode
+    # An override can be absent from RBS or live on a single object, or in a
+    # template or a script.
     # @rbs name: String
-    def installs_method?(node, name) #: bool
-      operation = node.name.to_s
-      args = Array(node.arguments&.arguments)
-      index = 0
-      while SENDS.include?(operation)
-        selector = args[index]
-        return true unless selector.is_a?(Prism::SymbolNode) || selector.is_a?(Prism::StringNode)
-        operation = selector.unescaped
-        index += 1
-      end
-      # The evaluated source has no DefNode in this tree. A callable
-      # converted from a symbol can also escape the direct call scan.
-      return true if EVALUATORS.include?(operation) || operation == "to_proc"
-      return false unless MAKERS.include?(operation) || CAPTURES.include?(operation)
-      key = args[index]
-      return true unless key.is_a?(Prism::StringNode) || key.is_a?(Prism::SymbolNode)
-      if CAPTURES.include?(operation)
-        return INDIRECT_MAKERS.include?(key.unescaped)
-      end
-      return true if key.unescaped == name
-      return false unless operation == "alias_method"
-      old = args[index + 1]
-      return true unless old.is_a?(Prism::SymbolNode) || old.is_a?(Prism::StringNode)
-      INDIRECT_MAKERS.include?(old.unescaped)
-    end
-
-    # An override can be absent from RBS or live on a single object.
-    # @rbs name: String
-    def may_replace_method?(name) #: bool
-      @source.ruby_paths.any? do |file|
-        @source.marks(file).any? do |visit|
-          node = visit.node
-          case node
-          when Prism::DefNode
-            node.name.to_s == name
-          when Prism::AliasMethodNode
-            aliased = node.new_name
-            old = node.old_name
-            !aliased.is_a?(Prism::SymbolNode) || aliased.unescaped == name ||
-              !old.is_a?(Prism::SymbolNode) || INDIRECT_MAKERS.include?(old.unescaped)
-          when Prism::SymbolNode
-            INDIRECT_MAKERS.include?(node.unescaped) || (node.closing != ":" && node.unescaped == name)
-          when Prism::StringNode
-            node.unescaped == name || INDIRECT_MAKERS.include?(node.unescaped)
-          when Prism::CallNode
-            installs_method?(node, name)
-          else
-            false
-          end
-        end
-      end
-    end
+    def may_replace_method?(name) = @source.replaced?(name) #: bool
 
     # Follows `items.map(&:total)`, whose proc sends the name to each value
     # the method yields, and says whether it could. The checker records the
@@ -3501,10 +3448,6 @@ module Tydy
           spellings.map(&:line).uniq.each { refuse(path, _1, "the template names #{target.bare} in its Ruby, and it was not compiled: #{reason}", "rename it in the template by hand") }
           next
         end
-      # Each spelling is a local of the compiled text, and no object of the
-      # owners is the view, so none of them is a call of the target.
-      elsif verdicts.empty? && local_apart?(templates, entry)
-        @left += spellings.size
         lines = spellings.map(&:line).uniq
         all.select { lines.include?(_1.line) }.group_by(&:line).each { |line, on_line| plan_template_line(path, entry, line, on_line) }
       end
@@ -3529,14 +3472,6 @@ module Tydy
     # either all reach the target or none does, unless both Ruby trees
     # identify the argument of a Jbuilder field at the same position.
     # @rbs path: String
-    # @rbs templates: Templates
-    # @rbs entry: Templates::Entry
-    def local_apart?(templates, entry) #: bool
-      target.kind == :instance && @forwarders.empty? && @hierarchy.classes?(@owners) && templates.name_apart?(entry, target.bare) do |view|
-        @hierarchy.separate_view?(view, @owners, target.bare) && templates.separate_view?(view, @owners, target.bare, @hierarchy)
-      end
-    end
-
     # @rbs entry: Templates::Entry
     # @rbs line: Integer
     # @rbs spellings: Array[TemplateText::Spelling]
@@ -3566,6 +3501,10 @@ module Tydy
       if verdicts.size + locals != spellings.size
         refuse(path, line, "the line spells #{target.bare} #{spellings.size} times in its Ruby, and the compiled template has #{verdicts.size} calls and #{locals} locals of the name there",
           "rename it in the template by hand")
+      # Each spelling is a local of the compiled text, and no object of the
+      # owners is the view, so none of them is a call of the target.
+      elsif verdicts.empty? && local_apart?(templates, entry)
+        @left += spellings.size
       # A compiler can add a local for one render. If another omits
       # it, a bare name can call a helper even with no compiled call.
       elsif locals > spellings.size - calls.size || (reaching.positive? && locals != spellings.size - calls.size)
@@ -3587,6 +3526,14 @@ module Tydy
         calls.each { @edits << Edit.new(path: path, from: _1.from, to: _1.to, text: new_bare, why: "template call") }
       else
         @left += verdicts.size
+      end
+    end
+
+    # @rbs templates: Templates
+    # @rbs entry: Templates::Entry
+    def local_apart?(templates, entry) #: bool
+      target.kind == :instance && @forwarders.empty? && @hierarchy.classes?(@owners) && templates.name_apart?(entry, target.bare) do |view|
+        @hierarchy.separate_view?(view, @owners, target.bare) && templates.separate_view?(view, @owners, target.bare, @hierarchy)
       end
     end
 

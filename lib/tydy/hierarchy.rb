@@ -199,14 +199,17 @@ module Tydy
     # it, and where that is the member of an interface the class includes, the
     # class or module that has the body. An interface says that the object
     # answers and never who does, so its member read as a method of its own
-    # left the calls of the real one out of a rename.
+    # left the calls of the real one out of a rename. An object that is also an
+    # interface, such as an unsaved record, answers with its class.
     # @rbs type: String
     # @rbs name: String
     # @rbs written: Array[String] -- the owners the project's Ruby writes the method in
     def answered(type, name, written: []) #: String?
-      decl = reached(type, name) or return
+      decl = reached_on_object(type, name) or return
       return decl unless decl.include?("#") && interface?(decl.split("#").first.to_s)
       holders = written | declaring_owners(name, :instance)
+      parts = type.delete_prefix("(").delete_suffix(")").split(" & ")
+      type = parts.find { !_1.split("::").last.to_s.start_with?("_") } || type if parts.size > 1
       owner = ancestors(type.sub(/\[.*\]\z/, ""), :instance).find { holders.include?(_1) }
       owner ? "#{owner}##{name}" : decl
     end
@@ -577,14 +580,17 @@ module Tydy
       method = definition.methods[name.to_sym]
       # An extension gives the class a module instance method. The
       # module singleton of the same name is a different declaration.
+      separator = "#"
       if singleton && method
         return if method.alias_of || method.defs.empty?
-        return unless method.defs.all? do |definition|
+        kinds = method.defs.map do |definition|
           member = definition.member
-          member.is_a?(RBS::AST::Members::MethodDefinition) && member.kind == :singleton && definition.defined_in == method.defined_in
-        end
+          member.kind if member.is_a?(RBS::AST::Members::MethodDefinition) && definition.defined_in == method.defined_in
+        end.uniq
+        separator = { singleton: ".", instance: "#" }[kinds.fetch(0) || :none] if kinds.one?
+        return unless kinds.one? && separator
       end
-      method && "#{method.defined_in}#{singleton ? "." : "#"}#{name}"
+      method && "#{method.defined_in}#{separator}#{name}"
     rescue RBS::BaseError, StandardError
       nil
     end

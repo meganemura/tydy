@@ -18,6 +18,7 @@ module Tydy
     # @rbs @source: Source
     # @rbs @names: Array[String]
     # @rbs @literals: bool
+    # @rbs @alone: Regexp?
     # @rbs @words: Regexp
     # @rbs @made: Regexp
     # @rbs @constants: Array[String]
@@ -40,6 +41,9 @@ module Tydy
     HANDLES = (DEFINERS + EVALUATORS + SENDS + CAPTURES + %w[to_proc inject reduce]).freeze #: Array[String]
     # The names that define a method and are no common words.
     NAMED = (DEFINERS - %w[stub stubs expects receive delegate] + EVALUATORS - %w[eval]).freeze #: Array[String]
+    # The actions of Capybara that take the text of a button or a link and do
+    # nothing with it but look for it on the page.
+    CLICKS = %i[click_on click_button click_link click_link_or_button].freeze #: Array[Symbol]
     # A word that a file with no Ruby name must hold before it is parsed. Each
     # way above spells one of them.
     HINTS = /define|alias|eval|send|deleg|method|stub|expects|receive|try|enum|to_proc|inject|reduce|InstructionSequence|ERB|rescue|Trace|ERROR_|\$!|\bdef\b/n #: Regexp
@@ -49,7 +53,9 @@ module Tydy
     # @rbs literals: bool -- whether a name the project writes out counts, or only one that it makes
     # @rbs constants: Array[String] -- modules whose every use may replace a body
     # @rbs extended: String? -- the one of them that `extend` leaves as it is
-    def initialize(source, names, literals: true, constants: [], extended: nil) #: void
+    # @rbs alone: bool -- whether a literal counts only where the name is all of it, or where its text
+    #   defines something. The name as a word of a sentence or of a path reaches no macro as a name.
+    def initialize(source, names, literals: true, constants: [], extended: nil, alone: false) #: void
       @source = source
       @names = names
       @literals = literals
@@ -57,6 +63,7 @@ module Tydy
       @extended = extended
       @words = words(constants + NAMED)
       @made = words(names + constants + NAMED)
+      @alone = /\A(?:#{Regexp.union(*names)})\z|\b(?:def|alias|attr|define|delegate)\w*\b.*#{words(names)}|#{@words}/m if alone
     end
 
     def any? #: bool
@@ -120,6 +127,8 @@ module Tydy
     def templates? #: bool
       @source.template_paths.any? do |path|
         text = @source.text(path).dup.force_encoding(Encoding::UTF_8).scrub
+        # The name of a form's button or field is data for the page.
+        text = text.gsub(/\bname: (?:"\w*"|'\w*')/, "") if @alone
         rest = text.gsub(/\b(?:#{Regexp.union(*SENDS)})\((?:"[^",]*"|[[:alnum:]_@.]+)\)(?!\s*(?:do\b|\{))/, "")
         rest.match?(@literals ? @made : @words) || rest.match?(/\beval\b\s*\(/) ||
           rest.match?(/(?:public_send|__send__|\.(?:send|try!?|method)\s*\(|\bsend\s*\()\s*(?![\s:"'])/) ||
@@ -189,14 +198,27 @@ module Tydy
     # Any use of a module but the named `extend` may open it or hand it on.
     # @rbs node: Prism::Node
     def parts(node) #: Array[Prism::Node]
+      return [node.receiver, node.block].compact if @alone && node.is_a?(Prism::CallNode) && click?(node)
       return node.compact_child_nodes unless node.is_a?(Prism::CallNode) && node.name == :extend
       extended = Array(node.arguments&.arguments).reject { _1.slice.delete_prefix("::") == @extended }
       [node.receiver, *extended, node.block].compact
     end
 
+    # Whether a call is Capybara's click on a text, where no text of the
+    # project writes the action again, as a def or under its name.
+    # @rbs node: Prism::CallNode
+    def click?(node) #: bool
+      return false unless CLICKS.include?(node.name)
+      args = Array(node.arguments&.arguments)
+      args.one? && args.first.is_a?(Prism::StringNode) && index.fetch(node.name.to_s, []).all?(Prism::CallNode)
+    end
+
     # @rbs text: String
     # @rbs path: String -- empty for code that the project makes
-    def spelled?(text, path) = text.scrub.match?(@literals || path.empty? ? @made : @words) #: bool
+    def spelled?(text, path) #: bool
+      return text.scrub.match?(@made) if path.empty?
+      text.scrub.match?(@alone || (@literals ? @made : @words))
+    end
 
     # @rbs path: String
     # @rbs node: Prism::CallNode
@@ -237,7 +259,11 @@ module Tydy
         return keys.include?(nil) || (keys.include?("prefix") && names.any? { |n| @names.any? { _1.end_with?("_#{text_of(n)}") } })
       end
       # Without an argument, `stub` and the like are methods of the project.
-      !args.empty? && !clear?(path, args.fetch(0))
+      return false if args.empty?
+      # `stubs(size: 1)` takes each key for a name.
+      first = args.fetch(0)
+      return !clear?(path, first) unless first.is_a?(Prism::KeywordHashNode) || first.is_a?(Prism::HashNode)
+      first.elements.any? { !_1.is_a?(Prism::AssocNode) || !clear?(path, _1.key) }
     end
 
     # A call with the name alone hands nothing on that could be defined or run.
