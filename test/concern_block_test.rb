@@ -112,6 +112,19 @@ class ConcernBlockTest < Minitest::Test
     assert_equal "Book: Ruby 1 2", sample
   end
 
+  # Ruby runs a writer, an operator, and a hook from places that are no call
+  # of the name, so the calls in the texts do not show what they pass.
+  def test_refuses_a_name_that_ruby_passes_to_a_method_by_itself
+    head = "module Watch; end\nModule.prepend(Watch)\nclass Kind\n  def self.%s\n    Watch.class_eval(\"def \#{kind}_eval(*) = super\")\n  end\n  def self.kind = nil\nend\n"
+    assert_empty reasons(format(head, "make(kind)") + "Kind.make(:extra)\n")
+    { "kind=(kind)" => ["Kind.kind = :extra\nKind.kind, OTHER = :module, 1\n", "Kind.kind = :extra\nKind.kind ||= :module\n", "Kind.kind = :extra\nfor Kind.kind in [:module] do end\n", "Kind.kind = :extra\nbegin; raise \"module\"; rescue => Kind.kind; end\n"],
+      "[]=(kind, x)" => ["Kind[:extra] = 1\nKind[:module] ||= 1\n"],
+      "===(kind)" => ["Kind === :extra\ncase :module when Kind then 1 end\n", "Kind === :extra\n[:module].grep(Kind)\n"],
+      "singleton_method_added(kind)" => ["Kind.singleton_method_added(:extra)\ndef Kind.module = 1\n"] }.each do |name, uses|
+      uses.each { |use| refute_empty reasons(format(head, name) + use), use }
+    end
+  end
+
   def test_refuses_where_the_checker_finds_another_class_methods
     copy("concern")
     sig = original("sig/book.rbs", fixture: "concern").sub("module Readable\n", "module Readable\n  def self.class_methods: () { () -> void } -> untyped\n")
@@ -121,6 +134,14 @@ class ConcernBlockTest < Minitest::Test
   end
 
   private
+
+  # The refusals where the project also holds the code.
+  def reasons(code)
+    copy("concern")
+    File.write(File.join(@copy, RUBY), code + original(RUBY, fixture: "concern"))
+    _, rows, = tydy("rename", "Readable::ClassMethods#titled", "named", fixture: "concern")
+    kind(rows, "blocker").map { _1["reason"] }
+  end
 
   def sample
     out, status = Open3.capture2e(RbConfig.ruby, "-r", STAND_IN, "-r", File.join(@copy, RUBY), "-e", "print Book.sample")
