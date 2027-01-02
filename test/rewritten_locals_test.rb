@@ -49,6 +49,13 @@ class RewrittenLocalsTest < Minitest::Test
     "a call between" => "one = Pen.new\nlist.each { one = Cup.new }\none.cap.label",
     "the block of a call" => "one = Pen.new\nlist.each { one = Cup.new }\none.then { |it| it.label }",
     "a class below first" => "one = Quill.new\nlist.each { one = Cup.new }\none.label",
+    "a block's parameter" => "[Pen.new].map do |one|\n  go = -> { one.label }\n  one = Cup.new\n  go.call\nend",
+    "a retry" => "n = 0\none = Pen.new\nbegin\n  n += 1\n  x = one.label\n  one = Cup.new\n  raise \"x\" if n < 2\n  x\nrescue RuntimeError\n  retry\nend",
+    "what a list holds" => "one = [Pen.new]\nlist.each { one = [Cup.new] }\none.first.label",
+    "the elements of a list" => "one = [Pen.new]\nlist.each { one = [Cup.new] }\none.map { |x| x.label }",
+    "a symbol on a list" => "one = [Pen.new]\nlist.each { one = [Cup.new] }\none.map(&:label)",
+    "what a hash holds" => "one = { a: Pen.new }\nlist.each { one = { a: Cup.new } }\none.fetch(:a).label",
+    "an assignment that may not run" => "one = Pen.new\nlist[0] ||= (one = Cup.new)\none.label",
     "the first write on the other class" => "one = Cup.new\nlist.each { one = Pen.new }\none.label"
   }.freeze
 
@@ -58,6 +65,10 @@ class RewrittenLocalsTest < Minitest::Test
     "writes one after the other" => "one = Cup.new\none = Pen.new\none.label",
     "a write right before the read" => "one = Pen.new\none = Cup.new while list.shift\none = Pen.new\none.label",
     "a branch" => "one = list.any? ? Pen.new : Quill.new\none.label",
+    "a list of the same class" => "one = [Pen.new]\nlist.each { one = [Quill.new, Pen.new] }\none.each { |x| x.label }",
+    "a hash of the same class" => "one = { a: Pen.new }\nlist.each { one = { a: Pen.new } }\none.fetch(:a).label",
+    "a list emptied" => "one = [Pen.new]\nlist.each { one = [] }\none.each { |x| x.label }",
+    "an assignment that may not run" => "one = Pen.new\nlist[0] ||= (one = Quill.new)\none.label",
     "one write" => "one = Pen.new\nlist.map { one.label }"
   }.freeze
 

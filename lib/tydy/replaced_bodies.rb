@@ -12,14 +12,11 @@ module Tydy
   #
   # A file of any name may be loaded, so each that Ruby can parse is read,
   # and one that it cannot parse is no program. It takes for granted that no
-  # library replaces the method, or calls a method of the project by a name
-  # that the project hands it and no text spells: it reads no library's body.
+  # library replaces the method: it reads no library's body.
   class ReplacedBodies
     # @rbs @source: Source
     # @rbs @names: Array[String]
-    # @rbs @literals: bool
     # @rbs @words: Regexp
-    # @rbs @made: Regexp
     # @rbs @constants: Array[String]
     # @rbs @extended: String?
     # @rbs @trees: Hash[String, Prism::Node]?
@@ -34,29 +31,23 @@ module Tydy
     EVALUATORS = %w[eval class_eval module_eval instance_eval].freeze #: Array[String]
     SENDS = %w[send public_send __send__ try try! to_enum enum_for].freeze #: Array[String]
     CAPTURES = %w[method public_method singleton_method instance_method public_instance_method].freeze #: Array[String]
-    MIXERS = %w[include extend prepend append_features extend_object prepend_features refine].freeze #: Array[String]
     # What a symbol must not name, since the call that takes it then defines
     # a method, runs a string, or looks another such method up.
     HANDLES = (DEFINERS + EVALUATORS + SENDS + CAPTURES + %w[to_proc inject reduce]).freeze #: Array[String]
-    # The names that define a method and are no common words.
-    NAMED = (DEFINERS - %w[stub stubs expects receive delegate] + EVALUATORS - %w[eval]).freeze #: Array[String]
     # A word that a file with no Ruby name must hold before it is parsed. Each
     # way above spells one of them.
-    HINTS = /define|alias|eval|send|deleg|method|stub|expects|receive|try|enum|to_proc|inject|reduce|InstructionSequence|ERB|rescue|Trace|ERROR_|\$!|\bdef\b/n #: Regexp
+    HINTS = /define|alias|eval|send|deleg|method|stub|expects|receive|try|enum|to_proc|inject|reduce|InstructionSequence|ERB|\bdef\b/n #: Regexp
 
     # @rbs source: Source
     # @rbs names: Array[String]
-    # @rbs literals: bool -- whether a name the project writes out counts, or only one that it makes
     # @rbs constants: Array[String] -- modules whose every use may replace a body
     # @rbs extended: String? -- the one of them that `extend` leaves as it is
-    def initialize(source, names, literals: true, constants: [], extended: nil) #: void
+    def initialize(source, names, constants: [], extended: nil) #: void
       @source = source
       @names = names
-      @literals = literals
       @constants = constants
       @extended = extended
-      @words = words(constants + NAMED)
-      @made = words(names + constants + NAMED)
+      @words = /(?<![[:alnum:]_])(?:#{Regexp.union(*names, *constants, *(DEFINERS - %w[stub stubs expects receive delegate]), *(EVALUATORS - %w[eval]))})(?![[:alnum:]_])/
     end
 
     def any? #: bool
@@ -65,54 +56,7 @@ module Tydy
       @found = templates? || trees.any? { |path, tree| replaces?(path, tree) }
     end
 
-    # The names of the methods that an evaluated string gives a class, where
-    # the project shows each text it can be and each one only writes defs. nil
-    # where it does not, where a def there may make another method once it
-    # runs, or where code elsewhere may pass a name that no text shows.
-    # @rbs path: String
-    # @rbs node: Prism::CallNode
-    def coded_defs(path, node) #: Array[String]?
-      return unless %w[class_eval module_eval].include?(node.name.to_s) && node.block.nil?
-      code = node.arguments&.arguments&.first or return
-      written = code.is_a?(Prism::StringNode) ? [code.unescaped] : texts(path, code)
-      return if written.nil? || any?
-      written.flat_map do |text|
-        result = Prism.parse(text)
-        return unless result.success?
-        result.value.statements.body.map do |statement|
-          return unless statement.is_a?(Prism::DefNode) && statement.receiver.nil? && statement.body&.breadth_first_search { |inner| changes?(inner) }.nil?
-          statement.name.to_s
-        end
-      end.uniq
-    end
-
-    # The names that a send by a parameter can take, where each call of the
-    # method writes a symbol there. nil where a call may pass another value.
-    # @rbs path: String
-    # @rbs read: Prism::LocalVariableReadNode
-    def sent_names(path, read) #: Array[String]?
-      symbols(path, read) unless any?
-    end
-
-    # The files that run with the project's code.
-    def programs = trees.keys #: Array[String]
-
     private
-
-    # Whether a node may give a class a method, or a body, or a module.
-    # @rbs node: Prism::Node
-    def changes?(node) #: bool
-      case node
-      when Prism::DefNode, Prism::AliasMethodNode, Prism::ClassNode, Prism::ModuleNode, Prism::SingletonClassNode then true
-      when Prism::CallNode
-        name = node.name.to_s
-        [DEFINERS, EVALUATORS, SENDS, CAPTURES, MIXERS].any? { _1.include?(name) } || name.start_with?("attr")
-      else false
-      end
-    end
-
-    # @rbs found: Array[String]
-    def words(found) = /(?<![[:alnum:]_])(?:#{Regexp.union(*found)})(?![[:alnum:]_])/ #: Regexp
 
     # A template's text is no Ruby tree. A send of one name hands nothing on
     # that could be defined or run, and any other whose name is no literal is
@@ -121,7 +65,7 @@ module Tydy
       @source.template_paths.any? do |path|
         text = @source.text(path).dup.force_encoding(Encoding::UTF_8).scrub
         rest = text.gsub(/\b(?:#{Regexp.union(*SENDS)})\((?:"[^",]*"|[[:alnum:]_@.]+)\)(?!\s*(?:do\b|\{))/, "")
-        rest.match?(@literals ? @made : @words) || rest.match?(/\beval\b\s*\(/) ||
+        rest.match?(@words) || rest.match?(/\beval\b\s*\(/) ||
           rest.match?(/(?:public_send|__send__|\.(?:send|try!?|method)\s*\(|\bsend\s*\()\s*(?![\s:"'])/) ||
           rest.match?(/(?:public_send|send|try!?|method)[\s(]\s*:?"[^"]*\#{/)
       end
@@ -135,7 +79,7 @@ module Tydy
         found = @source.ruby_paths.reject { scripts.include?(_1) }.to_h { [_1, @source.tree(_1).value] } #: Hash[String, Prism::Node]
         @source.other_paths.each do |path|
           text = @source.text(path)
-          next if text.include?("\0") || !(text.match?(HINTS) || text.match?(@made))
+          next if text.include?("\0") || !(text.match?(HINTS) || text.match?(@words))
           next if signature?(path, text)
           parsed = @source.tree(path)
           found[path] = parsed.value if parsed.success? && !data?(parsed.value)
@@ -172,12 +116,12 @@ module Tydy
     def replaces?(path, node) #: bool
       found =
         case node
-        when Prism::DefNode then (@literals || path.empty?) && @names.include?(node.name.to_s)
+        when Prism::DefNode then @names.include?(node.name.to_s)
         when Prism::AliasMethodNode then [node.new_name, node.old_name].any? { !clear?(path, _1) }
-        when Prism::SymbolNode, Prism::StringNode then spelled?(node.unescaped, path)
+        when Prism::SymbolNode, Prism::StringNode then spelled?(node.unescaped)
         when Prism::InterpolatedStringNode, Prism::InterpolatedSymbolNode
           # Ruby joins adjacent literals into one name.
-          spelled?(node.parts.map { _1.is_a?(Prism::StringNode) ? _1.unescaped : "\0" }.join, path)
+          spelled?(node.parts.map { _1.is_a?(Prism::StringNode) ? _1.unescaped : "\0" }.join)
         when Prism::ConstantReadNode, Prism::ConstantPathNode
           @constants.include?(node.name.to_s) || node.name == :InstructionSequence
         when Prism::CallNode then call?(path, node)
@@ -195,8 +139,7 @@ module Tydy
     end
 
     # @rbs text: String
-    # @rbs path: String -- empty for code that the project makes
-    def spelled?(text, path) = text.scrub.match?(@literals || path.empty? ? @made : @words) #: bool
+    def spelled?(text) = text.scrub.match?(@words) #: bool
 
     # @rbs path: String
     # @rbs node: Prism::CallNode
@@ -257,7 +200,7 @@ module Tydy
     def clear?(path, node) #: bool
       return !HANDLES.include?(node.unescaped) if node.is_a?(Prism::SymbolNode) || node.is_a?(Prism::StringNode)
       found = texts(path, node) or return false
-      found.none? { spelled?(_1, "") || HANDLES.include?(_1) }
+      found.none? { spelled?(_1) || HANDLES.include?(_1) }
     end
 
     # @rbs path: String
@@ -403,7 +346,7 @@ module Tydy
             (found[node.name.to_s] ||= []) << node
             next unless EVALUATORS.include?(node.name.to_s)
             code = node.arguments&.arguments&.first or next
-            code.slice.scrub.scan(/[[:alpha:]_][[:alnum:]_]*[?!=]?/) { (found[_1.to_s] ||= []) << code }
+            code.slice.scan(/[[:alpha:]_][[:alnum:]_]*[?!=]?/) { (found[_1.to_s] ||= []) << code }
           end
         end
         found

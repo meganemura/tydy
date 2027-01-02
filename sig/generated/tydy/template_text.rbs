@@ -11,8 +11,6 @@ module Tydy
   # Ruby is a `literal`, as it is in a Ruby file: the compiled text holds
   # no call there.
   class TemplateText
-    @program: String?
-
     @parsed: Array[[ Integer, Integer ]]
 
     @calls: Hash[Integer, Symbol]
@@ -79,16 +77,6 @@ module Tydy
     # @rbs text: String
     # @rbs spelling: Spelling
     def self.first_expression: (String path, String text, Spelling spelling) -> [ String, Integer ]?
-
-    # The tree of an ERB template's tags, for a template that nothing compiled.
-    # nil where the tags do not parse together, or where a comment in one may
-    # hide the Ruby of a later tag on its line.
-    # @rbs path: String
-    # @rbs text: String
-    def self.tree: (String path, String text) -> Prism::Node?
-
-    # The tags of an ERB template joined, where each tag is closed.
-    attr_reader program: String?
 
     # Every local and parameter a tree names, at the place of its name.
     # @rbs node: Prism::Node

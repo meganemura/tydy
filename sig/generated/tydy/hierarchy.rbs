@@ -233,19 +233,6 @@ module Tydy
     # @rbs names: Array[String]
     def classes?: (Array[String] names) -> bool
 
-    # The full names of the classes that a constant in the body of `owner` may
-    # name: in each body around it, and in what the owner inherits. nil where
-    # one of these is a module, or an alias, whose class another text says.
-    # @rbs name: String
-    # @rbs owner: String
-    def classes_named: (String name, String owner) -> Array[String]?
-
-    # The class or module whose instance method of the name an object of
-    # `owner` answers with, or nil.
-    # @rbs owner: String
-    # @rbs name: String
-    def answered_by: (String owner, String name) -> String?
-
     # The public methods that a module gives a class that includes it, and
     # method_missing, or nil when no signature declares the module, or when
     # one declares a hook that may add others: one of the first hooks on the

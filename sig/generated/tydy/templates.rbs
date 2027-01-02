@@ -20,8 +20,6 @@ module Tydy
 
     @view_hierarchy: Hierarchy?
 
-    @trees: Hash[String, Prism::Node?]
-
     @stale: Hash[String, String]?
 
     @dir: String
@@ -174,11 +172,6 @@ module Tydy
 
     # @rbs path: String
     def entry: (String path) -> Entry?
-
-    # The tree of the Ruby that a template was compiled to, or nil where the
-    # folder has none that parses.
-    # @rbs path: String
-    def compiled_tree: (String path) -> Prism::Node?
 
     # @rbs path: String
     def route: (String path) -> Route?

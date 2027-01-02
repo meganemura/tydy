@@ -2,14 +2,6 @@
 
 ## [Unreleased]
 
-- A rename through a method marked `forwards_to` also refuses where a method that runs with the forwarding class as self mixes in a module, or runs in a loop or a block of an installer, that may give the class the old or the new name. Code whose every name is written and is another one passes.
-
-- A call through a method marked `forwards_to` no longer stops at a macro whose `class_eval` string only writes defs, where every caller hands it a symbol and none names the method or its new name. A send by a parameter counts as a send of each symbol its callers write
-
-- A rename through a receiver that may be nil no longer stops at a `rescue` or an `assert_raises` that cannot read the old name: one that takes no NoMethodError and asks the exception only for plain facts, or an assertion whose exception nobody reads. Code that may give `test`, `each`, or the assertion another body, or read what a test method gives, keeps the refusal, and so does `ObjectSpace`. Compiled templates are read as Ruby instead of as text.
-
-- The `bin/bundle` that Bundler wrote no longer counts as a reader of the exception that a call on nil raises, and an ERB template that nothing compiled is read by its tags
-
 - A rename refuses a call on a local that a block, a lambda, a loop, a `rescue`, or a pattern writes again with an object of another class. The type checker keeps the type of the first write there and says nothing, so the rename was written and the program broke. A call behind such a local, or on a local made from it, is refused too.
 
 - With `--templates DIR`, a rename follows the calls behind one that raises on nil, as `label` in `Desk.open.refresh.label`, where the folder's `calls.json` says what they reach (`past_nil`, docs/templates.md). It still refuses where nil answers the new name or code may read the name in the exception.
@@ -233,6 +225,7 @@
 - A `--templates` folder that holds noted texts and no compiled template or routes file leaves the templates and the routes file read as without the folder. Before, every name a template or the routes file spells was refused with "the compiled templates hold no text".
 
 - With `--templates`, the folder can hold noted texts: a project file with the comments a generator hands its own checker, such as `# @type self:`, and the checker's calls over it (`noted` in `templates.json`, docs/templates.md). tydy reads those calls in place of the file's own, so a call that only a note resolves is renamed with the method. A noted text whose file changed after it was written is refused, and a write over noted calls needs `--compile`, which writes the folder again for the check.
+
 
 - `tydy rename` reads `%a{implemented_by: ::A, ::B}` on an interface as the only classes behind a call through it. When those classes and the classes below them answer the name with the family alone, the call and the interface member are renamed with it. When they reach another method of the name, the rename is refused. A list that names something other than a class, a class that no RBS declares or that lacks a method of the interface, or that leaves out a class that includes a module whose self type is the interface, is refused with its place. An interface with no list is refused as before.
 

@@ -55,15 +55,8 @@ module Tydy
     # @rbs path: String
     def strings: (String path) -> Array[String]
 
-    # The last part of a path that the text writes out to its end, as
-    # `Rails.root.join("script/reset").to_s` does, whatever folder stands in
-    # front. The name of the file stands in it whole.
-    # @rbs node: Prism::Node
-    def written_end: (Prism::Node node) -> String?
-
     # `load` takes a file of any name. One that ends in a literal with an
-    # ending, as `load Rails.root.join("db/seeds.rb")`, takes no script, and one
-    # that the text writes to its end takes the script it spells (spelled_elsewhere?).
+    # ending, as `load Rails.root.join("db/seeds.rb")`, takes no script.
     # @rbs path: String
     def loads_computed?: (String path) -> bool
 

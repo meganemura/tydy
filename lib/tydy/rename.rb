@@ -29,10 +29,6 @@ module Tydy
     # @rbs @ordinary_try_cache: Hash[String, bool]
     # @rbs @run_time_names: RunTimeName?
     # @rbs @nil_texts: NilTexts?
-    # @rbs @exception_readers: ExceptionReaders?
-    # @rbs @evaluated: ReplacedBodies?
-    # @rbs @loops: Hash[String, Set[Prism::Node]]
-    # @rbs @ruby_modules: Set[String]?
     # @rbs @concern_blocks: ConcernBlocks?
     # @rbs @rewritten_locals: Hash[String, RewrittenLocals?]
     # @rbs @templates: Templates?
@@ -471,7 +467,6 @@ module Tydy
     # name that the project's Ruby writes in its class.
     def check_forwarders #: void
       definitions = {} #: Hash[[Symbol, String], Array[String]]
-      chains = Set.new #: Set[String]
       all = @hierarchy.forwarders
       if (own = all.find { _1.decl == target.to_s })
         return refuse(relative(own.file), own.line, "#{target} is marked as forwarding to #{own.source}, which runs in its place",
@@ -497,7 +492,6 @@ module Tydy
           unless chain
             next refuse("", 0, "cannot trace method lookup for #{owner}", "check the forwarding class before renaming by hand")
           end
-          chains.merge(chain.map(&:first))
           # Check both names on the actual lookup path. An extended module
           # contributes instance methods even for a singleton forwarder.
           chain.each do |ancestor, kind|
@@ -521,7 +515,6 @@ module Tydy
         end
         @forwarders << f.decl
       end
-      check_mixers([target.name, new_name], chains) unless chains.empty?
       definitions.each do |(kind, name), owners|
         owners.each do |owner|
           next if @forwarding_hosts.include?(owner) || !possible_forwarding_alias?(owner)
@@ -695,7 +688,7 @@ module Tydy
       found = rewritten_locals(call, source ? @calls : @templates&.calls, source: source)&.first(call) or return verdict
       # Nil raises before and after the rename, unless it answers the new name.
       return verdict if found.only_nil && !@hierarchy.nil_answers?(call.name) && !@hierarchy.nil_answers?(new_name) &&
-        !nil_texts.answers(call.name, call.path) && !nil_texts.answers(new_name, call.path) && !exception_readers.first(call.path)
+        !nil_texts.answers(call.name, call.path) && !nil_texts.answers(new_name, call.path) && !nil_texts.exception_reader(call.path)
       [:refused, "the type checker may not follow the write of #{found.name} at line #{found.line}, so the call may run on an object of another class than #{call.receiver_type}",
        "give the later value a local of its own, or the same type"]
     end
@@ -730,7 +723,7 @@ module Tydy
         if verdict.first == :reaches && (producer = implicit_nil_source(call, source ? @calls : @templates&.calls))
           if @hierarchy.nil_answers?(call.name) || @hierarchy.nil_answers?(new_name) ||
               nil_texts.answers(call.name, call.path) || nil_texts.answers(new_name, call.path) ||
-              exception_readers.first(call.path)
+              nil_texts.exception_reader(call.path)
             if producer == :splat
               return [:refused, "an expanded argument can supply nil before #{call.name}",
                 "pass the arguments explicitly and check for implicitly-returns-nil lookups before renaming"]
@@ -779,7 +772,7 @@ module Tydy
     def past_nil_verdict(call, reached, source:) #: [Symbol, String?, String?]
       verdict = reached_verdict(reached)
       @past_nil_calls[[call.path, call.line, call.name]] = verdict.first == :reaches
-      if verdict.first == :reaches && (reader = exception_readers.first(call.path))
+      if verdict.first == :reaches && (reader = nil_texts.exception_reader(call.path))
         hint = nullable_receiver_hint(call) if source
         [:refused, "#{reader} may observe the name of #{call.name} in the exception raised on nil",
          hint || "rule out nil at the call or check how the exception is used"]
@@ -1116,9 +1109,6 @@ module Tydy
 
     # @rbs return: NilTexts
     def nil_texts = @nil_texts ||= NilTexts.new(@source, @hierarchy)
-
-    # @rbs return: ExceptionReaders
-    def exception_readers = @exception_readers ||= ExceptionReaders.new(@source, @hierarchy, @templates)
 
     # A call typed to an interface member. An interface is structural, so
     # any object may stand behind it, unless the interface lists the
@@ -1950,7 +1940,6 @@ module Tydy
 
     MAKERS = %w[define_method define_singleton_method alias_method].freeze #: Array[String]
     EVALUATORS = %w[eval class_eval module_eval instance_eval].freeze #: Array[String]
-    EXECUTORS = %w[class_exec module_exec instance_exec].freeze #: Array[String]
     INDIRECT_MAKERS = (MAKERS + SENDS + CAPTURES + EVALUATORS).freeze #: Array[String]
 
     # A handle or alias can install a replacement later, without spelling
@@ -2027,6 +2016,7 @@ module Tydy
         return false unless call.decls == ["::Kernel##{call.name}"]
       end
       return false if may_replace_method?(call.name)
+      return false if rewritten_locals(call, @calls, source: true)&.first(call, elements: true)
       classes = @hierarchy.yielded(type, call.name) or return false
       sent = sent_to(classes, symbol.unescaped)
       return false if sent == :unknown || (sent == :target && private?)
@@ -2809,34 +2799,33 @@ module Tydy
           owner = v.owner
           case node
           when Prism::AliasMethodNode
-            if aliases_writer?(path, node.old_name)
+            if aliases_writer?(node.old_name)
               owners.concat(suffixes(owner))
               next
             end
             next unless possible_writer_name?(node.new_name, method)
           when Prism::CallNode, Prism::DefNode
-            next if node.is_a?(Prism::CallNode) && other_defs?(path, node, method)
             receiver = @source.ungroup(node.receiver)
             if receiver.is_a?(Prism::ConstantReadNode) || receiver.is_a?(Prism::ConstantPathNode)
               owner = qualify(v, receiver.slice)
               kind = :instance
             elsif receiver && !receiver.is_a?(Prism::SelfNode)
               if node.is_a?(Prism::CallNode) && !receiver.is_a?(Prism::IntegerNode) &&
-                  (forwarding_macro?(node, method) || indirect_forwarding_writer?(path, node))
+                  (forwarding_macro?(node, method) || indirect_forwarding_writer?(node))
                 refuse(path, node.location.start_line, "a method writer may act on a forwarding class", "check the receiver before renaming by hand")
                 owners.concat(suffixes(owner))
               end
               next
             end
-            if node.is_a?(Prism::CallNode) && another_self?(path, v) &&
+            if node.is_a?(Prism::CallNode) && v.scopes.first.is_a?(Prism::DefNode) &&
                 (!receiver || receiver.is_a?(Prism::SelfNode)) &&
-                (forwarding_macro?(node, method) || indirect_forwarding_writer?(path, node))
+                (forwarding_macro?(node, method) || indirect_forwarding_writer?(node))
               # An installer can run on a different module via extend.
               # A caller does not have to pass the installed name.
               refuse(path, node.location.start_line, "a method writer can run with a forwarding class as self",
                 "check the installer before renaming by hand")
             end
-            if node.is_a?(Prism::CallNode) && indirect_forwarding_writer?(path, node)
+            if node.is_a?(Prism::CallNode) && indirect_forwarding_writer?(node)
               # An evaluator or a captured writer can install either kind.
               owners.concat(suffixes(owner))
               next
@@ -2859,140 +2848,15 @@ module Tydy
       owners.uniq
     end
 
-    # Whether code may run with a self that the text around it does not name:
-    # in a def, a lambda, or a block that its call may hand to another object.
-    # The block of a loop over a list written there runs where it stands.
-    # @rbs path: String
-    # @rbs visit: Source::Visit
-    def another_self?(path, visit) #: bool
-      visit.scopes.any? { |scope| !(scope.is_a?(Prism::BlockNode) && loops(path).include?(scope)) }
-    end
-
-    # @rbs path: String
-    def loops(path) #: Set[Prism::Node]
-      @loops ||= {} #: Hash[String, Set[Prism::Node]]
-      @loops[path] ||= begin
-        found = Set.new.compare_by_identity #: Set[Prism::Node]
-        @source.each_visit(path) do |visit|
-          node = visit.node
-          next unless node.is_a?(Prism::CallNode) && node.block.is_a?(Prism::BlockNode) && %i[each each_with_index map to_h].include?(node.name)
-          found << node.block if @source.ungroup(node.receiver).is_a?(Prism::ArrayNode)
-        end
-        found
-      end
-    end
-
-    MIXERS = ReplacedBodies::MIXERS
-
-    # A module that writes one of the names answers ahead of a forwarder once
-    # code mixes it into the forwarding class, which no signature says. Only a
-    # module can be mixed in, so where none writes a name nothing is asked.
-    # @rbs names: Array[String]
-    # @rbs chain: Set[String] -- the classes and modules a forwarder is looked up in
-    def check_mixers(names, chain) #: void
-      scripts = OwnScripts.new(@source)
-      return unless names.any? { module_writes?(Target.new("::Object", _1, :instance)) }
-      @source.ruby_paths.reject { scripts.include?(_1) }.each do |path|
-        @source.each_visit(path) do |visit|
-          next unless visit.node.is_a?(Prism::CallNode) && mixes_into_forwarder?(path, visit, chain)
-          refuse(path, visit.node.location.start_line, "a module that writes #{names.join(" or ")} may be mixed into a forwarding class",
-            "check the modules and the receiver before renaming by hand")
-        end
-      end
-    end
-
-    # Whether a module, or code that may run as the body of one, writes the
-    # method. The methods being renamed keep one name wherever they are mixed in.
-    # @rbs method: Target
-    def module_writes?(method) #: bool
-      @source.ruby_paths.any? do |path|
-        found = false
-        @source.each_visit(path) do |visit|
-          next if found
-          node = visit.node
-          next unless writes?(path, node, method)
-          next if method.name == target.name && target.kind == :instance && @owners.include?(visit.owner)
-          # What a class of its own, or a singleton class, holds cannot be mixed in.
-          # A receiver, as in `Extra.module_eval(code)`, may be any module.
-          found = visit.scopes.any? || (node.is_a?(Prism::CallNode) && !node.receiver.nil?) || (!visit.singleton && (visit.owner.end_with?("::ClassMethods") || ruby_modules.include?(visit.owner)))
-        end
-        found
-      end
-    end
-
-    # @rbs path: String
-    # @rbs node: Prism::Node
-    # @rbs method: Target
-    def writes?(path, node, method) #: bool
-      case node
-      when Prism::DefNode then node.name.to_s == method.name && node.receiver.nil?
-      when Prism::AliasMethodNode then possible_writer_name?(node.new_name, method)
-      when Prism::CallNode
-        # A block written at an evaluator is visited with the rest of the
-        # file, and what it holds counts there by its own name.
-        return false if (EVALUATORS + EXECUTORS).include?(node.name.to_s) && node.block.is_a?(Prism::BlockNode)
-        forwarding_macro?(node, method) || (indirect_forwarding_writer?(path, node) && !other_defs?(path, node, method))
-      else false
-      end
-    end
-
-    def ruby_modules #: Set[String]
-      @ruby_modules ||= @source.ruby_paths.each_with_object(Set.new) do |path, found|
-        @source.each_visit(path) { |visit| found << "::#{[visit.owner.delete_prefix("::Object").delete_prefix("::"), visit.node.constant_path.slice.delete_prefix("::")].reject(&:empty?).join("::")}" if visit.node.is_a?(Prism::ModuleNode) }
-      end
-    end
-
-    # @rbs path: String
-    # @rbs visit: Source::Visit
-    # @rbs chain: Set[String]
-    def mixes_into_forwarder?(path, visit, chain) #: bool
-      node = visit.node
-      return false unless node.is_a?(Prism::CallNode)
-      args = Array(node.arguments&.arguments)
-      unless MIXERS.include?(node.name.to_s)
-        return false unless SENDS.include?(node.name.to_s) || CAPTURES.include?(node.name.to_s)
-        name = @source.ungroup(args.first)
-        return false unless (name.is_a?(Prism::SymbolNode) || name.is_a?(Prism::StringNode)) && MIXERS.include?(name.unescaped)
-        # A method object may be bound to, or called on, anything.
-        return true if CAPTURES.include?(node.name.to_s)
-        args = args.drop(1)
-      end
-      # No literal is a module, as in RSpec's `include("text")`.
-      return false if args.none? { |arg| !LITERALS.include?(arg.class) }
-      receiver = @source.ungroup(node.receiver)
-      return true if %w[append_features extend_object prepend_features].any? { node.slice.include?(_1) }
-      if receiver.is_a?(Prism::ConstantReadNode) || receiver.is_a?(Prism::ConstantPathNode)
-        named = suffixes("::#{receiver.slice.delete_prefix("::")}").last
-        return chain.any? { _1.end_with?(named.to_s) } || possible_forwarding_alias?("::#{receiver.slice.delete_prefix("::")}")
-      end
-      return true if receiver && !receiver.is_a?(Prism::SelfNode)
-      visit.owner == "::Object" || another_self?(path, visit) || suffixes(visit.owner).any? { chain.include?(_1) } || possible_forwarding_alias?(visit.owner)
-    end
-
-    LITERALS = [Prism::StringNode, Prism::SymbolNode, Prism::IntegerNode, Prism::FloatNode, Prism::InterpolatedStringNode, Prism::KeywordHashNode, Prism::HashNode, Prism::ArrayNode,
-                Prism::RegularExpressionNode, Prism::NilNode, Prism::TrueNode, Prism::FalseNode].freeze #: Array[Class]
-
-    # Whether a string that runs as a class body only writes methods of other
-    # names, as a macro does that every caller hands a symbol.
-    # @rbs path: String
-    # @rbs node: Prism::CallNode
-    # @rbs method: Target
-    def other_defs?(path, node, method) #: bool
-      return false unless EVALUATORS.include?(node.name.to_s)
-      names = evaluated.coded_defs(path, node)
-      !names.nil? && !names.include?(method.name)
-    end
-
     # Sending or capturing a writer can separate its invocation from the
     # target name. The checker need not see the resulting definition.
-    FORWARDING_MAKERS = (MAKERS + EVALUATORS + EXECUTORS + %w[attr attr_reader attr_writer attr_accessor delegate delegate_missing_to]).freeze #: Array[String]
+    FORWARDING_MAKERS = (MAKERS + EVALUATORS + %w[class_exec module_exec instance_exec attr attr_reader attr_writer attr_accessor delegate delegate_missing_to]).freeze #: Array[String]
 
-    # @rbs path: String
     # @rbs node: Prism::CallNode
-    def indirect_forwarding_writer?(path, node) #: bool
+    def indirect_forwarding_writer?(node) #: bool
       operation = node.name.to_s
-      return true if EVALUATORS.include?(operation) || EXECUTORS.include?(operation)
-      return aliases_writer?(path, node.arguments&.arguments&.at(1)) if operation == "alias_method"
+      return true if EVALUATORS.include?(operation) || %w[class_exec module_exec instance_exec].include?(operation)
+      return aliases_writer?(node.arguments&.arguments&.at(1)) if operation == "alias_method"
       return false unless SENDS.include?(operation) || CAPTURES.include?(operation)
       args = Array(node.arguments&.arguments)
       # With the selector alone there is no name, source or block to
@@ -3001,22 +2865,16 @@ module Tydy
         first = args.first
         return false unless first.is_a?(Prism::SplatNode) || first.is_a?(Prism::ForwardingArgumentsNode)
       end
-      aliases_writer?(path, args.first)
+      aliases_writer?(args.first)
     end
 
-    # @rbs path: String
     # @rbs argument: Prism::Node?
-    def aliases_writer?(path, argument) #: bool
+    def aliases_writer?(argument) #: bool
       selector = @source.ungroup(argument)
-      # A parameter stands for the symbols that its callers write.
-      names = evaluated.sent_names(path, selector) if selector.is_a?(Prism::LocalVariableReadNode)
-      names ||= [selector.unescaped] if selector.is_a?(Prism::SymbolNode) || selector.is_a?(Prism::StringNode)
-      return true unless names
-      names.any? { |name| [FORWARDING_MAKERS, SENDS, CAPTURES].any? { _1.include?(name) } }
+      return true unless selector.is_a?(Prism::SymbolNode) || selector.is_a?(Prism::StringNode)
+      name = selector.unescaped
+      FORWARDING_MAKERS.include?(name) || SENDS.include?(name) || CAPTURES.include?(name)
     end
-
-    # What the project's Ruby hands to an evaluator or a send.
-    def evaluated = @evaluated ||= ReplacedBodies.new(@source, %w[class_eval module_eval]) #: ReplacedBodies
 
     # @rbs node: Prism::CallNode
     # @rbs method: Target
@@ -3025,13 +2883,7 @@ module Tydy
       case node.name
       when :define_method, :define_singleton_method, :alias_method
         args = args.take(1)
-      when :delegate
-        names, options = args.partition { |arg| !arg.is_a?(Prism::KeywordHashNode) }
-        # `to:` and its like make no name. `prefix:` makes another one, and a
-        # splat may bring it.
-        return true if options.any? { |given| given.is_a?(Prism::KeywordHashNode) && !given.elements.all? { |pair| pair.is_a?(Prism::AssocNode) && pair.key.is_a?(Prism::SymbolNode) && pair.key.unescaped != "prefix" } }
-        args = names
-      when :attr, :attr_reader, :attr_writer, :attr_accessor, :delegate_missing_to
+      when :attr, :attr_reader, :attr_writer, :attr_accessor, :delegate, :delegate_missing_to
         # Multiple names may be declared together.
       else return false
       end
