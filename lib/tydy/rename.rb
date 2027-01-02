@@ -2732,6 +2732,10 @@ module Tydy
           owner = v.owner
           case node
           when Prism::AliasMethodNode
+            if aliases_writer?(node.old_name)
+              owners.concat(suffixes(owner))
+              next
+            end
             next unless possible_writer_name?(node.new_name, method)
           when Prism::CallNode, Prism::DefNode
             receiver = @source.ungroup(node.receiver)
@@ -2739,12 +2743,25 @@ module Tydy
               owner = qualify(v, receiver.slice)
               kind = :instance
             elsif receiver && !receiver.is_a?(Prism::SelfNode)
+              if node.is_a?(Prism::CallNode) && !receiver.is_a?(Prism::IntegerNode) &&
+                  (forwarding_macro?(node, method) || indirect_forwarding_writer?(node))
+                refuse(path, node.location.start_line, "a method writer may act on a forwarding class", "check the receiver before renaming by hand")
+                owners.concat(suffixes(owner))
+              end
+              next
+            end
+            if node.is_a?(Prism::CallNode) && indirect_forwarding_writer?(node)
+              # An evaluator or a captured writer can install either kind.
+              owners.concat(suffixes(owner))
               next
             end
             if node.is_a?(Prism::DefNode)
               next unless node.name.to_s == method.name
               kind = :singleton if receiver
             else
+              # Inside a singleton method self is the class object. At
+              # the top of class << self it is the singleton class.
+              kind = :instance if v.singleton && v.scopes.first.is_a?(Prism::DefNode)
               kind = :singleton if node.name == :define_singleton_method
               next unless forwarding_macro?(node, method)
             end
@@ -2754,6 +2771,27 @@ module Tydy
         end
       end
       owners.uniq
+    end
+
+    # Sending or capturing a writer can separate its invocation from the
+    # target name. The checker need not see the resulting definition.
+    FORWARDING_MAKERS = (MAKERS + EVALUATORS + %w[class_exec module_exec instance_exec attr attr_reader attr_writer attr_accessor delegate delegate_missing_to]).freeze #: Array[String]
+
+    # @rbs node: Prism::CallNode
+    def indirect_forwarding_writer?(node) #: bool
+      operation = node.name.to_s
+      return true if EVALUATORS.include?(operation) || %w[class_exec module_exec instance_exec].include?(operation)
+      return aliases_writer?(node.arguments&.arguments&.at(1)) if operation == "alias_method"
+      return false unless SENDS.include?(operation) || CAPTURES.include?(operation)
+      aliases_writer?(node.arguments&.arguments&.first)
+    end
+
+    # @rbs argument: Prism::Node?
+    def aliases_writer?(argument) #: bool
+      selector = @source.ungroup(argument)
+      return true unless selector.is_a?(Prism::SymbolNode) || selector.is_a?(Prism::StringNode)
+      name = selector.unescaped
+      FORWARDING_MAKERS.include?(name) || SENDS.include?(name) || CAPTURES.include?(name)
     end
 
     # @rbs node: Prism::CallNode

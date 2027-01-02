@@ -877,6 +877,16 @@ module Tydy
     # @rbs method: Target
     def forwarding_writers: (Target method) -> Array[String]
 
+    # Sending or capturing a writer can separate its invocation from the
+    # target name. The checker need not see the resulting definition.
+    FORWARDING_MAKERS: Array[String]
+
+    # @rbs node: Prism::CallNode
+    def indirect_forwarding_writer?: (Prism::CallNode node) -> bool
+
+    # @rbs argument: Prism::Node?
+    def aliases_writer?: (Prism::Node? argument) -> bool
+
     # @rbs node: Prism::CallNode
     # @rbs method: Target
     def forwarding_macro?: (Prism::CallNode node, Target method) -> bool

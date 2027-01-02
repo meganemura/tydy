@@ -23,6 +23,16 @@ class ForwardsToTest < Minitest::Test
       'def other(limit) = Order::Relation.new(99); alias :"new\x65st" other',
       'self.define_method(:newest) { |n| Order::Relation.new(99) }',
       'attr :newest',
+      'class << self; def install; define_method(:newest) { |n| Order::Relation.new(99) }; end; end; install',
+      'class << self; def install; attr_reader :newest; end; end; install',
+      'class << self; alias make define_method; end; make(:newest) { |n| Order::Relation.new(99) }',
+      'singleton_class.alias_method :make, :define_method; make(:newest) { |n| Order::Relation.new(99) }',
+      'h = Hooks; h.define_method(:newest) { |n| Order::Relation.new(99) }',
+      'send(:define_method, :newest) { |n| Order::Relation.new(99) }',
+      'method(:define_method).call(:newest) { |n| Order::Relation.new(99) }',
+      'module_eval("def newest(limit) = Order::Relation.new(99)")',
+      'Hooks.public_send(:attr_reader, :newest)',
+      'Hooks.__send__(:send, :define_method, :newest) { |n| Order::Relation.new(99) }',
       'Hooks.define_method("new" "est") { |n| Order::Relation.new(99) }',
       'def other(limit) = Order::Relation.new(99); alias_method("new" "est", :other)',
       'attr_reader("new" "est")',
@@ -40,7 +50,7 @@ class ForwardsToTest < Minitest::Test
   def test_unrelated_adjacent_literals_on_a_forwarding_ancestor
     edit(SIG) { "module Hooks\nend\n" + _1.sub("class Relation\n", "class Relation\n    include Hooks\n") }
     edit(RUBY) { "module Hooks\nend\n" + _1.sub("class Relation\n", "class Relation\n    include Hooks\n") }
-    script('module Hooks; define_method("oth" "er") { |n| self }; end')
+    script('module Hooks; define_method("oth" "er") { |n| self }; class << self; attr_reader :newest; end; end')
     status, rows, = tydy("rename", "Order.recent", "newest", "--strict", "--write", fixture: FIXTURE)
     assert_equal 0, status, rows.inspect
     assert_includes file(RUBY), "relation.newest(5)"
