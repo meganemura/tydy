@@ -269,7 +269,9 @@ module Tydy
     def parameter_values(path, visit, scope, name, exact:) #: (Array[String] | :mutable | :aliased)?
       list = scope.parameters or return
       values = direct_values(visit, scope, name)
-      return values unless values.is_a?(Array)
+      return values if values.is_a?(Symbol)
+      spelled = named_elsewhere?(scope.name.to_s)
+      return values unless values.is_a?(Array) || spelled
       # A required keyword consumes at least one additional argument
       # (the keyword hash), even for a single positional parameter.
       keywords = list.keywords.any? { _1.is_a?(Prism::RequiredKeywordParameterNode) }
@@ -279,6 +281,9 @@ module Tydy
         # Direct literals still prove hits but cannot exclude other names.
         return unless exact
       end
+      # A separate spelling prevents a proof of completeness, but
+      # cannot erase evidence of a caller that was actually seen.
+      return if spelled && !exact && values.is_a?(Array)
       values
     end
 
@@ -292,7 +297,6 @@ module Tydy
       method = scope.name.to_s
       decl = "#{visit.owner}#{scope.receiver || visit.singleton ? "." : "#"}#{method}"
       return :aliased if indirect_sources.include?(method) || indirect_sources.include?(nil)
-      return if named_elsewhere?(method)
       values = [] #: Array[String]
       @calls.named(method).each do |c|
         return unless @checked.include?(c.path) && c.kind == "typed"
@@ -330,6 +334,7 @@ module Tydy
       return false unless code.is_a?(Prism::InterpolatedStringNode)
       scope = visit.scopes.last
       return false unless scope.is_a?(Prism::DefNode)
+      return false if named_elsewhere?(scope.name.to_s)
       expanded = +""
       code.parts.each do |part|
         if part.is_a?(Prism::StringNode)
@@ -426,8 +431,12 @@ module Tydy
                 break true unless key.is_a?(Prism::LocalVariableReadNode)
                 scope = visit.scopes[-1 - key.depth]
                 break true unless scope.is_a?(Prism::DefNode) && @source.stable_read?(file, key, scope)
-                parameters = scope.parameters
-                break true unless parameters && parameters.requireds.any? { _1.is_a?(Prism::RequiredParameterNode) && _1.name == key.name }
+                # Even when a dispatcher has other possible callers, a
+                # directly observed request for a handle is a blocker.
+                operations = direct_values(visit, scope, key.name)
+                break true unless operations.is_a?(Array)
+                break true if operations.any? { |op_name| INDIRECT_CALLS.include?(op_name) ||
+                  EVALUATORS.include?(op_name) || %w[alias_method to_proc].include?(op_name) }
                 unknown = true
                 break false
               end

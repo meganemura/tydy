@@ -218,14 +218,41 @@ class RunTimeNameTest < Minitest::Test
 
   def test_unresolved_capture_preserves_known_hits_and_prevents_strict_proof
     source = file("lib/desk.rb") + <<~RUBY
-      def capture(object, operation, key)
-        object.public_send(operation, key)
+      class Desk
+        def capture(object, operation, key)
+          object.public_send(operation, key)
+        end
+        def example(object, key)
+          capture(object, :fetch, key)
+        end
       end
     RUBY
+    File.open(File.join(@copy, "sig/desk.rbs"), "a") do |sig|
+      sig.puts "class Desk", "  def capture: (untyped, Symbol, Symbol) -> untyped",
+               "  def example: (untyped, Symbol) -> untyped", "end"
+    end
     File.write(File.join(@copy, "lib/desk.rb"), source)
     assert_includes run_time_lines("Shelf#title", "heading"), 49
     [["title", "heading", "--strict"], ["price", "cost"]].each do |name, target, *flags|
       status, rows, = tydy("rename", "Shelf#" + name, target, *flags, "--write")
+      assert_equal 1, status, rows.inspect
+      assert kind(rows, "blocker").any? { _1["line"] == 49 }, rows.inspect
+      assert_equal source, file("lib/desk.rb")
+    end
+  end
+
+  def test_a_parameter_can_request_a_method_handle
+    ruby = file("lib/desk.rb").sub("by_parameter(shelf, :price)", <<~'SOURCE')
+      by_parameter(shelf, :price)
+      capture(:method, :"\x62y_parameter").call(shelf, :heading)
+    SOURCE
+    ruby += "class Desk\n  def capture(operation, key) = public_send(operation, key)\nend\n"
+    File.open(File.join(@copy, "sig/desk.rbs"), "a") do |sig|
+      sig.puts "class Desk", "  def capture: (Symbol, Symbol) -> untyped", "end"
+    end
+    [ruby, ruby.sub(':"\x62y_parameter"', ':by_parameter')].each do |source|
+      File.write(File.join(@copy, "lib/desk.rb"), source)
+      status, rows, = tydy("rename", "Shelf#title", "heading", "--write")
       assert_equal 1, status, rows.inspect
       assert kind(rows, "blocker").any? { _1["line"] == 49 }, rows.inspect
       assert_equal source, file("lib/desk.rb")
