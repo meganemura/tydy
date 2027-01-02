@@ -344,15 +344,24 @@ module Tydy
     end
 
     # Where a test gives itself or its class as a value: `self` is no
-    # receiver, or the call on self is one that gives or yields it. A class
-    # written with no superclass is no test.
+    # receiver, or the call on self is one that gives or yields it.
     # @rbs node: Prism::Node
     # @rbs plain: bool -- whether self is an object of such a class
     def hands_self?(node, plain) #: bool
-      plain = node.superclass.nil? if node.is_a?(Prism::ClassNode)
+      plain = no_test?(node) if node.is_a?(Prism::ClassNode)
       plain = false if node.is_a?(Prism::ModuleNode)
       return true if !plain && gives_self?(node)
       node.compact_child_nodes.any? { hands_self?(_1, plain) }
+    end
+
+    # Whether a class is no class of tests: the project writes it once, with
+    # no superclass, and its name is none of a library's class of tests that
+    # the project opens again. Each of those names says Test, Spec, or Case.
+    # @rbs node: Prism::ClassNode
+    def no_test?(node) #: bool
+      name = node.constant_path.slice.split("::").last
+      node.superclass.nil? && !name.match?(/Test|Spec|Case|Runnable/) &&
+        texts.one? { _1.is_a?(Prism::ClassNode) && _1.constant_path.slice.split("::").last == name }
     end
 
     # @rbs node: Prism::Node
