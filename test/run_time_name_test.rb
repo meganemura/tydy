@@ -41,12 +41,14 @@ class RunTimeNameTest < Minitest::Test
       end
     RBS
     File.write(File.join(@copy, "lib/desk.rb"), source)
-    File.write(File.join(@copy, "sig/desk.rbs"), sig)
-    status, rows, = tydy("rename", "Sale#title", "heading", "--strict", "--write")
-    assert_equal 1, status, rows.inspect
-    assert_includes kind(rows, "blocker").map { [_1["line"], _1["reason"]] }, [13, "public_send names a method at run time"]
-    assert_equal source, file("lib/desk.rb")
-    assert_equal sig, file("sig/desk.rbs")
+    [sig, sig.sub("  include Sale\n", "")].each do |signature|
+      File.write(File.join(@copy, "sig/desk.rbs"), signature)
+      status, rows, = tydy("rename", "Sale#title", "heading", "--strict", "--write")
+      assert_equal 1, status, rows.inspect
+      assert_includes kind(rows, "blocker").map { [_1["line"], _1["reason"]] }, [13, "public_send names a method at run time"]
+      assert_equal source, file("lib/desk.rb")
+      assert_equal signature, file("sig/desk.rbs")
+    end
   end
 
   def test_chained_callers_do_not_hide_a_computed_argument

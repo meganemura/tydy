@@ -12,8 +12,6 @@ module Tydy
 
     @opened: Hash[String, bool]
 
-    @hosts: Hash[String, Array[String]]
-
     @hierarchy: Hierarchy
 
     @calls: Calls
@@ -44,8 +42,16 @@ module Tydy
     # @rbs call: Prism::CallNode
     def receivers: (String path, Source::Visit visit, Prism::CallNode call) -> Array[[ String, bool ]]?
 
+    # A module can meet an unrelated type in a subclass. Even when the
+    # signatures do not list such a host, Ruby can include or extend it.
+    # @rbs name: String
+    # @rbs singleton: bool
+    # @rbs owners: Array[String]
+    # @rbs kind: :instance | :singleton
+    def receiver_related?: (String name, bool singleton, Array[String] owners, :instance | :singleton kind) -> bool
+
     # An object of the receiver's type may be an object that answers the
-    # method. Two unrelated modules can also meet in one class.
+    # method: the receiver is below an owner, or above one.
     # @rbs name: String
     # @rbs singleton: bool
     # @rbs owners: Array[String]

@@ -12,7 +12,6 @@ module Tydy
     # @rbs @source: Source
     # @rbs @calls: Calls
     # @rbs @hierarchy: Hierarchy
-    # @rbs @hosts: Hash[String, Array[String]]
     # @rbs @opened: Hash[String, bool]
     # @rbs @checked: Array[String]
 
@@ -26,7 +25,6 @@ module Tydy
       @source = source
       @calls = calls
       @hierarchy = hierarchy
-      @hosts = {}
       @opened = {}
       @checked = calls.ruby_paths - calls.untyped_paths
     end
@@ -43,12 +41,12 @@ module Tydy
       return false if (patterns = values(path, visit, Array(call.arguments&.arguments).first)) && spellings.none? { |s| patterns.any? { _1.match?(s) } }
       return false if forwarders.empty? && foreign_constant?(call.receiver)
       found = receivers(path, visit, call) or return true
-      return true if found.any? { |name, singleton| related?(name, singleton, owners, kind) }
+      return true if found.any? { |name, singleton| receiver_related?(name, singleton, owners, kind) }
       # An instance of a relation can forward to a class method. Check
       # the side of the forwarding declaration, not that of its source.
       forwarders.any? do |decl|
         host = Target.parse(decl)
-        found.any? { |name, singleton| related?(name, singleton, [host.owner], host.kind) }
+        found.any? { |name, singleton| receiver_related?(name, singleton, [host.owner], host.kind) }
       end
     end
 
@@ -84,8 +82,19 @@ module Tydy
       parsed.empty? ? nil : parsed
     end
 
+    # A module can meet an unrelated type in a subclass. Even when the
+    # signatures do not list such a host, Ruby can include or extend it.
+    # @rbs name: String
+    # @rbs singleton: bool
+    # @rbs owners: Array[String]
+    # @rbs kind: :instance | :singleton
+    def receiver_related?(name, singleton, owners, kind) #: bool
+      return true if kind == :instance && !@hierarchy.classes?(singleton ? owners : owners + [name])
+      related?(name, singleton, owners, kind)
+    end
+
     # An object of the receiver's type may be an object that answers the
-    # method. Two unrelated modules can also meet in one class.
+    # method: the receiver is below an owner, or above one.
     # @rbs name: String
     # @rbs singleton: bool
     # @rbs owners: Array[String]
@@ -93,11 +102,6 @@ module Tydy
     def related?(name, singleton, owners, kind) #: bool
       side = singleton ? :singleton : :instance #: :instance | :singleton
       return true if owners.any? { @hierarchy.ancestors(name, side).include?(_1) }
-      if kind == :instance && !@hierarchy.classes?(owners + [name])
-        # A subclass can include the owner, or extend it on the class side.
-        hosts = @hosts["#{side}:#{name}"] ||= @hierarchy.below(name).flat_map { @hierarchy.ancestors(_1, side) }.uniq
-        return true if owners.intersect?(hosts)
-      end
       return false if singleton != (kind == :singleton)
       owners.any? { @hierarchy.ancestors(_1, side).include?(name) }
     end
