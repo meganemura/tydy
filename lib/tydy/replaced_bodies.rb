@@ -293,6 +293,7 @@ module Tydy
     # is of. The one def of the name takes every call of it, whatever the
     # receiver. A call by a name made at run time, which could pass another
     # value, is refused wherever it stands, and a literal of the name here.
+    # So is a name that Ruby may call from a place that is no call of it.
     # @rbs path: String
     # @rbs read: Prism::LocalVariableReadNode
     def symbols(path, read) #: Array[String]?
@@ -303,6 +304,7 @@ module Tydy
       return unless list.optionals.empty? && list.rest.nil? && list.posts.empty?
       at = list.requireds.index { _1.is_a?(Prism::RequiredParameterNode) && _1.name == read.name } or return
       name = scope.name.to_s
+      return if RubyCalls.may_call?(name)
       return if @source.template_paths.any? { calls?(_1, name) }
       found = [] #: Array[String]
       index.fetch(name, []).each do |node|

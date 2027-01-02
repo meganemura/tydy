@@ -1,0 +1,22 @@
+# Generated from lib/tydy/ruby_calls.rb with RBS::Inline
+
+module Tydy
+  # The names Ruby itself may call a method by, for a rule that counts the
+  # calls of a method in the texts. It is pure: a name in, whether a call may
+  # come from a place that is no call of that name out.
+  #
+  # Two kinds of place hide one. The syntax runs writers and operators
+  # (`kind, x = :a, 1`, `case :a when Kind`, `kind ||= :a`), so a name counts
+  # unless it is a plain word. Ruby's C code runs a word by its name, as
+  # method_added. Which of them it runs on any object is a question for a
+  # reader of C, so every name that the sources of Ruby 3.4, 4.0, and 4.1
+  # hold as an ID counts, which costs the renames of a few that it never runs.
+  module RubyCalls
+    NAMES: Set[String]
+
+    # Whether Ruby may call a method of the name with no text that says so.
+    # A writer and an operator run from places that are no call of the name.
+    # @rbs name: String
+    def self.may_call?: (String name) -> bool
+  end
+end
