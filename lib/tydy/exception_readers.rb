@@ -279,22 +279,47 @@ module Tydy
         # The `each` of a list written there gives the list, and `test "..." do`
         # of Active Support defines a method, whose name it makes of the text.
         return call.receiver.is_a?(Prism::ArrayNode) if call.name == :each
-        name = call.arguments&.arguments&.first
-        call.name == :test && call.receiver.nil? && name.is_a?(Prism::StringNode) && !test_read?("test_#{name.unescaped.gsub(/\s+/, "_")}")
+        call.name == :test && call.receiver.nil? && !(named = test_named(call)).nil? && !test_read?(named)
       else false
       end
     end
 
     # Whether code of the project may read what a test method gives: a text
-    # spells its name outside its own def, or a file of tests sends a name
+    # spells its name outside its own def, a second body of the name can take
+    # it with `super`, or a file of tests sends a name
     # that the text does not show. Such a send outside the tests is assumed
     # to run no test.
     # @rbs name: String
     def test_read?(name) #: bool
-      fact(:"read #{name}") { texts.any? { spells?(_1, name) } } ||
+      fact(:"read #{name}") { texts.any? { spells?(_1, name) } || written_again?(name) } ||
         fact(:lists_tests) { texts.any? { lists_tests?(_1) } } ||
         fact(:sends_in_tests) { test_texts.any? { _1.is_a?(Prism::CallNode) && sends_unseen?(_1) && !constant?(_1.receiver) } } ||
         assuming_sends
+    end
+
+    # Whether the texts write a test of the name twice, in any two classes or
+    # modules. A `test` whose name no text shows is such a second one where
+    # its block has a `super`.
+    # @rbs name: String
+    def written_again?(name) #: bool
+      found = texts.count do |node|
+        case node
+        when Prism::DefNode then node.name.to_s == name
+        when Prism::CallNode
+          next false unless node.name == :test && node.arguments && node.block
+          named = test_named(node)
+          named ? named == name : node.block&.slice.to_s.match?(/\bsuper\b/)
+        else false
+        end
+      end
+      found > 1
+    end
+
+    # The method that Active Support makes of `test "a name" do`.
+    # @rbs call: Prism::CallNode
+    def test_named(call) #: String?
+      name = call.arguments&.arguments&.first
+      "test_#{name.unescaped.scrub.gsub(/\s+/, "_")}" if name.is_a?(Prism::StringNode)
     end
 
     # Notes the first send of a name that no text shows. It reads a test only

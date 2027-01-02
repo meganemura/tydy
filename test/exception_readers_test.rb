@@ -201,6 +201,25 @@ class ExceptionReadersTest < Minitest::Test
     end
   end
 
+  # A second body of the name has the first one behind its `super`.
+  def test_a_test_method_that_another_one_overrides
+    written = "def test_call\n    assert_raises(NameError) { run }\n  end"
+    made = "test \"call\" do\n    assert_raises(NameError) { run }\n  end"
+    {
+      "a class below" => ["class CallTest\n  #{written}\nend", "class AgainTest < CallTest\n  def test_call = puts(super.name)\nend"],
+      "a class that includes the test" => ["module Calls\n  #{written}\nend", "class CallTest\n  include Calls\n  def test_call = puts(super.name)\nend"],
+      "a module ahead of the test" => ["class CallTest\n  prepend Calls\n  #{written}\nend", "module Calls\n  def test_call = puts(super.name)\nend"],
+      "a def over a made test" => ["class CallTest\n  #{made}\nend", "class AgainTest < CallTest\n  def test_call = puts(super.name)\nend"],
+      "a made test over a def" => ["class CallTest\n  #{written}\nend", "class AgainTest < CallTest\n  test(\"call\") { puts super().name }\nend"],
+      "a made test over another" => ["class CallTest\n  #{made}\nend", "class AgainTest < CallTest\n  test(\"call\") { puts super().name }\nend"],
+      "a made test of any name" => ["class CallTest\n  #{made}\nend", "class AgainTest < CallTest\n  test(\"#{"\#{verb}"}\") { puts super().name }\nend"]
+    }.each do |label, (test, again)|
+      assert_nil first(CLASSES, test), label
+      assert_nil first(CLASSES, "#{test}\n#{again.sub(/test_call|"call"|"\#\{verb\}"/) { _1.start_with?("\"") ? "\"other\"" : "test_other" }}"), label
+      assert_match(/\Atext\.rb:\d+\z/, first(CLASSES, "#{test}\n#{again}").to_s, label)
+    end
+  end
+
   def test_a_computed_send_reads_the_exception_of_a_trace_event_alone
     send = "def read(event, name) = event.public_send(name)"
     assert_nil first(CLASSES, send)
