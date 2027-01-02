@@ -87,12 +87,14 @@ module Tydy
 
       attr_reader aliases(): Set[String]
 
-      def self.new: (Array[Given] given, Hash[String, Array[[ String, Source::Visit ]]] defs, Hash[String, Array[Use]] uses, Hash[String, Array[[ String, Integer ]]] spelled, Hash[String, Array[String]] modules, Set[String] aliases) -> instance
-                  | (given: Array[Given], defs: Hash[String, Array[[ String, Source::Visit ]]], uses: Hash[String, Array[Use]], spelled: Hash[String, Array[[ String, Integer ]]], modules: Hash[String, Array[String]], aliases: Set[String]) -> instance
+      attr_reader unnamed(): Array[Use]
 
-      def self.members: () -> [ :given, :defs, :uses, :spelled, :modules, :aliases ]
+      def self.new: (Array[Given] given, Hash[String, Array[[ String, Source::Visit ]]] defs, Hash[String, Array[Use]] uses, Hash[String, Array[[ String, Integer ]]] spelled, Hash[String, Array[String]] modules, Set[String] aliases, Array[Use] unnamed) -> instance
+                  | (given: Array[Given], defs: Hash[String, Array[[ String, Source::Visit ]]], uses: Hash[String, Array[Use]], spelled: Hash[String, Array[[ String, Integer ]]], modules: Hash[String, Array[String]], aliases: Set[String], unnamed: Array[Use]) -> instance
 
-      def members: () -> [ :given, :defs, :uses, :spelled, :modules, :aliases ]
+      def self.members: () -> [ :given, :defs, :uses, :spelled, :modules, :aliases, :unnamed ]
+
+      def members: () -> [ :given, :defs, :uses, :spelled, :modules, :aliases, :unnamed ]
     end
 
     SENDS: Array[Symbol]
@@ -113,6 +115,9 @@ module Tydy
 
     # Each asks whether a value is of a module, and puts it nowhere.
     QUESTIONS: Array[Symbol]
+
+    # Each holds any class, or stands above every class.
+    ANY: Array[String]
 
     # Each gives the module, or its text, to nobody.
     READS: Array[Symbol]
@@ -139,6 +144,9 @@ module Tydy
     # @rbs node: Prism::CallNode
     # @rbs operation: Symbol
     def self.sequence?: (Prism::CallNode node, Symbol operation) -> bool
+
+    # @rbs node: Prism::Node
+    def self.constant?: (Prism::Node node) -> bool
 
     # @rbs node: Prism::Node?
     def self.word: (Prism::Node? node) -> String?
@@ -229,6 +237,15 @@ module Tydy
 
     # Each use of a module of the project that holds one of the names.
     def mixed: () -> Array[[ String, ObjectMethods::Found ]]
+
+    # Each mixin of a module that the text does not name, as `include
+    # Object.const_get(name)`, where a module of the project holds one of the
+    # names and an object of the classes may be given it.
+    def unnamed: () -> Array[[ String, ObjectMethods::Found ]]
+
+    # Whether a mixin may reach one of the classes by what it stands on.
+    # @rbs use: Use
+    def gains?: (Use use) -> bool
 
     # The methods that each module of the project gives an object it is put
     # on, the ones of the modules in it included.

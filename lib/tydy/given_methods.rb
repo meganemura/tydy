@@ -49,7 +49,8 @@ module Tydy
       :uses, #: Hash[String, Array[Use]]
       :spelled, #: Hash[String, Array[[String, Integer]]]
       :modules, #: Hash[String, Array[String]]
-      :aliases #: Set[String]
+      :aliases, #: Set[String]
+      :unnamed #: Array[Use]
     )
 
     SENDS = %i[send public_send __send__].freeze #: Array[Symbol]
@@ -65,12 +66,14 @@ module Tydy
     # Each asks whether a value is of a module, and puts it nowhere.
     QUESTIONS = %i[is_a? kind_of? instance_of? include? == != < <= > >= === raise rescue_from assert_kind_of assert_instance_of assert_includes
       assert_respond_to assert_raises assert_equal].freeze #: Array[Symbol]
+    # Each holds any class, or stands above every class.
+    ANY = %w[::Class ::Module ::Object ::Kernel ::BasicObject].freeze #: Array[String]
     # Each gives the module, or its text, to nobody.
     READS = %i[name to_s inspect new instance_methods public_instance_methods method_defined? instance_method_names === == != < <= > >= hash].freeze #: Array[Symbol]
 
     # @rbs source: Source
     def self.sites(source) #: Sites
-      found = Sites.new(given: [], defs: {}, uses: {}, spelled: {}, modules: {}, aliases: Set.new)
+      found = Sites.new(given: [], defs: {}, uses: {}, spelled: {}, modules: {}, aliases: Set.new, unnamed: [])
       scripts = OwnScripts.new(source)
       source.ruby_paths.each { |path| read(source, path, found) unless scripts.include?(path) }
       found
@@ -110,6 +113,8 @@ module Tydy
           found.aliases << word(args.first).to_s if operation == :const_set && word(args.first)
           harmless.merge(args) if QUESTIONS.include?(operation)
           args.each { mixed[_1] = n } if MIXERS.include?(operation)
+          unnamed = args.find { !constant?(_1) } if MIXERS.include?(operation)
+          found.unnamed << Use.new(path:, visit: v, node: unnamed, mixer: n) if unnamed
           harmless << n.receiver if n.receiver && reads?(n, source)
           given = given(source, path, v, n, operation, args)
           found.given << given if given
@@ -156,6 +161,9 @@ module Tydy
     def self.sequence?(node, operation) #: bool
       operation.match?(/\A(?:new|compile)/) && node.receiver&.slice.to_s.end_with?("InstructionSequence")
     end
+
+    # @rbs node: Prism::Node
+    def self.constant?(node) = node.is_a?(Prism::ConstantReadNode) || node.is_a?(Prism::ConstantPathNode) #: bool
 
     # @rbs node: Prism::Node?
     def self.word(node) #: String?
@@ -292,7 +300,7 @@ module Tydy
     end
 
     def find #: Array[[String, ObjectMethods::Found]]
-      made + opened + mixed
+      made + opened + mixed + unnamed
     end
 
     private
@@ -369,6 +377,31 @@ module Tydy
       rows
     end
 
+    # Each mixin of a module that the text does not name, as `include
+    # Object.const_get(name)`, where a module of the project holds one of the
+    # names and an object of the classes may be given it.
+    def unnamed #: Array[[String, ObjectMethods::Found]]
+      mod, names = held.find { |one, given| given.any? { |name| watched.key?(name) && !(name == @target.name && @owners.include?(one)) } }
+      return [] unless mod && names
+      sites.unnamed.select { gains?(_1) }.map do |use|
+        [use.path, found(use.node.location.start_line, "#{one_line(use.mixer || use.node)} mixes in a module that the text does not name, and #{mod} has a method #{names.first}", nil)]
+      end
+    end
+
+    # Whether a mixin may reach one of the classes by what it stands on.
+    # @rbs use: Use
+    def gains?(use) #: bool
+      mixer = use.mixer or return true
+      receiver = mixer.receiver
+      return true unless receiver.nil? || receiver.is_a?(Prism::SelfNode) || GivenMethods.constant?(receiver)
+      return true if use.visit.scopes.any? && !GivenMethods.constant?(receiver)
+      owner = GivenMethods.constant?(receiver) ? constant(use.visit, receiver) : use.visit.owner
+      # A module or a body that the RBS does not know may be in any class.
+      return true if owner.nil? || owner.end_with?("(object)") || sites.modules.key?(owner) || renamed?(owner) || ANY.include?(owner)
+      classes = @owners | @lacking
+      [true, false].any? { |on_class| @names.related?(owner, on_class, classes, @target.kind) }
+    end
+
     # The methods that each module of the project gives an object it is put
     # on, the ones of the modules in it included.
     def held #: Hash[String, Array[String]]
@@ -431,7 +464,7 @@ module Tydy
     # @rbs classes: Array[String]
     def apart?(use, mixer, classes) #: bool
       types = @names.receivers(use.path, use.visit, mixer)
-      !types.nil? && types.none? { |name, on_class| @names.receiver_related?(name, on_class, classes, @target.kind) }
+      !types.nil? && types.none? { |name, on_class| ANY.include?(name) || @names.receiver_related?(name, on_class, classes, @target.kind) }
     end
 
     # @rbs owner: String
@@ -464,7 +497,7 @@ module Tydy
         return given.singleton == singleton? && !said?(owner, name) && (renamed?(owner) || related?(owner, classes)) if visit.scopes.empty?
         # Self in a def or a block may be another object, as in a macro that
         # a class gets by `extend` or from Class itself.
-        return unshown unless name
+        return unshown || related?(owner, classes) unless name
         # Where the RBS gives a class of this body the method, this is the
         # place that makes it.
         mine = hosts(owner)
@@ -474,6 +507,8 @@ module Tydy
       end
       owner = constant(visit, receiver)
       if owner
+        # `Module.instance_method(:define_method)` is bound to any class.
+        return unshown if ANY.include?(owner)
         return false if singleton? || said?(owner, name)
         # What a module holds counts by the uses of the module.
         return !sites.modules.key?(owner) && related?(owner, classes)
@@ -486,7 +521,8 @@ module Tydy
       types = @names.receivers(given.path, visit, GivenMethods.subject(given.node)) if given.node.is_a?(Prism::CallNode)
       return unshown unless types
       # An object of the type Class may be any class, as what a hook is given.
-      return unshown if types.any? { |type, on_class| !on_class && %w[::Class ::Module].include?(type) }
+      # So may one of the type Object, and one of singleton(Object).
+      return unshown if types.any? { |type, _| ANY.include?(type) }
       types.any? { |type, _| related?(type, classes) }
     end
 

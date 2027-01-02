@@ -193,6 +193,33 @@ class WithinTest < Minitest::Test
     end
   end
 
+  # A module that the text does not name may be the one that holds the name.
+  def test_a_mixin_of_a_module_that_no_text_names_is_an_assumption
+    computed = "Object.const_get(\"Ex\#{n}\")"
+    lines = ["Picture.include(#{computed})", "class Picture\n  include #{computed}\nend", "class Sheet\n  prepend #{computed}\nend", "one = #{computed}\nPicture.include(one)", "Object.constants.grep(/Ex/).each { |one| Picture.include(Object.const_get(one)) }",
+      "Picture.send(:include, #{computed})", "Picture.new.extend(#{computed})", "def give(one, mod) = one.include(mod)", "module Macro\n  def gives(mod) = include(mod)\nend", "Picture.include(*mods)"]
+    lines.each do |line|
+      status, found, = rename("--write", ruby: "module Extra\n  def label = \"x\"\nend\n#{line}\n")
+      assert_equal 0, status, [line, found].inspect
+      assert reasons(found, "assumption").any? { _1.include?("mixes in a module that the text does not name, and ::Extra has a method label") }, [line, found].inspect
+      _, found, = rename("--write", ruby: "module Extra\n  def size = \"x\"\nend\n#{line}\n")
+      assert reasons(found, "assumption").none? { _1.include?("mixes in a module") }, [line, found].inspect
+    end
+    _, found, = rename("--write", ruby: "module Extra\n  def label = \"x\"\nend\nclass Note\n  include #{computed}\nend\n")
+    assert reasons(found, "assumption").none? { _1.include?("mixes in a module") }, found.inspect
+  end
+
+  # A parameter of the type singleton(Object) takes any class.
+  def test_a_name_given_to_a_class_typed_as_the_one_of_object_refuses
+    ["one.define_method(:label) { 1 }", "one.attr_reader(:label)", "one.send(:attr_accessor, :label)", "one.include(Extra)"].each do |body|
+      %w[singleton(Object) singleton(BasicObject) Object Class Module].each do |type|
+        assert_refused("label", ruby: "module Extra\n  def label = 1\nend\nclass Give\n  def go(one) = #{body}\nend\n", sig: "class Give\n  def go: (#{type} one) -> untyped\nend\n")
+      end
+    end
+    _, lines, = rename("--write", ruby: "Module.instance_method(:define_method).bind(Picture).call(:label) { 1 }\n")
+    assert reasons(lines, "assumption").any? { _1.include?("makes a method by a name made at run time") }, lines.inspect
+  end
+
   def test_a_member_of_a_struct_that_the_rbs_leaves_out_refuses
     assert_refused("Struct.new(:label) may give", ruby: "class Plate < Struct.new(:label)\nend\n", sig: "class Plate < Struct[untyped]\nend\n", classes: %w[::Page ::Plate])
   end
