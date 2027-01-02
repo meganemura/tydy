@@ -755,6 +755,8 @@ module Tydy
         [:left, nil, nil]
       elsif apart?(call)
         [:left, nil, nil]
+      elsif (found = within(call, source))
+        found
       elsif call.kind == "no_method" && (reached = past_nil(call) { |place| nil_place = place })
         past_nil_verdict(call, reached, source: source)
       elsif call.kind == "no_method" || call.kind == "error"
@@ -1047,6 +1049,33 @@ module Tydy
         assume(place, call.line, reason)
       end
       true
+    end
+
+    # What a call with no type does with the target, where the generator of
+    # the templates folder names the classes of every object it can stand on.
+    # An object of one that lacks the name raises, as nil does, before the
+    # rename, so it has to lack the new name too, and no code may read the
+    # name that the exception holds.
+    # @rbs call: Calls::Call
+    # @rbs source: bool
+    def within(call, source) #: [Symbol, String?, String?]?
+      apart = @templates&.apart or return
+      return unless target.separator == "#" && (row = apart.within(call)) && apart.unread(@source).nil?
+      classes = row.classes.flat_map { [_1, *@hierarchy.below(_1)] }.uniq
+      reached = classes.to_h { [_1, @hierarchy.reached(_1, call.name)] }
+      found = reached.values.compact.uniq
+      return if found.empty?
+      verdict = past_nil_verdict(call, found, source: source)
+      return verdict unless verdict.first == :reaches
+      if (other = reached.find { |owner, decl| decl.nil? && @hierarchy.reached(owner, new_name) }&.first)
+        return [:refused, "the call may stand on an object of #{other}, which answers #{new_name} and not #{call.name}", "choose a name that #{other} does not answer"]
+      end
+      reason = "#{row.assumes}, so the call reaches #{found.sort.join(" or ")}"
+      place = @templates&.source_of(call.path) || call.path
+      @apart_calls = true
+      return [:refused, reason, "give the receiver a type, or leave out --strict"] if @strict
+      assume(place, call.line, reason)
+      verdict
     end
 
     # @rbs decls: Array[String] -- what a typed call reaches

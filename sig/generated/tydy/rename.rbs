@@ -424,6 +424,15 @@ module Tydy
     # @rbs call: Calls::Call
     def apart?: (Calls::Call call) -> bool
 
+    # What a call with no type does with the target, where the generator of
+    # the templates folder names the classes of every object it can stand on.
+    # An object of one that lacks the name raises, as nil does, before the
+    # rename, so it has to lack the new name too, and no code may read the
+    # name that the exception holds.
+    # @rbs call: Calls::Call
+    # @rbs source: bool
+    def within: (Calls::Call call, bool source) -> [ Symbol, String?, String? ]?
+
     # @rbs decls: Array[String] -- what a typed call reaches
     def reached_verdict: (Array[String] decls) -> [ Symbol, String?, String? ]
 
