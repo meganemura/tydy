@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require "open3"
 
 # A Mocha double names a method by a literal. It is a place of the rename
 # only when the checker says the call reaches Mocha's own declaration and
@@ -115,6 +116,27 @@ class DoublesTest < Minitest::Test
     status, rows, = tydy("rename", target, replacement, "--write", fixture: "doubles")
     assert_equal 1, status, rows.inspect
     assert_equal original, file("lib/lamp.rb")
+  end
+
+  def test_computed_evaluation_can_replace_the_double_and_expose_the_selector
+    path = File.join(copy("doubles"), "lib/lamp.rb")
+    source = File.read(path).sub(/  def strays.*\z/m, "end\n")
+      .lines.reject { |line| line.match?(/lamp\.expects|Lamp\.any_instance|lit\.stubs|Lamp\.stubs/) }.join
+    source << <<~RUBY
+      Lamp.public_send("class_" "eval", "def stubs(name) = name")
+    RUBY
+    File.write(path, source)
+    invoke = lambda do
+      out, status = Open3.capture2e(RbConfig.ruby, "-r./lib/lamp.rb", "-e", "p LampTest.new.doubles(Lamp.new, nil)", chdir: @copy)
+      assert status.success?, out
+      assert_equal ":glow\n", out
+    end
+    invoke.call
+    status, rows, = tydy("rename", "Lamp#glow", "shine", "--strict", "--write", fixture: "doubles")
+    assert_equal 1, status, rows.inspect
+    assert_equal source, file("lib/lamp.rb")
+    assert_equal original("sig/lamp.rbs", fixture: "doubles"), file("sig/lamp.rbs")
+    invoke.call
   end
 
   def test_a_project_method_can_redirect_the_proxy

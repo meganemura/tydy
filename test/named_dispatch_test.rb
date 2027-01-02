@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require "open3"
 
 class NamedDispatchTest < Minitest::Test
   include FixtureProject
@@ -98,6 +99,29 @@ class NamedDispatchTest < Minitest::Test
   def test_a_reflective_definition_can_replace_send
     relay("send", declaration: false, definition: '__send__(:define_method, [:se, :nd].join) { |key| key }')
     keeps_both_files
+  end
+
+  def test_evaluated_ruby_can_replace_a_dispatcher_without_a_signature
+    [
+      'class_eval("def send(key) = Pouch.new.public_send(key)")',
+      'module_eval("def send(key) = Pouch.new.public_send(key)")',
+      'eval("def send(key) = Pouch.new.public_send(key)")',
+      'send(:__send__, :class_eval, "def send(key) = Pouch.new.public_send(key)")',
+      'method(:class_eval).call("def send(key) = Pouch.new.public_send(key)")'
+    ].each do |definition|
+      relay("send", declaration: false, definition: definition)
+      before = [file("lib/dispatch.rb"), file("sig/dispatch.rbs")]
+      invoke = lambda do
+        out, status = Open3.capture2e(RbConfig.ruby, "-r./lib/dispatch.rb", "-e", "p DispatchDesk.new.price", chdir: @copy)
+        assert status.success?, out
+        assert_equal "200\n", out
+      end
+      invoke.call
+      status, rows, = tydy("rename", "Carton#parcel_cost", "delivery_price", "--strict", "--write")
+      assert_equal 1, status, rows.inspect
+      assert_equal before, [file("lib/dispatch.rb"), file("sig/dispatch.rbs")]
+      invoke.call
+    end
   end
 
   def test_the_original_dispatch_can_still_be_edited
