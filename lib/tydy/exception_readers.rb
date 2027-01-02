@@ -24,6 +24,8 @@ module Tydy
     # @rbs @places: Hash[String, String?]
     # @rbs @tags: Hash[String, Prism::Node?]
     # @rbs @texts: Array[Prism::Node]?
+    # @rbs @test_texts: Array[Prism::Node]?
+    # @rbs @test_files: Array[Prism::Node]?
     # @rbs @facts: Hash[Symbol, bool]
     # @rbs @apart: Hash[[String, String], String?]
     # @rbs @written_constants: Array[String]?
@@ -63,6 +65,8 @@ module Tydy
     ASKS = %i[to_enum enum_for respond_to? group].freeze #: Array[Symbol]
     # The library calls that define a method by a string too.
     MACROS = [*ReplacedBodies::DEFINERS.map(&:to_sym), :attr, :attr_reader, :attr_accessor, :let, :let!, :subject, :scope, :new, :define].freeze #: Array[Symbol]
+    # The calls on self that give or yield self, or what makes another.
+    ITSELF = %i[class itself tap then yield_self instance_eval instance_exec binding method public_method singleton_class].freeze #: Array[Symbol]
     # What can give the name of a test that no text spells.
     LISTS = %i[instance_methods public_instance_methods private_instance_methods methods public_methods private_methods singleton_methods
       runnable_methods method_added singleton_method_added run_one_method test_methods].freeze #: Array[Symbol]
@@ -79,6 +83,8 @@ module Tydy
       @places = {}
       @tags = {}
       @texts = nil
+      @test_texts = nil
+      @test_files = nil
       @facts = {}
       @apart = {}
     end
@@ -237,6 +243,8 @@ module Tydy
       when Prism::DefNode then RUNNERS.include?(node.name)
       when Prism::AliasMethodNode then runner?(node.new_name)
       when Prism::CallNode
+        # An attribute is given a value, as `service = :test` is.
+        return false if node.attribute_write?
         args = Array(node.arguments&.arguments)
         args.any? { |arg| runner?(arg) && (arg.is_a?(Prism::SymbolNode) ? !ASKS.include?(node.name) : MACROS.include?(node.name)) }
       else false
@@ -245,7 +253,7 @@ module Tydy
 
     # @rbs node: Prism::Node
     def runner?(node) #: bool
-      (node.is_a?(Prism::SymbolNode) || node.is_a?(Prism::StringNode)) && RUNNERS.include?(node.unescaped.to_sym)
+      (node.is_a?(Prism::SymbolNode) || node.is_a?(Prism::StringNode)) && RUNNERS.any? { |one| one.to_s == node.unescaped }
     end
 
     # Whether the value of a node goes nowhere: it is a statement before the
@@ -260,7 +268,7 @@ module Tydy
       when Prism::ProgramNode then true
       when Prism::IfNode, Prism::UnlessNode then parent.predicate.equal?(node) ? false : dropped?(parent, above)
       when Prism::ElseNode then dropped?(parent, above)
-      when Prism::DefNode then parent.name.start_with?("test_") && parent.receiver.nil? && !test_read?(parent.name.to_s)
+      when Prism::DefNode then parent.name.start_with?("test_") && parent.receiver.nil? && !test_read?(parent.name.to_s, parents)
       when Prism::BlockNode
         call = above.last
         return false unless call.is_a?(Prism::CallNode)
@@ -268,17 +276,21 @@ module Tydy
         # of Active Support defines a method, whose name it makes of the text.
         return call.receiver.is_a?(Prism::ArrayNode) if call.name == :each
         name = call.arguments&.arguments&.first
-        call.name == :test && call.receiver.nil? && name.is_a?(Prism::StringNode) && !test_read?("test_#{name.unescaped.gsub(/\s+/, "_")}")
+        call.name == :test && call.receiver.nil? && name.is_a?(Prism::StringNode) && !test_read?("test_#{name.unescaped.gsub(/\s+/, "_")}", parents)
       else false
       end
     end
 
-    # Whether code of the project may read what the test method gives: a text
+    # Whether code of the project may read what a test method gives: a text
     # spells its name outside its own def, or a name that the text does not
-    # show may be it.
+    # show may be it, on an object that may be a test.
     # @rbs name: String
-    def test_read?(name) #: bool
-      fact(:"read #{name}") { texts.any? { spells?(_1, name) } } || fact(:lists_tests) { texts.any? { lists_tests?(_1) } }
+    # @rbs parents: Array[Prism::Node]
+    def test_read?(name, parents) #: bool
+      fact(:"read #{name}") { texts.any? { spells?(_1, name) } } ||
+        fact(:lists_tests) { texts.any? { lists_tests?(_1) } } ||
+        fact(:sends_in_tests) { test_texts.any? { _1.is_a?(Prism::CallNode) && sends_unseen?(_1) && !constant?(_1.receiver) } } ||
+        (fact(:sends_anywhere) { texts.any? { sends_unseen?(_1) } } && hands_tests?(parents))
     end
 
     # @rbs node: Prism::Node
@@ -286,7 +298,9 @@ module Tydy
     def spells?(node, name) #: bool
       case node
       when Prism::CallNode then node.name.to_s == name
-      when Prism::SymbolNode, Prism::StringNode then node.unescaped.scrub.include?(name)
+      when Prism::SymbolNode, Prism::StringNode
+        text = node.unescaped.scrub
+        text.include?(name) || (text.start_with?("test_") && name.start_with?(text))
       else false
       end
     end
@@ -294,19 +308,77 @@ module Tydy
     # @rbs node: Prism::Node
     def lists_tests?(node) #: bool
       case node
-      when Prism::CallNode then LISTS.include?(node.name) || sends_unseen?(node)
-      when Prism::DefNode then LISTS.include?(node.name)
-      when Prism::SymbolNode, Prism::StringNode then LISTS.include?(node.unescaped.to_sym)
+      when Prism::CallNode, Prism::DefNode then LISTS.include?(node.name)
+      when Prism::SymbolNode, Prism::StringNode then LISTS.any? { |one| one.to_s == node.unescaped }
       else false
       end
     end
 
     # A send of a name that the text does not show. A test takes no argument.
-    # @rbs node: Prism::CallNode
+    # @rbs node: Prism::Node
     def sends_unseen?(node) #: bool
+      return false unless node.is_a?(Prism::CallNode) && (SENDS + LOOKUPS).include?(node.name)
       args = Array(node.arguments&.arguments)
-      return false unless (SENDS + LOOKUPS).include?(node.name) && (args.one? || args.any? { _1.is_a?(Prism::SplatNode) })
+      return false unless args.one? || args.any? { _1.is_a?(Prism::SplatNode) }
       !args.first.is_a?(Prism::SymbolNode) && !args.first.is_a?(Prism::StringNode)
+    end
+
+    # Whether an object of a test class may reach code outside the tests: a
+    # test hands itself on, or a text names the class.
+    # @rbs parents: Array[Prism::Node]
+    def hands_tests?(parents) #: bool
+      return true if fact(:hands_self) { test_files.any? { hands_self?(_1, false) } }
+      names = parents.filter_map { _1.constant_path if _1.is_a?(Prism::ClassNode) }
+      return true if names.empty?
+      last = names.last.slice.split("::").last
+      fact(:"names #{last}") do
+        opened = texts.filter_map { _1.constant_path if _1.is_a?(Prism::ClassNode) }
+        texts.any? do |node|
+          case node
+          when Prism::ConstantReadNode, Prism::ConstantPathNode then node.name.to_s == last && opened.none? { |path| path.equal?(node) }
+          when Prism::SymbolNode, Prism::StringNode then node.unescaped.scrub.include?(last)
+          else false
+          end
+        end
+      end
+    end
+
+    # Where a test gives itself or its class as a value: `self` is no
+    # receiver, or the call on self is one that gives or yields it. A class
+    # written with no superclass is no test.
+    # @rbs node: Prism::Node
+    # @rbs plain: bool -- whether self is an object of such a class
+    def hands_self?(node, plain) #: bool
+      plain = node.superclass.nil? if node.is_a?(Prism::ClassNode)
+      plain = false if node.is_a?(Prism::ModuleNode)
+      return true if !plain && gives_self?(node)
+      node.compact_child_nodes.any? { hands_self?(_1, plain) }
+    end
+
+    # @rbs node: Prism::Node
+    def gives_self?(node) #: bool
+      return ITSELF.include?(node.name) && (node.receiver.nil? || node.receiver.is_a?(Prism::SelfNode)) if node.is_a?(Prism::CallNode)
+      return false if node.is_a?(Prism::DefNode) || node.is_a?(Prism::SingletonClassNode)
+      node.compact_child_nodes.any? { _1.is_a?(Prism::SelfNode) }
+    end
+
+    # @rbs node: Prism::Node?
+    def constant?(node) = node.is_a?(Prism::ConstantReadNode) || node.is_a?(Prism::ConstantPathNode) #: bool
+
+    # Every node of the files that hold tests.
+    def test_texts #: Array[Prism::Node]
+      @test_texts ||= begin
+        found = test_files.dup
+        found.each { found.concat(_1.compact_child_nodes) }
+        found
+      end
+    end
+
+    # The files that hold tests, by their folder or their text.
+    def test_files #: Array[Prism::Node]
+      @test_files ||= @source.ruby_paths.select { |path|
+        path.match?(%r{(?:\A|/)(?:test|spec)/}) || @source.text(path).scrub.match?(/\btest_|\btest[ (]["']/)
+      }.map { @source.tree(_1).value }
     end
 
     # The full names of the classes that a handler lists, where each is a

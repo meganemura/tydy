@@ -35,6 +35,7 @@ class ExceptionReadersTest < Minitest::Test
       end
     end
   RBS
+  SENDER = "def value(row, name) = row.public_send(name).name"
   CLASSES = "class Refused < StandardError\n  attr_reader :code\n  def initialize(code)\n    @code = code\n    super(code.to_s)\n  end\nend\n" \
     "class Lost < Refused\nend\nmodule Shop\n  class Closed < StandardError\n  end\nend\n"
 
@@ -124,11 +125,12 @@ class ExceptionReadersTest < Minitest::Test
   def test_an_assertion_whose_runner_the_project_may_write
     dropped = "class CallTest\n  test(\"call\") { assert_raises(NameError) { run } }\nend"
     assert_nil first(CLASSES, dropped)
+    assert_nil first("#{CLASSES}\n#{SENDER}", dropped)
     {
       "an alias" => "class CallTest\n  class << self\n    alias test check\n  end\nend",
       "alias_method" => "CallTest.singleton_class.alias_method(:test, :check)",
       "alias_method with texts" => "CallTest.singleton_class.alias_method(\"test\", \"check\")",
-      "a joined name" => "CallTest.singleton_class.alias_method(\"te\" \"st\", \"check\")",
+      "a name in two parts" => "CallTest.singleton_class.alias_method(\"te\" \"st\", \"check\")",
       "define_method" => "CallTest.singleton_class.define_method(:test) { |name, &block| block.call.name }",
       "define_singleton_method" => "define_singleton_method(:test) { |name, &block| block.call.name }",
       "a send of a definer" => "CallTest.singleton_class.send(:define_method, :test) { |name, &block| block.call.name }",
@@ -142,8 +144,27 @@ class ExceptionReadersTest < Minitest::Test
       "a send of the test" => "CallTest.new.send(:test_call).name",
       "a method object" => "CallTest.new.method(\"test_call\").call.name",
       "a list of the tests" => "CallTest.instance_methods(false).each { |name| puts name }",
-      "a send of any name" => "def call(name) = CallTest.new.public_send(name).name"
+      "a send of any name" => "def call(name) = CallTest.new.public_send(name).name",
+      "a send on self" => "module Again\n  def test_again(name)\n    puts send(name).name\n  end\nend"
     }.each { |label, text| assert_match(/\Atext\.rb:\d+\z/, first(CLASSES, "#{dropped}\n#{text}").to_s, label) }
+  end
+
+  # Code outside the tests sends names that no text shows, which reaches a
+  # test method only where it is handed a test or the class of one.
+  def test_a_test_that_reaches_a_send_of_any_name
+    sender = "#{CLASSES}\n#{SENDER}"
+    dropped = "class CallTest\n  test(\"call\") { assert_raises(NameError) { run } }\nend"
+    assert_nil first(sender, dropped)
+    assert_nil first(sender, "#{dropped}\nself.freeze")
+    assert_nil first(sender, "#{dropped}\nclass Fake\n  def start = yield(self)\nend\nconfig.service = :test")
+    assert_nil first(sender, "#{dropped}\nputs(\"caf\\xFF\") if false")
+    {
+      "the test itself" => "class CallTest\n  def setup = value(self, pick)\nend",
+      "its class" => "class CallTest\n  def setup = value(self.class.new, pick)\nend",
+      "a block on self" => "class CallTest\n  def setup = tap { |one| value(one, pick) }\nend",
+      "the class by name" => "value(CallTest.new, %w[test call].join(\"_\"))",
+      "the name of the class" => "value(Object.const_get(\"CallTest\").new, pick)"
+    }.each { |label, text| assert_match(/\Atext\.rb:\d+\z/, first(sender, "#{dropped}\n#{text}").to_s, label) }
   end
 
   def test_an_assertion_in_an_each_that_the_project_may_write
