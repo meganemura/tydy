@@ -42,6 +42,7 @@ module Tydy
     # @rbs @fixture_sets: Array[String]?
     # @rbs @own_fixtures: bool?
     # @rbs @mounted: Array[String?]?
+    # @rbs @lacking: Array[String]?
     # @rbs @written_in: Hash[String, Array[String]]
     # @rbs @computed_writer: String?
     # @rbs @assigned_constants: Set[String?]?
@@ -744,7 +745,12 @@ module Tydy
               "check the implicitly-returns-nil annotation and rule out nil at this call"]
           end
         end
-        call.raises_on_nil? ? past_nil_verdict(call, decls, source: source) : verdict
+        return past_nil_verdict(call, decls, source: source) if call.raises_on_nil?
+        if verdict.first == :reaches && (lacking = lacking_behind(decls)) && (reader = exception_reader(call.path))
+          return [:refused, "#{lacking} may stand behind the interface and has no method #{call.name}, and #{reader} may observe the name in the exception that the call raises on it",
+            "give the receiver a class type, or check how the exception is used"]
+        end
+        verdict
       elsif call.kind == "typed"
         [:left, nil, nil]
       elsif apart?(call)
@@ -1221,6 +1227,37 @@ module Tydy
       mounted.any? { _1.nil? || _1 == name }
     end
 
+    # The classes that may stand behind an interface whose method reaches the
+    # family, and that have no such method. A call raises on their objects
+    # before a rename and after it, as long as nothing gives one the method,
+    # so each place that is asked about the family is asked about them too.
+    def lacking #: Array[String]
+      @lacking ||= begin
+        names = target.kind == :instance ? @hierarchy.env.interface_decls.keys.map(&:to_s) : [] #: Array[String]
+        names.flat_map { lacking_of(_1) }.uniq.sort
+      end
+    end
+
+    # @rbs interface: String
+    def lacking_of(interface) #: Array[String]
+      found = @hierarchy.implementers(interface)
+      return [] if found.nil? || found.problem || !@hierarchy.interface_answers?(interface, target.name) || (reached_through(found, target.name) & one_method).empty?
+      found.classes.select { @hierarchy.answered(_1, target.name).nil? }
+    end
+
+    # The first class without the method behind an interface that the call
+    # goes through.
+    # @rbs decls: Array[String]
+    def lacking_behind(decls) #: String?
+      return if lacking.empty?
+      decls.each do |decl|
+        interface = decl.split(/[#.]/).first.to_s
+        found = lacking_of(interface).first if @hierarchy.interface?(interface)
+        return found if found
+      end
+      nil
+    end
+
     # @rbs found: Hierarchy::Implementers
     # @rbs name: String
     def implementers_verdict(found, name) #: [Symbol, String?, String?]
@@ -1428,7 +1465,7 @@ module Tydy
             "check the constant assignment before renaming by hand")
           return
         end
-        if (@receivers.include?(candidate) || @forwarding_hosts.include?(candidate)) && !@hierarchy.under?(owner, candidate)
+        if (@receivers.include?(candidate) || lacking.include?(candidate) || @forwarding_hosts.include?(candidate)) && !@hierarchy.under?(owner, candidate)
           refuse(path, parent.location.start_line,
             "#{owner} may inherit from #{candidate} but is missing from its RBS descendants",
             "declare the subclass and its superclass in RBS and check the file")
@@ -1765,7 +1802,7 @@ module Tydy
     end
 
     def object_methods #: ObjectMethods
-      @object_methods ||= ObjectMethods.new(@source, @hierarchy, run_time_names, family: @family, target: target, new_name: new_name)
+      @object_methods ||= ObjectMethods.new(@source, @hierarchy, run_time_names, family: @family, target: target, new_name: new_name, lacking: lacking)
     end
 
     def member? #: bool

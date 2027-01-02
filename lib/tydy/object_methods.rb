@@ -39,13 +39,14 @@ module Tydy
     # @rbs family: Array[String]
     # @rbs target: Target
     # @rbs new_name: String
-    def initialize(source, hierarchy, names, family:, target:, new_name:) #: void
+    # @rbs lacking: Array[String] -- the classes that raise at a call of the method, until an object of one is given it
+    def initialize(source, hierarchy, names, family:, target:, new_name:, lacking: []) #: void
       @source = source
       @hierarchy = hierarchy
       @names = names
       @family = family
       @target = target
-      @owners = family.map { _1.delete_suffix(target.separator + target.name) }
+      @owners = family.map { _1.delete_suffix(target.separator + target.name) } | lacking
       @old = [target.name]
       @new_name = new_name
     end
@@ -179,6 +180,10 @@ module Tydy
     # @rbs v: Source::Visit
     # @rbs n: Prism::CallNode
     def called(path, v, n) #: Array[Found]
+      # An object's own class takes a module as `extend` does.
+      if %i[include prepend].include?(n.name) && @target.kind == :instance && (own = n.receiver).is_a?(Prism::CallNode) && own.name == :singleton_class && one_object?(v, own)
+        return extended(path, v, own, Array(n.arguments&.arguments), by: "singleton_class.#{n.name}")
+      end
       return [] unless n.name == :define_singleton_method || n.name == :extend || DEFINERS.include?(n.name)
       line = n.location.start_line
       args = Array(n.arguments&.arguments)
@@ -205,16 +210,17 @@ module Tydy
     # @rbs v: Source::Visit
     # @rbs n: Prism::CallNode
     # @rbs args: Array[Prism::Node]
-    def extended(path, v, n, args) #: Array[Found]
+    # @rbs by: String -- how the text gives the object the module
+    def extended(path, v, n, args, by: "extend") #: Array[Found]
       line = n.location.start_line
       args.filter_map do |a|
         mod = module_name(v, a)
         if mod
           name = answered(mod)
           next unless name && call_may_reach?(path, v, n)
-          Found.new(line: line, reason: "extend(#{a.slice}) gives one object the #{name} of #{mod}", fix: "rename #{mod}##{name} first, or give the object a class that includes #{mod}")
+          Found.new(line: line, reason: "#{by}(#{a.slice}) gives one object the #{name} of #{mod}", fix: "rename #{mod}##{name} first, or give the object a class that includes #{mod}")
         elsif !a.is_a?(Prism::SelfNode) && @names.receivers(path, v, n)&.any? { |type, singleton| @names.receiver_related?(type, singleton, @owners, @target.kind) }
-          Found.new(line: line, reason: "extend(#{a.slice}) gives one object the methods of a module the source does not name", fix: nil)
+          Found.new(line: line, reason: "#{by}(#{a.slice}) gives one object the methods of a module the source does not name", fix: nil)
         end
       end
     end

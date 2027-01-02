@@ -5,7 +5,7 @@ module Tydy
   # is an edit, a place that names another method, or a blocker with its
   # reason. It writes only when there is no blocker (docs/decisions/0001).
   class Rename
-    @interface_members: Array[String]
+    @assumed_sends: bool?
 
     @nil_texts: NilTexts?
 
@@ -49,6 +49,8 @@ module Tydy
 
     @hierarchy: Hierarchy
 
+    @interface_members: Array[String]
+
     @interface: String?
 
     @twins: Hash[String, Hierarchy::MailerAction]
@@ -64,6 +66,8 @@ module Tydy
     @computed_writer: String?
 
     @written_in: Hash[String, Array[String]]
+
+    @lacking: Array[String]?
 
     @mounted: Array[String?]?
 
@@ -88,8 +92,6 @@ module Tydy
     @evaluated: ReplacedBodies?
 
     @exception_readers: ExceptionReaders?
-
-    @assumed_sends: bool?
 
     class Edit < Data
       attr_reader path(): untyped
@@ -502,6 +504,20 @@ module Tydy
     # and the text does not show it.
     # @rbs name: String
     def route_name?: (String name) -> bool
+
+    # The classes that may stand behind an interface whose method reaches the
+    # family, and that have no such method. A call raises on their objects
+    # before a rename and after it, as long as nothing gives one the method,
+    # so each place that is asked about the family is asked about them too.
+    def lacking: () -> Array[String]
+
+    # @rbs interface: String
+    def lacking_of: (String interface) -> Array[String]
+
+    # The first class without the method behind an interface that the call
+    # goes through.
+    # @rbs decls: Array[String]
+    def lacking_behind: (Array[String] decls) -> String?
 
     # @rbs found: Hierarchy::Implementers
     # @rbs name: String

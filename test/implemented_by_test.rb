@@ -182,6 +182,45 @@ class ImplementedByTest < Minitest::Test
     assert_refused("Article#title", "::Shelf may stand behind the interface ::_Titled, has no method title, and answers label")
   end
 
+  # A call on a Shelf raises, as on nil. So what is asked about the classes
+  # of the family and about nil is asked about it too.
+  SHELF = "\nclass Shelf\n  include Headed\nend\n"
+
+  def with_shelf(ruby, rbs = "")
+    @copy = nil
+    edit(SIG) { _1.sub(LIST, INCLUDERS) + SHELF + rbs }
+    edit(RUBY) { _1 + SHELF + ruby }
+  end
+
+  def test_the_name_read_from_the_exception_of_an_includer_is_refused
+    with_shelf("begin\n  Shelf.new.heading\nrescue NameError => e\n  puts e.name\nend\n")
+    _, lines, = tydy("rename", "Article#title", "label", "--write", fixture: FIXTURE)
+    assert_match(/\A::Shelf may stand behind the interface and has no method title, and .*:\d+ may observe the name/, kind(lines, "blocker").map { _1["reason"] }.join("\n"))
+  end
+
+  def test_an_object_of_an_includer_that_gets_either_name_is_refused
+    late = "\nmodule Late\n  def NAME: () -> String\nend\n"
+    { "Shelf.new.extend(Late).heading" => "extend(Late) gives one object the NAME of ::Late",
+      "s = Shelf.new; s.singleton_class.include(Late)" => "singleton_class.include(Late) gives one object the NAME of ::Late",
+      "s = Shelf.new; def s.NAME = 1" => "def s.NAME gives one object a NAME of its own",
+      "s = Shelf.new; s.instance_eval { def NAME = 1 }" => "s.instance_eval gives one object a NAME of its own",
+      "s = Shelf.new; s.define_singleton_method(:NAME) { 1 }" => "define_singleton_method(:NAME) gives one object a NAME of its own" }.each do |text, reason|
+      %w[label title].each do |name|
+        with_shelf("module Late\n  def NAME = \"l\"\nend\n#{text}\n".gsub("NAME", name), late.sub("NAME", name))
+        status, lines, = tydy("rename", "Article#title", "label", "--write", fixture: FIXTURE)
+        assert_equal 1, status, "#{text} #{name}"
+        assert_includes kind(lines, "blocker").map { _1["reason"] }.join("\n"), reason.gsub("NAME", name)
+      end
+    end
+  end
+
+  def test_a_class_below_an_includer_that_the_rbs_lacks_is_refused
+    ["def title = \"low\"", "def label = \"low\"", "def method_missing(name) = name.to_s"].each do |body|
+      with_shelf("class Low < Shelf\n  #{body}\nend\n")
+      assert_refused("Article#title", "::Low may inherit from ::Shelf but is missing from its RBS descendants")
+    end
+  end
+
   def test_includers_of_no_module_are_refused
     edit(SIG) { _1.sub(LIST, INCLUDERS).sub("module Headed : _Titled", "module Headed : Article") + "\nclass Cover\n  def print: (_Titled) -> String\nend\n" }
     edit(RUBY) { _1 + "\nclass Cover\n  def print(headed) = headed.title\nend\n" }
