@@ -12,6 +12,8 @@ module Tydy
 
     @by_name: Hash[String, Array[Call]]
 
+    @raising: Hash[String, Array[String]]
+
     # One call of a Ruby file.
     class Call
       attr_reader path: String
@@ -35,6 +37,15 @@ module Tydy
       def decls: () -> Array[String]
 
       def receiver_type: () -> String?
+
+      # Whether the generator of a templates folder read the call with each
+      # call on nil taken to raise (Calls#past_nil).
+      def past_nil?: () -> bool
+
+      # Whether nil is among the values the call may run on, and raises
+      # there, as that reading says. A name that nil answers, as `present?`,
+      # reaches nil's method like any other.
+      def raises_on_nil?: () -> bool
 
       def built?: () -> bool
 
@@ -86,6 +97,12 @@ module Tydy
     # @rbs path: String
     def self.read: (String path) -> Calls
 
+    # The same calls, with the reading past a nil in place of the plain one
+    # where a call has both (docs/templates.md, "Calls past a nil"): the
+    # plain one holds no type there. The call still says which it is, since a
+    # rename has more to ask of it than of a call the checker accepted.
+    def past_nil: () -> Calls
+
     attr_reader json: Hash[String, untyped]
 
     # The RBS environment the checker built, when it runs in this process.
@@ -134,6 +151,10 @@ module Tydy
     # @rbs line: Integer
     # @rbs column: Integer
     def starting_at: (String path, Integer line, Integer column) -> Array[Call]
+
+    # The names of a file's calls that were read as if nil raised on them.
+    # @rbs path: String
+    def raising_on_nil: (String path) -> Array[String]
 
     # The earlier calls of the same receiver chain, including one whose
     # arguments span several lines. A call on an argument of the outer

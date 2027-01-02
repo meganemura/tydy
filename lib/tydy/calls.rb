@@ -11,6 +11,7 @@ module Tydy
   # input tydy takes from a type checker, so another checker that prints
   # the same JSON can stand in for scarp.
   class Calls
+    # @rbs @raising: Hash[String, Array[String]]
     # @rbs @by_name: Hash[String, Array[Call]]
     # @rbs @by_start: Hash[[String, Integer, Integer], Array[Call]]
     # @rbs @by_position: Hash[[String, Integer, Integer], Array[[String, Hash[String, untyped]]]]
@@ -53,6 +54,19 @@ module Tydy
 
       def receiver_type #: String?
         data["receiver_type"]
+      end
+
+      # Whether the generator of a templates folder read the call with each
+      # call on nil taken to raise (Calls#past_nil).
+      def past_nil? #: bool
+        data["past_nil"] == true
+      end
+
+      # Whether nil is among the values the call may run on, and raises
+      # there, as that reading says. A name that nil answers, as `present?`,
+      # reaches nil's method like any other.
+      def raises_on_nil? #: bool
+        past_nil? && data["raises_on_nil"] == true
       end
 
       def built? #: bool
@@ -151,6 +165,19 @@ module Tydy
       new(JSON.parse(File.read(path)))
     end
 
+    # The same calls, with the reading past a nil in place of the plain one
+    # where a call has both (docs/templates.md, "Calls past a nil"): the
+    # plain one holds no type there. The call still says which it is, since a
+    # rename has more to ask of it than of a call the checker accepted.
+    def past_nil #: Calls
+      files = self.files.map do |file|
+        calls = Array(file["calls"]) #: Array[Hash[String, untyped]]
+        next file if calls.none? { _1["past_nil"].is_a?(Hash) }
+        file.merge("calls" => calls.map { |call| (told = call["past_nil"]).is_a?(Hash) ? call.merge(told).merge("past_nil" => true) : call })
+      end
+      Calls.new(json.merge("files" => files), env: env)
+    end
+
     attr_reader :json #: Hash[String, untyped]
 
     # The RBS environment the checker built, when it runs in this process.
@@ -237,6 +264,13 @@ module Tydy
     def starting_at(path, line, column) #: Array[Call]
       @by_start ||= each_call.group_by { |entry| [entry.path, entry.line, entry.column] }
       @by_start[[path, line, column]] || []
+    end
+
+    # The names of a file's calls that were read as if nil raised on them.
+    # @rbs path: String
+    def raising_on_nil(path) #: Array[String]
+      @raising ||= each_call.select { _1.raises_on_nil? }.group_by(&:path).transform_values { |calls| calls.map(&:name).uniq }
+      @raising[path] || []
     end
 
     # The earlier calls of the same receiver chain, including one whose

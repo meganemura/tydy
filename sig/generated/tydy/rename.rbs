@@ -336,6 +336,22 @@ module Tydy
     # @rbs decls: Array[String] -- what the call reaches, when that is not what the checker says
     def verdict: (Calls::Call call, ?source: bool, ?decls: Array[String]) -> [ Symbol, String?, String? ]
 
+    # What a call on a value that may be nil does with the target, where nil
+    # raises and the call reaches these declarations on the other values. Nil
+    # has to raise on the new name as well, and no code may read the name
+    # that the exception holds.
+    # @rbs call: Calls::Call
+    # @rbs reached: Array[String]
+    # @rbs source: bool
+    def past_nil_verdict: (Calls::Call call, Array[String] reached, source: bool) -> [ Symbol, String?, String? ]
+
+    # A name that the generator took nil to raise on in the call's file, with
+    # the place that may make nil answer it, or nil where there is none. The
+    # type of a call may stand on any of them, through a local or a chain.
+    # @rbs call: Calls::Call
+    # @rbs calls: Calls?
+    def nil_that_answers: (Calls::Call call, Calls? calls) -> [ String, String ]?
+
     # @rbs call: Calls::Call
     # @rbs calls: Calls
     def receiver_inputs: (Calls::Call call, Calls calls) -> Array[Calls::Call]
