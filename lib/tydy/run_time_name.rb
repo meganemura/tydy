@@ -63,7 +63,13 @@ module Tydy
         next false unless c.path == path && c.line == call.location.start_line && @source.offset(path, c.line, c.column) == call.location.start_offset
         finish = c.data["end"]
         return unless finish && finish["line"].is_a?(Integer) && finish["column"].is_a?(Integer)
-        finish["line"] == call.location.end_line && @source.offset(path, finish["line"], finish["column"]) == call.location.end_offset
+        offset = @source.offset(path, finish["line"], finish["column"])
+        next true if finish["line"] == call.location.end_line && offset == call.location.end_offset
+        # Scarp ends a block call at the closing parenthesis. Require
+        # that exact token on this call, never just a shared start.
+        closing = call.closing_loc
+        c.data["node"] == "block" && call.block.is_a?(Prism::BlockNode) &&
+          closing && finish["line"] == closing.end_line && offset == closing.end_offset
       end
       return unless matches.one?
       found = matches.fetch(0)

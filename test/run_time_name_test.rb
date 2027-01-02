@@ -107,6 +107,24 @@ class RunTimeNameTest < Minitest::Test
     end
   end
 
+  def test_a_block_call_must_end_at_the_block_or_its_own_closing_parenthesis
+    ruby = "lib/desk.rb"
+    File.write(File.join(@copy, ruby), file(ruby).sub("robot.send(name)", "robot.send(name) { 9 }"))
+    calls = Tydy::Calls.check(@copy, command: [ENV.fetch("TYDY_TEST_CHECKER", "steep")])
+    desk = calls.files.find { _1["path"] == ruby }
+    entry = desk.fetch("calls").find { _1["method_name"] == "send" && _1.dig("start", "line") == 12 }
+    path = File.join(@copy, "calls.json")
+    close = file(ruby).lines.fetch(11).index(")") + 1
+    [["block", close, false], ["block", close - 1, true], ["send", close, true], ["block", close + 6, false]].each do |node, column, reaches|
+      entry["node"] = node
+      entry.fetch("end")["column"] = column
+      File.write(path, JSON.generate(calls.json))
+      status, rows, = tydy("refs", "Shelf#title", "--calls", path)
+      assert_equal 0, status, rows.inspect
+      assert_equal reaches, kind(rows, "assumption").any? { _1["line"] == 12 }, [node, column].inspect
+    end
+  end
+
   def test_chained_callers_do_not_hide_a_computed_argument
     source = <<~RUBY
       class Shelf
